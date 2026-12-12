@@ -1,6 +1,6 @@
 // Offline support. Network-first for the game's own files so updates show up on the next open;
 // falls back to the cache when offline. Bump CACHE whenever files change.
-const CACHE = 'grim-frontier-v12';
+const CACHE = 'grim-frontier-v13';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/ui.js',

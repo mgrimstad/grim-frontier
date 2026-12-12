@@ -201,7 +201,7 @@ function updateCamera(dt) {
     const edge = B.atm ? B.atm.h : 30e3;
     // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
     const inAir = v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && alt < edge * 0.55));
-    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), 12);
+    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : 12);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)

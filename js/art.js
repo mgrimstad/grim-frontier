@@ -241,6 +241,19 @@ function dish(ctx, x, y, r, k, rot, gold) {
   ctx.fillStyle = '#d6d6d2'; ctx.fillRect(-0.1 * k, -r * 0.95, 0.2 * k, 0.15 * k);
   ctx.restore();
 }
+// a vertical hexagonal prism seen from slightly above: three faces (lit, front, shaded) and the top cap
+function hexPrism(ctx, cx, y, R, H, k, kinds, seed, topCol = '#c9cbcc') {
+  const xs = [cx - R, cx - R * 0.5, cx + R * 0.5, cx + R], tY = R * 0.28;
+  ctx.fillStyle = topCol; ctx.beginPath();
+  ctx.moveTo(xs[0], y); ctx.lineTo(xs[1], y - tY); ctx.lineTo(xs[2], y - tY); ctx.lineTo(xs[3], y); ctx.lineTo(xs[2], y + tY * 0.2); ctx.lineTo(xs[1], y + tY * 0.2); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = Math.max(0.4, k * 0.03); ctx.beginPath(); ctx.moveTo(xs[0], y); ctx.lineTo(xs[1], y - tY); ctx.lineTo(xs[2], y - tY); ctx.stroke();
+  const faces = [[xs[0], xs[1], 0.12], [xs[1], xs[2], 0], [xs[2], xs[3], -0.4]];
+  faces.forEach(([a, b, light], i) => {
+    blanket(ctx, a, y + (i === 0 || i === 2 ? 0 : tY * 0.2), b - a, H - (i === 1 ? tY * 0.2 : 0), k, seed + i * 13, kinds[i]);
+    ctx.fillStyle = light > 0 ? `rgba(255,255,255,${light})` : `rgba(0,0,0,${-light})`; ctx.fillRect(a, y, b - a, H);
+  });
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (const x of [xs[1], xs[2]]) ctx.fillRect(x - Math.max(0.3, k * 0.02), y, Math.max(0.6, k * 0.04), H);
+}
 function thrusters(ctx, x, y, k) { ctx.fillStyle = '#4a4d52'; for (const dx of [-0.2, 0.2]) { ctx.beginPath(); ctx.moveTo(x + dx * k - 0.06 * k, y); ctx.lineTo(x + dx * k + 0.06 * k, y); ctx.lineTo(x + dx * k + 0.11 * k, y + 0.2 * k); ctx.lineTo(x + dx * k - 0.11 * k, y + 0.2 * k); ctx.fill(); } }
 export function satellite(ctx, part, d, k, t) {
   const seed = part.length * 17;
@@ -258,41 +271,45 @@ export function satellite(ctx, part, d, k, t) {
     ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.2 * k, -H / 2 * k + 0.25 * k, 0.12 * k, 0.55 * k);
     thrusters(ctx, -B * 0.6 * k, H / 2 * k, k); thrusters(ctx, B * 0.6 * k, H / 2 * k, k);
   } else if (d.sci > 1) {
-    // science bird: a space telescope. Tube with its aperture door open, a sunshield skirt, the bus and arrays at its base
-    const R = 1.1, TL = 4.4, B = 1.5;
-    wing(ctx, (B + 0.9 * DX) * k, 1.2 * k, 1, 3, 1.7, 2, k, t, 7);
-    box3(ctx, -B * k, 0.4 * k, 2 * B * k, 1.6 * k, 1.6, k, (x, y, w, h) => blanket(ctx, x, y, w, h, k, seed + 3, 'black'), '#3a3d42', '#17181b');
-    wing(ctx, -B * k, 1.2 * k, -1, 3, 1.7, 2, k, t, 9);
-    // tube: silvered blanket, a ring at the aperture, the door hinged back
-    const g = ctx.createLinearGradient(-R * k, 0, R * k, 0); g.addColorStop(0, '#7b7f84'); g.addColorStop(0.3, '#e4e4e0'); g.addColorStop(0.62, '#b8bbbd'); g.addColorStop(1, '#55595e');
-    ctx.fillStyle = g; ctx.fillRect(-R * k, (0.4 - TL) * k, 2 * R * k, TL * k);
-    blanket(ctx, -R * k, (0.4 - TL) * k, 2 * R * k, TL * k, k, seed + 21, 'silver');
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let q = 1; q < 4; q++) ctx.fillRect(-R * k, (0.4 - TL + q * TL / 4) * k, 2 * R * k, Math.max(0.4, 0.05 * k));
-    ctx.fillStyle = '#2b2d31'; ctx.fillRect(-R * 1.05 * k, (0.4 - TL - 0.2) * k, 2.1 * R * k, 0.3 * k);
-    ctx.fillStyle = '#0c0d0f'; ctx.beginPath(); ctx.ellipse(0, (0.4 - TL - 0.2) * k, R * k, 0.28 * k, 0, 0, TAU); ctx.fill();
-    ctx.save(); ctx.translate(R * k, (0.4 - TL - 0.2) * k); ctx.rotate(-0.9); blanket(ctx, 0, -0.1 * k, 2.1 * R * k, 0.22 * k, k, seed + 31, 'silver'); ctx.restore();
-    // high-gain dish on a boom, star trackers, the orange mark
-    ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.5, 0.06 * k); ctx.beginPath(); ctx.moveTo(-B * k, 1.8 * k); ctx.lineTo(-B * k - 1.2 * k, 3 * k); ctx.stroke();
-    dish(ctx, -B * k - 1.3 * k, 3.2 * k, 0.9 * k, k, 2.6, false);
-    ctx.fillStyle = '#16181b'; ctx.fillRect(B * 0.4 * k, 2 * k, 0.35 * k, 0.4 * k); ctx.fillRect(B * 0.7 * k, 2 * k, 0.35 * k, 0.4 * k);
-    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-R * k + 0.2 * k, (0.4 - TL * 0.35) * k, 0.12 * k, 0.6 * k);
+    // science bird: a space telescope. A long tube with its aperture door open and a curved sunshade along the sunward side,
+    // a hexagonal service bus at its base carrying the wings, a high-gain dish on a boom
+    const R = 1.1, TL = 4.6, B = 1.55;
+    wing(ctx, (B * 0.9) * k, 1.4 * k, 1, 3, 1.7, 2, k, t, 7);
+    hexPrism(ctx, 0, 0.6 * k, B * k, 1.8 * k, k, ['gold', 'black', 'black'], seed + 3, '#b59353');
+    wing(ctx, -B * 0.9 * k, 1.4 * k, -1, 3, 1.7, 2, k, t, 9);
+    // tube
+    const g = ctx.createLinearGradient(-R * k, 0, R * k, 0); g.addColorStop(0, '#6f7378'); g.addColorStop(0.28, '#e6e6e2'); g.addColorStop(0.6, '#b4b7b9'); g.addColorStop(1, '#4b4f54');
+    ctx.fillStyle = g; ctx.fillRect(-R * k, (0.5 - TL) * k, 2 * R * k, TL * k);
+    ctx.save(); ctx.globalAlpha = 0.6; blanket(ctx, -R * k, (0.5 - TL) * k, 2 * R * k, TL * k, k, seed + 21, 'silver'); ctx.restore();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; for (let q = 1; q < 4; q++) ctx.fillRect(-R * k, (0.5 - TL + q * TL / 4) * k, 2 * R * k, Math.max(0.4, 0.05 * k));
+    // the curved sunshade on the lit side
+    ctx.fillStyle = '#d7d4cb'; ctx.beginPath(); ctx.moveTo(-R * k, (0.3 - TL * 0.2) * k); ctx.quadraticCurveTo(-R * 1.6 * k, (0.5 - TL * 0.6) * k, -R * 1.25 * k, (0.5 - TL - 0.5) * k); ctx.lineTo(-R * k, (0.5 - TL) * k); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(0.4, k * 0.03); ctx.stroke();
+    // aperture ring and the open door
+    ctx.fillStyle = '#2b2d31'; ctx.fillRect(-R * 1.05 * k, (0.5 - TL - 0.18) * k, 2.1 * R * k, 0.28 * k);
+    ctx.fillStyle = '#0c0d0f'; ctx.beginPath(); ctx.ellipse(0, (0.5 - TL - 0.18) * k, R * k, 0.3 * k, 0, 0, TAU); ctx.fill();
+    ctx.save(); ctx.translate(R * k, (0.5 - TL - 0.18) * k); ctx.rotate(-1.0); ctx.fillStyle = '#cfd0cd'; ctx.beginPath(); ctx.ellipse(R * k, 0, R * k, 0.25 * k, 0, 0, TAU); ctx.fill(); ctx.restore();
+    // dish on a boom, star trackers, the mark
+    ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.5, 0.06 * k); ctx.beginPath(); ctx.moveTo(-B * 0.6 * k, 2.3 * k); ctx.lineTo(-B * k - 1.1 * k, 3.4 * k); ctx.stroke();
+    dish(ctx, -B * k - 1.2 * k, 3.6 * k, 0.9 * k, k, 2.6, false);
+    ctx.fillStyle = '#16181b'; ctx.fillRect(B * 0.3 * k, 2.4 * k, 0.32 * k, 0.4 * k); ctx.fillRect(B * 0.6 * k, 2.4 * k, 0.32 * k, 0.4 * k);
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-R * k + 0.2 * k, (0.5 - TL * 0.35) * k, 0.12 * k, 0.6 * k);
   } else {
-    // survey bird: a compact bus in black and silver blankets, one three-panel wing, a camera with its baffle looking down
-    const B = 1.05, H = 1.5, D = 1.1;
-    wing(ctx, (B + D * DX) * k, -0.15 * k, 1, 3, 1.5, 1.8, k, t, 1);
-    box3(ctx, -B * k, -H / 2 * k, 2 * B * k, H * k, D, k, (x, y, w, h) => { blanket(ctx, x, y, w * 0.6, h, k, seed, 'silver'); blanket(ctx, x + w * 0.6, y, w * 0.4, h, k, seed + 5, 'black'); }, '#cfd0ce', '#5b5f64');
-    // a white radiator on the top deck, the camera, an X-band patch, a whip antenna, star trackers with sunshades
-    ctx.fillStyle = '#ecebe6'; ctx.beginPath(); ctx.moveTo(-B * k + 0.1 * k, -H / 2 * k); ctx.lineTo(-B * k + 0.1 * k + D * DX * k * 0.8, (-H / 2 + D * DY * 0.8) * k); ctx.lineTo(B * k * 0.4 + D * DX * k * 0.8, (-H / 2 + D * DY * 0.8) * k); ctx.lineTo(B * k * 0.4, -H / 2 * k); ctx.closePath(); ctx.fill();
-    const cw = 0.75, cl = 1.1;
-    const cg = ctx.createLinearGradient(-cw / 2 * k, 0, cw / 2 * k, 0); cg.addColorStop(0, '#3b3e43'); cg.addColorStop(0.35, '#9ea2a7'); cg.addColorStop(1, '#2a2c30');
-    ctx.fillStyle = cg; ctx.fillRect(-cw / 2 * k - 0.1 * k, H / 2 * k, cw * k, cl * k);
-    ctx.fillStyle = '#111215'; ctx.beginPath(); ctx.moveTo(-cw / 2 * k - 0.1 * k, (H / 2 + cl) * k); ctx.lineTo(-cw * 0.8 * k - 0.1 * k, (H / 2 + cl + 0.4) * k); ctx.lineTo(cw * 0.8 * k - 0.1 * k, (H / 2 + cl + 0.4) * k); ctx.lineTo(cw / 2 * k - 0.1 * k, (H / 2 + cl) * k); ctx.fill();
-    ctx.fillStyle = 'rgba(90,120,180,0.5)'; ctx.beginPath(); ctx.ellipse(-0.1 * k, (H / 2 + cl + 0.38) * k, cw * 0.55 * k, 0.08 * k, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#c8c7c1'; ctx.fillRect(B * 0.45 * k, H / 2 * k, 0.4 * k, 0.12 * k);
-    ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(0.35, k * 0.025); ctx.beginPath(); ctx.moveTo(-0.6 * k, -H / 2 * k); ctx.lineTo(-0.9 * k, (-H / 2 - 1.2) * k); ctx.stroke();
-    for (const dy of [-0.35, 0.15]) { ctx.fillStyle = '#16181b'; ctx.fillRect(-B * k - 0.32 * k, dy * k, 0.32 * k, 0.32 * k); ctx.fillStyle = '#2d3035'; ctx.beginPath(); ctx.moveTo(-B * k - 0.32 * k, dy * k); ctx.lineTo(-B * k - 0.6 * k, (dy - 0.1) * k); ctx.lineTo(-B * k - 0.6 * k, (dy + 0.42) * k); ctx.lineTo(-B * k - 0.32 * k, (dy + 0.32) * k); ctx.fill(); }
-    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.18 * k, -H / 2 * k + 0.2 * k, 0.1 * k, 0.45 * k);
-    thrusters(ctx, B * 0.7 * k, H / 2 * k, k);
+    // survey bird: a hexagonal bus in silver and black blankets, a three-panel wing on a boom, a camera turret looking down
+    const R = 1.1, H = 1.7;
+    wing(ctx, R * k, -0.1 * k, 1, 3, 1.5, 1.8, k, t, 1);
+    hexPrism(ctx, 0, -H / 2 * k, R * k, H * k, k, ['silver', 'silver', 'black'], seed, '#e6e5e0');
+    // launch adapter ring at the base, the camera with its baffle, a sun sensor
+    ctx.fillStyle = '#3a3d42'; ctx.beginPath(); ctx.ellipse(0, H / 2 * k + 0.1 * k, R * 0.7 * k, 0.18 * k, 0, 0, TAU); ctx.fill();
+    const cg = ctx.createLinearGradient(-0.45 * k, 0, 0.45 * k, 0); cg.addColorStop(0, '#2f3236'); cg.addColorStop(0.35, '#a5a9ae'); cg.addColorStop(1, '#232528');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(0, (H / 2 + 0.25) * k, 0.45 * k, 0.13 * k, 0, 0, TAU); ctx.fill(); ctx.fillRect(-0.45 * k, (H / 2 + 0.25) * k, 0.9 * k, 0.9 * k);
+    ctx.fillStyle = '#111215'; ctx.beginPath(); ctx.moveTo(-0.45 * k, (H / 2 + 1.15) * k); ctx.lineTo(-0.7 * k, (H / 2 + 1.5) * k); ctx.lineTo(0.7 * k, (H / 2 + 1.5) * k); ctx.lineTo(0.45 * k, (H / 2 + 1.15) * k); ctx.fill();
+    ctx.fillStyle = 'rgba(90,120,180,0.55)'; ctx.beginPath(); ctx.ellipse(0, (H / 2 + 1.48) * k, 0.5 * k, 0.08 * k, 0, 0, TAU); ctx.fill();
+    // whip antenna, star trackers with sunshades on the shaded face
+    ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(0.35, k * 0.025); ctx.beginPath(); ctx.moveTo(-0.4 * k, (-H / 2 - 0.25) * k); ctx.lineTo(-0.7 * k, (-H / 2 - 1.3) * k); ctx.stroke();
+    for (const dy of [-0.4, 0.1]) { ctx.fillStyle = '#16181b'; ctx.fillRect(R * 0.62 * k, dy * k, 0.28 * k, 0.3 * k); ctx.fillStyle = '#2d3035'; ctx.beginPath(); ctx.moveTo(R * 0.62 * k + 0.28 * k, dy * k); ctx.lineTo(R * 0.62 * k + 0.55 * k, (dy - 0.1) * k); ctx.lineTo(R * 0.62 * k + 0.55 * k, (dy + 0.4) * k); ctx.lineTo(R * 0.62 * k + 0.28 * k, (dy + 0.3) * k); ctx.fill(); }
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-R * 0.85 * k, -H / 2 * k + 0.25 * k, 0.1 * k, 0.45 * k);
+    thrusters(ctx, -R * 0.5 * k, H / 2 * k, k);
   }
   // nav strobe
   if (Math.sin(t * 2.3 + seed) > 0.9) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-0.1 * k - 1, -0.1 * k - 1, 2, 2); }

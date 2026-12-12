@@ -78,82 +78,83 @@ function makeNoise(seed) {
   };
   return (x, y, oct = 5) => { let a = 0, f = 1, amp = 0.5, n = 0; for (let i = 0; i < oct; i++) { a += amp * n2(x * f, y * f); n += amp; f *= 2.03; amp *= 0.5; } return a / n; };
 }
-const TEX = {};
-function texFor(id) {
-  if (TEX[id]) return TEX[id];
-  const N = id === 'terra' ? 1024 : id === 'jovus' ? 512 : 384, c = N / 2;
-  const cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+const TEX = {}, SAMP = {};
+// One colour function per world, sampled on a disc (u, v in -1..1). The base texture samples it once; close to the
+// surface a sharp patch of just the visible region is sampled from the same function, so the ground never pixelates.
+function samplerFor(id) {
+  if (SAMP[id]) return SAMP[id];
   const nz = makeNoise(id.length * 131 + id.charCodeAt(0) * 7), nz2 = makeNoise(id.charCodeAt(1) * 53 + 11);
-  let lights = null, ld = null, clouds = null, cd = null;
-  if (id === 'terra') {
-    lights = g.createImageData(N, N); ld = lights.data;
-    clouds = g.createImageData(N, N); cd = clouds.data;
-  }
   const craters = [];
   if (id === 'selene' || id === 'ignis') { const r = mulberry(id.length * 17); for (let i = 0; i < 70; i++) craters.push([r() * 2 - 1, r() * 2 - 1, 0.015 + Math.pow(r(), 3) * 0.16]); }
   const spot = [0.42, -0.18];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = (x - c) / c, v = (y - c) / c, rr = Math.hypot(u, v), i = (y * N + x) * 4;
-    if (rr > 1.06) { d[i + 3] = 0; continue; }
-    let col;
-    const n = nz(u * 3 + 10, v * 3 + 10), m = nz2(u * 7, v * 7, 4);
+  const col = (u, v, fine = 0) => {
+    const rr = Math.hypot(u, v);
+    let c;
+    const n = nz(u * 3 + 10, v * 3 + 10, 5 + fine), m = nz2(u * 7, v * 7, 4 + fine);
+    let land = 0;
     if (id === 'terra') {
-      const land = n + (m - 0.5) * 0.18 - 0.04 * (rr > 0.85 ? 1 : 0);
+      land = n + (m - 0.5) * 0.18 - 0.04 * (rr > 0.85 ? 1 : 0);
       const capE = 0.1 + (m - 0.5) * 0.08 + (n - 0.5) * 0.05;
-      const cap = rr < capE;
-      if (cap) col = mixC([232, 238, 244], [200, 214, 226], smooth(capE - 0.03, capE, rr));
+      if (rr < capE) c = mixC([232, 238, 244], [200, 214, 226], smooth(capE - 0.03, capE, rr));
       else if (land > 0.53) {
-        const h = smooth(0.53, 0.75, land), dry = nz2(u * 2 + 3, v * 2 - 2, 3);
-        col = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);
-        if (land < 0.545) col = mixC(col, [190, 180, 140], 0.35);           // beaches
-        if (hash(x * 7919 + y * 104729) < 0.06 * (1 - h) && ld) { ld[i] = 255; ld[i + 1] = 200; ld[i + 2] = 120; ld[i + 3] = 120 + hash(x + y * 31) * 135; }
+        const h = smooth(0.53, 0.75, land), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
+        c = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);
+        c = mixC(c, [190, 180, 140], smooth(0.545, 0.53, land) * 0.4);                 // soft beaches
       } else {
         const deep = smooth(0.53, 0.3, land);
-        col = mixC([34, 92, 140], [10, 34, 70], deep);
-      }
-      if (cd) {
-        const cl = nz2(u * 4 + 50 + Math.sin(v * 3) * 0.6, v * 4 - 20, 5);
-        const a = smooth(0.5, 0.75, cl) * 235;
-        cd[i] = 250; cd[i + 1] = 252; cd[i + 2] = 255; cd[i + 3] = a;
+        c = mixC([34, 92, 140], [10, 34, 70], deep);
+        c = mixC(c, [60, 130, 150], smooth(0.5, 0.53, land) * 0.5);                    // shallows
       }
     } else if (id === 'selene' || id === 'ignis') {
       const base = id === 'selene' ? [150, 150, 152] : [104, 92, 80];
       const mare = smooth(0.5, 0.62, nz(u * 1.6 + 4, v * 1.6 - 2, 4));
-      col = mixC(base, id === 'selene' ? [82, 84, 88] : [60, 50, 44], mare * 0.8);
-      col = mixC(col, [0, 0, 0], (0.5 - m) * 0.25);
+      c = mixC(base, id === 'selene' ? [82, 84, 88] : [60, 50, 44], mare * 0.8);
+      c = mixC(c, [0, 0, 0], (0.5 - m) * 0.25);
       for (const [cx2, cy2, cr] of craters) {
         const dd = Math.hypot(u - cx2, v - cy2) / cr;
         if (dd < 1.15) {
-          const lit = ((u - cx2) * -0.7 + (v - cy2) * -0.7) / cr;      // fake rim lighting
-          if (dd < 0.85) col = mixC(col, [0, 0, 0], 0.18 - lit * 0.12);
-          else col = mixC(col, [255, 255, 255], 0.16 + lit * 0.1);
+          const lit = ((u - cx2) * -0.7 + (v - cy2) * -0.7) / cr;
+          c = dd < 0.85 ? mixC(c, [0, 0, 0], (0.18 - lit * 0.12) * smooth(0.85, 0.7, dd))
+                        : mixC(c, [255, 255, 255], (0.16 + lit * 0.1) * smooth(1.15, 0.95, dd));
         }
       }
-      if (id === 'ignis') col = mixC(col, [180, 120, 70], smooth(0.62, 0.8, m) * 0.4);
+      if (id === 'ignis') c = mixC(c, [180, 120, 70], smooth(0.62, 0.8, m) * 0.4);
     } else if (id === 'rubra') {
-      const dark = smooth(0.48, 0.66, n);
-      col = mixC([182, 98, 62], [92, 46, 34], dark);
-      col = mixC(col, [210, 150, 110], smooth(0.6, 0.8, m) * 0.35);
+      c = mixC([182, 98, 62], [92, 46, 34], smooth(0.48, 0.66, n));
+      c = mixC(c, [210, 150, 110], smooth(0.6, 0.8, m) * 0.35);
       const can = Math.abs(nz2(u * 2.2 - 5, v * 2.2 + 1, 4) - 0.5);
-      if (can < 0.012) col = mixC(col, [60, 28, 20], 0.6);
-      if (rr < 0.12 + (m - 0.5) * 0.1) col = [236, 226, 220];
+      c = mixC(c, [60, 28, 20], smooth(0.016, 0.006, can) * 0.6);
+      if (rr < 0.12 + (m - 0.5) * 0.1) c = [236, 226, 220];
     } else if (id === 'aurelia') {
       const sw = rr * 9 + nz(u * 2.5, v * 2.5, 4) * 3.2 + Math.atan2(v, u) * 0.6;
-      const b = 0.5 + 0.5 * Math.sin(sw);
-      col = mixC([196, 170, 116], [238, 220, 170], b * 0.8 + (m - 0.5) * 0.4);
+      c = mixC([196, 170, 116], [238, 220, 170], (0.5 + 0.5 * Math.sin(sw)) * 0.8 + (m - 0.5) * 0.4);
     } else if (id === 'jovus') {
       const turb = nz(u * 4 + 2, v * 4 - 3, 5);
-      const k = rr * 13 + turb * 2.6;
-      const band = 0.5 + 0.5 * Math.sin(k);
-      col = mixC([158, 112, 76], [236, 214, 178], band);
-      col = mixC(col, [120, 80, 60], smooth(0.55, 0.7, nz2(u * 9, v * 9, 3)) * 0.35);
+      c = mixC([158, 112, 76], [236, 214, 178], 0.5 + 0.5 * Math.sin(rr * 13 + turb * 2.6));
+      c = mixC(c, [120, 80, 60], smooth(0.55, 0.7, nz2(u * 9, v * 9, 3)) * 0.35);
       const sd = Math.hypot((u - spot[0]) / 0.13, (v - spot[1]) / 0.08);
-      if (sd < 1) col = mixC(col, [190, 92, 64], (1 - sd) * 0.9);
-    } else col = [128, 128, 128];
-    // limb darkening (a sphere seen from above)
+      if (sd < 1) c = mixC(c, [190, 92, 64], (1 - sd) * 0.9);
+    } else c = [128, 128, 128];
     const limb = 1 - 0.38 * Math.pow(Math.min(1, rr), 3);
-    d[i] = col[0] * limb; d[i + 1] = col[1] * limb; d[i + 2] = col[2] * limb; d[i + 3] = 255;      // the disc edge comes from the clip
+    return [c[0] * limb, c[1] * limb, c[2] * limb, land];
+  };
+  const cloud = (u, v, fine = 0) => smooth(0.5, 0.75, nz2(u * 4 + 50 + Math.sin(v * 3) * 0.6, v * 4 - 20, 5 + fine));
+  return (SAMP[id] = { col, cloud });
+}
+function texFor(id) {
+  if (TEX[id]) return TEX[id];
+  const N = id === 'terra' ? 1024 : id === 'jovus' ? 512 : 384, c = N / 2;
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data, S = samplerFor(id);
+  let lights = null, ld = null, clouds = null, cd = null;
+  if (id === 'terra') { lights = g.createImageData(N, N); ld = lights.data; clouds = g.createImageData(N, N); cd = clouds.data; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x - c) / c, v = (y - c) / c, rr = Math.hypot(u, v), i = (y * N + x) * 4;
+    if (rr > 1.06) { d[i + 3] = 0; continue; }
+    const col = S.col(u, v);
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+    if (ld && col[3] > 0.53) { const h = smooth(0.53, 0.75, col[3]); if (hash(x * 7919 + y * 104729) < 0.06 * (1 - h)) { ld[i] = 255; ld[i + 1] = 200; ld[i + 2] = 120; ld[i + 3] = 120 + hash(x + y * 31) * 135; } }
+    if (cd) { cd[i] = 250; cd[i + 1] = 252; cd[i + 2] = 255; cd[i + 3] = S.cloud(u, v) * 235; }
   }
   g.putImageData(img, 0, 0);
   const out = { cv, N };
@@ -162,6 +163,27 @@ function texFor(id) {
   if (clouds) out.clouds = toCanvas(clouds);
   TEX[id] = out;
   return out;
+}
+// A sharp patch of the visible part of a world (and of its cloud layer), re-sampled only when the view has moved on.
+const PATCH = {};
+function surfacePatch(id, layer, u0, v0, u1, v1, res) {
+  const key = id + layer, P = PATCH[key], now = performance.now();
+  const span = Math.max(u1 - u0, v1 - v0);
+  if (P && P.u0 <= u0 && P.v0 <= v0 && P.u1 >= u1 && P.v1 >= v1 && P.span < span * 2.2) return P;
+  if (P && now - P.at < 220) return P.u1 > P.u0 ? P : null;          // do not resample more than a few times a second
+  // pad the region so small moves stay inside it
+  const pad = span * 0.35; u0 -= pad; v0 -= pad; u1 += pad; v1 += pad;
+  const W = Math.max(8, Math.min(320, Math.round(res * (u1 - u0) / Math.max(u1 - u0, v1 - v0)))), H = Math.max(8, Math.min(320, Math.round(res * (v1 - v0) / Math.max(u1 - u0, v1 - v0))));
+  const cv = P && P.cv.width === W && P.cv.height === H ? P.cv : Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data, S = samplerFor(id);
+  const fine = span < 0.05 ? 3 : span < 0.2 ? 2 : 1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = u0 + (u1 - u0) * (x + 0.5) / W, v = v0 + (v1 - v0) * (y + 0.5) / H, i = (y * W + x) * 4;
+    if (layer === 'clouds') { d[i] = 250; d[i + 1] = 252; d[i + 2] = 255; d[i + 3] = S.cloud(u, v, fine) * 235; }
+    else { const c = S.col(u, v, fine); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; }
+  }
+  g.putImageData(img, 0, 0);
+  return (PATCH[key] = { cv, u0, v0, u1, v1, span: Math.max(u1 - u0, v1 - v0), at: now });
 }
 
 // ---------------------------------------------------------------- stars
@@ -299,13 +321,19 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
   }
   const [sunx, suny] = w2s(0, 0);
   let ux = sunx - sx, uy = suny - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-  // atmosphere: soft halo, brighter toward the sun
+  // atmosphere: a soft haze beyond the edge, brightest on the day side, a faint rim on the night side
   if (b.atm && rpx > 3) {
     const c = SKY[id] || [200, 200, 200];
-    const ar = rpx + Math.max(2, b.atm.h * T.scale * 1.6);
-    const g = ctx.createRadialGradient(sx, sy, rpx * 0.98, sx, sy, ar);
-    g.addColorStop(0, rgba(c, 0.32)); g.addColorStop(1, rgba(c, 0));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, ar, 0, O.TAU); ctx.fill();
+    const th = Math.max(3, Math.min(rpx * 0.05, b.atm.h * T.scale * 2.2));
+    const g = ctx.createRadialGradient(sx, sy, rpx * 0.995, sx, sy, rpx + th);
+    g.addColorStop(0, rgba(mixC(c, [255, 255, 255], 0.25), 0.42)); g.addColorStop(0.25, rgba(c, 0.22)); g.addColorStop(0.6, rgba(c, 0.07)); g.addColorStop(1, rgba(c, 0));
+    const ring = () => { ctx.beginPath(); ctx.arc(sx, sy, rpx + th, 0, O.TAU); ctx.arc(sx, sy, rpx * 0.995, 0, O.TAU, true); };
+    ctx.save(); ctx.fillStyle = g; ring(); ctx.fill();
+    // fade it out over the night side (painted over with the colour of space)
+    const ng = ctx.createLinearGradient(sx + ux * (rpx + th), sy + uy * (rpx + th), sx - ux * (rpx + th), sy - uy * (rpx + th));
+    ng.addColorStop(0.35, 'rgba(6,8,12,0)'); ng.addColorStop(0.62, 'rgba(6,8,12,0.75)'); ng.addColorStop(1, 'rgba(6,8,12,0.88)');
+    ctx.fillStyle = ng; ring(); ctx.fill();
+    ctx.restore();
   }
   if (rpx < 5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.fill();
@@ -313,12 +341,28 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     const tex = texFor(id), ra = O.rotAngle(id, UT), half = tex.N / 2;
     ctx.save(); ctx.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
     ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip();
-    const place = (img, extra = 0) => {
+    const place = (img, extra = 0, layer = null) => {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(T.rot + ra + extra + Math.PI); ctx.scale(rpx / half, -rpx / half);
-      ctx.drawImage(img, -half, -half, tex.N, tex.N); ctx.restore();
+      ctx.drawImage(img, -half, -half, tex.N, tex.N);
+      // magnified: sharpen the part of the disc that is on screen
+      if (layer && rpx / half > 1.3) {
+        const inv = ctx.getTransform().inverse(), dpr = sc_dpr;
+        let u0 = 9, v0 = 9, u1 = -9, v1 = -9;
+        for (const [qx, qy] of [[0, 0], [T.W, 0], [0, T.H], [T.W, T.H]]) {
+          const pt = inv.transformPoint(new DOMPoint(qx * dpr, qy * dpr));
+          u0 = Math.min(u0, pt.x / half); u1 = Math.max(u1, pt.x / half); v0 = Math.min(v0, pt.y / half); v1 = Math.max(v1, pt.y / half);
+        }
+        u0 = Math.max(-1.02, u0); v0 = Math.max(-1.02, v0); u1 = Math.min(1.02, u1); v1 = Math.min(1.02, v1);
+        if (u1 > u0 && v1 > v0) {
+          const P = surfacePatch(id, layer, u0, v0, u1, v1, 300);
+          if (P) ctx.drawImage(P.cv, P.u0 * half, P.v0 * half, (P.u1 - P.u0) * half, (P.v1 - P.v0) * half);
+        }
+        void dpr;
+      }
+      ctx.restore();
     };
-    place(tex.cv);
-    if (tex.clouds) { ctx.globalAlpha = 0.85; place(tex.clouds, UT * 2e-5); ctx.globalAlpha = 1; }
+    place(tex.cv, 0, 'base');
+    if (tex.clouds) { ctx.globalAlpha = 0.85; place(tex.clouds, UT * 2e-5, 'clouds'); ctx.globalAlpha = 1; }
     // night side
     const g = ctx.createLinearGradient(sx + ux * rpx, sy + uy * rpx, sx - ux * rpx, sy - uy * rpx);
     g.addColorStop(0, 'rgba(255,248,235,0.06)'); g.addColorStop(0.42, 'rgba(0,0,0,0)'); g.addColorStop(0.56, 'rgba(2,4,10,0.72)'); g.addColorStop(1, 'rgba(2,4,10,0.9)');
@@ -338,13 +382,18 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
     ctx.restore();
-    // a thin bright rim of air on the day side
+    // inside the edge: the air thickens toward the limb, a soft blue band brighter on the day side
     if (b.atm && rpx > 6) {
-      const c = SKY[id] || [200, 200, 200];
-      const rg = ctx.createLinearGradient(sx + ux * rpx, sy + uy * rpx, sx - ux * rpx, sy - uy * rpx);
-      rg.addColorStop(0, rgba(mixC(c, [255, 255, 255], 0.4), 0.85)); rg.addColorStop(0.55, rgba(c, 0.25)); rg.addColorStop(1, rgba(c, 0.05));
-      ctx.strokeStyle = rg; ctx.lineWidth = Math.max(1, Math.min(6, b.atm.h * T.scale * 0.5));
-      ctx.beginPath(); ctx.arc(sx, sy, rpx + ctx.lineWidth * 0.4, 0, O.TAU); ctx.stroke();
+      const c = SKY[id] || [200, 200, 200], th = Math.max(2, Math.min(rpx * 0.03, b.atm.h * T.scale * 1.4));
+      const lg = ctx.createRadialGradient(sx, sy, rpx - th, sx, sy, rpx);
+      lg.addColorStop(0, rgba(c, 0)); lg.addColorStop(0.7, rgba(mixC(c, [255, 255, 255], 0.2), 0.18)); lg.addColorStop(1, rgba(mixC(c, [255, 255, 255], 0.35), 0.38));
+      ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip();
+      ctx.fillStyle = lg; ctx.fillRect(sx - rpx, sy - rpx, rpx * 2, rpx * 2);
+      // and darken it again on the night side
+      const ng = ctx.createLinearGradient(sx + ux * rpx, sy + uy * rpx, sx - ux * rpx, sy - uy * rpx);
+      ng.addColorStop(0.45, 'rgba(2,4,10,0)'); ng.addColorStop(0.7, 'rgba(2,4,10,0.55)');
+      ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = ng; ctx.fillRect(sx - rpx, sy - rpx, rpx * 2, rpx * 2);
+      ctx.restore();
     }
   }
   if (showLabel && rpx < 40) bodyLabel(id, b.name, sx, sy + rpx + 14);
@@ -441,7 +490,7 @@ function drawGroundLocal(ctx, id, p, UT, sky) {
 // what stands on the ground in a close view: trees and scrub on Terra, boulders, craters and outcrops elsewhere.
 // Seeded by position on the surface, so everything stays put as the camera moves.
 const FEATURE_SKIP = [];
-let groundClip = null, groundClipBody = null, sc_active = null, sc_rate = 1;
+let groundClip = null, groundClipBody = null, sc_active = null, sc_rate = 1, sc_dpr = 1;
 function groundDetail(ctx, id, p, UT, aMid, span, day, top) {
   const b = BODIES[id], ra = O.rotAngle(id, UT);
   const near = mixC(top, [0, 0, 0], 0.35), lit = mixC(top, [255, 240, 220], 0.18 + 0.2 * day);
@@ -836,9 +885,11 @@ export function drawRocket(ctx, parts, k, opts = {}) {
           if (isBottom && n > 2) {
             cyl(ctx, -bw0 / 2, top, bw0, skirt, [42, 44, 48]);
             ctx.fillStyle = '#1a1b1e'; ctx.fillRect(-bw0 / 2, top + skirt - Math.max(0.6, k * 0.18), bw0, Math.max(0.6, k * 0.18));   // heat shield
-            const nb = d.w > 2 ? 3 : 1, nw = nb === 3 ? bw0 / 2.9 : bw0 * 0.78;
-            const order = nb === 3 ? [-1, 1, 0] : [0];                                     // the centre engine sits in front
-            for (const q of order) { ctx.save(); ctx.translate(q * nw * 0.95, 0); nozzle(ctx, nw * 0.42, nw * 0.98, top + skirt, y, fire, false); ctx.restore(); }
+            // a booster carries a cluster: we see a back row (set higher, in shadow) and a front row
+            const big = d.w > 2, nw = bw0 / (big ? 3.2 : 2.9);
+            const back = big ? [-0.5, 0.5] : [-0.55, 0.55], front = big ? [-1, 0, 1] : [0];
+            for (const q of back) { ctx.save(); ctx.translate(q * nw * 1.02, 0); nozzle(ctx, nw * 0.4, nw * 0.92, top + skirt, y - nw * 0.25, fire, false); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-nw * 0.5, top + skirt, nw, y - nw * 0.25 - top - skirt); ctx.restore(); }
+            for (const q of front) { ctx.save(); ctx.translate(q * nw * 1.02, 0); nozzle(ctx, nw * 0.42, big ? nw * 0.98 : nw * 1.15, top + skirt, y, fire, false); ctx.restore(); }
           } else {
             powerhead(ctx, w, top, top + skirt, k);
             nozzle(ctx, w * 0.36, w * 0.84, top + skirt, y, fire, false);
@@ -1211,7 +1262,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   drawClouds(ctx, UT, sky, false);
   if (sc.closeSpace && !mapMode) drawBackdrop(ctx, sc.closeSpace, UT, []);
-  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; groundClip = null;
+  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null;
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
@@ -1502,7 +1553,7 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
 export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
-const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage' };
+const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage', salvage: 'Salvage' };
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)

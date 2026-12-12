@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.8.1';
+export const VERSION = '0.8.2';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -219,7 +219,7 @@ export const MOD_TEXT = {
 };
 export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab' }, ice: { selene: 'lunarice' }, he3: { selene: 'lunarhe3' } };
 // colonisation: colonists arrive and grow up to the housing the base has; more people, more output, and the base looks it
-export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200 };
+export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200, selfBonus: 0.2, localPerTier: 3 };
 for (const w of ['rubra', 'ignis', 'jovus']) {
   const W = WORLDS[w];
   for (const m in W.mods) {

@@ -125,7 +125,7 @@ export function baseOutput(v, fx = (G.R && G.R.fx) || {}) {
     boost += d.boost || 0;
   }
   const lunarFx = v.body === 'selene' ? (fx.lunar || 0) : 0;
-  const mul = (1 + boost) * (1 + lunarFx) * (1 + colonyPop(v) * COLONY.perPop);
+  const mul = (1 + boost) * (1 + lunarFx) * (1 + colonyPop(v) * COLONY.perPop) * (colonyTier(v) >= 2 ? 1 + COLONY.selfBonus : 1);
   for (const k in out) out[k] *= mul;
   return out;
 }
@@ -134,6 +134,22 @@ export const colonyCap = v => { const W = WORLDS[v.body]; return W ? (v.base ? v
 export const colonyPop = v => (v.base && v.base.pop) || 0;
 export function colonyTier(v) { const p = colonyPop(v); let t = 0; COLONY.tiers.forEach(([n], i) => { if (p >= n) t = i; }); return t; }
 export const tierName = i => COLONY.tiers[i][1];
+// a colony that has grown big enough builds for itself: modules made on site, no launch needed
+const SELENE_IDS = { mine: 'lmine', hab: 'lhab', ice: 'lice', lab: 'llab', he3: 'lhe3' };
+export const modulePayload = (world, mod) => world === 'selene' ? SELENE_IDS[mod] : `${world}_${mod}`;
+export const localLeft = v => Math.max(0, (colonyTier(v) - 1) * COLONY.localPerTier - ((v.base && v.base.local) || 0));
+export function localOptions(v) {
+  const W = WORLDS[v.body]; if (!W || colonyTier(v) < 2) return [];
+  return Object.keys(W.mods).filter(m => m !== 'hub').map(m => {
+    const id = modulePayload(v.body, m); if (!id || !PAYLOADS[id]) return null;
+    const rk = rocketFor(id, W.dest), c = rk ? launchCost(rk, id) : { metal: PARTS[id].cost * 20 };
+    return { mod: m, id, cost: { metal: Math.round(c.metal || 0), fuel: Math.round(c.fuel || 0), he3: m === 'he3' || m === 'skimmer' ? 10 : 0 }, ok: payloadUnlocked(id) };
+  }).filter(Boolean);
+}
+export function buildLocal(v, opt) {
+  if (!localLeft(v) || !canAfford(opt.cost)) return false;
+  pay(opt.cost); v.base.modules.push(opt.mod); v.base.local = (v.base.local || 0) + 1; recalc(); save(); return true;
+}
 // colonists arrive slowly and grow toward the housing the base has (per real hour)
 function growColonies(dt) {
   for (const v of G.S.vessels) {

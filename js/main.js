@@ -322,6 +322,7 @@ function simulate(realDt) {
     }
     S.ut += gameDt;
   }
+  App.rate = (App.rate || 1) * 0.85 + 0.15 * (gameDt / Math.max(1e-3, realDt));
   // coasting above the atmosphere goes back "on rails"
   for (const x of ships) {
     if (St.byId(x.id) && x.mode === 'flight' && x.throttle === 0 && !x.landing) {
@@ -473,8 +474,8 @@ function frame(now) {
   } else if (App.tab === 'flight') {
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
-      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, survey: G.S.survey.runs }, selModule: App.selModule,
-      nodePred: null, target: null, approach: null, realDt,
+      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
+      nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
     });
   }
 }

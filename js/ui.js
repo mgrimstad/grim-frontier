@@ -410,7 +410,7 @@ function assetPanel(v) {
   const sel = App.selModule && App.selModule.id === v.id ? App.selModule.idx : -1;
   const nMods = v.station ? v.station.modules.length : v.base ? v.base.modules.length : 0;
   const nOut = nMods;
-  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}`, p => {
+  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}|${v.kind === "outpost" ? St.colonyTier(v) + "|" + St.localLeft(v) + "|" + Math.floor(Date.now() / 4000) : ""}`, p => {
     const isBase = v.kind === 'outpost';
     const W = isBase && WORLDS[v.body];
     const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `${W && W.where === 'orbit' ? 'Orbital base' : 'Surface base'} · ${nOut} module${nOut > 1 ? 's' : ''}`;
@@ -430,6 +430,22 @@ function assetPanel(v) {
       if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
       else p.appendChild(el('p', 'tip', isBase ? `Tap a module to inspect it. Colonists move in over time, up to the room your habitats give them. More people, more output.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
     }
+    if (isBase && St.colonyTier(v) >= 2) {
+      // self-sufficient colonies build on site
+      const left = St.localLeft(v);
+      p.appendChild(el('h4', 'sub', `Build on site <span>${left ? `${left} left at this size` : 'grow the colony for more'}</span>`));
+      const grid = el('div', 'chips local');
+      for (const o of St.localOptions(v)) {
+        if (!o.ok) continue;
+        const can = left > 0 && St.canAfford(o.cost);
+        const b = btn(`${MOD_NAMES[o.mod]}<small>${fmtCost(o.cost)}</small>`, 'chip' + (can ? '' : ' ghost'), () => {
+          if (!St.buildLocal(v, o)) { sfx.no(); return; }
+          sfx.goal(); buzz(20); toast(`${MOD_NAMES[o.mod]} built at the ${WORLDS[v.body].name}`, 'good'); invalidatePanel();
+        });
+        b.disabled = !can; grid.appendChild(b);
+      }
+      p.appendChild(grid);
+    }
     const row = el('div', 'row2');
     row.appendChild(btn('Fleet', 'ghost', openVessels));
     row.appendChild(btn('Launch more', '', () => setTab('launch')));
@@ -443,6 +459,7 @@ function assetPanel(v) {
         if (o.fuel) h += stat('Fuel', `+${fmt(o.fuel * 60 * (1 + fx.fuel))} t/min`);
         if (o.sci) h += stat('Science', perHour(o.sci * (1 + (fx.space || 0))));
         if (o.he3) h += stat('He-3', perHour(o.he3));
+        if (ti >= 2) h += stat('Self-sufficient', `+${Math.round(COLONY.selfBonus * 100)}%`);
         h += stat('Colonists', `${Math.floor(pop)} / ${cap}`);
         st.innerHTML = h;
         const next = COLONY.tiers[ti + 1];
@@ -855,7 +872,7 @@ export function showHelp() {
     <li><b>Flight.</b> Every mission flies itself. Press STAGE when a stage burns out (until you research the Flight Computer). Once a rocket reaches orbit the pad is free for the next launch.</li>
     <li><b>Spent stages.</b> They deorbit after delivering. On Terra the wreckage becomes scrap for a Salvage Yard; with Stage Recovery they land for reuse. Elsewhere, your satellites study the impact.</li>
     <li><b>Space.</b> Satellites earn science, comm satellites boost the base, and stations host labs. Satellites at the same world overlap, so spread out.</li>
-    <li><b>Colonies.</b> Each world gets one base that grows module by module. Colonists move in over time, up to the room your habitats give them; a bigger colony makes more. Outposts become settlements, colonies and cities.</li>
+    <li><b>Colonies.</b> Each world gets one base that grows module by module. Once a base reaches Colony size it is self-sufficient: it makes 20% more and can build modules on site, without a launch. Colonists move in over time, up to the room your habitats give them; a bigger colony makes more. Outposts become settlements, colonies and cities.</li>
     <li><b>Helium-3.</b> Terra runs out of road: the top research and upgrades need He-3, which only comes from Selene and beyond. Scout a world with a satellite before you found a base there.</li>
     <li><b>Research.</b> Programs open new rockets and worlds; upgrades multiply production.</li>
   </ol>`, [{ label: 'Got it' }]);

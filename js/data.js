@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -62,7 +62,7 @@ export const ROCKETS = {
   workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], pad: 2, tech: 'heavy',
                 desc: 'Heavy two-stage launcher. Station modules, Selene, and the near planets.', dests: { leo: 3.2, station: 3.2, selene: 3.2, selene_surface: 3.2, rubra: 0.8, aurelia: 0.8 } },
   voyager:    { name: 'Voyager', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'tank_l', 'eng_titan'], pad: 3, tech: 'nuclear', ascentAlt: 110e3,
-                desc: 'Nuclear upper stage. Reaches every world in the system.', dests: { rubra: 0.8, aurelia: 0.8, ignis: 0.8, jovus: 0.8 } },
+                desc: 'Nuclear upper stage. Reaches every world in the system.', dests: { rubra: 0.8, ignis: 0.8, jovus: 0.8 } },
 };
 export const ROCKET_ORDER = ['pathfinder', 'workhorse', 'voyager'];
 export const DESTS = {
@@ -91,16 +91,20 @@ export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab',
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
-export const PAD = { cost: [0, 150, 3000, 150000, 1500000], max: 5 };
+export const PAD = { cost: [0, 150, 3000, 200000, 1500000], max: 5 };
 export const HANGAR = { cost: [0, 300, 3000, 30000, 300000], max: 5, disc: 0.08 };
-export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, lab: 1.8, solar: 1.7, store: 1.6 };
+export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, lab: 1.8, solar: 1.7, store: 1.6, salvage: 1.7 };
 export const BUILDINGS = {
   mine:  { name: 'Metal Mine', cost: 30, grow: 1.55, desc: 'Digs metal for rockets and buildings.' },
   fuel:  { name: 'Fuel Plant', cost: 40, grow: 1.55, desc: 'Produces rocket fuel. Uses power.' },
   solar: { name: 'Solar Farm', cost: 25, grow: 1.5, desc: 'Generates power for the base.' },
   lab:   { name: 'Research Lab', cost: 80, grow: 1.6, desc: 'Generates science. Uses power.' },
   store: { name: 'Storage Yard', cost: 50, grow: 1.5, desc: 'Raises how much metal and fuel you can hold.' },
+  salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from crashed rocket stages and turn it into metal.' },
 };
+// each plot takes one specific building (plots 9-12 are found by observatory surveys)
+export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'lab', 'store', 'mine', 'fuel', 'salvage', 'lab', 'mine', 'solar', 'lab'];
+export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
 export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'lab', 'store'];
 // output doubles at levels 10, 25 and 50
 const mult = L => L * (L >= 10 ? 2 : 1) * (L >= 25 ? 2 : 1) * (L >= 50 ? 2 : 1);
@@ -111,6 +115,7 @@ export function bstats(type, L) {
     case 'fuel':  return { fuel: 0.03 * m, power: -2 * L };
     case 'solar': return { power: 4 * m };
     case 'lab':   return { science: 0.02 * m, power: -2 * L };
+    case 'salvage': return { haul: 0.15 * m, power: -1 * L };
     case 'store': { const k = (Math.pow(1.45, L) - 1) / 0.45; return { metalCap: 400 * k, fuelCap: 40 * k }; }
   }
   return {};
@@ -118,29 +123,53 @@ export function bstats(type, L) {
 export const BASE_CAP = { metal: 300, fuel: 30 };
 export const PLOTS = 8;
 
+// ---------------------------------------------------------------- observatory: slow surveys that run in real time
+// One project at a time (two from level 3). Each finishes on the wall clock, even while the app is closed,
+// and leaves a permanent perk. Higher levels work faster.
+export const OBS = { cost: [0, 300, 3000, 30000, 300000], max: 5, speed: 0.15, twoAt: 3 };
+const H = 3600;
+export const PROJECTS = [
+  { id: 'ridge',   name: 'Survey the east ridge', time: 150, cost: { metal: 25 }, fx: { plots: 1 }, text: 'Flat ground for one more building plot.' },
+  { id: 'ore1',    name: 'Prospect for ore', time: 600, cost: { science: 10 }, fx: { metal: 0.1 }, text: '+10% metal from mines.' },
+  { id: 'upper',   name: 'Upper-air soundings', time: 900, cost: { science: 20 }, fx: { sounding: 1 }, text: 'Sounding rockets return twice the science.' },
+  { id: 'selene',  name: 'Map Selene', time: 0.5 * H, cost: { science: 60 }, fx: { world: 'selene' }, text: 'Finds a lunar anomaly: +50% satellite science at Selene.' },
+  { id: 'aquifer', name: 'Find an aquifer', time: 1 * H, cost: { science: 150 }, fx: { fuel: 0.15 }, text: '+15% fuel. Water makes propellant.' },
+  { id: 'valley',  name: 'Survey the north valley', time: 1.5 * H, cost: { metal: 600 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+  { id: 'sky1',    name: 'Catalogue the night sky', time: 2 * H, cost: { science: 500 }, fx: { lab: 0.15 }, text: '+15% science from research labs.' },
+  { id: 'rubra',   name: 'Map Rubra', time: 3 * H, cost: { science: 2000 }, fx: { world: 'rubra' }, text: 'Finds ancient riverbeds: +50% satellite science at Rubra.' },
+  { id: 'aurelia', name: 'Radar-map Aurelia', time: 3 * H, cost: { science: 2500 }, fx: { world: 'aurelia' }, text: 'Sees through the clouds: +50% satellite science at Aurelia.' },
+  { id: 'deep',    name: 'Deep crust scan', time: 4 * H, cost: { science: 6000 }, fx: { metal: 0.2 }, text: '+20% metal from mines and outposts.' },
+  { id: 'coast',   name: 'Survey the coast', time: 5 * H, cost: { metal: 20000 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+  { id: 'ignis',   name: 'Map Ignis', time: 6 * H, cost: { science: 20000 }, fx: { world: 'ignis' }, text: 'Finds polar ice in the shadows: +50% satellite science at Ignis.' },
+  { id: 'jovus',   name: 'Study the Jovus storm', time: 8 * H, cost: { science: 60000 }, fx: { world: 'jovus' }, text: '+50% satellite science at Jovus.' },
+  { id: 'comet',   name: 'Track a comet', time: 10 * H, cost: { science: 100000 }, fx: { science: 400000 }, text: 'A once-in-a-lifetime pass: +400K science when done.' },
+  { id: 'islands', name: 'Survey the islands', time: 12 * H, cost: { metal: 1000000 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+];
+
 // ---------------------------------------------------------------- research
 // Programs unlock rockets/payloads/destinations; upgrades multiply production.
 export const TECH = [
+  { id: 'autostage', g: 'program', name: 'Flight Computer', cost: 120, req: [], unlocks: 'Rockets drop their spent stages by themselves. No more pressing STAGE.' },
   { id: 'comms',   g: 'program', name: 'Communications', cost: 20, req: [], unlocks: 'Comm Satellite. Each one in Terra orbit adds +4% to base production (up to 10).' },
   { id: 'heavy',   g: 'program', name: 'Heavy Rocketry', cost: 80, req: [], unlocks: 'Workhorse heavy launcher (needs Launch Pad Lv 2).' },
   { id: 'orbital', g: 'program', name: 'Orbital Construction', cost: 1500, req: ['heavy'], unlocks: 'Station Core, Lab and Habitat modules.' },
   { id: 'science', g: 'program', name: 'Advanced Sensors', cost: 800, req: ['comms'], unlocks: 'Science Satellite: 3x the science of a survey satellite.' },
   { id: 'lunar',   g: 'program', name: 'Lunar Mining', cost: 5000, req: ['heavy'], unlocks: 'Lunar Outpost: mines metal and ice on Selene.' },
   { id: 'interplanetary', g: 'program', name: 'Interplanetary Flight', cost: 25000, req: ['lunar', 'science'], unlocks: 'Workhorse missions to Aurelia and Rubra.' },
-  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 250000, req: ['interplanetary'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus.' },
+  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, req: ['interplanetary'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus.' },
   { id: 'drills1', g: 'upgrade', name: 'Automated Drills', cost: 40, req: [], fx: { metal: 0.25 }, unlocks: '+25% metal from mines.' },
   { id: 'refine1', g: 'upgrade', name: 'Cryogenic Refining', cost: 80, req: [], fx: { fuel: 0.25 }, unlocks: '+25% fuel from fuel plants.' },
   { id: 'labs1',   g: 'upgrade', name: 'Lab Automation', cost: 100, req: [], fx: { lab: 0.25 }, unlocks: '+25% science from labs.' },
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 2000, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
-  { id: 'reuse1',  g: 'upgrade', name: 'Reusable Boosters', cost: 6000, req: ['heavy'], fx: { rocket: 0.15 }, unlocks: 'Rockets cost 15% less metal.' },
+  { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
   { id: 'drills2', g: 'upgrade', name: 'Deep Core Drilling', cost: 15000, req: ['drills1', 'lunar'], fx: { metal: 0.5 }, unlocks: '+50% metal from mines and outposts.' },
   { id: 'refine2', g: 'upgrade', name: 'Catalytic Cracking', cost: 30000, req: ['refine1'], fx: { fuel: 0.5 }, unlocks: '+50% fuel.' },
   { id: 'store2',  g: 'upgrade', name: 'Orbital Warehousing', cost: 40000, req: ['store1', 'orbital'], fx: { store: 2 }, unlocks: 'Triples storage.' },
   { id: 'labs2',   g: 'upgrade', name: 'Quantum Computing', cost: 60000, req: ['labs1'], fx: { lab: 0.5 }, unlocks: '+50% science from labs.' },
   { id: 'data2',   g: 'upgrade', name: 'Laser Relays', cost: 300000, req: ['data1', 'interplanetary'], fx: { space: 0.5 }, unlocks: '+50% science from satellites and stations.' },
-  { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 400000, req: ['reuse1'], fx: { rocket: 0.15 }, unlocks: 'Rockets cost another 15% less.' },
-  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 1000000, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
+  { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 400000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the rocket\'s metal.' },
+  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 1500000, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
 ];
 
 // ---------------------------------------------------------------- space income

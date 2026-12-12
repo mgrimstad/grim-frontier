@@ -1,13 +1,13 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
 import { G } from './state.js';
 import { App } from './app.js';
 import { drawRocket, partsHeight, fmtDist, ping } from './render.js';
-import { sfx, audio, initAudio } from './audio.js';
+import { sfx, audio, initAudio, music } from './audio.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -180,10 +180,11 @@ function head(p, title, sub, onClose) {
 // ---- base
 function basePanel() {
   const S = G.S, i = App.baseSel;
-  const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i >= 2 ? S.plots[i - 2] : undefined;
-  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}`, p => {
+  const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i >= 3 ? S.plots[i - 3] : undefined;
+  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}`, p => {
     if (i < 0) return overview(p);
-    if (!slot) return buildMenu(p, i - 2);
+    if (i === 2) return observatory(p);
+    if (!slot) return buildMenu(p, i - 3);
     buildingCard(p, i, slot);
   });
 }
@@ -199,7 +200,8 @@ function overview(p) {
       row('Fuel', `${fmt(R.fuel * 60)} t/min`, 'tot') +
       row('Science', perHour(R.science), 'tot') + row('Research labs', perHour(src.science.labs)) +
       (src.science.satellites ? row('Satellites', perHour(src.science.satellites)) : '') + (src.science.station ? row('Station', perHour(src.science.station)) : '') +
-      (R.comms ? row('Comm network bonus', `+${Math.round((R.bonus - 1) * 100)}%`, 'tot') : '');
+      (R.comms ? row('Comm network bonus', `+${Math.round((R.bonus - 1) * 100)}%`, 'tot') : '') +
+      (G.S.wrecks.length ? row('Wreck scrap', R.haulCap > 0 ? `${fmt(R.scrap)} · hauling ${perMin(R.haulCap)}` : `${fmt(R.scrap)} · needs a Salvage Yard`, 'tot') : '');
   });
 }
 function effLine(type, L) {
@@ -209,25 +211,73 @@ function effLine(type, L) {
   if (type === 'solar') return `+${fmt(s.power)} power`;
   if (type === 'lab') return `+${perHour(s.science * G.R.bonus * (1 + fx.lab))} science`;
   if (type === 'store') return `${fmt(s.metalCap * (1 + fx.store))} metal · ${fmt(s.fuelCap * (1 + fx.store))} t fuel`;
+  if (type === 'salvage') return `hauls ${perMin(s.haul * G.R.eff)} scrap`;
   return '';
 }
 function buildMenu(p, plot) {
-  head(p, 'Empty plot', 'build', () => { App.baseSel = -1; });
-  const grid = el('div', 'cards'); p.appendChild(grid);
-  for (const type of BUILD_ORDER) {
-    const B = BUILDINGS[type];
-    const b = el('button', 'card', `<div class="ct">${B.name}</div><div class="cd">${B.desc}</div><div class="cc"></div>`);
-    const cc = b.querySelector('.cc');
-    b.addEventListener('click', () => {
-      const c = St.buildCost(type);
-      if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
-      St.pay(c); G.S.plots[plot] = { b: type, l: 1 }; St.recalc(); St.save(); sfx.build(); buzz(15);
-      App.flash = { i: plot + 2, t: performance.now() };
-      invalidatePanel();
+  const type = St.plotType(plot), B = BUILDINGS[type];
+  head(p, 'Empty plot', `zoned for ${B.name}`, () => { App.baseSel = -1; });
+  p.appendChild(el('p', 'tip', B.desc));
+  const st = el('div', 'stats'); p.appendChild(st);
+  const b = btn(`Build ${B.name}<small></small>`, '', () => {
+    const c = St.buildCost(type);
+    if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
+    St.pay(c); G.S.plots[plot] = { b: type, l: 1 }; St.recalc(); St.save(); sfx.build(); buzz(15);
+    App.flash = { i: plot + 3, t: performance.now() };
+    invalidatePanel();
+  });
+  p.appendChild(b);
+  const note = el('div', 'note'); p.appendChild(note);
+  updaters.push(() => {
+    const c = St.buildCost(type), s2 = bstats(type, 1);
+    st.innerHTML = `<div class="stat wide">Output<b>${effLine(type, 1)}</b></div>` + (s2.power < 0 ? `<div class="stat wide">Power use<b>${-s2.power}</b></div>` : '');
+    b.querySelector('small').textContent = fmtCost(c);
+    b.disabled = !St.canAfford(c); note.textContent = why(c) || '';
+  });
+}
+// ---- observatory: slow surveys on the wall clock
+function observatory(p) {
+  const S = G.S;
+  head(p, 'Observatory', `Level ${S.obs}`, () => { App.baseSel = -1; });
+  const runBox = el('div', 'runs'); p.appendChild(runBox);
+  const list = el('div', 'plist'); p.appendChild(list);
+  const runs = S.survey.runs.map(r => {
+    const P = PROJECTS.find(x => x.id === r.id);
+    const row = el('div', 'run', `<div><b>${P.name}</b><small>${P.text}</small></div><span class="rt"></span><div class="progress"><i></i></div>`);
+    if (S.dev) { const f = btn('Finish', 'sm ghost', () => { r.end = Date.now(); }); row.appendChild(f); }
+    runBox.appendChild(row); return { r, row };
+  });
+  if (!runs.length) runBox.appendChild(el('p', 'tip', 'Pick a survey. It runs on its own, even with the app closed.'));
+  const slots = St.surveySlots();
+  for (const P of St.surveyList(4)) {
+    const c = el('div', 'tech open', `<div><b>${P.name}</b><small>${P.text}</small><small class="req">${fmtT(St.surveyTime(P))}</small></div>`);
+    const b = btn(`${fmtCost(P.cost)}<small>start</small>`, '', () => {
+      if (S.survey.runs.length >= slots) { sfx.no(); toast(slots > 1 ? 'Both telescopes are busy' : 'The telescope is busy'); return; }
+      if (!St.canAfford(P.cost)) { sfx.no(); toast(why(P.cost)); return; }
+      St.startSurvey(P); St.save(); sfx.build(); buzz(12); invalidatePanel();
     });
-    grid.appendChild(b);
-    updaters.push(() => { const c = St.buildCost(type); cc.innerHTML = `${fmtCost(c)}<br>${effLine(type, 1)}`; b.classList.toggle('dim', !St.canAfford(c)); });
+    c.appendChild(b); list.appendChild(c);
+    updaters.push(() => { const ok = S.survey.runs.length < slots && St.canAfford(P.cost); b.disabled = !ok; c.classList.toggle('dim', !ok); });
   }
+  if (!St.surveyList(1).length && !runs.length) list.appendChild(el('p', 'tip', 'Every survey is complete.'));
+  const max = OBS.max;
+  const up = btn('Upgrade<small></small>', 'ghost', () => {
+    const c = { metal: OBS.cost[S.obs] };
+    if (S.obs >= max || !St.canAfford(c)) { sfx.no(); return; }
+    St.pay(c); S.obs++; St.save(); sfx.build(); App.flash = { i: 2, t: performance.now() }; invalidatePanel();
+  });
+  p.appendChild(el('p', 'tip', `Each level makes surveys ${Math.round(OBS.speed * 100)}% faster. Level ${OBS.twoAt} adds a second telescope.`));
+  p.appendChild(up);
+  updaters.push(() => {
+    const now = Date.now();
+    for (const { r, row } of runs) {
+      const f = Math.min(1, (now - r.start) / (r.end - r.start));
+      row.querySelector('.progress i').style.width = `${f * 100}%`;
+      row.querySelector('.rt').textContent = fmtT(Math.max(0, (r.end - now) / 1000));
+    }
+    if (S.obs >= max) { up.disabled = true; up.querySelector('small').textContent = 'max level'; return; }
+    const c = { metal: OBS.cost[S.obs] }; up.querySelector('small').textContent = fmtCost(c); up.disabled = !St.canAfford(c);
+  });
 }
 function buildingCard(p, i, slot) {
   const S = G.S, type = slot.b;
@@ -243,7 +293,7 @@ function buildingCard(p, i, slot) {
     if (slot.l >= max) return;
     if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
     St.pay(c);
-    if (type === 'pad') S.pad++; else if (type === 'hangar') S.hangar++; else S.plots[i - 2].l++;
+    if (type === 'pad') S.pad++; else if (type === 'hangar') S.hangar++; else S.plots[i - 3].l++;
     St.recalc(); St.save(); sfx.build(); buzz(15);
     App.flash = { i, t: performance.now() };
     invalidatePanel();
@@ -295,14 +345,14 @@ function fleetPanel(p) {
 function missionPanel(v) {
   const m = v.mission;
   setPanel(`flight|mission|${v.id}|${m.step === 'failed'}`, p => {
-    const pay = v.payload ? PARTS[v.payload].name : 'Sounding flight';
+    const pay = v.cargo ? PARTS[v.cargo].name : 'Sounding flight';
     head(p, `${pay} → ${DESTS[m.dest].short}`, v.name);
     if (m.step === 'failed') {
       p.appendChild(el('p', 'tip warn', `Mission failed: ${m.why || 'unknown'}.`));
       p.appendChild(btn('Scrap rocket', 'ghost', () => { St.removeVessel(v); St.save(); invalidatePanel(); }));
       return;
     }
-    const steps = V.missionSteps(m.dest);
+    const steps = V.missionSteps(m.dest, v.recover);
     const tl = el('div', 'tl'); p.appendChild(tl);
     const rows = steps.map(([, label]) => { const r = el('div', 'tls', `<i></i><span>${label}</span><small></small>`); tl.appendChild(r); return r; });
     p.appendChild(el('p', 'tip', 'Fully automatic. ◀ ▶ at the top changes the time speed.'));
@@ -326,11 +376,15 @@ function missionDetail(v, UT) {
   if (v.auto === 'circ') { if (!v.burning) return `in ${fmtT(v.circ.t - V.burnTime(v, v.circ.dv) / 2 - UT)}`; return i.escape ? 'braking' : `Pe ${fmtDist(i.pe)}`; }
   if (v.auto === 'node') return v.burning ? `${fmtV(V.burnRemaining(v))} left` : `in ${fmtT(v.node ? v.node.t - V.burnTime(v, Math.hypot(v.node.pro, v.node.rad)) / 2 - UT : 0)}`;
   if (m.step === 'window') return `in ${fmtT(m.windowT - UT)}`;
+  if (m.step === 'return' || m.step === 'return_burn') return 'deorbit burn';
+  if (m.step === 'return_coast') return v.pred && v.pred[0] && v.pred[0].end === 'hit' ? `entry in ${fmtT(v.pred[0].t1 - UT)}` : '';
+  if (m.step === 'reentry') return v.landing ? 'landing burn' : fmtDist(alt);
   if (m.step === 'transfer_plan' || m.step === 'correct_plan') return 'computing';
   if (m.step === 'coast' && v.pred && v.pred[0] && v.pred[0].end) return fmtT(v.pred[0].t1 - UT);
   return '';
 }
 function shipPanel(v) {
+  if (v.landedHome) return setPanel(`flight|home|${v.id}`, p => { head(p, v.name, 'Recovered'); p.appendChild(el('p', 'tip', 'Back on the ground. Crews are already hauling it in for refurbishment.')); });
   setPanel(`flight|ship|${v.id}`, p => {
     head(p, v.name, BODIES[v.body].name);
     p.appendChild(el('p', 'tip', 'This rocket has no mission. Scrap it to clear it from the fleet.'));
@@ -368,7 +422,13 @@ export function updateHUD() {
   $('hud-warp').textContent = (App.warpTo ? '» ' : '') + St.WARPS[G.S.warp] + '×';
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
   $('hud-cam').style.visibility = v && v.kind === 'ship' ? 'visible' : 'hidden';
-  const tel = $('hud-tel');
+  const tel = $('hud-tel'), cnt = $('hud-count'), stg = $('hud-stage');
+  const ready = !!(v && v.stageReady);
+  if (stg.hidden === ready) stg.hidden = !ready;
+  const m = v && v.mission;
+  const left = m && m.step === 'launch' && m.t0 != null ? m.t0 - UT : -1;
+  const ctext = left > 0 ? `T−${Math.ceil(left)}` : '';
+  cnt.hidden = !(left > 0); if (cnt.textContent !== ctext) cnt.textContent = ctext;
   if (!v || v.kind !== 'ship') { if (tel.innerHTML) tel.innerHTML = ''; return; }
   const B = BODIES[v.body], i = V.orbitInfo(v, UT), alt = V.altitude(v, UT), s = V.vState(v, UT);
   const speed = alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
@@ -464,12 +524,12 @@ export function renderLaunch(page) {
   page.appendChild(el('div', 'pg-head', `<h2>Launch</h2><span>Pad ${S.pad} · Hall ${S.hangar}</span>`));
   const flying = St.flying();
   if (flying) {
-    const f = el('button', 'banner', `<span class="dotlive"></span><span><b>${flying.name}</b> is flying · tap to watch</span>`);
+    const f = el('button', 'banner', `<span class="dotlive"></span><span><b>${flying.name}</b> is climbing to orbit · the pad frees up once it's there</span>`);
     f.addEventListener('click', () => { S.active = flying.id; setTab('flight'); });
     page.appendChild(f);
   }
   const sc = St.launchCost('sounding', null);
-  const snd = el('div', 'quick', `<div><b>Sounding rocket</b><small>Quick hop to space · +${SOUNDING_SCI} science · ${fmtCost(sc)}</small></div>`);
+  const snd = el('div', 'quick', `<div><b>Sounding rocket</b><small>Quick hop to space · +${St.soundingSci()} science · ${fmtCost(sc)}</small></div>`);
   const sb = btn('Fly', 'sm', () => doLaunch('sounding', null, 'sub'));
   sb.disabled = !St.canAfford(sc) || !!flying;
   snd.appendChild(sb); page.appendChild(snd);
@@ -522,7 +582,7 @@ export function renderLaunch(page) {
     });
     if (!St.rocketUnlocked(rk)) reason = reason || (R.tech && !St.hasTech(R.tech) ? `Research ${TECH.find(t => t.id === R.tech).name}` : `Upgrade the Launch Pad to level ${R.pad}`);
   }
-  if (flying && !reason) reason = `${flying.name} is still flying`;
+  if (flying && !reason) reason = `Wait for ${flying.name} to reach orbit`;
   const cost = rk ? St.launchCost(rk, pay) : { metal: 0, fuel: 0 };
   const bar = el('div', 'lbar'); page.appendChild(bar);
   const w = !reason ? why(cost) : '';
@@ -536,15 +596,18 @@ function doLaunch(rk, pay, dest) {
   if (!St.canAfford(cost) || St.flying()) { sfx.no(); return; }
   St.pay(cost);
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
-  v.payload = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
-  S.vessels.push(v); S.active = v.id; S.stats.launches++;
+  v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
+  v.autostage = St.hasTech('autostage'); v.fairing = !!pay;
+  v.recover = St.hasTech('reuse1') && DESTS[dest].body === HOME;
+  v.rocketCost = St.rocketMetal(rk);
+  S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
-  setTab('flight'); setCamMode('close'); App.cam.closeMul = 1;
+  setTab('flight'); setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; App.cam.autoMap = false;
 }
 // the mission autopilot reached the end of its profile
 export function finishMission(v, how) {
   const S = G.S, UT = S.ut;
-  if (how === 'sounding') { St.gain('science', SOUNDING_SCI); toast(`Reached space · +${SOUNDING_SCI} science`, 'good'); return; }
+  if (how === 'sounding') { const n = St.soundingSci(); St.gain('science', n); toast(`Reached space · +${n} science`, 'good'); return; }
   if (how === 'recover') { S.stats.sounding++; St.removeVessel(v); toast('Sounding rocket recovered'); St.save(); invalidatePanel(); return; }
   let asset = null;
   if (how === 'deploy') {
@@ -560,13 +623,63 @@ export function finishMission(v, how) {
     asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT));
     S.vessels.push(asset); S.stats.outposts++;
   }
-  St.removeVessel(v);
   S.stats.missions++;
-  if (asset) { S.active = asset.id; ping(asset.id); }
+  // the spent stage stays behind and clears the orbit (or flies home); the payload is now its own asset
+  const stays = (how === 'deploy' || how === 'dock') && v.parts.some(p => PARTS[p.id].thrust);
+  if (stays) {
+    const pi = V.payloadIndex(v); if (pi >= 0 && how === 'dock') v.parts.splice(pi, 1);
+    v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
+    v.mission.step = 'return'; v.mission.wait = UT + 3;
+    if (asset) ping(asset.id);
+  } else {
+    const was = S.active === v.id;
+    St.removeVessel(v);
+    if (asset) { if (was) S.active = asset.id; ping(asset.id); }
+  }
   St.recalc(); St.save(); sfx.goal(); buzz(30);
   const what = how === 'land' ? 'is mining' : how === 'dock' ? 'has a new module' : 'is operating';
   toast(asset ? `${asset.name} ${what}` : 'Mission complete', 'good');
   invalidatePanel();
+}
+
+export function surveyDone(p) {
+  toast(`Survey complete: ${p.name}${p.fx.plots ? ' · new building plot' : ''}`, 'good');
+  if (App.tab === 'base') { if (p.fx.plots) App.flash = { i: G.S.plots.length + 2, t: performance.now() }; else App.flash = { i: 2, t: performance.now() }; }
+  invalidatePanel();
+}
+// the spent stage finished its trip: landed for reuse, burned up, or hit an airless world
+export function stageReturned(v, how) {
+  const S = G.S, wasActive = S.active === v.id;
+  if (!St.byId(v.id)) return;
+  v.mission.step = 'done';
+  if (how === 'recovered') {
+    const refund = Math.round((v.rocketCost || 0) * ((G.R.fx && G.R.fx.recover) || 0));
+    if (refund > 0) St.gain('metal', refund);
+    S.stats.recovered = (S.stats.recovered || 0) + 1;
+    App.recoverPing = performance.now(); v.landedHome = true;
+    toast(refund > 0 ? `Stage landed · +${fmt(refund)} metal recovered` : 'Stage landed', 'good'); sfx.done && sfx.done();
+  } else if (v.body === HOME) {
+    // it breaks up, but the pieces come down downrange: a wreck site for the salvage crews
+    const scrap = Math.round((v.rocketCost || 40) * SCRAP_SHARE);
+    const s = V.vState(v, G.S.ut);
+    S.wrecks.push({ surf: O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, G.S.ut) + 0.004 + Math.random() * 0.01), scrap, max: scrap });
+    St.recalc();
+    toast(G.R.haulCap > 0 ? `Stage came down downrange · ${fmt(scrap)} scrap for the salvage crews` : `Stage came down downrange · ${fmt(scrap)} scrap (a Salvage Yard can haul it in)`);
+  } else {
+    // entry or impact data at another world: the instruments already out there study it
+    const sci = Math.max(10, Math.round(G.R.science * 900 * (BODIES[v.body].sci || 1) / 3));
+    St.gain('science', sci);
+    toast(how === 'impact' ? `Impact plume on ${BODIES[v.body].name} studied · +${fmt(sci)} science` : `Entry data from ${BODIES[v.body].name}'s air · +${fmt(sci)} science`, 'good');
+  }
+  const next = v.assetId && St.byId(v.assetId) ? v.assetId : null;
+  const finish = () => {
+    if (!St.byId(v.id)) return;
+    St.removeVessel(v);
+    if (wasActive && G.S.active == null && next) { G.S.active = next; setCamMode('map'); }
+    St.recalc(); St.save(); invalidatePanel();
+  };
+  // let a landed stage stand on the ground for a moment
+  if (how === 'recovered' && wasActive && v.mode === 'landed') setTimeout(finish, 2600); else finish();
 }
 
 // ---------------------------------------------------------------- RESEARCH
@@ -582,11 +695,11 @@ function renderTech(page) {
       const c = el('div', 'tech ' + st, `<div><b>${t.name}</b><small>${t.unlocks}</small>${st === 'locked' ? `<small class="req">After ${t.req.filter(r => !S.tech[r]).map(r => TECH.find(x => x.id === r).name).join(' and ')}</small>` : ''}</div>`);
       if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
       else {
-        const can = st === 'open' && S.res.science >= t.cost;
+        const can = st === 'open' && St.canAfford({ science: t.cost });
         const eta = st === 'open' && !can && G.R.science > 0 ? fmtT((t.cost - S.res.science) / G.R.science) : 'science';
         const b = btn(`${fmt(t.cost)}<small>${eta}</small>`, can ? '' : 'ghost', () => {
           if (!can) { sfx.no(); return; }
-          S.res.science -= t.cost; S.tech[t.id] = true; St.recalc(); St.save(); sfx.goal(); buzz(25);
+          St.pay({ science: t.cost }); S.tech[t.id] = true; St.recalc(); St.save(); sfx.goal(); buzz(25);
           toast(`Researched ${t.name}`, 'good'); refreshPage();
         });
         b.disabled = !can;
@@ -627,8 +740,10 @@ export function openMenu() {
     t.addEventListener('click', () => { set(!get()); t.className = 'toggle' + (get() ? ' on' : ''); t.textContent = get() ? 'ON' : 'OFF'; St.save(); });
     r.appendChild(t); wrap.appendChild(r);
   };
-  row('Sound', () => S.settings.sound, x => { S.settings.sound = x; audio.enabled = x; });
+  row('Sound', () => S.settings.sound, x => { S.settings.sound = x; audio.enabled = x; music(S.settings.music && x); });
+  row('Music', () => S.settings.music, x => { S.settings.music = x; initAudio(); music(x && S.settings.sound); });
   row('Vibration', () => S.settings.haptics, x => { S.settings.haptics = x; });
+  row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
   wrap.appendChild(el('p', 'tip', `Grim Frontier ${VERSION} · saved on this device`));
   modal('Menu', wrap, [
     { label: 'How it works', cls: 'ghost', fn: showHelp },
@@ -641,9 +756,11 @@ export function openMenu() {
 }
 export function showHelp() {
   modal('How it works', `<ol class="help">
-    <li><b>Base.</b> Mines, fuel plants and labs produce resources, even while you're away.</li>
+    <li><b>Base.</b> Mines, fuel plants and labs produce resources, even while you're away. Each plot is zoned for one kind of building.</li>
+    <li><b>Observatory.</b> Start a survey and come back later: new plots, production boosts and finds on other worlds.</li>
     <li><b>Launch.</b> Pick a payload and a destination. The right rocket is chosen for you.</li>
-    <li><b>Flight.</b> Every mission flies itself. Watch the orbit form, or speed time up.</li>
+    <li><b>Flight.</b> Every mission flies itself. Press STAGE when a stage burns out (until you research the Flight Computer). Once a rocket reaches orbit the pad is free for the next launch.</li>
+    <li><b>Spent stages.</b> They deorbit after delivering. On Terra the wreckage becomes scrap for a Salvage Yard; with Stage Recovery they land for reuse. Elsewhere, your satellites study the impact.</li>
     <li><b>Space.</b> Satellites earn science, comm satellites boost the base, stations host labs, and outposts mine Selene. Satellites at the same world overlap, so spread out.</li>
     <li><b>Research.</b> Programs open new rockets and worlds; upgrades multiply production.</li>
   </ol>`, [{ label: 'Got it' }]);

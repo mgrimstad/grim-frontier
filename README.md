@@ -2,6 +2,8 @@
 
 An idle space-program game for phones. Grow a space center on Terra, buy pre-made rockets and payloads, and launch them: each flight is fully automatic (with real orbital mechanics under the hood). Every satellite, station module and lunar outpost becomes a source of resources, and everything keeps producing while you're away. Missions reach Selene and all four planets, with launch windows, course corrections and capture flown automatically.
 
+Launches have a countdown, a hold-down on the pad and a STAGE button (until the Flight Computer is researched). Once a rocket is in orbit the pad is free again, so several missions can fly at once. Spent stages deorbit: on Terra their wreckage becomes scrap for a Salvage Yard, or with Stage Recovery they land for reuse; at other worlds your instruments study the impact. The Observatory runs slow real-time surveys for new building plots and permanent boosts. Each plot is zoned for one kind of building. Developer mode (menu) makes everything free for testing.
+
 Balance is checked with a simulated greedy player (`tools/balance.mjs` in the dev workspace): the full program takes it about 4–5 days of continuous play, which is a few weeks for a person.
 
 **Play / install:** https://mgrimstad.github.io/grim-frontier/ (Chrome on Android → ⋮ → Install app)
@@ -12,7 +14,8 @@ Balance is checked with a simulated greedy player (`tools/balance.mjs` in the de
 - `js/vessel.js`: staging and delta-v, atmospheric flight physics, maneuver nodes, autopilots, payloads, docking
 - `js/state.js`: save/load, idle economy, research, missions
 - `js/render.js`: canvas drawing (flight view, map, planets, rockets, base)
-- `js/ui.js`: panels, flight controls, burn planner, hangar, tech, missions
+- `js/ui.js`: panels, launch page, observatory, research, missions, menu
+- `js/audio.js`: synthesized engine sound, UI blips and generative ambient music
 - `js/main.js`: main loop, camera, touch input
 - `sw.js`: offline cache (network-first; bump `CACHE` when files change)
 

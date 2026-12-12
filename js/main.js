@@ -55,6 +55,7 @@ V.hooks.event = (e, v, x) => {
   else if (e === 'mdeploy') UI.finishMission(v, 'deploy');
   else if (e === 'mdock') UI.finishMission(v, 'dock');
   else if (e === 'mland') UI.finishMission(v, 'land');
+  else if (e === 'mbase') UI.finishMission(v, 'orbitbase');
   else if (e === 'msounding') UI.finishMission(v, 'sounding');
   else if (e === 'mrecover') UI.finishMission(v, 'recover');
   else if (e === 'mfailed') { S.stats.failed++; UI.toast(`Mission failed: ${x}`, 'bad'); UI.invalidatePanel(); }
@@ -203,7 +204,8 @@ function updateCamera(dt) {
     const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 1.15 : v.kind === 'outpost' ? 1.1 : 2), 12);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
-    const lift = v.kind === 'ship' && v.mode === 'landed' ? Math.min(size * 0.5, hv * 0.3) : v.kind === 'outpost' ? size * 0.6 : 0;
+    // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
+    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - alt / (size * 4)) : v.kind === 'outpost' ? size * 0.6 : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     key = 'close' + v.id;
     App.closeSpace = !inAir && alt > 3000 ? { body: v.body, alt } : null;
@@ -390,6 +392,15 @@ function bookkeeping(dt) {
 
 // ---------------------------------------------------------------- offline catch-up (economy runs in real time)
 let lastReal = Date.now();
+// the base sky eases toward the real sun, so fast-forward reads as a time-lapse instead of strobing day/night
+let bSun = null, bSunAt = 0;
+function baseSun(now, dt) {
+  const tgt = Rn.siteSun(G.S.ut);
+  if (!bSun || now - bSunAt > 500) bSun = { ...tgt };
+  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk']) bSun[k] += (tgt[k] - bSun[k]) * a; }
+  bSunAt = now;
+  return bSun;
+}
 function catchUp(show) {
   const now = Date.now(), away = Math.min(St.OFFLINE_CAP, Math.max(0, (now - lastReal) / 1000));
   lastReal = now;
@@ -399,7 +410,7 @@ function catchUp(show) {
   if (show && away > 60) {
     const d = k => S.res[k] - before[k];
     UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
-      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>
+      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}
       ${(S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1) ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
       ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
   }
@@ -422,8 +433,8 @@ function baseYields() {
     if (!p) { out.push(null); continue; }
     const s = bstats(p.b, p.l);
     if (p.b === 'mine') out.push({ v: s.metal, t: UI.fmt(s.metal * k * (1 + fx.metal)), c: '232,236,242' });
-    else if (p.b === 'fuel') out.push({ v: s.fuel, t: UI.fmt(s.fuel * k * (1 + fx.fuel)) + ' t', c: '232,194,122' });
-    else if (p.b === 'lab') out.push({ v: s.science, t: UI.fmt(s.science * k * (1 + fx.lab)), c: '169,184,255' });
+    else if (p.b === 'fuel') out.push({ v: s.fuel, t: UI.fmt(s.fuel * k * (1 + fx.fuel)) + ' t', c: '216,164,74' });
+    else if (p.b === 'lab') out.push({ v: s.science, t: UI.fmt(s.science * k * (1 + fx.lab)), c: '143,168,208' });
     else if (p.b === 'salvage' && R.haul > 0) out.push({ v: 1, t: UI.fmt(R.haul * 5), c: '232,236,242' });
     else out.push(null);
   }
@@ -455,7 +466,7 @@ function frame(now) {
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
-      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: Rn.siteSun(G.S.ut), scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: baseSun(now, realDt), scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
@@ -479,4 +490,4 @@ if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }
 requestAnimationFrame(t => { last = t; frame(t); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
-window.__gf = { G, St, V, O, App, UI };   // for testing
+window.__gf = { G, St, V, O, App, UI, BODIES };   // for testing

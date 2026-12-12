@@ -1,6 +1,6 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, WORLDS, MOD_NAMES, MOD_TEXT, COLONY } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -40,6 +40,7 @@ function fmtCost(c) {
   if (c.metal) p.push(`${fmt(c.metal)} metal`);
   if (c.fuel) p.push(`${fmt(c.fuel)} t fuel`);
   if (c.science) p.push(`${fmt(c.science)} science`);
+  if (c.he3) p.push(`${fmt(c.he3)} He-3`);
   return p.join(' · ') || 'free';
 }
 function shortfall(c) {
@@ -47,6 +48,7 @@ function shortfall(c) {
   if ((c.metal || 0) > r.metal) out.push(`${fmt(c.metal - r.metal)} metal`);
   if ((c.fuel || 0) > r.fuel) out.push(`${fmt(c.fuel - r.fuel)} t fuel`);
   if ((c.science || 0) > r.science) out.push(`${fmt(c.science - r.science)} science`);
+  if ((c.he3 || 0) > (r.he3 || 0)) out.push(`${fmt(c.he3 - (r.he3 || 0))} He-3`);
   return out;
 }
 function waitTime(c) {
@@ -54,6 +56,7 @@ function waitTime(c) {
   if ((c.metal || 0) > r.metal) t = Math.max(t, R.metal > 0 ? (c.metal - r.metal) / R.metal : Infinity);
   if ((c.fuel || 0) > r.fuel) t = Math.max(t, R.fuel > 0 ? (c.fuel - r.fuel) / R.fuel : Infinity);
   if ((c.science || 0) > r.science) t = Math.max(t, R.science > 0 ? (c.science - r.science) / R.science : Infinity);
+  if ((c.he3 || 0) > (r.he3 || 0)) t = Math.max(t, R.he3 > 0 ? (c.he3 - (r.he3 || 0)) / R.he3 : Infinity);
   return t;
 }
 function overCap(c) { return (c.metal || 0) > G.R.metalCap ? 'metal' : (c.fuel || 0) > G.R.fuelCap ? 'fuel' : null; }
@@ -84,17 +87,17 @@ export function modal(title, body, buttons) {
 export const closeModal = () => { $('modal').hidden = true; };
 
 // ---------------------------------------------------------------- top bar (numbers ease toward their value)
-const shown = { metal: 0, fuel: 0, science: 0 }, lastRate = { metal: 0, fuel: 0, science: 0 };
+const shown = { metal: 0, fuel: 0, science: 0, he3: 0 }, lastRate = { metal: 0, fuel: 0, science: 0, he3: 0 };
 let topInit = false;
 function pulse(node, cls = 'pulse') { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 export function tickTop(dt) {
   const S = G.S;
-  for (const k of ['metal', 'fuel', 'science']) {
-    const target = S.res[k];
+  for (const k of ['metal', 'fuel', 'science', 'he3']) {
+    const target = S.res[k] || 0;
     if (!topInit) shown[k] = target;
     const d = target - shown[k];
     shown[k] = Math.abs(d) < 0.05 ? target : shown[k] + d * Math.min(1, dt * 6);
-    const id = { metal: 'r-metal', fuel: 'r-fuel', science: 'r-sci' }[k];
+    const id = { metal: 'r-metal', fuel: 'r-fuel', science: 'r-sci', he3: 'r-he3' }[k];
     const v = $(id).querySelector('.v'), s = fmt(shown[k]);
     if (v.textContent !== s) v.textContent = s;
     // a meaningful jump (reward, recovery) gets a soft glow
@@ -115,6 +118,9 @@ export function updateTop() {
   set('r-metal', '/' + fmt(R.metalCap), '+' + perMin(R.metal), S.res.metal >= R.metalCap - 0.5, R.metal, 'metal');
   set('r-fuel', '/' + fmt(R.fuelCap), '+' + perMin(R.fuel), S.res.fuel >= R.fuelCap - 0.05, R.fuel, 'fuel');
   set('r-sci', '', '+' + perHour(R.science), false, R.science, 'science');
+  const he = $('r-he3'), showHe = (S.res.he3 || 0) > 0 || (R.he3 || 0) > 0;
+  if (he.hidden === showHe) he.hidden = !showHe;
+  if (showHe) set('r-he3', '', '+' + perHour(R.he3 || 0), false, R.he3 || 0, 'he3');
   $('r-pw').querySelector('.v').textContent = fmt(R.supply);
   set('r-pw', '/' + fmt(R.demand), R.eff < 1 ? `${Math.round(R.eff * 100)}% output` : 'balanced', false);
   $('r-pw').classList.toggle('low', R.eff < 1);
@@ -196,7 +202,7 @@ function overview(p) {
     const R = G.R, src = R.src;
     const row = (k, v, cls) => `<div class="lrow2 ${cls || ''}"><span>${k}</span><b>${v}</b></div>`;
     box.innerHTML =
-      row('Metal', perMin(R.metal), 'tot') + row('Base mines', perMin(src.metal.base)) + (src.metal.outposts ? row('Selene base', perMin(src.metal.outposts)) : '') +
+      row('Metal', perMin(R.metal), 'tot') + row('Base mines', perMin(src.metal.base)) + (src.metal.outposts ? row('Off-world bases', perMin(src.metal.outposts)) : '') +
       row('Fuel', `${fmt(R.fuel * 60)} t/min`, 'tot') +
       row('Science', perHour(R.science), 'tot') + row('Research labs', perHour(src.science.labs)) +
       (src.science.satellites ? row('Satellites', perHour(src.science.satellites)) : '') + (src.science.station ? row('Station', perHour(src.science.station)) : '') +
@@ -339,7 +345,7 @@ function fleetPanel(p) {
   updaters.push(() => {
     const vs = G.S.vessels;
     st.innerHTML = stat('Satellites', vs.filter(v => v.kind === 'sat').length) + stat('Worlds', St.worldsWithSats()) +
-      stat('Station modules', St.stations().reduce((n, s) => n + s.station.modules.length, 0)) + stat('Selene base', St.worldBase('selene') ? `${St.worldBase('selene').base.modules.length} modules` : '—');
+      stat('Station modules', St.stations().reduce((n, s) => n + s.station.modules.length, 0)) + stat('Colonies', St.bases().length ? `${St.bases().length} · ${Math.floor(St.bases().reduce((n, b) => n + St.colonyPop(b), 0))} people` : '—');
   });
 }
 function missionPanel(v) {
@@ -397,13 +403,8 @@ const MOD_INFO = {
   hab: ['Habitat Module', 'Crew quarters. Each habitat lifts station science by 15%.'],
   depot: ['Fuel Depot', 'Stores fuel for refuelling ships.'],
 };
-const LMOD_INFO = {
-  hub: ['Base Hub', 'Command, airlock and power. Every other module plugs into it.'],
-  mine: ['Regolith Mine', 'Digs metal out of the lunar soil. Each extra mine adds a little less.'],
-  hab: ['Habitat', 'Crew quarters: +15% to everything the base makes.'],
-  ice: ['Ice Extractor', 'Melts polar ice and splits it into rocket fuel.'],
-  lab: ['Lunar Lab', 'Low-gravity experiments: steady science.'],
-};
+const BASE_INFO = new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, MOD_TEXT[m] || ''] });
+const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
 function assetPanel(v) {
   if (v.kind === 'outpost') v = St.worldBase(v.body) || v;
   const sel = App.selModule && App.selModule.id === v.id ? App.selModule.idx : -1;
@@ -411,11 +412,14 @@ function assetPanel(v) {
   const nOut = nMods;
   setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}`, p => {
     const isBase = v.kind === 'outpost';
-    const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `Surface base · ${nOut} module${nOut > 1 ? 's' : ''}`;
-    head(p, isBase ? `${BODIES[v.body].name} Base` : v.name, kind);
+    const W = isBase && WORLDS[v.body];
+    const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `${W && W.where === 'orbit' ? 'Orbital base' : 'Surface base'} · ${nOut} module${nOut > 1 ? 's' : ''}`;
+    head(p, isBase ? (W ? W.name : v.name) : v.name, kind);
+    let col = null;
+    if (isBase) { col = el('div', 'colony', `<div class="tier"><span class="k">Colony</span><b></b><small></small></div><div class="progress"><i></i></div>`); p.appendChild(col); }
     const st = el('div', 'stats'); p.appendChild(st);
     if (v.kind === 'station' || isBase) {
-      const INFO = isBase ? LMOD_INFO : MOD_INFO, mods = isBase ? v.base.modules : v.station.modules;
+      const INFO = isBase ? BASE_INFO : MOD_INFO, mods = isBase ? v.base.modules : v.station.modules;
       const chips = el('div', 'chips mods');
       mods.forEach((m, i) => {
         const c = el('button', `btn chip${i === sel ? ' on' : ''}`, (INFO[m] || [m])[0].replace(' Module', ''));
@@ -424,7 +428,7 @@ function assetPanel(v) {
       });
       p.appendChild(chips);
       if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
-      else p.appendChild(el('p', 'tip', isBase ? 'Tap a module to inspect it. Launch more modules to Selene to grow the base.' : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
+      else p.appendChild(el('p', 'tip', isBase ? `Tap a module to inspect it. Colonists move in over time, up to the room your habitats give them. More people, more output.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
     }
     const row = el('div', 'row2');
     row.appendChild(btn('Fleet', 'ghost', openVessels));
@@ -432,7 +436,21 @@ function assetPanel(v) {
     p.appendChild(row);
     updaters.push(() => {
       const UT = G.S.ut, B = BODIES[v.body], fx = G.R.fx || {};
-      if (isBase) { const o = St.baseOutput(v); st.innerHTML = stat('Metal', `+${perMin(o.metal * (1 + fx.metal))}`) + stat('Fuel', `+${fmt(o.fuel * 60 * (1 + fx.fuel))} t/min`) + stat('Science', perHour(o.sci * (1 + (fx.space || 0)))) + stat('Modules', nOut); return; }
+      if (isBase) {
+        const o = St.baseOutput(v), pop = St.colonyPop(v), cap = St.colonyCap(v), ti = St.colonyTier(v);
+        let h = '';
+        if (o.metal) h += stat('Metal', `+${perMin(o.metal * (1 + fx.metal))}`);
+        if (o.fuel) h += stat('Fuel', `+${fmt(o.fuel * 60 * (1 + fx.fuel))} t/min`);
+        if (o.sci) h += stat('Science', perHour(o.sci * (1 + (fx.space || 0))));
+        if (o.he3) h += stat('He-3', perHour(o.he3));
+        h += stat('Colonists', `${Math.floor(pop)} / ${cap}`);
+        st.innerHTML = h;
+        const next = COLONY.tiers[ti + 1];
+        col.querySelector('b').textContent = St.tierName(ti);
+        col.querySelector('small').textContent = next ? (pop >= cap - 0.01 ? `Needs room for ${next[0]}: launch habitats` : `${next[1]} at ${next[0]} colonists`) : 'Fully grown';
+        col.querySelector('i').style.width = `${Math.round(tierFill(v) * 100)}%`;
+        return;
+      }
       const i = V.orbitInfo(v, UT);
       let h = stat('Orbiting', B.name) + stat('Altitude', `${fmtDist(i.pe)} – ${fmtDist(i.ap)}`);
       const sm = 1 + (fx.space || 0);
@@ -531,19 +549,26 @@ const PAYLOAD_TEXT = {
   lhab: () => '+15% to everything the Selene base makes',
   lice: () => 'Rocket fuel from lunar ice',
   llab: () => 'Science from the Selene base',
+  lhe3: () => 'Helium-3 from the Selene base',
 };
+const payText = id => (PAYLOAD_TEXT[id] || (() => { const d = PARTS[id]; return d.world ? (d.mod === 'hub' ? `Founds the ${WORLDS[d.world].name}` : MOD_TEXT[d.mod]) : d.desc || ''; }))();
+const baseSub = w => { const b = St.worldBase(w); return b ? `${St.tierName(St.colonyTier(b))} · ${b.base.modules.length} module${b.base.modules.length > 1 ? 's' : ''} · ${Math.floor(St.colonyPop(b))} people` : `Found the ${WORLDS[w].name}`; };
 const DEST_SUB = {
   leo: () => 'Satellites, comms, the station core',
   station: () => { const st = St.stations(HOME)[0]; return st ? `${st.name} · ${st.station.modules.length} module${st.station.modules.length > 1 ? 's' : ''}` : 'Needs a Station Core first'; },
   selene: () => 'Satellites around the moon',
-  selene_surface: () => { const b = St.worldBase('selene'); return b ? `Selene Base · ${b.base.modules.length} module${b.base.modules.length > 1 ? 's' : ''}` : 'Found a base'; },
+  selene_surface: () => baseSub('selene'),
+  rubra_surface: () => baseSub('rubra'), ignis_surface: () => baseSub('ignis'), jovus_base: () => baseSub('jovus'),
   aurelia: () => 'Cloudy inner planet', rubra: () => 'The red planet', ignis: () => 'Scorched, close to the sun', jovus: () => 'The gas giant',
 };
 const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id));
+const hasTechOf = P => !P.tech || G.S.tech[P.tech];
 function payloadBlock(id) {
   const P = PAYLOADS[id];
-  if (!St.payloadUnlocked(id)) return P.base ? 'Found the Selene base first' : 'Research ' + TECH.find(t => t.id === P.tech).name;
-  if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : id === 'outpost' ? 'Your base is running' : 'Network complete';
+  if (!hasTechOf(P)) return 'Research ' + TECH.find(t => t.id === P.tech).name;
+  if (!St.payloadUnlocked(id)) return `Found the ${WORLDS[P.world || 'selene'].name} first`;
+  if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
+  if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
   if ((id === 'mlab' || id === 'mhab') && !St.stations().length) return 'Needs a Station Core in orbit';
   return null;
 }
@@ -558,7 +583,7 @@ function yieldText(pay, dest) {
     const n = St.sciSatsAt(D.body), k = Math.pow(0.7, n);
     return `+${fmt(St.SAT_RATE_H(pay, D.body) * k)}/h science at ${BODIES[D.body].name}${n ? ` · ${Math.round(k * 100)}% (overlaps ${n} already there)` : ''}`;
   }
-  return PAYLOAD_TEXT[pay]();
+  return payText(pay);
 }
 export function renderLaunch(page) {
   const S = G.S;
@@ -583,7 +608,7 @@ export function renderLaunch(page) {
   const teaser = DEST_ORDER.find(dk => !destOpen(dk));
   if (!shown.includes(S.pick.dest)) S.pick.dest = shown[0] || 'leo';
   for (const dk of shown) {
-    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${dk === 'selene_surface' && St.worldBase('selene') ? 'Selene base' : DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>`);
+    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>`);
     c.addEventListener('click', () => { S.pick.dest = dk; sfx.click(); refreshPage(); });
     dgrid.appendChild(c);
   }
@@ -597,7 +622,7 @@ export function renderLaunch(page) {
   for (const id of opts) {
     const d = PARTS[id], block = payloadBlock(id), own = St.owned(id);
     const c = el('button', 'pcard' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''),
-      `<b>${d.name}${own && !PAYLOADS[id].max ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || PAYLOAD_TEXT[id]()}</small>`);
+      `<b>${d.name}${own && !PAYLOADS[id].max ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>`);
     c.addEventListener('click', () => { if (block) { toast(block); return; } S.pick.payload = id; sfx.click(); refreshPage(); });
     grid.appendChild(c);
   }
@@ -662,21 +687,32 @@ export function finishMission(v, how) {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
     if (st && d) { st.station.modules.push(d.mod); S.stats.docks++; asset = st; }
+  } else if (how === 'orbitbase') {
+    const pi = V.payloadIndex(v), mod = pi >= 0 ? PARTS[v.parts[pi].id].mod : 'hab';
+    asset = St.worldBase(v.body);
+    if (!asset) {
+      asset = V.newVessel('outpost', WORLDS[v.body].name, v.body);
+      asset.el = Object.assign({}, v.el); asset.mode = 'rails'; asset.heading = v.heading;
+      asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
+      S.vessels.push(asset);
+    } else asset.base.modules.push(mod === 'hub' ? 'hab' : mod);
+    if (pi >= 0) { v.parts.splice(pi, 1); v.ver++; }
+    S.stats.outposts++;
   } else if (how === 'land') {
     // one base per world: the first lander founds it, later ones bring modules that plug into it
     const pi = V.payloadIndex(v), mod = pi >= 0 ? PARTS[v.parts[pi].id].mod : 'mine';
     asset = St.worldBase(v.body);
     if (!asset) {
-      asset = V.newVessel('outpost', `${BODIES[v.body].name} Base`, v.body);
+      asset = V.newVessel('outpost', WORLDS[v.body] ? WORLDS[v.body].name : `${BODIES[v.body].name} Base`, v.body);
       const s = V.vState(v, UT);
-      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT)); asset.base = { modules: ['hub'] };
+      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT)); asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
       S.vessels.push(asset);
     } else asset.base.modules.push(mod === 'hub' ? 'mine' : mod);
     S.stats.outposts++;
   }
   S.stats.missions++;
   // the spent stage stays behind and clears the orbit (or flies home); the payload is now its own asset
-  const stays = (how === 'deploy' || how === 'dock') && v.parts.some(p => PARTS[p.id].thrust);
+  const stays = (how === 'deploy' || how === 'dock' || how === 'orbitbase') && v.parts.some(p => PARTS[p.id].thrust);
   if (stays) {
     const pi = V.payloadIndex(v); if (pi >= 0 && how === 'dock') v.parts.splice(pi, 1);
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
@@ -688,7 +724,7 @@ export function finishMission(v, how) {
     if (asset) { if (was) S.active = asset.id; ping(asset.id); }
   }
   St.recalc(); St.save(); sfx.goal(); buzz(30);
-  const what = how === 'land' ? (asset && asset.base && asset.base.modules.length > 1 ? 'has a new module' : 'is up and running') : how === 'dock' ? 'has a new module' : 'is operating';
+  const what = how === 'land' || how === 'orbitbase' ? (asset && asset.base && asset.base.modules.length > 1 ? 'has a new module' : 'is up and running') : how === 'dock' ? 'has a new module' : 'is operating';
   toast(asset ? `${asset.name} ${what}` : 'Mission complete', 'good');
   invalidatePanel();
 }
@@ -747,11 +783,12 @@ function renderTech(page) {
       const c = el('div', 'tech ' + st, `<div><b>${t.name}</b><small>${t.unlocks}</small>${st === 'locked' ? `<small class="req">After ${t.req.filter(r => !S.tech[r]).map(r => TECH.find(x => x.id === r).name).join(' and ')}</small>` : ''}</div>`);
       if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
       else {
-        const can = st === 'open' && St.canAfford({ science: t.cost });
-        const eta = st === 'open' && !can && G.R.science > 0 ? fmtT((t.cost - S.res.science) / G.R.science) : 'science';
+        const tc = St.techCost(t), can = st === 'open' && St.canAfford(tc);
+        const wt = waitTime(tc);
+        const eta = (st === 'open' && !can && isFinite(wt) ? fmtT(wt) : 'science') + (t.he3 ? ` · ${fmt(t.he3)} He-3` : '');
         const b = btn(`${fmt(t.cost)}<small>${eta}</small>`, can ? '' : 'ghost', () => {
           if (!can) { sfx.no(); return; }
-          St.pay({ science: t.cost }); S.tech[t.id] = true; St.recalc(); St.save(); sfx.goal(); buzz(25);
+          St.pay(tc); S.tech[t.id] = true; St.recalc(); St.save(); sfx.goal(); buzz(25);
           toast(`Researched ${t.name}`, 'good'); refreshPage();
         });
         b.disabled = !can;
@@ -780,13 +817,16 @@ function renderGoals(page) {
   const vs = S.vessels;
   page.appendChild(el('div', 'stats', stat('Launches', S.stats.launches) + stat('Missions flown', S.stats.missions) +
     stat('Satellites', vs.filter(v => v.kind === 'sat').length) + stat('Worlds reached', St.worldsWithSats()) +
-    stat('Station modules', St.stations().reduce((n, s) => n + s.station.modules.length, 0)) + stat('Selene base', St.worldBase('selene') ? `${St.worldBase('selene').base.modules.length} modules` : '—') +
+    stat('Station modules', St.stations().reduce((n, s) => n + s.station.modules.length, 0)) + stat('Colonies', St.bases().length ? `${St.bases().length} · ${Math.floor(St.bases().reduce((n, b) => n + St.colonyPop(b), 0))} people` : '—') +
     stat('Research', `${Object.keys(S.tech).length} / ${TECH.length}`) + stat('Comm network', `${G.R.comms} / 10`)));
 }
 
 // ---------------------------------------------------------------- menu, help, welcome
+export const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M2.5 30 A20 20 0 0 1 29.5 30" fill="none" stroke="#ece7dc" stroke-width="2.2"/><path d="M10.5 20.8 C13 13 18 9.5 23.5 8.2" fill="none" stroke="#f06a2c" stroke-width="2.2"/><rect x="23.2" y="6" width="4.2" height="4.2" fill="#f06a2c"/></svg>`;
+const brand = () => `<div class="brand">${MARK}<div><b>GRIM FRONTIER</b><small>Space program · est. Terra</small></div></div>`;
 export function openMenu() {
   const S = G.S, wrap = el('div');
+  wrap.insertAdjacentHTML('beforeend', brand());
   const row = (label, get, set) => {
     const r = el('div', 'mrow', `<span>${label}</span>`);
     const t = el('button', 'toggle' + (get() ? ' on' : ''), get() ? 'ON' : 'OFF');
@@ -814,13 +854,15 @@ export function showHelp() {
     <li><b>Launch.</b> Pick a payload and a destination. The right rocket is chosen for you.</li>
     <li><b>Flight.</b> Every mission flies itself. Press STAGE when a stage burns out (until you research the Flight Computer). Once a rocket reaches orbit the pad is free for the next launch.</li>
     <li><b>Spent stages.</b> They deorbit after delivering. On Terra the wreckage becomes scrap for a Salvage Yard; with Stage Recovery they land for reuse. Elsewhere, your satellites study the impact.</li>
-    <li><b>Space.</b> Satellites earn science, comm satellites boost the base, stations host labs, and a base on Selene grows module by module. Satellites at the same world overlap, so spread out.</li>
+    <li><b>Space.</b> Satellites earn science, comm satellites boost the base, and stations host labs. Satellites at the same world overlap, so spread out.</li>
+    <li><b>Colonies.</b> Each world gets one base that grows module by module. Colonists move in over time, up to the room your habitats give them; a bigger colony makes more. Outposts become settlements, colonies and cities.</li>
+    <li><b>Helium-3.</b> Terra runs out of road: the top research and upgrades need He-3, which only comes from Selene and beyond. Scout a world with a satellite before you found a base there.</li>
     <li><b>Research.</b> Programs open new rockets and worlds; upgrades multiply production.</li>
   </ol>`, [{ label: 'Got it' }]);
 }
 export function showWelcome() {
-  modal('Grim Frontier', `A young space program on <b>Terra</b>, and a whole solar system to fill.<br><br>
-    Build up the base, launch satellites and stations, mine the moon, and push out to the planets. Every launch is automatic. Your job is to decide what flies next.<br><br>
+  modal('Welcome', `${brand()}A young space program on <b>Terra</b>, and a whole solar system to fill.<br><br>
+    Build up the base, launch satellites and stations, settle the moon, and push out to the planets. Terra can only take you so far; the fuel of the future is out there. Every launch is automatic. Your job is to decide what flies next.<br><br>
     Start with a <b>sounding rocket</b> from the Launch tab.`, [{ label: 'Begin' }]);
 }
 
@@ -834,6 +876,6 @@ export function pageTick() {
     const rk = St.rocketFor(S.pick.payload, S.pick.dest);
     sig += '|' + (rk ? St.canAfford(St.launchCost(rk, S.pick.payload)) : '') + '|' + St.canAfford(St.launchCost('sounding', null)) + '|' + Math.floor(Date.now() / 15000);
   }
-  if (t === 'tech') sig += '|' + TECH.map(x => S.res.science >= x.cost ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);
+  if (t === 'tech') sig += '|' + TECH.map(x => St.canAfford(St.techCost(x)) ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);
   if (sig !== lastSig) { lastSig = sig; refreshPage(); }
 }

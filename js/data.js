@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -37,6 +37,7 @@ export const PARTS = {
   lmine:   { name: 'Regolith Mine', cat: 'payload', mass: 2.6, cost: 120, w: 1.25, h: 2.6, payload: 'module', mod: 'mine', desc: 'Joins the Selene base: digs metal out of the regolith.' },
   lhab:    { name: 'Lunar Habitat', cat: 'payload', mass: 2.4, cost: 110, w: 1.25, h: 2.5, payload: 'module', mod: 'hab', desc: 'Joins the Selene base: crews boost everything the base makes by 15%.' },
   lice:    { name: 'Ice Extractor', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'ice', desc: 'Joins the Selene base: mines polar ice into rocket fuel.' },
+  lhe3:    { name: 'He-3 Extractor', cat: 'payload', mass: 2.8, cost: 260, w: 1.25, h: 2.6, payload: 'module', mod: 'he3', desc: 'Joins the Selene base: sifts helium-3 out of the regolith. Fusion and nuclear research run on it.' },
   llab:    { name: 'Lunar Lab', cat: 'payload', mass: 2.2, cost: 160, w: 1.25, h: 2.4, payload: 'module', mod: 'lab', desc: 'Joins the Selene base: low-gravity science around the clock.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
   mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
@@ -67,8 +68,10 @@ export const ROCKETS = {
                 desc: 'Heavy two-stage launcher. Station modules, Selene, and the near planets.', dests: { leo: 3.2, station: 3.2, selene: 3.2, selene_surface: 3.2, rubra: 0.8, aurelia: 0.8 } },
   voyager:    { name: 'Voyager', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'tank_l', 'eng_titan'], pad: 3, tech: 'nuclear', ascentAlt: 110e3,
                 desc: 'Nuclear upper stage. Reaches every world in the system.', dests: { rubra: 0.8, ignis: 0.8, jovus: 0.8 } },
+  colossus:   { name: 'Colossus', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'eng_comet', 'dec_l', 'tank_xl', 'tank_xl', 'eng_titan'], pad: 4, tech: 'colonial', ascentAlt: 110e3,
+                desc: 'Three stages. Carries whole base modules to the planets.', dests: { rubra_surface: 3.2, ignis_surface: 3.2, jovus_base: 3.2 } },
 };
-export const ROCKET_ORDER = ['pathfinder', 'workhorse', 'voyager'];
+export const ROCKET_ORDER = ['pathfinder', 'workhorse', 'voyager', 'colossus'];
 export const DESTS = {
   sub:            { short: 'Suborbital' },
   leo:            { short: 'Terra orbit', body: 'terra' },
@@ -79,8 +82,11 @@ export const DESTS = {
   rubra:          { short: 'Rubra', body: 'rubra', tech: 'interplanetary' },
   ignis:          { short: 'Ignis', body: 'ignis', tech: 'nuclear' },
   jovus:          { short: 'Jovus', body: 'jovus', tech: 'nuclear' },
+  rubra_surface:  { short: 'Rubra surface', body: 'rubra', tech: 'colonial' },
+  ignis_surface:  { short: 'Ignis surface', body: 'ignis', tech: 'foundry' },
+  jovus_base:     { short: 'Jovus orbit base', body: 'jovus', tech: 'refinery' },
 };
-export const DEST_ORDER = ['leo', 'station', 'selene', 'selene_surface', 'aurelia', 'rubra', 'ignis', 'jovus'];
+export const DEST_ORDER = ['leo', 'station', 'selene', 'selene_surface', 'aurelia', 'rubra', 'rubra_surface', 'ignis', 'ignis_surface', 'jovus', 'jovus_base'];
 // payloads: where they may go, research needed, and how the price grows with each one you own
 export const PAYLOADS = {
   sat1:    { dests: ['leo', 'selene', 'aurelia', 'rubra', 'ignis', 'jovus'], grow: 1.25 },
@@ -94,12 +100,13 @@ export const PAYLOADS = {
   lhab:    { dests: ['selene_surface'], tech: 'lunarhab', grow: 1.85, base: true },
   lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
+  lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost', 'lmine', 'lhab', 'lice', 'llab'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
-export const PAD = { cost: [0, 150, 3000, 200000, 1500000], max: 5 };
+export const PAD = { cost: [0, 150, 3000, 200000, 1500000], he3: [0, 0, 0, 200, 800], max: 5 };
 export const HANGAR = { cost: [0, 300, 3000, 30000, 300000], max: 5, disc: 0.08 };
 export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, lab: 1.8, solar: 1.7, store: 1.6, salvage: 1.7 };
 export const BUILDINGS = {
@@ -164,7 +171,11 @@ export const TECH = [
   { id: 'science', g: 'program', name: 'Advanced Sensors', cost: 800, req: ['comms'], unlocks: 'Science Satellite: 3x the science of a survey satellite.' },
   { id: 'lunar',   g: 'program', name: 'Lunar Mining', cost: 5000, req: ['heavy'], unlocks: 'Lunar Outpost: mines metal and ice on Selene.' },
   { id: 'interplanetary', g: 'program', name: 'Interplanetary Flight', cost: 25000, req: ['lunar', 'science'], unlocks: 'Workhorse missions to Aurelia and Rubra.' },
-  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, req: ['interplanetary'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus.' },
+  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, he3: 20, req: ['interplanetary'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus. Fuelled by helium-3 from Selene.' },
+  { id: 'lunarhe3', g: 'program', name: 'Helium-3 Mining', cost: 15000, req: ['lunar'], needBase: true, unlocks: 'He-3 Extractors for the Selene base. Helium-3 is what the outer system runs on.' },
+  { id: 'colonial', g: 'program', name: 'Colonial Program', cost: 150000, he3: 60, req: ['interplanetary', 'lunarhe3'], unlocks: 'The Colossus launcher (Pad Lv 4) and a permanent colony on Rubra. Needs a satellite there first.' },
+  { id: 'foundry', g: 'program', name: 'Ignis Foundry', cost: 600000, he3: 300, req: ['colonial', 'nuclear'], unlocks: 'A metal foundry on scorching Ignis. Needs a satellite there first.' },
+  { id: 'refinery', g: 'program', name: 'Jovus Refinery', cost: 1200000, he3: 800, req: ['foundry'], unlocks: 'An orbital refinery skimming helium-3 from Jovus. Needs a satellite there first.' },
   { id: 'drills1', g: 'upgrade', name: 'Automated Drills', cost: 40, req: [], fx: { metal: 0.25 }, unlocks: '+25% metal from mines.' },
   { id: 'refine1', g: 'upgrade', name: 'Cryogenic Refining', cost: 80, req: [], fx: { fuel: 0.25 }, unlocks: '+25% fuel from fuel plants.' },
   { id: 'labs1',   g: 'upgrade', name: 'Lab Automation', cost: 100, req: [], fx: { lab: 0.25 }, unlocks: '+25% science from labs.' },
@@ -181,13 +192,44 @@ export const TECH = [
   { id: 'labs2',   g: 'upgrade', name: 'Quantum Computing', cost: 60000, req: ['labs1'], fx: { lab: 0.5 }, unlocks: '+50% science from labs.' },
   { id: 'data2',   g: 'upgrade', name: 'Laser Relays', cost: 300000, req: ['data1', 'interplanetary'], fx: { space: 0.5 }, unlocks: '+50% science from satellites and stations.' },
   { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 400000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the rocket\'s metal.' },
-  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 1500000, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
+  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 1500000, he3: 1500, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
 ];
 
 // ---------------------------------------------------------------- space income
 export const SAT_SCI = 0.01;                       // per second, x payload sci x body multiplier
 export const STATION_SCI = { core: 0.01, lab: 0.05 };
 export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
+// ---------------------------------------------------------------- world bases (one per world, grown module by module)
+// per module and second; pop = how many colonists it houses; boost = +x to everything the base makes
+export const WORLDS = {
+  selene: { name: 'Selene Base', where: 'surface', dest: 'selene_surface', needSat: false,
+            mods: { hub: { metal: 0.6, fuel: 0.02, pop: 4 }, mine: { metal: 1.3 }, hab: { pop: 10, boost: 0.15 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, he3: { he3: 0.004 } } },
+  rubra:  { name: 'Rubra Colony', where: 'surface', dest: 'rubra_surface', needSat: true, tech: 'colonial', price: 3,
+            mods: { hub: { metal: 0.9, fuel: 0.06, pop: 8 }, mine: { metal: 2.2 }, hab: { pop: 24, boost: 0.15 }, ice: { fuel: 0.25 }, lab: { sci: 0.06 }, farm: { pop: 40, boost: 0.05 } } },
+  ignis:  { name: 'Ignis Foundry', where: 'surface', dest: 'ignis_surface', needSat: true, tech: 'foundry', price: 6,
+            mods: { hub: { metal: 1.6, pop: 4 }, mine: { metal: 5 }, hab: { pop: 12, boost: 0.15 }, solar: { boost: 0.25 }, he3: { he3: 0.012 }, lab: { sci: 0.08 } } },
+  jovus:  { name: 'Jovus Refinery', where: 'orbit', dest: 'jovus_base', needSat: true, tech: 'refinery', price: 10,
+            mods: { hub: { fuel: 0.12, pop: 6 }, skimmer: { he3: 0.05 }, hab: { pop: 16, boost: 0.15 }, lab: { sci: 0.12 }, depot: { fuel: 0.4 } } },
+};
+export const MOD_NAMES = { hub: 'Base Hub', mine: 'Mine', hab: 'Habitat', ice: 'Ice Extractor', lab: 'Lab', he3: 'He-3 Extractor', farm: 'Greenhouse', solar: 'Solar Field', skimmer: 'Gas Skimmer', depot: 'Fuel Depot' };
+export const MOD_TEXT = {
+  hub: 'Command, airlock, power. Founds the base; every other module plugs into it.', mine: 'Digs ore and turns it into metal.', hab: 'Room for colonists, and +15% to everything the base makes.',
+  ice: 'Melts ice and splits it into rocket fuel.', lab: 'Steady science from the surface.', he3: 'Sifts helium-3 out of the ground. Late research runs on it.',
+  farm: 'Grows food: room for many more colonists.', solar: 'Sunlight this close to Sol is fierce: +25% to the whole base.', skimmer: 'Dips into the clouds and scoops helium-3.', depot: 'Stores and sells refined propellant: fuel.',
+};
+export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab' }, ice: { selene: 'lunarice' }, he3: { selene: 'lunarhe3' } };
+// colonisation: colonists arrive and grow up to the housing the base has; more people, more output, and the base looks it
+export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200 };
+for (const w of ['rubra', 'ignis', 'jovus']) {
+  const W = WORLDS[w];
+  for (const m in W.mods) {
+    const id = `${w}_${m}`, hub = m === 'hub';
+    PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price), w: 1.25, h: 2.6,
+                  payload: 'module', mod: m, world: w, desc: `${hub ? `Founds the ${W.name}.` : `Joins the ${W.name}.`} ${MOD_TEXT[m]}` };
+    PAYLOADS[id] = hub ? { dests: [W.dest], tech: W.tech, max: 1, world: w } : { dests: [W.dest], tech: W.tech, grow: 1.7, base: true, world: w };
+    PAYLOAD_ORDER.push(id);
+  }
+}
 // the Selene base: per second, per module (each extra module of a kind adds a bit less)
 export const LUNAR = { hub: { metal: 0.6, fuel: 0.02 }, mine: { metal: 1.3 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, hab: 0.15, falloff: 0.82 };
 export const COMM_BONUS = 0.04, COMM_MAX = 10;

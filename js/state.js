@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
 export const SAVE_KEY = 'grimFrontier.save.v3';
@@ -14,7 +14,7 @@ export function freshState() {
   plots[0] = { b: 'mine', l: 1 }; plots[1] = { b: 'solar', l: 1 }; plots[2] = { b: 'fuel', l: 1 };
   return {
     v: 3, t: Date.now(), ut: 0, warp: 0,
-    res: { metal: 120, fuel: 20, science: 0 },
+    res: { metal: 120, fuel: 20, science: 0, he3: 0 },
     plots, pad: 1, hangar: 1, obs: 1, tech: {}, survey: { runs: [], done: {} }, dev: false, wrecks: [], autoWarp: true,
     pick: { payload: 'sat1', dest: 'leo' },
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
@@ -73,12 +73,12 @@ export function recalc() {
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
-  let sats = 0, station = 0, comms = 0, outposts = 0, lunarM = 0, lunarF = 0, lunarS = 0;
+  let sats = 0, station = 0, comms = 0, outposts = 0, lunarM = 0, lunarF = 0, lunarS = 0, he3 = 0;
   const perBody = {};
   for (const v of S.vessels) {
     if (v.kind === 'sat' && v.sat) { (perBody[v.body] = perBody[v.body] || []).push(v); if (PARTS[v.sat.part].comm && v.body === HOME) comms++; }
     if (v.kind === 'station') station += vesselScience(v);
-    if (v.kind === 'outpost') { const o = baseOutput(v, fx); outposts += v.base ? v.base.modules.length : 1; lunarM += o.metal; lunarF += o.fuel; lunarS += o.sci; }
+    if (v.kind === 'outpost') { const o = baseOutput(v, fx); outposts += v.base ? v.base.modules.length : 1; lunarM += o.metal; lunarF += o.fuel; lunarS += o.sci; he3 += o.he3; }
   }
   // satellites at the same world overlap: best first, each next one earns SAT_FALLOFF of the previous
   for (const b in perBody) {
@@ -95,7 +95,7 @@ export function recalc() {
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const scrap = S.wrecks.reduce((n, w) => n + w.scrap, 0);
   G.R = { supply, demand, eff, bonus, comms, outposts, fx, src, haul: scrap > 0 ? haul * eff : 0, haulCap: haul * eff, scrap,
-          metal: sum(src.metal), fuel: sum(src.fuel), science: sum(src.science),
+          metal: sum(src.metal), fuel: sum(src.fuel), science: sum(src.science), he3,
           metalCap: (BASE_CAP.metal + metalCap) * store, fuelCap: (BASE_CAP.fuel + fuelCap) * store };
 }
 export function vesselScience(v) {
@@ -111,18 +111,40 @@ export function vesselScience(v) {
   return 0;
 }
 // what a world base makes per second (before research multipliers on metal/fuel)
+// what a world base makes per second (before research multipliers on metal/fuel)
 export function baseOutput(v, fx = (G.R && G.R.fx) || {}) {
+  const W = WORLDS[v.body]; if (!W) return { metal: 0, fuel: 0, sci: 0, he3: 0 };
   const mods = v.base ? v.base.modules : ['hub'];
-  const cnt = k => mods.filter(m => m === k).length;
-  const sum = n => (1 - Math.pow(LUNAR.falloff, n)) / (1 - LUNAR.falloff);
-  const k = (1 + LUNAR.hab * cnt('hab')) * (1 + (fx.lunar || 0));
-  return {
-    metal: (LUNAR.hub.metal + LUNAR.mine.metal * sum(cnt('mine'))) * k,
-    fuel: (LUNAR.hub.fuel + LUNAR.ice.fuel * sum(cnt('ice'))) * k,
-    sci: LUNAR.lab.sci * sum(cnt('lab')) * worldSci(v.body) * k,
-  };
+  const out = { metal: 0, fuel: 0, sci: 0, he3: 0 }, seen = {};
+  let boost = 0;
+  for (const m of mods) {
+    const d = W.mods[m]; if (!d) continue;
+    const n = seen[m] = (seen[m] || 0) + 1, k = Math.pow(LUNAR.falloff, n - 1);      // each extra of a kind adds a bit less
+    out.metal += (d.metal || 0) * k; out.fuel += (d.fuel || 0) * k; out.he3 += (d.he3 || 0) * k;
+    out.sci += (d.sci || 0) * k * worldSci(v.body);
+    boost += d.boost || 0;
+  }
+  const lunarFx = v.body === 'selene' ? (fx.lunar || 0) : 0;
+  const mul = (1 + boost) * (1 + lunarFx) * (1 + colonyPop(v) * COLONY.perPop);
+  for (const k in out) out[k] *= mul;
+  return out;
+}
+// ---- colonisation
+export const colonyCap = v => { const W = WORLDS[v.body]; return W ? (v.base ? v.base.modules : ['hub']).reduce((n, m) => n + ((W.mods[m] || {}).pop || 0), 0) : 0; };
+export const colonyPop = v => (v.base && v.base.pop) || 0;
+export function colonyTier(v) { const p = colonyPop(v); let t = 0; COLONY.tiers.forEach(([n], i) => { if (p >= n) t = i; }); return t; }
+export const tierName = i => COLONY.tiers[i][1];
+// colonists arrive slowly and grow toward the housing the base has (per real hour)
+function growColonies(dt) {
+  for (const v of G.S.vessels) {
+    if (v.kind !== 'outpost' || !v.base) continue;
+    const cap = colonyCap(v), p = v.base.pop || 0;
+    if (p >= cap) { v.base.pop = Math.min(p, cap); continue; }
+    v.base.pop = Math.min(cap, p + (0.35 + 0.05 * p) * (1 - p / cap) * dt / 3600);
+  }
 }
 export const worldBase = body => G.S.vessels.find(v => v.kind === 'outpost' && v.body === body) || null;
+export const bases = () => G.S.vessels.filter(v => v.kind === 'outpost');
 // a world's science multiplier, raised by observatory surveys
 export function worldSci(b) {
   const p = PROJECTS.find(x => x.fx.world === b);
@@ -134,7 +156,8 @@ export function gain(res, amt) {
   S.res[res] = Math.max(S.res[res], Math.min(cap, S.res[res] + amt));
 }
 export function econTick(dt) {
-  gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt);
+  gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt); gain('he3', (G.R.he3 || 0) * dt);
+  growColonies(dt);
   // salvage crews work through the wreck sites, oldest first
   const W = G.S.wrecks;
   if (W.length && G.R.haulCap > 0) {
@@ -147,8 +170,10 @@ export function econTick(dt) {
     G.R.scrap = W.reduce((n, w) => n + w.scrap, 0);
   }
 }
-export function canAfford(c) { if (G.S.dev) return true; const r = G.S.res; return (c.metal || 0) <= r.metal + 1e-9 && (c.fuel || 0) <= r.fuel + 1e-9 && (c.science || 0) <= r.science + 1e-9; }
-export function pay(c) { if (G.S.dev) return; const r = G.S.res; r.metal -= c.metal || 0; r.fuel -= c.fuel || 0; r.science -= c.science || 0; }
+export const RES = ['metal', 'fuel', 'science', 'he3'];
+export function canAfford(c) { if (G.S.dev) return true; const r = G.S.res; return RES.every(k => (c[k] || 0) <= (r[k] || 0) + 1e-9); }
+export function pay(c) { if (G.S.dev) return; const r = G.S.res; for (const k of RES) r[k] = (r[k] || 0) - (c[k] || 0); }
+export const techCost = t => t.he3 ? { science: t.cost, he3: t.he3 } : { science: t.cost };
 
 // ---------------------------------------------------------------- buildings
 export const count = type => G.S.plots.reduce((n, p) => n + (p && p.b === type ? 1 : 0), 0);
@@ -156,9 +181,12 @@ export const maxBuildingLevel = type => G.S.plots.reduce((m, p) => p && p.b === 
 export const plotType = i => PLOT_PLAN[i] || 'lab';
 export function buildCost(type) { const b = BUILDINGS[type]; return { metal: Math.round(b.cost * Math.pow(b.grow, count(type))) }; }
 export function upgradeCost(type, L) {
-  if (type === 'pad') return { metal: PAD.cost[L] };
+  if (type === 'pad') return PAD.he3[L] ? { metal: PAD.cost[L], he3: PAD.he3[L] } : { metal: PAD.cost[L] };
   if (type === 'hangar') return { metal: HANGAR.cost[L] };
-  return { metal: Math.round(BUILDINGS[type].cost * Math.pow(UPGRADE_GROW[type], L)) };
+  const c = { metal: Math.round(BUILDINGS[type].cost * Math.pow(UPGRADE_GROW[type], L)) };
+  // Terra alone runs out of road: past level 20, buildings need helium-3 from off-world
+  if (L >= 20) c.he3 = Math.ceil(2 * Math.pow(1.3, L - 20));
+  return c;
 }
 export const maxLevel = type => type === 'pad' ? PAD.max : type === 'hangar' ? HANGAR.max : 99;
 
@@ -166,7 +194,7 @@ export const maxLevel = type => type === 'pad' ? PAD.max : type === 'hangar' ? H
 export const hasTech = id => !id || !!G.S.tech[id];
 export function techState(t) {
   if (G.S.tech[t.id]) return 'done';
-  return t.req.every(r => G.S.tech[r]) && (!t.needBase || worldBase('selene')) ? 'open' : 'locked';
+  return t.req.every(r => G.S.tech[r]) && (!t.needBase || worldBase('selene')) && (!t.he3 || G.S.res.he3 > 0 || (G.R && G.R.he3 > 0) || G.S.dev) ? 'open' : 'locked';
 }
 // research reveals itself step by step: only what you could research now (or have done) is shown
 export const techVisible = t => techState(t) !== 'locked';
@@ -198,11 +226,12 @@ export function owned(payload) {
   if (payload === 'mlab' || payload === 'mhab') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
   if (payload === 'stcore') return stations().length;
   if (payload === 'outpost') return S.vessels.filter(v => v.kind === 'outpost').length;
-  if (PAYLOADS[payload].base) return S.vessels.filter(v => v.kind === 'outpost').reduce((n, b) => n + (b.base ? b.base.modules.filter(m => m === PARTS[payload].mod).length : 0), 0);
+  if (PAYLOADS[payload].base) { const b = worldBase(PARTS[payload].world || 'selene'); return b && b.base ? b.base.modules.filter(m => m === PARTS[payload].mod).length : 0; }
+  if (PARTS[payload].world && PARTS[payload].mod === 'hub') return worldBase(PARTS[payload].world) ? 1 : 0;
   return S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload).length;
 }
 export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
-export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase('selene'));
+export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase(PAYLOADS[id].world || 'selene'));
 export const destUnlocked = id => hasTech(DESTS[id].tech);
 export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
 export function rocketStack(rocket, payload) {
@@ -293,6 +322,13 @@ export const GOALS = [
   { text: 'Put a satellite around Jovus', check: () => satsAt('jovus') >= 1, reward: { science: 5000 } },
   { text: 'Satellites at all six worlds', check: () => worldsWithSats() >= 6, p: () => n(worldsWithSats(), 6), reward: { metal: 20000 } },
   { text: 'Reach 10,000 science per hour', check: () => G.R.science * 3600 >= 10000, p: () => n(Math.floor(G.R.science * 3600), 10000), reward: { metal: 50000 } },
+  { text: 'Mine helium-3 on Selene', hint: 'Research Helium-3 Mining, then launch an He-3 Extractor', check: S => S.res.he3 > 0.5, reward: { science: 5000 } },
+  { text: 'Grow a base into a Settlement', hint: 'Bases attract colonists over time; habitats give them room', check: () => bases().some(b => colonyTier(b) >= 1), reward: { science: 10000 } },
+  { text: 'Found the Rubra Colony', hint: 'Colonial Program · Colossus · a satellite at Rubra first', check: () => !!worldBase('rubra'), reward: { science: 60000 } },
+  { text: 'Grow a base into a Colony', check: () => bases().some(b => colonyTier(b) >= 2), reward: { science: 100000 } },
+  { text: 'Found the Ignis Foundry', check: () => !!worldBase('ignis'), reward: { science: 200000 } },
+  { text: 'Found the Jovus Refinery', check: () => !!worldBase('jovus'), reward: { science: 400000 } },
+  { text: 'Grow a base into a City', check: () => bases().some(b => colonyTier(b) >= 3), reward: { science: 600000 } },
   { text: 'Research Asteroid Prospecting', check: S => S.tech.drills3, reward: { science: 20000 } },
 ];
 export const goalProgress = () => GOALS[G.S.goal] || null;

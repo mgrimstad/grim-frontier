@@ -271,7 +271,7 @@ export function physStep(v, h, UT) {
     const ux = x / r, uy = y / r, vr = svx * ux + svy * uy, hx = svx - vr * ux, hy = svy - vr * uy, vh = Math.hypot(hx, hy);
     const g = b.mu / (r * r), hAlt = alt - (v.comH || 0);
     const aH = vh > 0.3 ? Math.min(18, vh * 0.35 + 1.5) : 0;
-    let vdDes = Math.max(2.5, Math.min(45, (hAlt - 5) / 6));
+    let vdDes = Math.max(2.5, Math.min(hAlt > 2000 ? 90 : 45, (hAlt - 5) / 6));
     if (vh > 40) vdDes = Math.min(vdDes, 12);
     const aV = Math.max(0, Math.min(30, g + (-vr - vdDes) * 0.9));
     const axL = -hx / (vh || 1) * aH + ux * aV, ayL = -hy / (vh || 1) * aH + uy * aV;
@@ -576,6 +576,7 @@ export function nextEventTime(v, UT) {
   if (v.node) { const bt = burnTime(v, Math.hypot(v.node.pro, v.node.rad)); t = Math.min(t, v.node.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   if (v.mission && (v.mission.step === 'window' || v.mission.step === 'phase_wait')) t = Math.min(t, v.mission.windowT);
   if (v.mission && v.mission.step === 'raise_coast' && v.mode === 'rails') t = Math.min(t, O.timeToAp(v.el, UT) - 40);
+  if (v.mission && v.mission.step === 'land_coast' && v.mission.landT != null) t = Math.min(t, v.mission.landT);
   if (v.auto === 'circ' && v.circ && !v.burning) { const bt = burnTime(v, v.circ.dv); t = Math.min(t, v.circ.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   return t;
 }
@@ -644,8 +645,10 @@ export function missionSteps(dest, recover) {
   if (dest === 'station') return [...BASE_STEPS, ['raise', 'Catch up with the station'], ['final', 'Dock'], ret];
   if (dest === 'selene' || dest === 'selene_surface')
     return [...BASE_STEPS, ['xfer', 'Transfer burn'], ['cruise', 'Coast to Selene'], ['capture', 'Capture'], ...(dest === 'selene' ? [['final', 'Deploy'], ret] : [['land', 'Deorbit & land'], ['final', 'Set up at the base']])];
-  const name = BODIES[dest].name;
-  return [...BASE_STEPS, ['window', 'Wait for launch window'], ['xfer', 'Ejection burn'], ['cruise', `Cruise to ${name}`], ['capture', 'Capture'], ['final', 'Deploy'], ret];
+  const body = DEST_BODY[dest] || dest, name = BODIES[body].name;
+  const tail = dest.endsWith('_surface') ? [['land', BODIES[body].atm ? 'Entry, descent & landing' : 'Deorbit & land'], ['final', 'Set up at the base']]
+    : dest === 'jovus_base' ? [['final', 'Assemble the refinery'], ret] : [['final', 'Deploy'], ret];
+  return [...BASE_STEPS, ['window', 'Wait for launch window'], ['xfer', 'Ejection burn'], ['cruise', `Cruise to ${name}`], ['capture', 'Capture'], ...tail];
 }
 export function startMission(v, dest) { v.mission = { dest, step: 'launch' }; }
 function phaseKey(v, UT) {
@@ -676,7 +679,7 @@ export function missionStep(v, UT) {
 }
 function fail(v, why) { v.mission.step = 'failed'; v.mission.why = why; v.auto = null; v.throttle = 0; v.node = null; hooks.event('mfailed', v, why); }
 const targetBody = m => DEST_BODY[m.dest] || null;
-const DEST_BODY = { selene: 'selene', selene_surface: 'selene', aurelia: 'aurelia', rubra: 'rubra', ignis: 'ignis', jovus: 'jovus' };
+const DEST_BODY = { selene: 'selene', selene_surface: 'selene', aurelia: 'aurelia', rubra: 'rubra', ignis: 'ignis', jovus: 'jovus', rubra_surface: 'rubra', ignis_surface: 'ignis', jovus_base: 'jovus' };
 const wantPe = tb => BODIES[tb].atm ? BODIES[tb].atm.h + 150e3 : (BODIES[tb].parent === 'sol' ? 150e3 : 80e3);
 const minPe = tb => (BODIES[tb].atm ? BODIES[tb].atm.h + 50e3 : BODIES[tb].parent === 'sol' ? 70e3 : 20e3);
 // encounter with a safe periapsis -> {enc, pe, err}; otherwise how close we pass -> {enc:false, err: big + distance}
@@ -850,7 +853,7 @@ function missionPilot(v, UT) {
       const i = orbitInfo(v, UT);
       if (!i.stable) return fail(v, 'Capture burn failed');
       hooks.event('morbit', v);
-      if (m.dest === 'selene_surface') { m.step = 'land'; m.wait = UT + 8; }
+      if (m.dest.endsWith('_surface')) { m.step = 'land'; m.wait = UT + 8; }
       else { m.step = 'final'; m.wait = UT + 3; }
       return;
     }
@@ -867,12 +870,30 @@ function missionPilot(v, UT) {
       deorbitNow(v, UT); m.step = 'land_coast'; hooks.event('mreturning', v);
       return;
     case 'land_coast':
-      if (v.mode === 'flight') { m.step = 'land_descent'; v.landing = 'powered'; hooks.event('mdescent', v); return; }
+      if (v.mode === 'rails' && !BODIES[v.body].atm) {
+        // airless: light the engine early enough to kill the orbital speed before the ground
+        if (m.landT == null) {
+          ensurePred(v, UT);
+          const P = v.pred && v.pred[0], b = BODIES[v.body];
+          if (P && P.end === 'hit') { const sp = Math.sqrt(b.mu * (2 / b.hitR - 1 / P.el.a)); m.landT = P.t1 - sp / 9 - 10; }
+        }
+        if (m.landT != null && UT >= m.landT) { toFlight(v, UT); m.step = 'land_descent'; v.landing = 'powered'; hooks.event('mdescent', v); return; }
+      }
+      if (v.mode === 'flight') { m.step = 'land_descent'; if (!BODIES[v.body].atm) v.landing = 'powered'; hooks.event('mdescent', v); return; }
       hooks.event('warp', v);
       return;
-    case 'land_descent':
-      v.sas = 'cmd'; v.auto = null;
+    case 'land_descent': {
+      v.auto = null;
+      if (!v.landing) {
+        // aerobraking: fall engines-first and let the air slow us, then light up for the landing
+        v.sas = 'retro'; v.throttle = 0;
+        const alt = altitude(v, UT);
+        if (alt < 7000 || surfaceSpeed(v, UT) < 250) v.landing = 'powered';
+        return;
+      }
+      v.sas = 'cmd';
       return;
+    }
     case 'final':
       if (m.dockT0 != null && m.stId != null && v.mode === 'rails') {
         // close the last few metres to the docking port
@@ -886,7 +907,7 @@ function missionPilot(v, UT) {
       }
       if (UT < m.wait) return;
       m.step = 'done';
-      hooks.event(m.dest === 'station' ? 'mdock' : m.dest === 'selene_surface' ? 'mland' : 'mdeploy', v);
+      hooks.event(m.dest === 'station' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest === 'jovus_base' ? 'mbase' : 'mdeploy', v);
       return;
     // ---- after the payload is delivered, the spent stage clears the orbit
     case 'return': {

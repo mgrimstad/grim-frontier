@@ -33,3 +33,8 @@ The goal is a game that looks like a real space program seen in documentary foot
 - **Colonies:**
   - They grow from Outpost to Settlement, Colony and City, as the town around the modules fills in.
   - At Colony size they become self-sufficient. They make 20% more and can build modules on site without a launch.
+
+## Supply lines
+- **Freighters** wear the program livery: an off-white propellant section with the orange stripe, a carbon cargo bay with hinged doors, an avionics cap with a docking ring, and four carbon legs. Each one has its own pad beside its colony, lifts off with its engines lit and dust thrown off the pad, and settles back down on its legs.
+- **Cargo yards** sit between a colony and its pads. They are shown, not announced: container stacks rise as metal builds up, He-3 canisters carry the sage band, and the propellant sphere grows with the fuel. A gantry crane works over the stacks.
+- **At the station**, a freighter berths at the end of the spine while it unloads. On the map, a route is a faint dashed line that turns signal orange while a freighter flies it. The glyph is a small bone block with an orange stripe.

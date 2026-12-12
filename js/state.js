@@ -345,7 +345,7 @@ export function startRun(f, at = Date.now()) {
   const b = worldBase(f.world), y = yard(b), fu = runFuel(f), hold = freightHold();
   y.fuel -= fu.local; depotTake(fu.depot); if (!G.S.dev) G.S.res.fuel -= fu.home;
   // load the hold: metal and helium-3, plus spare fuel beyond what the colony keeps for refuelling
-  const spare = Math.max(0, y.fuel - yardCap(b).fuel * FREIGHT.reserve);
+  const spare = Math.max(0, y.fuel - FREIGHT.fuel[f.world] * FREIGHT.reserve);
   f.cargo = { metal: Math.min(y.metal, hold.metal), he3: Math.min(y.he3, hold.he3), fuel: Math.min(spare, hold.fuel) };
   y.metal -= f.cargo.metal; y.he3 -= f.cargo.he3; y.fuel -= f.cargo.fuel;
   f.t0 = at; f.t1 = at + runTime(f.world) * 1000; f.unloaded = false;

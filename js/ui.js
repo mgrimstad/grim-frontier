@@ -162,14 +162,18 @@ export function refreshPage() {
 }
 
 // ---------------------------------------------------------------- panel under the canvas
-let panelKey = '', updaters = [];
+let panelKey = '', lastPanel = '', updaters = [];
 function setPanel(key, build) {
   if (key === panelKey) { for (const u of updaters) u(); return; }
-  panelKey = key; updaters = [];
-  const p = $('panel'); p.innerHTML = ''; p.scrollTop = 0;
+  // the same thing rebuilt (a new module, a freighter leaving) keeps its scroll; something new starts at the top
+  const same = lastPanel.split('|').slice(0, 3).join('|') === key.split('|').slice(0, 3).join('|');
+  panelKey = lastPanel = key; updaters = [];
+  const p = $('panel'), keep = same ? p.scrollTop : 0;
+  p.innerHTML = '';
   build(p);
+  p.scrollTop = keep;
   for (const u of updaters) u();
-  pulse(p, 'fadein');
+  if (!same) pulse(p, 'fadein');
 }
 export function invalidatePanel() { panelKey = ''; }
 export function refreshPanel() {
@@ -470,7 +474,7 @@ function assetPanel(v) {
   const nMods = v.station ? v.station.modules.length : v.base ? v.base.modules.length : 0;
   const nOut = nMods;
   const fk = v.kind === 'outpost' ? St.freighters(v.body).map(f => `${f.id}${f.t1 ? 1 : 0}${f.auto ? 1 : 0}${f.waiting ? 1 : 0}`).join(',') + '|' + St.yardOpen() + '|' + G.S.tech.autoroute : v.kind === 'station' ? St.depotCap() : '';
-  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}|${fk}|${v.kind === "outpost" ? St.colonyTier(v) + "|" + St.localLeft(v) + "|" + Math.floor(Date.now() / 4000) : ""}`, p => {
+  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}|${fk}|${v.kind === "outpost" ? St.colonyTier(v) + "|" + St.localLeft(v) : ""}`, p => {
     const isBase = v.kind === 'outpost';
     const W = isBase && WORLDS[v.body];
     const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `${W && W.where === 'orbit' ? 'Orbital base' : 'Surface base'} · ${nOut} module${nOut > 1 ? 's' : ''}`;
@@ -504,6 +508,7 @@ function assetPanel(v) {
           sfx.goal(); buzz(20); toast(`${MOD_NAMES[o.mod]} built at the ${WORLDS[v.body].name}`, 'good'); invalidatePanel();
         });
         b.disabled = !can; grid.appendChild(b);
+        updaters.push(() => { const ok = St.localLeft(v) > 0 && St.canAfford(o.cost); b.disabled = !ok; b.classList.toggle('ghost', !ok); });
       }
       p.appendChild(grid);
     }
@@ -927,7 +932,7 @@ function renderGoals(page) {
   page.appendChild(el('div', 'stats', stat('Launches', S.stats.launches) + stat('Missions flown', S.stats.missions) +
     stat('Satellites', vs.filter(v => v.kind === 'sat').length) + stat('Worlds reached', St.worldsWithSats()) +
     stat('Station modules', St.stations().reduce((n, s) => n + s.station.modules.length, 0)) + stat('Colonies', St.bases().length ? `${St.bases().length} · ${Math.floor(St.bases().reduce((n, b) => n + St.colonyPop(b), 0))} people` : '—') +
-    stat('Research', `${Object.keys(S.tech).length} / ${TECH.length}`) + stat('Comm network', `${G.R.comms} / 10`)));
+    stat('Research', `${TECH.filter(t => S.tech[t.id]).length} / ${TECH.length}`) + stat('Comm network', `${G.R.comms} / 10`)));
 }
 
 // ---------------------------------------------------------------- menu, help, welcome
@@ -966,7 +971,8 @@ export function showHelp() {
     <li><b>Space.</b> Satellites earn science, comm satellites boost the base, and stations host labs. Satellites at the same world overlap, so spread out.</li>
     <li><b>Colonies.</b> Each world gets one base that grows module by module. Once a base reaches Colony size it is self-sufficient: it makes 20% more and can build modules on site, without a launch. Colonists move in over time, up to the room your habitats give them; a bigger colony makes more. Outposts become settlements, colonies and cities.</li>
     <li><b>Helium-3.</b> Terra runs out of road: the top research and upgrades need He-3, which only comes from Selene and beyond. Scout a world with a satellite before you found a base there.</li>
-    <li><b>Research.</b> Programs open new rockets and worlds; upgrades multiply production.</li>
+    <li><b>Supply lines.</b> A Fuel Depot at your station tops up every rocket bound beyond Terra orbit. With Lunar Logistics each colony stockpiles its surplus in a cargo yard, and a Cargo Freighter based there hauls it up to the station: extra metal and He-3, and colony fuel for the depot. Runs take real time; with Cargo Automation they keep flying while you're away.</li>
+        <li><b>Research.</b> Programs open new rockets and worlds; upgrades multiply production.</li>
   </ol>`, [{ label: 'Got it' }]);
 }
 export function showWelcome() {

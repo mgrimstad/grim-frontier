@@ -265,9 +265,7 @@ h4.sub span { font: 400 10.5px var(--mono); letter-spacing: 0; text-transform: n
 .yrow .progress i.he3 { background: var(--he3, #9fc7b5); }
 .yrow .progress i.fuel { background: var(--fuel, #d8a44a); }
 .yrow b { font-family: var(--mono); font-weight: 500; font-size: 11px; color: var(--txt); text-align: right; }
-.frow .btn.sm { grid-column: auto; }
-.frow { grid-template-columns: 1fr auto; }
-.frow .btn.sm:first-of-type { grid-column: 1 / -1; }
+.frow .btn.sm { grid-column: 1 / -1; }
 .frow .btn.ghost.on { border-color: var(--sig); color: var(--sig); }
 .lcost .dep { font-size: 11px; color: var(--fuel, #d8a44a); font-weight: 400; }
 .vi.freighter { border-color: var(--txt); border-radius: 0 0 4px 4px; }

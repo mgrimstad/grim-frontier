@@ -53,8 +53,10 @@ function drainStage(v, dm) {
 export function stage(v) {
   const gs = groups(v.parts);
   if (gs.length < 2) return false;
+  const dropped = v.parts.slice(gs[0][0]);
   v.parts = v.parts.slice(0, gs[0][0]);
   hooks.sound('stage');
+  hooks.event('separate', v, dropped);
   return true;
 }
 const width = v => v.parts.reduce((w, p) => Math.max(w, PARTS[p.id].w), 0.5);
@@ -202,45 +204,7 @@ function targetHeading(v, UT) {
     default: return up + v.pitch;   // pitch tilts toward "east" (the way the planet spins, CCW)
   }
 }
-// ---- guided ascent: the player steers pitch; the game handles throttle, staging and engine cutoff.
-export const ASCENT_TARGET = 80e3;
-export const BAND = 5 * Math.PI / 180;            // +/- tolerance shown as the target band
-export function idealPitch(body, alt) {
-  const b = BODIES[body], turnEnd = b.atm ? b.atm.h * 0.65 : 30e3;
-  return Math.min(Math.PI / 2 * 0.98, Math.PI / 2 * Math.sqrt(Math.max(0, alt - 300) / turnEnd));
-}
-export function actualPitch(v, UT) { const s = vState(v, UT); return O.wrapPi(v.heading - Math.atan2(s.y, s.x)); }
-export function startAscent(v) {
-  v.ascent = { target: ASCENT_TARGET, err: 0, time: 0 };
-  v.throttle = 1; v.sas = 'pitch'; v.pitch = 0; v.auto = null;
-}
-function guidedAscent(v, UT, dt) {
-  const a = v.ascent; if (!a) return;
-  if (v.mode === 'landed') { v.throttle = 1; return; }
-  if (v.mode !== 'flight') { v.ascent = null; return; }
-  const b = BODIES[v.body], s = vState(v, UT), alt = s.r - b.R;
-  // staging is automatic
-  let st = activeStage(v, 0);
-  if (st.fuel <= 1e-6) {
-    if (!st.last && stage(v)) { hooks.event('staged', v); st = activeStage(v, 0); }
-    if (st.fuel <= 1e-6) { v.ascent = null; v.throttle = 0; hooks.event('flameout', v, score(a)); return; }
-  }
-  v.throttle = 1;
-  // accuracy: time-weighted pitch error (only counts once the turn has started)
-  if (alt > 300) {
-    const err = Math.abs(actualPitch(v, UT) - idealPitch(v.body, alt));
-    a.err += Math.max(0, err - BAND * 0.5) * dt; a.time += dt;
-  }
-  const el = currentElements(v, UT), ap = O.apoR(el) - b.R;
-  if (ap >= a.target || el.e >= 1) {
-    v.throttle = 0; v.ascent = null; v.sas = 'pro';
-    hooks.event('meco', v, score(a));
-  }
-}
-const score = a => a.time > 0 ? Math.max(0, Math.round(100 - a.err / a.time * 180 / Math.PI * 4)) : 100;
-
 export function control(v, UT, dtReal) {
-  guidedAscent(v, UT, dtReal);
   missionPilot(v, UT);
   autopilot(v, UT);
   const target = targetHeading(v, UT);
@@ -352,7 +316,7 @@ function autopilot(v, UT) {
   }
   if (v.auto === 'ascent') {
     const s = vState(v, UT), alt = s.r - b.R;
-    const target = (b.atm ? b.atm.h : 10e3) + 10e3;
+    const target = v.ascentAlt || (b.atm ? b.atm.h : 10e3) + 10e3;
     v.sas = 'pitch';
     if (v.mode === 'landed') { v.throttle = 1; v.pitch = 0; return; }
     autoStage(v);
@@ -378,6 +342,36 @@ function autopilot(v, UT) {
   if (v.auto === 'circ') circPilot(v, UT);
 }
 
+// ---- capture from a hyperbolic arrival: brake against the velocity, tilting up/down to hold altitude,
+// until the orbit is nearly circular.
+function capturePilot(v, UT) {
+  const b = BODIES[v.body], c = v.circ;
+  const s = vState(v, UT), r = s.r, ux = s.x / r, uy = s.y / r;
+  const sp = Math.hypot(s.vx, s.vy), vr = s.vx * ux + s.vy * uy;
+  const st = activeStage(v, 0);
+  const acc = st.F / massOf(v.parts) || 1;
+  if (!v.burning) {
+    v.throttle = 0; v.circHeading = Math.atan2(-s.vy, -s.vx);
+    if (UT < c.t - burnTime(v, c.dv) / 2) return;
+    v.burning = true;
+    if (burnTime(v, c.dv) > 20) hooks.event('longburn', v);
+  }
+  const el = currentElements(v, UT);
+  if (el.e < 0.06 || (el.e < 1 && O.apoR(el) < r * 1.15 && Math.abs(vr) < 15)) {
+    v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; v.sas = 'pro'; v.circHeading = null;
+    hooks.toast(O.periR(el) > b.hitR ? 'Captured into orbit' : 'Capture burn ended low'); hooks.sound('done');
+    return;
+  }
+  if (st.fuel <= 1e-6) { if (!autoStage(v)) { v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; hooks.toast('Out of fuel'); } return; }
+  const dx = -s.vx / sp, dy = -s.vy / sp;                        // retrograde
+  const g = b.mu / (r * r);
+  // tilt toward "up" to stop sinking (and down if climbing)
+  const a = Math.max(-0.5, Math.min(1.0, Math.asin(Math.min(0.8, g / acc)) * (vr < 0 ? 1 : 0.3) - vr / 60));
+  const nx = Math.cos(a) * dx + Math.sin(a) * ux, ny = Math.cos(a) * dy + Math.sin(a) * uy;
+  v.circHeading = Math.atan2(ny, nx);
+  v.throttle = 1;
+}
+
 // ---- closed-loop circularization (robust for low-thrust stages): hold the nose near horizontal,
 // cancel vertical speed, and burn until horizontal speed equals circular speed.
 export function startCirc(v, UT, where) {
@@ -390,13 +384,14 @@ export function startCirc(v, UT, where) {
   // if we're already past the point (e.g. just after apoapsis), burn now
   const period = O.period(el);
   if (isFinite(period) && t - UT > period * 0.9) t = UT;
-  v.circ = { t, dv, where };
+  v.circ = { t, dv, where, capture: el.e >= 1 };
   v.node = null; v.burnPlan = null; v.auto = 'circ'; v.sas = 'circ'; v.burning = false;
   return true;
 }
 function circPilot(v, UT) {
   const b = BODIES[v.body], c = v.circ;
   if (!c) { v.auto = null; return; }
+  if (c.capture) return capturePilot(v, UT);
   const s = vState(v, UT), r = s.r;
   const ux = s.x / r, uy = s.y / r;
   const vr = s.vx * ux + s.vy * uy;                    // vertical speed
@@ -442,7 +437,7 @@ function finishNode(v, UT, ok) {
 // ---------------------------------------------------------------- rails events (SOI changes, atmosphere)
 // Returns 'destroyed' if the vessel should be removed.
 export function railsUpdate(v, UT, isActive) {
-  if (v.mode !== 'rails') return;
+  if (v.mode !== 'rails' || v.kind !== 'ship') return;
   let pred = ensurePred(v, UT), guard = 0;
   while (pred && pred.length && guard++ < 6) {
     const p0 = pred[0];
@@ -472,6 +467,7 @@ export function nextEventTime(v, UT) {
   let t = Infinity;
   if (v.mode === 'rails' && v.pred && v.pred[0] && v.pred[0].end) t = v.pred[0].t1;
   if (v.node) { const bt = burnTime(v, Math.hypot(v.node.pro, v.node.rad)); t = Math.min(t, v.node.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
+  if (v.mission && v.mission.step === 'window') t = Math.min(t, v.mission.windowT);
   if (v.auto === 'circ' && v.circ && !v.burning) { const bt = burnTime(v, v.circ.dv); t = Math.min(t, v.circ.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   return t;
 }
@@ -528,46 +524,77 @@ export function spendDv(v, dv) {
 }
 
 // ---------------------------------------------------------------- automatic missions
-// The player only presses Launch. This flies the whole profile: ascent, circularize, and for Selene a
-// searched transfer burn, an optional correction, coast, capture, then deploy / dock / land.
-export const MISSION_STEPS = {
-  sub: ['Liftoff', 'Climb to space', 'Recovery'],
-  leo: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Deploy satellite'],
-  station: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Rendezvous & dock'],
-  selene: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Transfer burn', 'Coast to Selene', 'Capture', 'Deploy'],
-  selene_surface: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Transfer burn', 'Coast to Selene', 'Capture', 'Land outpost'],
-};
+// The player only presses Launch. This flies the whole profile: ascent, circularize; for Selene a searched
+// transfer burn; for planets a launch window, an ejection burn and course corrections; then capture and
+// deploy / dock / land.
+const BASE_STEPS = [['liftoff', 'Liftoff'], ['turn', 'Gravity turn'], ['coast', 'Coast to space'], ['circ', 'Circularize']];
+export function missionSteps(dest) {
+  if (dest === 'sub') return [['liftoff', 'Liftoff'], ['climb', 'Climb to space'], ['final', 'Recovery']];
+  if (dest === 'leo') return [...BASE_STEPS, ['final', 'Deploy']];
+  if (dest === 'station') return [...BASE_STEPS, ['final', 'Rendezvous & dock']];
+  if (dest === 'selene' || dest === 'selene_surface')
+    return [...BASE_STEPS, ['xfer', 'Transfer burn'], ['cruise', 'Coast to Selene'], ['capture', 'Capture'], ['final', dest === 'selene' ? 'Deploy' : 'Land outpost']];
+  const name = BODIES[dest].name;
+  return [...BASE_STEPS, ['window', 'Wait for launch window'], ['xfer', 'Ejection burn'], ['cruise', `Cruise to ${name}`], ['capture', 'Capture'], ['final', 'Deploy']];
+}
 export function startMission(v, dest) { v.mission = { dest, step: 'launch' }; }
-export function missionStep(v, UT) {
-  const m = v.mission; if (!m) return -1;
-  const steps = MISSION_STEPS[m.dest];
-  if (m.step === 'done') return steps.length;
-  if (m.dest === 'sub') return v.mode === 'landed' ? 0 : m.space ? 2 : (altitude(v, UT) < 2000 ? 0 : 1);
+function phaseKey(v, UT) {
+  const m = v.mission;
+  if (m.dest === 'sub') return v.mode === 'landed' ? 'liftoff' : m.space || m.step === 'done' ? 'final' : altitude(v, UT) < 2000 ? 'liftoff' : 'climb';
   switch (m.step) {
-    case 'launch': return 0;
+    case 'launch': return 'liftoff';
     case 'ascent':
-      if (v.auto === 'ascent') return altitude(v, UT) < 1500 ? 0 : v.coast ? 2 : 1;
-      if (v.auto === 'circ') return v.burning ? 3 : 2;
-      return 3;
-    case 'transfer_plan': case 'transfer_burn': return 4;
-    case 'correct_plan': case 'correct_burn': case 'coast': return 5;
-    case 'capture': return 6;
-    default: return steps.length - 1;
+      if (v.auto === 'ascent') return altitude(v, UT) < 1500 ? 'liftoff' : v.coast ? 'coast' : 'turn';
+      if (v.auto === 'circ') return v.burning ? 'circ' : 'coast';
+      return 'circ';
+    case 'window': return 'window';
+    case 'transfer_plan': case 'transfer_burn': return 'xfer';
+    case 'correct_plan': case 'correct_burn': case 'coast': return 'cruise';
+    case 'capture': return 'capture';
+    default: return 'final';
   }
 }
-function fail(v, why) { v.mission.step = 'failed'; v.mission.why = why; v.auto = null; v.throttle = 0; hooks.event('mfailed', v, why); }
-function targetBody(m) { return m.dest === 'selene' || m.dest === 'selene_surface' ? 'selene' : null; }
-function scorePath(np, tb, want) {
-  const P = np && np.find(p => p.body === tb); if (!P) return null;
-  const pe = O.periR(P.el) - BODIES[tb].R;
-  if (pe < 15e3) return null;
-  return { pe, err: Math.abs(pe - want) };
+export function missionStep(v, UT) {
+  const m = v.mission; if (!m) return -1;
+  const steps = missionSteps(m.dest);
+  if (m.step === 'done') return steps.length;
+  return steps.findIndex(s => s[0] === phaseKey(v, UT));
+}
+function fail(v, why) { v.mission.step = 'failed'; v.mission.why = why; v.auto = null; v.throttle = 0; v.node = null; hooks.event('mfailed', v, why); }
+const targetBody = m => DEST_BODY[m.dest] || null;
+const DEST_BODY = { selene: 'selene', selene_surface: 'selene', aurelia: 'aurelia', rubra: 'rubra', ignis: 'ignis', jovus: 'jovus' };
+const wantPe = tb => BODIES[tb].atm ? BODIES[tb].atm.h + 150e3 : (BODIES[tb].parent === 'sol' ? 150e3 : 80e3);
+const minPe = tb => (BODIES[tb].atm ? BODIES[tb].atm.h + 50e3 : BODIES[tb].parent === 'sol' ? 70e3 : 20e3);
+// encounter with a safe periapsis -> {enc, pe, err}; otherwise how close we pass -> {enc:false, err: big + distance}
+function scorePath(np, tb, approach = false) {
+  if (!np || !np.length) return null;
+  const P = np.find(p => p.body === tb);
+  if (P) {
+    const pe = O.periR(P.el) - BODIES[tb].R;
+    if (pe >= minPe(tb)) return { enc: true, pe, err: Math.abs(pe - wantPe(tb)) };
+    return approach ? { enc: false, err: 5e11 + (minPe(tb) - pe) } : null;
+  }
+  if (!approach) return null;
+  const last = np[np.length - 1];
+  const t1 = last.end ? last.t1 : last.t0 + Math.min(isFinite(O.period(last.el)) ? O.period(last.el) : 4e7, 4e7);
+  const ca = O.closestApproach(np, t => O.bodyAbs(tb, t), np[0].t0, t1);
+  return ca ? { enc: false, err: 1e12 + ca.d, d: ca.d } : null;
+}
+const okPe = (sc, tb) => sc && sc.enc && sc.err < Math.max(80e3, wantPe(tb) * 0.4);
+// next departure window for a Hohmann transfer from Terra to a planet
+export function launchWindow(UT, tb) {
+  const A = BODIES[HOME], B = BODIES[tb], mu = BODIES.sol.mu;
+  const tH = Math.PI * Math.sqrt(Math.pow((A.a + B.a) / 2, 3) / mu);
+  const need = O.wrapPi(Math.PI - B.n * tH);
+  const cur = O.wrapPi((B.phase + B.n * UT) - (A.phase + A.n * UT));
+  const rate = B.n - A.n, per = Math.abs(TAU / rate);
+  let dt = (need - cur) / rate; dt = ((dt % per) + per) % per;
+  return UT + dt;
 }
 function missionPilot(v, UT) {
   const m = v.mission; if (!m || m.step === 'done' || m.step === 'failed') return;
   if (m.dest === 'sub') return soundingPilot(v, UT);
-  const tb = targetBody(m);
-  // ask the game to speed time up whenever we're just waiting
+  const tb = targetBody(m), planet = tb && BODIES[tb].parent === 'sol';
   if ((v.auto === 'circ' || v.auto === 'node') && !v.burning) hooks.event('warp', v);
   switch (m.step) {
     case 'launch':
@@ -579,34 +606,56 @@ function missionPilot(v, UT) {
       const i = orbitInfo(v, UT);
       if (!i.stable) return fail(v, 'Could not reach a stable orbit');
       hooks.event('morbit', v);
-      if (tb) { m.step = 'transfer_plan'; m.search = null; }
+      if (planet) { m.step = 'window'; m.windowT = launchWindow(UT, tb) - O.period(i.el) * 0.75; if (m.windowT < UT) m.windowT = UT; }
+      else if (tb) { m.step = 'transfer_plan'; m.search = null; }
       else { m.step = 'final'; m.wait = UT + (m.dest === 'station' ? 45 : 3); }
       return;
     }
+    case 'window':
+      if (UT >= m.windowT) { m.step = 'transfer_plan'; m.search = null; return; }
+      hooks.event('warp', v);
+      return;
     case 'transfer_plan': case 'correct_plan': {
       if (v.mode !== 'rails') return;
       const correcting = m.step === 'correct_plan';
       if (!m.search) {
         const el = currentElements(v, UT), per = O.period(el), cand = [];
         if (!correcting) {
-          const r1 = O.apoR(el), r2 = BODIES[tb].a, mu = BODIES[v.body].mu;
-          const h = Math.sqrt(mu / r1) * (Math.sqrt(2 * r2 / (r1 + r2)) - 1);
-          for (let k = 0; k < 90; k++) for (const d of [-6, 0, 8, 18]) cand.push({ t: UT + 90 + per * k / 90, pro: h + d, rad: 0 });
+          const mu = BODIES[v.body].mu, r0 = O.apoR(el);
+          let dv;
+          if (planet) {
+            const A = BODIES[HOME], B = BODIES[tb], muS = BODIES.sol.mu;
+            const vinf = Math.abs(Math.sqrt(muS / A.a) * (Math.sqrt(2 * B.a / (A.a + B.a)) - 1));
+            dv = Math.sqrt(vinf * vinf + 2 * mu / r0) - Math.sqrt(mu / r0);
+            for (let k = 0; k < 120; k++) for (const d of [-40, -15, 0, 15, 40, 80]) cand.push({ t: UT + 60 + 2 * per * k / 120, pro: dv + d, rad: 0 });
+          } else {
+            const r2 = BODIES[tb].a;
+            dv = Math.sqrt(mu / r0) * (Math.sqrt(2 * r2 / (r0 + r2)) - 1);
+            for (let k = 0; k < 90; k++) for (const d of [-6, 0, 8, 18]) cand.push({ t: UT + 90 + per * k / 90, pro: dv + d, rad: 0 });
+          }
         } else {
-          for (const dt of [300, 900, 1800, 3600]) for (let pro = -40; pro <= 40; pro += 2) for (const rad of [-20, -8, 0, 8, 20]) cand.push({ t: UT + dt, pro, rad });
+          const day = 86400, inSol = v.body === 'sol';
+          const have = scorePath(ensurePred(v, UT), tb, planet);
+          const far = !have || !have.enc;
+          const dts = inSol ? [1 * day, 6 * day, 20 * day] : [300, 900, 1800, 3600];
+          const span = inSol ? (far ? 150 : 50) : 40, stp = inSol ? (far ? 6 : 2.5) : 2;
+          for (const dt of dts) for (let pro = -span; pro <= span; pro += stp) for (const rad of [-24, -8, 0, 8, 24]) cand.push({ t: UT + dt, pro, rad });
         }
         m.search = { cand, i: 0, best: null };
       }
-      const S = m.search;
+      const S = m.search, wPen = planet ? 4000 : 300;
       for (let n = 0; n < 10 && S.i < S.cand.length; n++, S.i++) {
         const c = S.cand[S.i];
         v.node = { t: c.t, pro: c.pro, rad: c.rad };
-        const sc = scorePath(nodePred(v, UT), tb, 80e3);
-        if (sc) { const score = sc.err + (correcting ? Math.hypot(c.pro, c.rad) * 300 : 0); if (!S.best || score < S.best.score) S.best = { ...c, score }; }
+        const sc = scorePath(nodePred(v, UT), tb, planet);
+        if (sc) { const score = sc.err + (correcting && sc.enc ? Math.hypot(c.pro, c.rad) * wPen : 0); if (!S.best || score < S.best.score) S.best = { ...c, score }; }
       }
       v.node = null;
       if (S.i < S.cand.length) return;
-      if (!S.best) return fail(v, correcting ? 'Could not line up the approach to ' + BODIES[tb].name : 'No transfer to ' + BODIES[tb].name + ' found');
+      if (!S.best) {
+        if (!correcting && planet && !m.retried) { m.retried = true; m.step = 'window'; m.windowT = UT + O.period(currentElements(v, UT)) * 0.5; m.search = null; return; }
+        return fail(v, correcting ? `Could not line up the approach to ${BODIES[tb].name}` : `No transfer to ${BODIES[tb].name} found`);
+      }
       v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad }; m.search = null;
       startNodeBurn(v, UT);
       m.step = correcting ? 'correct_burn' : 'transfer_burn';
@@ -615,16 +664,23 @@ function missionPilot(v, UT) {
     case 'transfer_burn': case 'correct_burn': {
       if (v.auto) return;
       if (vesselFuel(v) <= 1e-6) return fail(v, 'Out of fuel');
-      const sc = scorePath(ensurePred(v, UT), tb, 80e3);
-      if (sc && sc.pe < 400e3) { m.step = 'coast'; hooks.event('mcoast', v); return; }
+      const sc = scorePath(ensurePred(v, UT), tb);
+      if (okPe(sc, tb) || (sc && sc.enc && (m.corrections || 0) >= 2)) { m.step = 'coast'; hooks.event('mcoast', v); return; }
+      // still leaving Terra on an escape path: wait until we're in solar orbit to correct (much less sensitive)
+      if (planet && v.body === HOME && orbitInfo(v, UT).escape) { m.step = 'coast'; hooks.event('mcoast', v); return; }
       m.corrections = (m.corrections || 0) + 1;
-      if (m.corrections > 2) return fail(v, 'Missed ' + BODIES[tb].name);
+      if (m.corrections > 5) return fail(v, `Missed ${BODIES[tb].name}`);
       m.step = 'correct_plan'; m.search = null;
       return;
     }
     case 'coast':
       if (v.body === tb) { if (startCirc(v, UT, 'pe')) m.step = 'capture'; else fail(v, 'Capture failed'); return; }
-      if (v.mode === 'rails' && !scorePath(ensurePred(v, UT), tb, 80e3)) { m.step = 'correct_plan'; m.search = null; return; }
+      const csc = v.mode === 'rails' && !(planet && v.body === HOME) ? scorePath(ensurePred(v, UT), tb) : true;
+      if (!csc || (csc !== true && !okPe(csc, tb) && v.body === 'sol' && (m.corrections || 0) < 3)) {
+        m.corrections = (m.corrections || 0) + 1;
+        if (m.corrections > 5) return fail(v, `Missed ${BODIES[tb].name}`);
+        m.step = 'correct_plan'; m.search = null; return;
+      }
       hooks.event('warp', v);
       return;
     case 'capture': {

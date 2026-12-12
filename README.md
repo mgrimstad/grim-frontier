@@ -1,6 +1,8 @@
 # Grim Frontier
 
-An idle space-program game for phones. Grow a space center on Terra, buy pre-made rockets and payloads, and launch them: each flight is fully automatic (with real orbital mechanics under the hood). Every satellite, station module and lunar outpost becomes a source of resources, and everything keeps producing while you're away.
+An idle space-program game for phones. Grow a space center on Terra, buy pre-made rockets and payloads, and launch them: each flight is fully automatic (with real orbital mechanics under the hood). Every satellite, station module and lunar outpost becomes a source of resources, and everything keeps producing while you're away. Missions reach Selene and all four planets, with launch windows, course corrections and capture flown automatically.
+
+Balance is checked with a simulated greedy player (`tools/balance.mjs` in the dev workspace): the full program takes it about 4–5 days of continuous play, which is a few weeks for a person.
 
 **Play / install:** https://mgrimstad.github.io/grim-frontier/ (Chrome on Android → ⋮ → Install app)
 

@@ -1,24 +1,24 @@
-// Grim Frontier — game state, idle economy, research, missions, save/load.
-import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME, ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, COMM_BONUS, COMM_MAX, SOUNDING_SCI } from './data.js';
+// Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
+import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW } from './data.js';
 import * as V from './vessel.js';
-import * as O from './orbit.js';
 
-export const SAVE_KEY = 'grimFrontier.save.v2';
+export const SAVE_KEY = 'grimFrontier.save.v3';
 export const OFFLINE_CAP = 12 * 3600;
 export const WARPS = [1, 2, 4, 10, 50, 100, 1000, 10000, 100000];
-export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while under physics
-export const G = { S: null, R: {}, listeners: [] };
+export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while flying under physics
+export const G = { S: null, R: {} };
 
 export function freshState() {
   const plots = Array.from({ length: PLOTS }, () => null);
   plots[0] = { b: 'mine', l: 1 }; plots[1] = { b: 'solar', l: 1 }; plots[2] = { b: 'fuel', l: 1 };
   return {
-    v: 2, t: Date.now(), ut: 0, warp: 0,
+    v: 3, t: Date.now(), ut: 0, warp: 0,
     res: { metal: 120, fuel: 20, science: 0 },
     plots, pad: 1, hangar: 1, tech: {},
     pick: { payload: 'sat1', dest: 'leo' },
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
-    goal: 0, stats: { launches: 0, maxAlt: 0, soi: {}, orbit: {}, docks: 0, refuels: 0, landings: 0, sounding: 0, missions: 0, outposts: 0 },
+    goal: 0, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true }, seen: {},
   };
 }
@@ -27,7 +27,7 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      if (d && d.v === 2) {
+      if (d && d.v === 3) {
         const f = freshState();
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res) });
         V.setNextId(S.nextId || 1);
@@ -37,16 +37,23 @@ export function load() {
   } catch (e) { console.warn('load failed', e); }
   return freshState();
 }
-const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT']);
+const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search']);
 export function save() {
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) { /* storage blocked */ }
 }
 
+// ---------------------------------------------------------------- research effects
+export function techFx() {
+  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, rocket: 0 };
+  for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] += t.fx[k];
+  return fx;
+}
+
 // ---------------------------------------------------------------- economy
 export function recalc() {
-  const S = G.S;
-  let supply = 0, demand = 0, metal = 0, fuel = 0, sci = 0, metalCap = BASE_CAP.metal, fuelCap = BASE_CAP.fuel;
+  const S = G.S, fx = techFx();
+  let supply = 0, demand = 0, metal = 0, fuel = 0, sci = 0, metalCap = 0, fuelCap = 0;
   for (const p of S.plots) {
     if (!p) continue;
     const s = bstats(p.b, p.l);
@@ -55,25 +62,39 @@ export function recalc() {
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
-  let space = 0, comms = 0, outposts = 0;
+  let sats = 0, station = 0, comms = 0, outposts = 0;
+  const perBody = {};
   for (const v of S.vessels) {
-    space += vesselScience(v);
-    if (v.kind === 'sat' && v.sat && PARTS[v.sat.part].comm && v.body === HOME) comms++;
+    if (v.kind === 'sat' && v.sat) { (perBody[v.body] = perBody[v.body] || []).push(v); if (PARTS[v.sat.part].comm && v.body === HOME) comms++; }
+    if (v.kind === 'station') station += vesselScience(v);
     if (v.kind === 'outpost') outposts++;
   }
+  // satellites at the same world overlap: best first, each next one earns SAT_FALLOFF of the previous
+  for (const b in perBody) {
+    const list = perBody[b].map(v => ({ v, s: SAT_SCI * v.sat.sci * (BODIES[b].sci || 0) })).sort((a, c) => c.s - a.s);
+    list.forEach((x, i) => { const k = Math.pow(SAT_FALLOFF, i); x.v.share = k; sats += x.s * k; });
+  }
   const bonus = 1 + COMM_BONUS * Math.min(COMM_MAX, comms);
-  G.R = { supply, demand, eff, bonus, comms, outposts,
-          metal: metal * eff * bonus + OUTPOST.metal * outposts, fuel: fuel * eff * bonus + OUTPOST.fuel * outposts,
-          labSci: sci * eff * bonus, spaceSci: space, science: sci * eff * bonus + space, metalCap, fuelCap };
+  const sm = 1 + fx.space, store = 1 + fx.store;
+  const src = {
+    metal: { base: metal * eff * bonus * (1 + fx.metal), outposts: OUTPOST.metal * outposts * (1 + fx.metal) },
+    fuel: { base: fuel * eff * bonus * (1 + fx.fuel), outposts: OUTPOST.fuel * outposts * (1 + fx.fuel) },
+    science: { labs: sci * eff * bonus * (1 + fx.lab), satellites: sats * sm, station: station * sm },
+  };
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  G.R = { supply, demand, eff, bonus, comms, outposts, fx, src,
+          metal: sum(src.metal), fuel: sum(src.fuel), science: sum(src.science),
+          metalCap: (BASE_CAP.metal + metalCap) * store, fuelCap: (BASE_CAP.fuel + fuelCap) * store };
 }
 export function vesselScience(v) {
-  if (v.mode === 'landed' || v.mode === 'flight') return 0;
+  if (v.mode === 'flight') return 0;
   const mult = BODIES[v.body].sci || 0;
-  if (v.kind === 'sat' && v.sat) return SAT_SCI * v.sat.sci * mult;
+  if (v.kind === 'sat' && v.sat) return SAT_SCI * v.sat.sci * mult * (v.share ?? 1);
   if (v.kind === 'station' && v.station) {
     const m = v.station.modules;
     const labs = m.filter(x => x === 'lab').length, habs = m.filter(x => x === 'hab').length;
-    return (STATION_SCI.core + STATION_SCI.lab * labs) * mult * (1 + 0.25 * habs);
+    const labSum = (1 - Math.pow(LAB_FALLOFF, labs)) / (1 - LAB_FALLOFF);
+    return (STATION_SCI.core + STATION_SCI.lab * labSum) * mult * (1 + 0.15 * habs);
   }
   return 0;
 }
@@ -81,72 +102,109 @@ export function gain(res, amt) {
   const S = G.S, cap = res === 'metal' ? G.R.metalCap : res === 'fuel' ? G.R.fuelCap : Infinity;
   S.res[res] = Math.max(S.res[res], Math.min(cap, S.res[res] + amt));
 }
-export function econTick(dt) {
-  gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt);
-}
+export function econTick(dt) { gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt); }
 export function canAfford(c) { const r = G.S.res; return (c.metal || 0) <= r.metal + 1e-9 && (c.fuel || 0) <= r.fuel + 1e-9 && (c.science || 0) <= r.science + 1e-9; }
 export function pay(c) { const r = G.S.res; r.metal -= c.metal || 0; r.fuel -= c.fuel || 0; r.science -= c.science || 0; }
 
 // ---------------------------------------------------------------- buildings
 export const count = type => G.S.plots.reduce((n, p) => n + (p && p.b === type ? 1 : 0), 0);
+export const maxBuildingLevel = type => G.S.plots.reduce((m, p) => p && p.b === type ? Math.max(m, p.l) : m, 0);
 export function buildCost(type) { const b = BUILDINGS[type]; return { metal: Math.round(b.cost * Math.pow(b.grow, count(type))) }; }
 export function upgradeCost(type, L) {
   if (type === 'pad') return { metal: PAD.cost[L] };
   if (type === 'hangar') return { metal: HANGAR.cost[L] };
-  return { metal: Math.round(BUILDINGS[type].cost * Math.pow(1.6, L)) };
+  return { metal: Math.round(BUILDINGS[type].cost * Math.pow(UPGRADE_GROW[type], L)) };
 }
-export const maxLevel = type => type === 'pad' ? PAD.mass.length - 1 : type === 'hangar' ? HANGAR.parts.length - 1 : 99;
+export const maxLevel = type => type === 'pad' ? PAD.max : type === 'hangar' ? HANGAR.max : 99;
 
 // ---------------------------------------------------------------- research
 export const hasTech = id => !id || !!G.S.tech[id];
-export const partUnlocked = id => hasTech(PARTS[id].tech) && (PARTS[id].w < 2 || G.S.hangar >= 2);
 export function techState(t) {
   if (G.S.tech[t.id]) return 'done';
   return t.req.every(r => G.S.tech[r]) ? 'open' : 'locked';
 }
 
 // ---------------------------------------------------------------- vessels
-export const vessels = () => G.S.vessels;
 export const active = () => G.S.vessels.find(v => v.id === G.S.active) || null;
 export const byId = id => G.S.vessels.find(v => v.id === id) || null;
 export function removeVessel(v) {
   const S = G.S;
   S.vessels = S.vessels.filter(x => x !== v);
-  for (const d of S.vessels) if (d.dockedTo === v.id) { d.dockedTo = null; d.mode = 'rails'; d.pred = null; }
   if (S.active === v.id) S.active = null;
-  if (S.target && S.target.type === 'vessel' && S.target.id === v.id) S.target = null;
   recalc();
 }
-export const satCount = body => G.S.vessels.filter(v => v.kind === 'sat' && v.body === body && v.mode === 'rails').length;
+export const satsAt = (body, part) => G.S.vessels.filter(v => v.kind === 'sat' && v.body === body && (!part || v.sat.part === part)).length;
+export const sciSatsAt = body => G.S.vessels.filter(v => v.kind === 'sat' && v.body === body && PARTS[v.sat.part].sci > 0).length;
 export const stations = body => G.S.vessels.filter(v => v.kind === 'station' && (!body || v.body === body));
-export function padVessel() { return G.S.vessels.find(v => v.onPad && v.mode === 'landed') || null; }
+export const worldsWithSats = () => new Set(G.S.vessels.filter(v => v.kind === 'sat').map(v => v.body)).size;
+export function flying() {
+  return G.S.vessels.find(v => v.mission && v.mission.step !== 'done' && v.mission.step !== 'failed') || null;
+}
+
+// ---------------------------------------------------------------- catalog & pricing
+export function owned(payload) {
+  const S = G.S;
+  if (payload === 'mlab' || payload === 'mhab') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
+  if (payload === 'stcore') return stations().length;
+  if (payload === 'outpost') return S.vessels.filter(v => v.kind === 'outpost').length;
+  return S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload).length;
+}
+export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
+export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech);
+export const destUnlocked = id => hasTech(DESTS[id].tech);
+export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
+export function rocketStack(rocket, payload) {
+  return ROCKETS[rocket].stack.flatMap(p => p === 'PAYLOAD' ? (payload ? [payload] : []) : [p]);
+}
+// cheapest rocket that can take this payload to this destination (whether unlocked or not)
+export function rocketFor(payload, dest) {
+  if (dest === 'sub') return 'sounding';
+  const m = payload ? PARTS[payload].mass : 0;
+  return ROCKET_ORDER.find(r => ROCKETS[r].dests[dest] != null && ROCKETS[r].dests[dest] >= m) || null;
+}
+export function rocketDiscount() { return (1 - HANGAR.disc * (G.S.hangar - 1)) * (1 - (G.R.fx ? G.R.fx.rocket : 0)); }
+export function launchCost(rocket, payload) {
+  const ids = rocketStack(rocket, null), d = rocketDiscount();
+  return {
+    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d + (payload ? payloadPrice(payload) : 0)),
+    fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0),
+  };
+}
+export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * BODIES[body].sci * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0));
 
 // ---------------------------------------------------------------- goals
-const PLANETS = ['ignis', 'aurelia', 'rubra', 'jovus'];
-const satsOf = (body, part) => G.S.vessels.filter(v => v.kind === 'sat' && v.body === body && (!part || v.sat.part === part)).length;
+const n = (cur, target) => [Math.min(cur, target), target];
 export const GOALS = [
-  { text: 'Fly a sounding rocket (Launch tab)', check: S => S.stats.sounding >= 1, reward: { metal: 40 } },
-  { text: 'Put a Survey Satellite into Terra orbit', check: () => satsOf('terra', 'sat1') >= 1, reward: { science: 10 } },
-  { text: 'Build a Research Lab at the base', check: () => count('lab') >= 1, reward: { metal: 60 } },
+  { text: 'Fly a sounding rocket', hint: 'Launch tab', check: S => S.stats.sounding >= 1, reward: { metal: 40 } },
+  { text: 'Put a Survey Satellite into Terra orbit', hint: 'Launch tab', check: () => satsAt('terra', 'sat1') >= 1, reward: { science: 10 } },
+  { text: 'Build a Research Lab', hint: 'Base tab: tap an empty plot', check: () => count('lab') >= 1, reward: { metal: 60 } },
+  { text: 'Research Automated Drills', hint: 'Research tab', check: S => S.tech.drills1, reward: { metal: 80 } },
   { text: 'Research Communications', check: S => S.tech.comms, reward: { metal: 80 } },
-  { text: 'Launch a Comm Satellite', check: () => satsOf('terra', 'comm1') >= 1, reward: { science: 20 } },
-  { text: 'Have 4 satellites around Terra', check: () => satsOf('terra') >= 4, reward: { science: 40 } },
-  { text: 'Upgrade the Launch Pad to level 2', check: S => S.pad >= 2, reward: { science: 30 } },
+  { text: 'Launch a Comm Satellite', check: () => satsAt('terra', 'comm1') >= 1, reward: { science: 20 } },
+  { text: 'Have 4 satellites around Terra', check: () => satsAt('terra') >= 4, p: () => n(satsAt('terra'), 4), reward: { science: 40 } },
+  { text: 'Upgrade a Metal Mine to level 5', check: () => maxBuildingLevel('mine') >= 5, p: () => n(maxBuildingLevel('mine'), 5), reward: { fuel: 15 } },
+  { text: 'Upgrade the Launch Pad to level 2', hint: 'Base tab: tap the pad', check: S => S.pad >= 2, reward: { science: 30 } },
   { text: 'Research Heavy Rocketry', check: S => S.tech.heavy, reward: { metal: 200 } },
-  { text: 'Build a Storage Yard (the Workhorse needs 40 t of fuel)', check: () => count('store') >= 1, reward: { fuel: 20 } },
-  { text: 'Put a satellite into orbit around Selene', check: () => satsOf('selene') >= 1, reward: { science: 80 } },
+  { text: 'Build a Storage Yard', hint: 'The Workhorse needs 40 t of fuel', check: () => count('store') >= 1, reward: { fuel: 20 } },
+  { text: 'Put a satellite into orbit around Selene', check: () => satsAt('selene') >= 1, reward: { science: 80 } },
   { text: 'Research Orbital Construction', check: S => S.tech.orbital, reward: { metal: 300 } },
   { text: 'Found a space station', check: () => stations().length >= 1, reward: { science: 80 } },
-  { text: 'Dock a module to your station', check: S => S.stats.docks >= 1, reward: { science: 120 } },
+  { text: 'Dock 2 modules to your station', check: S => S.stats.docks >= 2, p: () => n(G.S.stats.docks, 2), reward: { science: 150 } },
   { text: 'Research Lunar Mining', check: S => S.tech.lunar, reward: { metal: 400 } },
   { text: 'Land a mining outpost on Selene', check: S => S.stats.outposts >= 1, reward: { science: 200 } },
-  { text: 'Grow your station to 4 modules', check: () => stations().some(s => s.station.modules.length >= 4), reward: { science: 250 } },
-  { text: 'Have 10 Comm Satellites (max bonus)', check: () => satsOf('terra', 'comm1') >= 10, reward: { science: 300 } },
-  { text: 'Run 3 outposts on Selene', check: S => S.stats.outposts >= 3, reward: { science: 500 } },
-  { text: 'Earn 1,000 science per hour', check: () => G.R.science * 3600 >= 1000, reward: { metal: 2000 } },
-  { text: 'Research Interplanetary Flight', check: S => S.tech.interplanetary, reward: { science: 500 } },
+  { text: 'Reach 500 science per hour', check: () => G.R.science * 3600 >= 500, p: () => n(Math.floor(G.R.science * 3600), 500), reward: { metal: 1500 } },
+  { text: 'Research Interplanetary Flight', check: S => S.tech.interplanetary, reward: { science: 300 } },
+  { text: 'Put a satellite around Aurelia or Rubra', check: () => satsAt('aurelia') + satsAt('rubra') >= 1, reward: { science: 800 } },
+  { text: 'Have 10 Comm Satellites', check: () => satsAt('terra', 'comm1') >= 10, p: () => n(satsAt('terra', 'comm1'), 10), reward: { science: 600 } },
+  { text: 'Run 3 outposts on Selene', check: S => S.stats.outposts >= 3, p: () => n(G.S.stats.outposts, 3), reward: { science: 1000 } },
+  { text: 'Upgrade the Launch Pad to level 3', check: S => S.pad >= 3, reward: { science: 1000 } },
+  { text: 'Research Nuclear Propulsion', check: S => S.tech.nuclear, reward: { metal: 5000 } },
+  { text: 'Put a satellite around Jovus', check: () => satsAt('jovus') >= 1, reward: { science: 5000 } },
+  { text: 'Satellites at all six worlds', check: () => worldsWithSats() >= 6, p: () => n(worldsWithSats(), 6), reward: { metal: 20000 } },
+  { text: 'Reach 10,000 science per hour', check: () => G.R.science * 3600 >= 10000, p: () => n(Math.floor(G.R.science * 3600), 10000), reward: { metal: 50000 } },
+  { text: 'Research Asteroid Prospecting', check: S => S.tech.drills3, reward: { science: 20000 } },
 ];
-export function goalProgress() { const g = GOALS[G.S.goal]; return g ? g : null; }
+export const goalProgress = () => GOALS[G.S.goal] || null;
 export function checkGoals(onDone) {
   const S = G.S; let guard = 0;
   while (GOALS[S.goal] && GOALS[S.goal].check(S) && guard++ < 5) {
@@ -160,25 +218,6 @@ export function checkGoals(onDone) {
 // ---------------------------------------------------------------- naming
 const GREEK = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
 export const names = {
-  rocket: () => `Rocket ${++G.S.count.rocket}`,
   sat: body => `${BODIES[body].name} Sat ${++G.S.count.sat}`,
   station: () => `Station ${GREEK[G.S.count.station++ % GREEK.length]}`,
 };
-
-// ---------------------------------------------------------------- catalog
-export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech);
-export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
-export function rocketStack(rocket, payload) {
-  return ROCKETS[rocket].stack.flatMap(p => p === 'PAYLOAD' ? (payload ? [payload] : []) : [p]);
-}
-// cheapest rocket that can take this payload to this destination (unlocked or not)
-export function rocketFor(payload, dest) {
-  const m = payload ? PARTS[payload].mass : 0;
-  if (dest === 'sub') return 'sounding';
-  return ROCKET_ORDER.find(r => ROCKETS[r].dests.includes(dest) && ROCKETS[r].maxPayload >= m) || null;
-}
-export function launchCost(rocket, payload) {
-  const ids = rocketStack(rocket, payload), disc = 1 - 0.08 * (G.S.hangar - 1);
-  return { metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost * (id === payload ? 1 : disc), 0)), fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) };
-}
-export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * BODIES[body].sci * 3600;

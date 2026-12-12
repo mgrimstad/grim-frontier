@@ -32,13 +32,12 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'soi') {
     S.stats.soi[x] = true;
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
-  } else if (e === 'liftoff') { if (isActive) UI.toast('Liftoff!'); }
+  } else if (e === 'liftoff') { /* the timeline shows it */ }
+  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); if (isActive) UI.buzz(20); }
   else if (e === 'meco') {
     if (isActive) { UI.toast(`Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'flameout') {
     if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
-  } else if (e === 'staged') {
-    if (isActive) { UI.toast('Stage separation'); UI.buzz(40); }
   }
   else if (e === 'warp') {
     if (isActive && App.warpTo == null) { const t = V.nextEventTime(v, S.ut); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
@@ -51,8 +50,8 @@ V.hooks.event = (e, v, x) => {
   else if (e === 'mland') UI.finishMission(v, 'land');
   else if (e === 'msounding') UI.finishMission(v, 'sounding');
   else if (e === 'mrecover') UI.finishMission(v, 'recover');
-  else if (e === 'mfailed') { UI.toast(`Mission failed: ${x}`, 'bad'); UI.invalidatePanel(); }
-  else if (e === 'longburn') { if (isActive && S.warp < 2) S.warp = 2; }
+  else if (e === 'mfailed') { S.stats.failed++; UI.toast(`Mission failed: ${x}`, 'bad'); UI.invalidatePanel(); }
+  else if (e === 'longburn') { if (isActive && S.warp < 3) S.warp = 3; }
 };
 
 function resize() {
@@ -164,16 +163,9 @@ function tap(x, y) {
     else UI.focusBody(best.id);
     return;
   }
-  const v = St.byId(best.id); if (!v) return;
-  if (v.id === S.active) return;
-  const cur = St.active();
-  const btns = [{ label: 'Close', cls: 'ghost' }];
-  if (cur && cur.kind === 'ship') btns.unshift({ label: 'Set as target', cls: 'ghost', fn: () => { S.target = { type: 'vessel', id: v.id }; UI.toast(`Target: ${v.name}`); } });
-  btns.unshift({ label: 'Switch to it', fn: () => {
-    if (cur && cur.mode === 'flight') { UI.toast('Finish this flight first (get to orbit or land)'); return; }
-    S.active = v.id; App.flightMode = 'controls'; App.cam.focus = { type: 'vessel', id: v.id }; App.cam.off = { x: 0, y: 0 }; UI.invalidatePanel();
-  } });
-  UI.modal(v.name, `${v.kind === 'sat' ? 'Satellite' : v.kind === 'station' ? 'Space station' : 'Rocket'} around ${BODIES[v.body].name}.`, btns);
+  const v = St.byId(best.id); if (!v || v.id === S.active) return;
+  // tapping a vessel selects it; a rocket in flight keeps its place in the fleet list
+  S.active = v.id; UI.invalidatePanel(); UI.buzz(8);
 }
 
 // ---------------------------------------------------------------- camera
@@ -280,30 +272,11 @@ function bookkeeping(dt) {
     }
   }
   St.recalc();
-  St.checkGoals(g => { sfx.goal(); UI.buzz(40); UI.toast(`Mission complete: ${g.text}`, 'good'); St.save(); if (App.tab === 'goals') UI.setTab('goals'); });
+  St.checkGoals(g => { sfx.goal(); UI.buzz(30); UI.goalDone(g); St.save(); });
   UI.updateTop();
   UI.updateHUD();
   UI.refreshPanel();
-  // closest approach to the target
-  approachT += 0.25;
-  const v = St.active(), t = S.target;
-  if (approachT >= 0.75) {
-    approachT = 0; App.approach = null;
-    if (App.tab === 'flight' && v && v.kind === 'ship' && t && v.mode !== 'landed') {
-      const pts = v.node ? V.nodePred(v, S.ut) : V.ensurePred(v, S.ut);
-      let fn = null;
-      if (t.type === 'body') fn = tt => O.bodyAbs(t.id, tt);
-      else { const tv = St.byId(t.id); if (tv && (tv.mode === 'rails' || tv.mode === 'docked')) fn = tt => { const s = O.stateAt(tv.el, tt), b = O.bodyAbs(tv.body, tt); return { x: s.x + b.x, y: s.y + b.y }; }; }
-      if (pts && pts.length && fn) {
-        const from = v.node ? v.node.t : S.ut;
-        const last = pts[pts.length - 1];
-        const per = O.period(pts[0].el);
-        const to = Math.max(from + 60, Math.min(last.end ? last.t1 : from + (isFinite(per) ? per * 1.5 : 3e7), from + (isFinite(per) ? per * 3 : 3e7)));
-        const ca = O.closestApproach(pts, fn, from, to);
-        if (ca) App.approach = { t: ca.t, d: ca.d, a: O.pathAbs(pts, ca.t), b: fn(ca.t) };
-      }
-    }
-  }
+  UI.pageTick();
 }
 
 // ---------------------------------------------------------------- offline catch-up (economy runs in real time)
@@ -337,6 +310,7 @@ function frame(now) {
   if (Date.now() - lastReal > 4000) catchUp(true);
   lastReal = Date.now();
   St.econTick(realDt);
+  UI.tickTop(realDt);
   simulate(realDt);
   bookkeeping(realDt);
   saveT += realDt; if (saveT > 5) { saveT = 0; St.save(); }
@@ -347,17 +321,17 @@ function frame(now) {
   // draw
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
   if (App.tab === 'base') {
-    const pv = St.padVessel();
+    const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar,
-      padParts: pv ? pv.parts : null, ghostParts: G.S.design, eff: G.R.eff,
+      padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits;
   } else if (App.tab === 'flight') {
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map',
-      nodePred: v && v.node ? V.nodePred(v, G.S.ut) : null, target: G.S.target, approach: App.approach,
+      nodePred: null, target: null, approach: null, realDt,
     });
   }
   requestAnimationFrame(frame);
@@ -366,7 +340,7 @@ function frame(now) {
 resize();
 lastReal = G.S.t || Date.now();
 UI.setTab(G.S.vessels.some(v => v.id === G.S.active) ? 'flight' : 'base');
-if (App.tab === 'flight') UI.setCamMode(St.active() && St.active().mode !== 'rails' ? 'close' : 'map');
+if (App.tab === 'flight') UI.setCamMode(St.active() && St.active().kind === 'ship' && St.active().mode !== 'rails' ? 'close' : 'map');
 UI.updateTop();
 catchUp(true);
 if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }

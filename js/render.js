@@ -70,6 +70,7 @@ function stars(ctx, W, H, dpr) {
 function drawBody(ctx, id, UT, hits, showLabel) {
   const b = BODIES[id], p = O.bodyAbs(id, UT);
   const [sx, sy] = w2s(p.x, p.y);
+  if (showLabel && b.parent && b.parent !== 'sol') { const pp = O.bodyAbs(b.parent, UT), [qx, qy] = w2s(pp.x, pp.y); if (Math.hypot(sx - qx, sy - qy) < 26) showLabel = false; }
   const rpx = b.R * T.scale;
   const margin = rpx + (b.atm ? b.atm.h * T.scale * 1.5 : 0) + 20;
   hits.push({ type: 'body', id, sx, sy, r: Math.max(rpx, 14) });
@@ -125,6 +126,7 @@ function drawBody(ctx, id, UT, hits, showLabel) {
   ctx.globalAlpha = 1;
   // night side
   const [sunx, suny] = w2s(0, 0);
+  if (b.atm && rpx > 6) { ctx.strokeStyle = `rgba(${SKY[id] || [200, 200, 200]},0.5)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx, sy, rpx + 0.5, 0, O.TAU); ctx.stroke(); }
   let ux = sunx - sx, uy = suny - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
   const g = ctx.createLinearGradient(sx + ux * rpx, sy + uy * rpx, sx - ux * rpx, sy - uy * rpx);
   g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(0.4, 'rgba(0,0,0,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.8)');
@@ -421,7 +423,9 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const b = BODIES[id]; if (!b.parent) continue;
     const pp = O.bodyAbs(b.parent, UT), [px, py] = w2s(pp.x, pp.y), r = b.a * T.scale;
     if (r < 4 || r > 2e5) continue;
-    ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.beginPath(); ctx.arc(px, py, r, 0, O.TAU); ctx.stroke();
+    const fade = r > 3000 ? Math.max(0, 1 - (r - 3000) / 20000) : 1;   // huge arcs look like stray lines: fade them
+    if (fade <= 0) continue;
+    ctx.strokeStyle = `rgba(255,255,255,${0.1 * fade})`; ctx.beginPath(); ctx.arc(px, py, r, 0, O.TAU); ctx.stroke();
   }
   // spheres of influence (faint) when the body is reasonably sized on screen
   for (const id in BODIES) {
@@ -435,8 +439,10 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // trajectories
   if (mapMode || active) {
     for (const v of vessels) {
-      if (v === active || v.mode === 'landed' || v.mode === 'docked' || !v.pred) continue;
-      drawPatches(ctx, v.pred.slice(0, 1), UT, { color: '#8b9099', alpha: 0.3, width: 1, markers: false });
+      if (v === active || v.mode !== 'rails' || !v.el) continue;
+      const per = O.period(v.el);
+      const P = v.kind === 'ship' && v.pred ? v.pred[0] : { body: v.body, el: v.el, t0: UT, t1: UT + (isFinite(per) ? per : 1e6), end: null };
+      drawPatches(ctx, [P], UT, { color: '#8b9099', alpha: v.kind === 'ship' ? 0.35 : 0.16, width: 1, markers: false });
     }
     if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: mapMode || T.scale < 0.02 });
     if (active && nodePred) {
@@ -455,11 +461,12 @@ export function drawScene(ctx, W, H, dpr, sc) {
       }
     }
   }
-  // ascent guide: target direction band + where the nose points
-  if (active && active.ascent && !mapMode) drawAscentGuide(ctx, active, UT);
+  drawTrail(ctx, active, UT, sc.realDt || 0);
+  drawDebris(ctx, UT, active, mapMode);
   // vessels
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
   if (active) drawVessel(ctx, active, UT, true, mapMode, hits);
+  drawPings(ctx, UT, vessels);
   if (target && target.type === 'vessel') {
     const tv = vessels.find(v => v.id === target.id);
     if (tv) { const a = V.vAbs(tv, UT), [x, y] = w2s(a.x, a.y); ctx.strokeStyle = '#a9b8ff'; ctx.lineWidth = 1; ctx.strokeRect(x - 9, y - 9, 18, 18); }
@@ -472,7 +479,7 @@ export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
 export function drawBase(ctx, W, H, o) {
-  const { scroll, sel, time, plots, padLevel, hangarLevel, padParts, ghostParts, eff } = o;
+  const { scroll, sel, time, plots, padLevel, hangarLevel, padParts, ghostParts, eff, flash } = o;
   baseK = Math.max(1, Math.min(1.7, H / 330));
   const K = baseK, SW = BASE_SLOT_W * K;
   const gy = Math.round(H * 0.74);
@@ -507,6 +514,10 @@ export function drawBase(ctx, W, H, o) {
       ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(-SW / 2 + 6, -gy + 40, SW - 12, gy - 40 + 34);
       ctx.fillStyle = '#6ee7b7'; ctx.fillRect(-SW / 2 + 6, 33, SW - 12, 1);
     }
+    if (flash && flash.i === i) {
+      const f = (performance.now() - flash.t) / 1200;
+      if (f < 1) { const g = ctx.createRadialGradient(0, -40 * K, 0, 0, -40 * K, 90 * K); g.addColorStop(0, `rgba(110,231,183,${0.22 * (1 - f)})`); g.addColorStop(1, 'rgba(110,231,183,0)'); ctx.fillStyle = g; ctx.fillRect(-SW / 2, -140 * K, SW, 150 * K); }
+    }
     ctx.scale(K, K);
     if (!p) {
       ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
@@ -516,7 +527,7 @@ export function drawBase(ctx, W, H, o) {
     ctx.restore();
     // label
     if (p) {
-      const name = { pad: 'Launch Pad', hangar: 'Hangar', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage' }[p.b];
+      const name = { pad: 'Launch Pad', hangar: 'Assembly', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage' }[p.b];
       ctx.save(); ctx.font = '600 9px system-ui'; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
       ctx.fillStyle = sel === i ? '#ffffff' : 'rgba(255,255,255,0.55)'; ctx.fillText(name.toUpperCase(), x, gy + 18);
       ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '500 9px ui-monospace, monospace'; ctx.fillText(`LV ${p.l}`, x, gy + 31); ctx.restore();
@@ -611,23 +622,82 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost) {
   }
 }
 
-function drawAscentGuide(ctx, v, UT) {
-  const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y);
-  const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), alt = st.r - BODIES[v.body].R;
-  const ideal = up + V.idealPitch(v.body, alt);
-  const L = Math.min(T.W, T.H) * 0.42;
-  ctx.save(); ctx.translate(sx, sy);
-  // band wedge
-  const a1 = screenAngle(ideal - V.BAND) - Math.PI / 2, a2 = screenAngle(ideal + V.BAND) - Math.PI / 2;
-  ctx.fillStyle = 'rgba(110,231,183,0.10)';
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, L, Math.min(a1, a2), Math.max(a1, a2)); ctx.closePath(); ctx.fill();
-  // target line
-  const t = screenAngle(ideal) - Math.PI / 2;
-  ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 6]);
-  ctx.beginPath(); ctx.moveTo(Math.cos(t) * 40, Math.sin(t) * 40); ctx.lineTo(Math.cos(t) * L, Math.sin(t) * L); ctx.stroke();
-  // nose line
-  const h = screenAngle(v.heading) - Math.PI / 2;
-  ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(Math.cos(h) * 40, Math.sin(h) * 40); ctx.lineTo(Math.cos(h) * L * 0.8, Math.sin(h) * L * 0.8); ctx.stroke();
+
+// ---------------------------------------------------------------- effects: pings, falling stages, exhaust trail
+const pings = [];
+export function ping(id) { pings.push({ id, t: performance.now() }); }
+function drawPings(ctx, UT, vessels) {
+  const now = performance.now();
+  for (let i = pings.length - 1; i >= 0; i--) {
+    const p = pings[i], age = (now - p.t) / 1800;
+    if (age > 1) { pings.splice(i, 1); continue; }
+    const v = vessels.find(x => x.id === p.id); if (!v) continue;
+    const a = V.vAbs(v, UT), [x, y] = w2s(a.x, a.y);
+    for (const k of [0, 0.35]) {
+      const q = age - k; if (q < 0 || q > 0.65) continue;
+      const e = q / 0.65;
+      ctx.strokeStyle = `rgba(110,231,183,${0.55 * (1 - e)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, 6 + e * 34, 0, O.TAU); ctx.stroke();
+    }
+  }
+}
+const debris = [];
+export function addDebris(v, parts, UT) {
+  if (v.mode !== 'flight' || !parts.length) return;
+  const s = V.vState(v, UT), hM = partsHeight(v.parts) || 1, sp = Math.hypot(s.vx, s.vy) || 1;
+  // the dropped stage hangs below the rocket: offset it by the remaining stack height, nudge it backwards
+  const ux = Math.cos(v.heading), uy = Math.sin(v.heading);
+  debris.push({ parts: parts.map(p => p.id), body: v.body, x: s.x - ux * hM * 0.2, y: s.y - uy * hM * 0.2, vx: s.vx - ux * 4, vy: s.vy - uy * 4,
+                heading: v.heading, spin: (Math.random() - 0.5) * 0.6, ut: UT, born: performance.now(), refH: hM + partsHeight(parts) });
+}
+function drawDebris(ctx, UT, active, mapMode) {
+  const now = performance.now();
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i], b = BODIES[d.body];
+    let dt = UT - d.ut; d.ut = UT;
+    const steps = Math.min(200, Math.ceil(Math.max(0, dt) / 0.05));
+    for (let k = 0; k < steps; k++) {
+      const h = dt / steps, r = Math.hypot(d.x, d.y), alt = r - b.R;
+      let ax = -b.mu * d.x / (r * r * r), ay = -b.mu * d.y / (r * r * r);
+      const P = V.pressure(d.body, Math.max(0, alt));
+      if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = 0.004 * P * sv; ax -= kk * avx; ay -= kk * avy; }
+      d.vx += ax * h; d.vy += ay * h; d.x += d.vx * h; d.y += d.vy * h;
+      d.heading += d.spin * h;
+    }
+    const age = (now - d.born) / 1000;
+    if (age > 14 || Math.hypot(d.x, d.y) < b.R) { debris.splice(i, 1); continue; }
+    if (mapMode) continue;
+    const bp = O.bodyAbs(d.body, UT), [x, y] = w2s(bp.x + d.x, bp.y + d.y);
+    if (x < -200 || x > T.W + 200 || y < -200 || y > T.H + 200) continue;
+    const aH = active ? partsHeight(active.parts) || 1 : 1;
+    const k = Math.max(T.scale, 56 / Math.max(aH, d.refH * 0.6));
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, (14 - age) / 4)) * 0.9;
+    ctx.translate(x, y); ctx.rotate(screenAngle(d.heading));
+    drawRocket(ctx, d.parts, k, {});
+    ctx.restore();
+  }
+}
+const trail = [];
+let trailVessel = null, trailLast = 0;
+function drawTrail(ctx, v, UT, dt) {
+  if (!v || v.kind !== 'ship') { trail.length = 0; return; }
+  if (trailVessel !== v.id) { trail.length = 0; trailVessel = v.id; }
+  const b = BODIES[v.body];
+  if (v.mode === 'flight' && v.thrusting && b.atm && UT - trailLast > 0.25) {
+    const s = V.vState(v, UT), alt = s.r - b.R;
+    if (alt < b.atm.h * 0.75) { trail.push({ x: s.x, y: s.y, body: v.body, w: Date.now() }); trailLast = UT; }
+  }
+  while (trail.length && (trail.length > 160 || Date.now() - trail[0].w > 45000)) trail.shift();
+  if (trail.length < 2) return;
+  const bp = O.bodyAbs(trail[0].body, UT);
+  ctx.save(); ctx.lineCap = 'round';
+  for (let i = 1; i < trail.length; i++) {
+    const p0 = trail[i - 1], p1 = trail[i];
+    const [x0, y0] = w2s(bp.x + p0.x, bp.y + p0.y), [x1, y1] = w2s(bp.x + p1.x, bp.y + p1.y);
+    const age = (Date.now() - p1.w) / 45000, f = i / trail.length;
+    ctx.strokeStyle = `rgba(220,224,230,${0.22 * (1 - age) * (0.3 + 0.7 * f)})`;
+    ctx.lineWidth = 1 + (1 - f) * 5;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
   ctx.restore();
 }

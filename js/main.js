@@ -201,11 +201,11 @@ function updateCamera(dt) {
     const edge = B.atm ? B.atm.h : 30e3;
     // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
     const inAir = v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && alt < edge * 0.55));
-    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 1.15 : v.kind === 'outpost' ? 1.1 : 2), 12);
+    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 1.15 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.75 : 0.62) : 2), 12);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
-    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - alt / (size * 4)) : v.kind === 'outpost' ? size * 0.6 : 0;
+    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - alt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     key = 'close' + v.id;
     App.closeSpace = !inAir && alt > 3000 ? { body: v.body, alt } : null;
@@ -466,7 +466,7 @@ function frame(now) {
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
-      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: baseSun(now, realDt), scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
@@ -490,4 +490,4 @@ if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }
 requestAnimationFrame(t => { last = t; frame(t); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
-window.__gf = { G, St, V, O, App, UI, BODIES };   // for testing
+window.__gf = { G, St, V, O, App, UI, BODIES, Rn };   // for testing

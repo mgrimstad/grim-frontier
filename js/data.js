@@ -1,25 +1,25 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
 // rot = sidereal day (s), atm = {h: top of atmosphere (m), rho0: sea-level density (kg/m^3), H: scale height (m)}
 // sci = science multiplier for satellites/stations here.
 export const BODIES = {
-  sol:     { name: 'Sol', parent: null, R: 261.6e6, mu: 1.1723328e18, kind: 'star', color: '#ffd27a', sci: 0 },
+  sol:     { name: 'Sol', parent: null, R: 261.6e6, mu: 1.1723328e18, kind: 'star', color: '#f3e6c8', sci: 0 },
   ignis:   { name: 'Ignis', parent: 'sol', a: 5.263e9, phase: 0.8, R: 250e3, mu: 1.686e11, rot: 1210000,
-             color: '#a89a8a', sci: 6, desc: 'A small scorched rock closest to Sol.' },
+             color: '#857a6e', sci: 6, desc: 'A small scorched rock closest to Sol.' },
   aurelia: { name: 'Aurelia', parent: 'sol', a: 9.832e9, phase: 2.4, R: 700e3, mu: 8.1717e12, rot: 80500,
-             atm: { h: 90e3, rho0: 6.0, H: 7000 }, color: '#e3c27e', sci: 5, desc: 'Cloud-wrapped and crushing. Thick, hot atmosphere.' },
+             atm: { h: 90e3, rho0: 6.0, H: 7000 }, color: '#c4ad7f', sci: 5, desc: 'Cloud-wrapped and crushing. Thick, hot atmosphere.' },
   terra:   { name: 'Terra', parent: 'sol', a: 13.6e9, phase: 0, R: 600e3, mu: 3.5316e12, rot: 21549.4,
-             atm: { h: 70e3, rho0: 1.225, H: 5600 }, color: '#3b7fd4', sci: 1, home: true, desc: 'Home. Oceans, continents and your space center.' },
+             atm: { h: 70e3, rho0: 1.225, H: 5600 }, color: '#3a6894', sci: 1, home: true, desc: 'Home. Oceans, continents and your space center.' },
   selene:  { name: 'Selene', parent: 'terra', a: 12e6, phase: 1.7, R: 200e3, mu: 6.5138e10, rot: 138984,
-             color: '#9c9c9c', sci: 3, desc: "Terra's grey moon. No atmosphere." },
+             color: '#8a8a8a', sci: 3, desc: "Terra's grey moon. No atmosphere." },
   rubra:   { name: 'Rubra', parent: 'sol', a: 20.726e9, phase: 3.9, R: 320e3, mu: 3.0136e11, rot: 65517,
-             atm: { h: 50e3, rho0: 0.085, H: 7500 }, color: '#c4623a', sci: 5, desc: 'The red planet. Thin, dusty air.' },
+             atm: { h: 50e3, rho0: 0.085, H: 7500 }, color: '#a25a40', sci: 5, desc: 'The red planet. Thin, dusty air.' },
   jovus:   { name: 'Jovus', parent: 'sol', a: 68.773e9, phase: 5.1, R: 6000e3, mu: 2.82528e14, rot: 36000,
-             atm: { h: 600e3, rho0: 7, H: 30000 }, color: '#d8a86a', sci: 8, gas: true, desc: 'A banded gas giant. Bring a lot of delta-v.' },
+             atm: { h: 600e3, rho0: 7, H: 30000 }, color: '#b89870', sci: 8, gas: true, desc: 'A banded gas giant. Bring a lot of delta-v.' },
 };
 export const HOME = 'terra';
 export const LAUNCH_SITE = Math.PI / 2;   // surface angle of the launch pad on Terra

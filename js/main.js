@@ -33,6 +33,13 @@ V.hooks.event = (e, v, x) => {
     S.stats.soi[x] = true;
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { if (isActive) UI.toast('Liftoff!'); }
+  else if (e === 'meco') {
+    if (isActive) { UI.toast(`Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
+  } else if (e === 'flameout') {
+    if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
+  } else if (e === 'staged') {
+    if (isActive) { UI.toast('Stage separation'); UI.buzz(40); }
+  }
   else if (e === 'longburn') { if (isActive && S.warp < St.PHYS_WARP_MAX) { S.warp = St.PHYS_WARP_MAX; UI.toast('Long burn: speeding time up 4x'); } }
 };
 
@@ -43,6 +50,8 @@ function resize() {
   cv.width = Math.round(App.W * App.dpr); cv.height = Math.round(App.H * App.dpr);
 }
 window.addEventListener('resize', () => { resize(); UI.invalidatePanel(); });
+// the canvas area changes height when the bottom panel changes: keep the backing store in sync (no stretching)
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 
 // tabs, HUD buttons
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { initAudio(); sfx.click(); UI.setTab(b.dataset.tab); });

@@ -202,10 +202,45 @@ function targetHeading(v, UT) {
     default: return up + v.pitch;   // pitch tilts toward "east" (the way the planet spins, CCW)
   }
 }
-export function control(v, UT, dtReal) {
-  if (v.mode === 'rails' || v.mode === 'docked') {
-    // rails vessels point where SAS says (visual only)
+// ---- guided ascent: the player steers pitch; the game handles throttle, staging and engine cutoff.
+export const ASCENT_TARGET = 80e3;
+export const BAND = 5 * Math.PI / 180;            // +/- tolerance shown as the target band
+export function idealPitch(body, alt) {
+  const b = BODIES[body], turnEnd = b.atm ? b.atm.h * 0.65 : 30e3;
+  return Math.min(Math.PI / 2 * 0.98, Math.PI / 2 * Math.sqrt(Math.max(0, alt - 300) / turnEnd));
+}
+export function actualPitch(v, UT) { const s = vState(v, UT); return O.wrapPi(v.heading - Math.atan2(s.y, s.x)); }
+export function startAscent(v) {
+  v.ascent = { target: ASCENT_TARGET, err: 0, time: 0 };
+  v.throttle = 1; v.sas = 'pitch'; v.pitch = 0; v.auto = null;
+}
+function guidedAscent(v, UT, dt) {
+  const a = v.ascent; if (!a) return;
+  if (v.mode === 'landed') { v.throttle = 1; return; }
+  if (v.mode !== 'flight') { v.ascent = null; return; }
+  const b = BODIES[v.body], s = vState(v, UT), alt = s.r - b.R;
+  // staging is automatic
+  let st = activeStage(v, 0);
+  if (st.fuel <= 1e-6) {
+    if (!st.last && stage(v)) { hooks.event('staged', v); st = activeStage(v, 0); }
+    if (st.fuel <= 1e-6) { v.ascent = null; v.throttle = 0; hooks.event('flameout', v, score(a)); return; }
   }
+  v.throttle = 1;
+  // accuracy: time-weighted pitch error (only counts once the turn has started)
+  if (alt > 300) {
+    const err = Math.abs(actualPitch(v, UT) - idealPitch(v.body, alt));
+    a.err += Math.max(0, err - BAND * 0.5) * dt; a.time += dt;
+  }
+  const el = currentElements(v, UT), ap = O.apoR(el) - b.R;
+  if (ap >= a.target || el.e >= 1) {
+    v.throttle = 0; v.ascent = null; v.sas = 'pro';
+    hooks.event('meco', v, score(a));
+  }
+}
+const score = a => a.time > 0 ? Math.max(0, Math.round(100 - a.err / a.time * 180 / Math.PI * 4)) : 100;
+
+export function control(v, UT, dtReal) {
+  guidedAscent(v, UT, dtReal);
   autopilot(v, UT);
   const target = targetHeading(v, UT);
   const d = O.wrapPi(target - v.heading), maxTurn = (v.mode === 'landed' ? 0 : 1.6) * dtReal;

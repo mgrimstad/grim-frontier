@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#05070f">
+<meta name="theme-color" content="#070809">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="Grim Frontier - build a space program, fly real orbits, build a station and reach the planets.">
 <title>Grim Frontier</title>
@@ -15,11 +15,11 @@
 <body>
 <div id="app">
   <header id="top">
-    <div class="res" id="r-metal"><div class="t"><span class="dot" style="background:var(--metal)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
-    <div class="res" id="r-fuel"><div class="t"><span class="dot" style="background:var(--fuel)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
-    <div class="res" id="r-sci"><div class="t"><span class="dot" style="background:var(--sci)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
-    <div class="res" id="r-pw"><div class="t"><span class="bolt">⚡</span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
-    <button id="btn-menu" aria-label="Menu">☰</button>
+    <div class="res" id="r-metal"><div class="k">Metal</div><div class="t"><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-fuel"><div class="k">Fuel</div><div class="t"><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-sci"><div class="k">Science</div><div class="t"><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-pw"><div class="k">Power</div><div class="t"><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <button id="btn-menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg></button>
   </header>
   <div id="goalbar"><span class="gl">MISSION</span><span class="gt"></span><span class="gr"></span></div>
   <div id="stage">
@@ -29,13 +29,15 @@
         <div class="hrow">
           <button id="hud-name" class="hb"></button>
           <span class="sp"></span>
-          <button id="hud-warp-dn" class="hb sq">◀</button><span id="hud-warp" class="hw">1×</span><button id="hud-warp-up" class="hb sq">▶</button>
+          <button id="hud-warp-dn" class="hb sq" aria-label="Slower"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+          <span id="hud-warp" class="hw">1×</span>
+          <button id="hud-warp-up" class="hb sq" aria-label="Faster"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
         </div>
         <div id="hud-tel"></div>
         <div class="hcol">
           <button id="hud-cam" class="hb">MAP</button>
-          <button id="hud-focus" class="hb sq" aria-label="Focus vessel">⌖</button>
-          <button id="hud-sys" class="hb sq" aria-label="Solar system">☉</button>
+          <button id="hud-focus" class="hb sq" aria-label="Focus vessel"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg></button>
+          <button id="hud-sys" class="hb sq" aria-label="Solar system"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="1.6"/><ellipse cx="8" cy="8" rx="6.5" ry="6.5"/></svg></button>
         </div>
       </div>
       <div id="toast"></div>
@@ -44,11 +46,11 @@
     <div id="page" hidden></div>
   </div>
   <nav id="tabs">
-    <button data-tab="base"><span>🏗️</span>Base</button>
-    <button data-tab="hangar"><span>🚀</span>Hangar</button>
-    <button data-tab="flight"><span>🛰️</span>Flight</button>
-    <button data-tab="tech"><span>🔬</span>Tech</button>
-    <button data-tab="goals"><span>🎯</span>Missions</button>
+    <button data-tab="base"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V10l5-3v13M10 20V5l9 4v11M14 12h2M14 15h2"/></svg>Base</button>
+    <button data-tab="hangar"><svg viewBox="0 0 24 24"><path d="M12 3c2.5 2 3.5 5 3.5 8v6h-7v-6c0-3 1-6 3.5-8zM8.5 14 6 17v3h2.5M15.5 14l2.5 3v3h-2.5M10.5 20h3"/></svg>Hangar</button>
+    <button data-tab="flight"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5" transform="rotate(-20 12 12)"/><circle cx="12" cy="12" r="2.4"/><circle cx="19.6" cy="8.6" r="1.1" fill="currentColor"/></svg>Flight</button>
+    <button data-tab="tech"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>Research</button>
+    <button data-tab="goals"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Missions</button>
   </nav>
 </div>
 <div id="modal" hidden><div class="mbox"><h2 id="modal-title"></h2><div id="modal-body"></div><div id="modal-btns"></div></div></div>

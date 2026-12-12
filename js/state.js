@@ -16,7 +16,7 @@ export function freshState() {
     v: 1, t: Date.now(), ut: 0, warp: 0,
     res: { metal: 120, fuel: 20, science: 0 },
     plots, pad: 1, hangar: 1, tech: {},
-    design: DESIGNS[0].parts.slice(), designs: DESIGNS.map(d => ({ name: d.name, parts: d.parts.slice() })),
+    design: DESIGNS[1].parts.slice(), designs: DESIGNS.map(d => ({ name: d.name, parts: d.parts.slice() })),
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
     goal: 0, stats: { launches: 0, maxAlt: 0, soi: {}, orbit: {}, docks: 0, refuels: 0, landings: 0 },
     settings: { sound: true, haptics: true }, seen: {},

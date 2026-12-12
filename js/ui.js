@@ -224,85 +224,152 @@ function flightPanel() {
   controlsPanel(v);
 }
 
+// ---- flight phases: each phase gets one clear panel
+function flightPhase(v, UT) {
+  if (v.mode === 'landed') return v.onPad ? 'pad' : 'landed';
+  if (v.ascent) return 'ascent';
+  if (v.auto === 'ascent') return 'autoascent';
+  if (v.auto === 'circ') return 'circ';
+  if (v.auto === 'node') return 'burn';
+  const i = V.orbitInfo(v, UT), B = BODIES[v.body];
+  if (i.stable || i.escape) return 'orbit';
+  if (i.ap > (B.atm ? B.atm.h : 0) + 1000) return 'coast';
+  return 'falling';
+}
+const stat = (k, val) => `<div class="stat">${k}<b>${val}</b></div>`;
+function title(p, kicker, name) { p.appendChild(el('div', 'ph-title', `<b>${kicker}</b><span class="k">${name || ''}</span>`)); }
 function controlsPanel(v) {
-  setPanel(`flight|ctl|${v.id}`, p => {
-    const wrap = el('div', 'fc');
-    // throttle
-    const thr = el('div', 'throttle', '<div class="fill"></div><div class="lbl">THR</div><div class="pct"></div>');
-    const fill = thr.querySelector('.fill'), pct = thr.querySelector('.pct');
-    const setThr = e => {
-      const r = thr.getBoundingClientRect();
-      const val = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 6) / (r.height - 12)));
-      const vv = St.active(); if (!vv) return;
-      if (vv.auto) { vv.auto = null; vv.burning = false; toast('Autopilot off'); }
-      vv.throttle = val < 0.03 ? 0 : val;
-    };
-    dragger(thr, setThr);
-    wrap.appendChild(thr);
-    // pitch dial
-    const dial = el('div', 'dial', `<svg viewBox="-50 -50 100 100"><circle r="46" class="ring"/>
-      <line x1="0" y1="-46" x2="0" y2="-38" class="tick"/><line x1="46" y1="0" x2="38" y2="0" class="tick"/><line x1="-46" y1="0" x2="-38" y2="0" class="tick"/>
-      <g class="needle"><path d="M0,-36 L7,-14 L4,18 L-4,18 L-7,-14 Z"/></g><g class="actual"><path d="M0,-44 L4,-36 L-4,-36 Z"/></g></svg>
-      <div class="dl">PITCH</div><div class="dv"></div>`);
-    const needle = dial.querySelector('.needle'), actual = dial.querySelector('.actual'), dv = dial.querySelector('.dv');
-    dragger(dial, e => {
-      const r = dial.getBoundingClientRect();
-      const a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2)));
-      const vv = St.active(); if (!vv) return;
-      if (vv.auto) { vv.auto = null; vv.burning = false; toast('Autopilot off'); }
-      vv.pitch = Math.round(a / (Math.PI / 36)) * (Math.PI / 36);   // snap to 5 degrees
-      vv.sas = 'pitch';
-    });
-    wrap.appendChild(dial);
-    // buttons
-    const bx = el('div', 'fbtns');
-    const bStage = btn('STAGE', 'red', () => { const vv = St.active(); if (vv && V.stage(vv)) { buzz(30); vv.ver++; } else sfx.no(); });
-    const bSas = btn('SAS', 'ghost', () => {
-      const vv = St.active(); const modes = ['pitch', 'pro', 'retro', 'radial'];
-      vv.sas = modes[(modes.indexOf(vv.sas) + 1) % modes.length]; if (vv.auto) { vv.auto = null; vv.burning = false; }
-      sfx.click();
-    });
-    const bPlan = btn('PLAN BURN', 'ghost', () => openNode(St.active()));
-    const bCirc = btn('CIRC @ AP', 'ghost', () => { const vv = St.active(); if (V.startCirc(vv, G.S.ut, 'ap')) armWarp(vv); });
-    const bAuto = btn('AUTO LAUNCH', '', () => { const vv = St.active(); vv.auto = 'ascent'; vv.coast = false; toast('Autopilot: flying to orbit'); sfx.click(); });
-    const bDeploy = btn('DEPLOY', '', () => deploy(St.active()));
-    const bDock = btn('DOCK', '', () => dock(St.active()));
-    const bRecover = btn('RECOVER', 'ghost', () => recover(St.active()));
-    const bCut = btn('CUT', 'ghost', () => { const vv = St.active(); vv.throttle = 0; if (vv.auto) { vv.auto = null; vv.burning = false; } });
-    for (const b of [bStage, bSas, bPlan, bCirc, bAuto, bDeploy, bDock, bRecover, bCut]) bx.appendChild(b);
-    wrap.appendChild(bx);
-    p.appendChild(wrap);
-    const stageLine = el('div', 'stageline'); p.appendChild(stageLine);
-    updaters.push(() => {
-      const vv = St.active(); if (!vv || vv.kind !== 'ship') return;
-      const UT = G.S.ut;
-      fill.style.height = (vv.throttle * 100) + '%'; pct.textContent = Math.round(vv.throttle * 100) + '%';
-      const deg = vv.pitch * 180 / Math.PI;
-      needle.setAttribute('transform', `rotate(${deg})`);
-      // where the nose actually points, relative to local up
-      const s = V.vState(vv, UT), up = Math.atan2(s.y, s.x);
-      actual.setAttribute('transform', `rotate(${O.wrapPi(vv.heading - up) * 180 / Math.PI})`);
-      dv.textContent = vv.sas === 'pitch' ? `${Math.round(deg)}°` : vv.sas.toUpperCase();
-      bSas.textContent = 'SAS: ' + ({ pitch: 'PITCH', pro: 'PROGRADE', retro: 'RETRO', radial: 'RADIAL', node: 'NODE', circ: 'AUTO' }[vv.sas] || vv.sas);
-      const landed = vv.mode === 'landed';
-      const groups = V.groups(vv.parts);
-      bStage.disabled = groups.length < 2;
-      show(bAuto, landed && vv.body === HOME && St.hasTech('guidance') && !vv.auto);
-      show(bCirc, !landed);
-      show(bPlan, !landed);
-      const pi = V.payloadIndex(vv);
-      const pay = pi >= 0 ? PARTS[vv.parts[pi].id] : null;
-      show(bDeploy, !!pay && pay.payload !== 'module' && !landed);
-      if (pay) bDeploy.textContent = pay.payload === 'station' ? 'DEPLOY STATION' : 'DEPLOY SAT';
-      show(bDock, !!dockTarget(vv));
-      show(bRecover, landed && vv.body === HOME);
-      show(bCut, vv.throttle > 0 || !!vv.auto);
-      const an = V.analyze(vv.parts, V.pressure(vv.body, Math.max(0, V.altitude(vv, UT))));
-      const cur = an[0];
-      const fuelPct = cur && cur.cap > 0 ? Math.round(cur.fuel / cur.cap * 100) : 0;
-      stageLine.innerHTML = `Stage ${an.length} · Δv <b>${fmtV(cur ? cur.dv : 0)}</b> (total ${fmtV(an.reduce((a, x) => a + x.dv, 0))}) · fuel ${fuelPct}% · TWR ${(cur ? cur.F / (cur.mass * BODIES[vv.body].g) : 0).toFixed(2)}`;
-    });
+  const ph = flightPhase(v, G.S.ut);
+  setPanel(`flight|${ph}|${v.id}`, p => ({
+    pad: padPanel, ascent: ascentPanel, autoascent: autoPanel, coast: coastPanel, circ: autoPanel, burn: autoPanel,
+    orbit: orbitPanel, falling: fallingPanel, landed: landedPanel,
+  })[ph](p, v));
+}
+function padPanel(p, v) {
+  title(p, 'On the pad', v.name);
+  const sl = V.analyze(v.parts, 1, BODIES[HOME].g), tot = V.totalDv(v.parts);
+  p.appendChild(el('div', 'stats', stat('Mass', `${V.massOf(v.parts).toFixed(1)} t`) + stat('Delta-v', fmtV(tot)) +
+    stat('Lift-off thrust', `${sl[0].twr.toFixed(2)} × weight`) + stat('Stages', sl.length)));
+  if (sl[0].twr < 1) p.appendChild(el('p', 'tip warn', 'Too heavy to lift off. Recover it and add engine power in the Hangar.'));
+  else p.appendChild(el('p', 'tip', 'After liftoff, drag the needle to stay inside the green band as it moves. Staging and engine cutoff are automatic. The better you track it, the more fuel you keep.'));
+  p.appendChild(btn('Launch', 'big', () => { V.startAscent(v); buzz(30); }));
+  const row = el('div', 'acts');
+  if (St.hasTech('guidance')) row.appendChild(btn('Autopilot', 'ghost', () => { v.auto = 'ascent'; v.coast = false; toast('Autopilot: flying to orbit'); }));
+  row.appendChild(btn('Recover', 'ghost', () => recover(v)));
+  p.appendChild(row);
+}
+// quarter-circle attitude gauge: straight up (0°) to flat (90°, toward east)
+const GP = { x: 22, y: 172, r: 150 };
+const gpt = (a, r = GP.r) => [GP.x + r * Math.sin(a), GP.y - r * Math.cos(a)];
+const arcPath = (a1, a2, r = GP.r) => { const [x1, y1] = gpt(a1, r), [x2, y2] = gpt(a2, r); return `M${GP.x},${GP.y} L${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2} Z`; };
+function ascentPanel(p, v) {
+  const wrap = el('div', 'ascent');
+  const ticks = [0, 15, 30, 45, 60, 75, 90].map(d => { const a = d * Math.PI / 180, [x1, y1] = gpt(a, GP.r), [x2, y2] = gpt(a, GP.r - (d % 45 ? 6 : 12)); return `<line class="tickm" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
+  const [ux, uy] = gpt(0, GP.r + 12), [fx, fy] = gpt(Math.PI / 2, GP.r + 14);
+  const g = el('div', 'gauge', `<svg viewBox="0 0 190 190">
+      <path class="track" d="M${GP.x},${GP.y - GP.r} A${GP.r},${GP.r} 0 0 1 ${GP.x + GP.r},${GP.y}"/>
+      <line class="track" x1="${GP.x}" y1="${GP.y}" x2="${GP.x}" y2="${GP.y - GP.r}"/><line class="track" x1="${GP.x}" y1="${GP.y}" x2="${GP.x + GP.r}" y2="${GP.y}"/>
+      ${ticks}<path class="band" d=""/><line class="needle" x1="${GP.x}" y1="${GP.y}" x2="${GP.x}" y2="${GP.y - GP.r}"/>
+      <circle class="actual" r="3.5" cx="${GP.x}" cy="${GP.y - GP.r}"/>
+      <text class="lab" x="${ux - 6}" y="${uy}">UP</text><text class="lab" x="${fx - 18}" y="${fy + 12}">FLAT</text>
+    </svg>`);
+  const band = g.querySelector('.band'), needle = g.querySelector('.needle'), act = g.querySelector('.actual');
+  dragger(g, e => {
+    const svg = g.querySelector('svg').getBoundingClientRect(), k = 190 / svg.width;
+    const x = (e.clientX - svg.left) * k - GP.x, y = GP.y - (e.clientY - svg.top) * k;
+    const a = Math.max(0, Math.min(Math.PI / 2, Math.atan2(x, y)));
+    const vv = St.active(); if (vv) { vv.pitch = Math.round(a * 180 / Math.PI) * Math.PI / 180; vv.sas = 'pitch'; }
   });
+  wrap.appendChild(g);
+  const side = el('div', 'side');
+  const verdict = el('div', 'verdict ok', 'On track');
+  const pv = el('div', 'meter', '<span class="k">Pitch · target</span><div class="mv"><span class="ph-big pv">0°</span><small class="tg"></small></div>');
+  const mAp = el('div', 'meter', '<span class="k">Apoapsis</span><div class="mv"><span class="a"></span><small>target 80 km</small></div><div class="bar"><i></i></div>');
+  const mFuel = el('div', 'meter', '<span class="k">Stage fuel</span><div class="mv"><span class="a"></span><small class="s"></small></div><div class="bar"><i></i></div>');
+  const cut = el('button', 'textbtn', 'Cut engine ✕');
+  cut.addEventListener('click', () => { const vv = St.active(); if (vv) { vv.ascent = null; vv.throttle = 0; toast('Engine cut'); } });
+  side.appendChild(verdict); side.appendChild(pv); side.appendChild(mAp); side.appendChild(mFuel); side.appendChild(cut);
+  wrap.appendChild(side);
+  p.appendChild(wrap);
+  let wasOk = true;
+  updaters.push(() => {
+    const vv = St.active(); if (!vv || !vv.ascent) return;
+    const UT = G.S.ut, alt = V.altitude(vv, UT);
+    const ideal = V.idealPitch(vv.body, alt), actual = V.actualPitch(vv, UT);
+    band.setAttribute('d', arcPath(Math.max(0, ideal - V.BAND), Math.min(Math.PI / 2, ideal + V.BAND)));
+    const [nx, ny] = gpt(vv.pitch); needle.setAttribute('x2', nx); needle.setAttribute('y2', ny);
+    const [ax, ay] = gpt(Math.max(0, Math.min(Math.PI / 2, actual)), GP.r - 20); act.setAttribute('cx', ax); act.setAttribute('cy', ay);
+    pv.querySelector('.pv').textContent = `${Math.round(actual * 180 / Math.PI)}°`;
+    pv.querySelector('.tg').textContent = `${Math.round(ideal * 180 / Math.PI)}°`;
+    const off = actual - ideal, ok = Math.abs(off) <= V.BAND || alt < 300;
+    verdict.className = 'verdict ' + (ok ? 'ok' : 'off');
+    verdict.textContent = alt < 300 ? 'Climb straight up' : ok ? 'On track' : off > 0 ? 'Too flat. Pitch up' : 'Too steep. Tilt over';
+    if (wasOk && !ok) buzz(12);
+    wasOk = ok;
+    const i = V.orbitInfo(vv, UT), ap = Math.max(0, i.ap);
+    mAp.querySelector('.a').textContent = fmtDist(ap);
+    mAp.querySelector('i').style.width = Math.min(100, ap / V.ASCENT_TARGET * 100) + '%';
+    const st = V.analyze(vv.parts, 0)[0], n = V.groups(vv.parts).length;
+    mFuel.querySelector('.a').textContent = st && st.cap ? Math.round(st.fuel / st.cap * 100) + '%' : '0%';
+    mFuel.querySelector('.s').textContent = n > 1 ? `${n - 1} more stage${n > 2 ? 's' : ''}` : 'final stage';
+    mFuel.querySelector('i').style.width = (st && st.cap ? st.fuel / st.cap * 100 : 0) + '%';
+  });
+}
+function coastPanel(p, v) {
+  title(p, 'Coasting to space', v.name);
+  const big = el('div', 'ph-big', '—'); p.appendChild(big);
+  p.appendChild(el('p', 'tip', 'You\'re climbing toward your highest point (apoapsis). Circularize there to stay in orbit instead of falling back.'));
+  p.appendChild(btn('Circularize', 'big', () => { const vv = St.active(); if (V.startCirc(vv, G.S.ut, 'ap')) armWarp(vv); }));
+  updaters.push(() => { const vv = St.active(); if (!vv) return; const i = V.orbitInfo(vv, G.S.ut); big.textContent = `Ap ${fmtDist(i.ap)} · in ${fmtT(i.tAp)}`; });
+}
+function autoPanel(p, v) {
+  const label = { ascent: 'Autopilot ascent', circ: 'Circularizing', node: 'Executing burn' }[v.auto] || 'Autopilot';
+  title(p, label, v.name);
+  const big = el('div', 'ph-big', ''); p.appendChild(big);
+  const sub = el('p', 'tip', ''); p.appendChild(sub);
+  p.appendChild(btn('Cancel', 'ghost', () => { const vv = St.active(); vv.auto = null; vv.burning = false; vv.throttle = 0; vv.circ = null; vv.burnPlan = null; App.warpTo = null; toast('Autopilot off'); }));
+  updaters.push(() => {
+    const vv = St.active(); if (!vv) return; const UT = G.S.ut, i = V.orbitInfo(vv, UT);
+    if (vv.auto === 'circ') { big.textContent = vv.burning ? 'Burning' : `T− ${fmtT(vv.circ.t - V.burnTime(vv, vv.circ.dv) / 2 - UT)}`; sub.textContent = `Apoapsis ${fmtDist(i.ap)} · periapsis ${fmtDist(i.pe)}`; }
+    else if (vv.auto === 'node') { big.textContent = vv.burning ? `${fmtV(V.burnRemaining(vv))} left` : `T− ${fmtT(vv.node ? vv.node.t - V.burnTime(vv, Math.hypot(vv.node.pro, vv.node.rad)) / 2 - UT : 0)}`; sub.textContent = 'Time speeds up automatically until the burn.'; }
+    else { big.textContent = fmtDist(V.altitude(vv, UT)); sub.textContent = vv.coast ? 'Coasting to space' : 'Gravity turn in progress'; }
+  });
+}
+function orbitPanel(p, v) {
+  const B = BODIES[v.body];
+  title(p, `${V.orbitInfo(v, G.S.ut).escape ? 'Escaping' : 'In orbit'} · ${B.name}`, v.name);
+  const st = el('div', 'stats'); p.appendChild(st);
+  const acts = el('div', 'acts'); p.appendChild(acts);
+  const bDeploy = btn('Deploy', '', () => deploy(St.active()));
+  const bPlan = btn('Plan burn', 'ghost', () => openNode(St.active()));
+  const bDock = btn('Dock', '', () => dock(St.active()));
+  const bCirc = btn('Circularize', 'ghost', () => { const vv = St.active(); if (V.startCirc(vv, G.S.ut, 'ap')) armWarp(vv); });
+  const bTarget = btn('Target', 'ghost', openTargets);
+  const bList = btn('Vessels', 'ghost', openVessels);
+  for (const b of [bDeploy, bDock, bPlan, bCirc, bTarget, bList]) acts.appendChild(b);
+  updaters.push(() => {
+    const vv = St.active(); if (!vv) return;
+    const i = V.orbitInfo(vv, G.S.ut);
+    st.innerHTML = stat('Apoapsis', i.escape ? 'escape' : fmtDist(i.ap)) + stat('Periapsis', fmtDist(i.pe)) +
+      stat('Period', fmtT(i.period)) + stat('Delta-v left', fmtV(V.totalDv(vv.parts)));
+    const pi = V.payloadIndex(vv), pay = pi >= 0 ? PARTS[vv.parts[pi].id] : null;
+    show(bDeploy, !!pay && pay.payload !== 'module');
+    if (pay) bDeploy.textContent = pay.payload === 'station' ? 'Deploy station' : 'Deploy satellite';
+    show(bDock, !!dockTarget(vv));
+    show(bCirc, !i.escape && i.el && i.el.e > 0.02);
+  });
+}
+function fallingPanel(p, v) {
+  title(p, 'Sub-orbital', v.name);
+  p.appendChild(el('p', 'tip', `Not enough speed to stay in space. ${v.name} will fall back to ${BODIES[v.body].name}.`));
+  if (V.vesselFuel(v) > 0.01) p.appendChild(btn('Relight engine', '', () => {
+    const vv = St.active(); vv.ascent = { target: V.ASCENT_TARGET, err: 0, time: 0 }; vv.throttle = 1; vv.sas = 'pitch';
+    vv.pitch = Math.max(vv.pitch, V.idealPitch(vv.body, V.altitude(vv, G.S.ut)));
+  }));
+}
+function landedPanel(p, v) {
+  title(p, `Landed · ${BODIES[v.body].name}`, v.name);
+  if (v.body === HOME) p.appendChild(btn('Recover', '', () => recover(v)));
 }
 function show(e, on) { e.style.display = on ? '' : 'none'; }
 function dragger(elm, fn) {
@@ -568,7 +635,8 @@ export function updateHUD() {
   const speed = alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
   const vr = (s.x * s.vx + s.y * s.vy) / s.r;
   let status = '';
-  if (v.mode === 'landed') status = v.onPad ? 'On the pad. Throttle up to launch!' : `Landed on ${B.name}`;
+  if (v.mode === 'landed') status = v.onPad ? 'Ready for launch' : `Landed on ${B.name}`;
+  else if (v.ascent) status = 'Ascent · keep the nose in the green band';
   else if (v.auto === 'ascent') status = v.coast ? 'Autopilot: coasting to space' : 'Autopilot: gravity turn';
   else if (v.auto === 'circ') status = v.burning ? 'Autopilot: circularizing' : `Circularize burn in ${fmtT(v.circ.t - V.burnTime(v, v.circ.dv) / 2 - UT)}`;
   else if (v.auto === 'node') status = v.burning ? `Burning: ${fmtV(V.burnRemaining(v))} left` : `Burn in ${fmtT(v.node ? v.node.t - V.burnTime(v, Math.hypot(v.node.pro, v.node.rad)) / 2 - UT : 0)}`;
@@ -614,8 +682,7 @@ export function openVessels() {
   for (const v of S.vessels) {
     const i = V.orbitInfo(v, S.ut), B = BODIES[v.body];
     const where = v.mode === 'landed' ? `Landed on ${B.name}` : v.mode === 'docked' ? 'Docked' : v.mode === 'flight' ? `Flying near ${B.name}` : i.stable ? `Orbiting ${B.name} · ${fmtDist(i.ap)} × ${fmtDist(i.pe)}` : `${B.name} · ${i.escape ? 'escape' : 'sub-orbital'}`;
-    const icon = v.kind === 'ship' ? '🚀' : v.kind === 'sat' ? '🛰️' : '🏠';
-    const row = el('button', 'vrow' + (v.id === S.active ? ' on' : ''), `<span class="vi">${icon}</span><span><b>${v.name}</b><small>${where}</small></span>`);
+    const row = el('button', 'vrow' + (v.id === S.active ? ' on' : ''), `<span class="vi"></span><span><b>${v.name}</b><small>${where}</small></span>`);
     row.addEventListener('click', () => {
       if (locked && v.id !== cur.id) { toast('Finish this flight first (get to orbit or land)'); return; }
       S.active = v.id; App.flightMode = 'controls'; closeModal(); setTab('flight'); setCamMode(v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') ? 'close' : 'map'); invalidatePanel();
@@ -663,7 +730,7 @@ function renderHangar(page) {
   const acts = el('div', 'hg-acts'); page.appendChild(acts);
   acts.appendChild(btn('Designs', 'ghost', openDesigns));
   acts.appendChild(btn('Clear', 'ghost', () => { S.design = []; hgSel = -1; redraw(); }));
-  const launch = btn('LAUNCH 🚀', 'red', doLaunch); acts.appendChild(launch);
+  const launch = btn('Launch', '', doLaunch); acts.appendChild(launch);
 
   for (const [id, name] of PART_CATS) {
     const c = btn(name, 'chip' + (id === hgCat ? ' on' : ''), () => { hgCat = id; for (const x of chips.children) x.classList.toggle('on', x === c); fillParts(); });
@@ -696,9 +763,9 @@ function renderHangar(page) {
     const mp = V.makeParts(parts);
     const mass = V.massOf(mp), maxMass = PAD.mass[S.pad], maxParts = HANGAR.parts[S.hangar];
     const cost = { metal: parts.reduce((s, id) => s + PARTS[id].cost, 0), fuel: parts.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) };
-    top.innerHTML = `<span class="${mass > maxMass ? 'bad' : ''}">Mass <b>${mass.toFixed(1)}</b>/${fmt(maxMass)} t</span>
-      <span class="${parts.length > maxParts ? 'bad' : ''}">Parts <b>${parts.length}</b>/${maxParts}</span>
-      <span>Cost ${fmtCost(cost)}</span>`;
+    top.innerHTML = `<span class="${mass > maxMass ? 'bad' : ''}">Mass<b>${mass.toFixed(1)} / ${fmt(maxMass)} t</b></span>
+      <span class="${parts.length > maxParts ? 'bad' : ''}">Parts<b>${parts.length} / ${maxParts}</b></span>
+      <span>Cost<b>${fmt(cost.metal)} metal · ${fmt(cost.fuel)} t</b></span>`;
     // stages
     const sl = V.analyze(mp, 1, BODIES[HOME].g), vac = V.analyze(mp, 0, BODIES[HOME].g);
     let h = '';
@@ -727,7 +794,7 @@ function renderHangar(page) {
     cv.width = W * dpr; cv.height = H * dpr;
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(79,209,255,0.08)'; g.lineWidth = 1;
+    g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 1;
     for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
     for (let y = 0; y < H; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
     const hM = partsHeight(parts) || 1, wM = parts.reduce((m, id) => Math.max(m, PARTS[id].w), 1);
@@ -856,18 +923,17 @@ export function openMenu() {
 }
 export function showFlyHelp() {
   modal('How to fly', `<ol class="help">
-    <li><b>Throttle</b> (left slider): drag up to launch.</li>
-    <li>At about <b>1 km</b>, drag the <b>pitch dial</b> toward the right. Aim for about 45° by 10 km and nearly flat (80–90°) by 45 km. This is the "gravity turn".</li>
-    <li>Watch <b>AP</b> (apoapsis, your highest point). When it reaches ~80 km, <b>cut the throttle</b>.</li>
-    <li>When the first stage runs dry, tap <b>STAGE</b> to drop it.</li>
-    <li>Coast up out of the atmosphere, then tap <b>CIRC @ AP</b>. The autopilot burns at the top to make your orbit round.</li>
-    <li>In orbit: <b>DEPLOY</b> satellites, or <b>PLAN BURN</b> to go further. Add prograde Δv and slide the node until you see "Encounter Selene".</li>
-  </ol><p>Pinch to zoom. <b>MAP</b> shows your orbit; zoom all the way out for the whole solar system.</p>`, [{ label: 'Got it' }]);
+    <li>Tap <b>Launch</b>. The engine runs at full power.</li>
+    <li>Drag the <b>needle</b> on the gauge to stay inside the <b>green band</b>. A matching guide line is drawn on your rocket. The band tilts from straight up toward flat as you climb.</li>
+    <li>Staging and engine cutoff are automatic. When your highest point reaches 80 km the engine stops and the view switches to orbit.</li>
+    <li>Tap <b>Circularize</b>. The autopilot burns at the top of the arc to put you in orbit.</li>
+    <li>In orbit: <b>Deploy</b> satellites, or <b>Plan burn</b> to travel further.</li>
+  </ol><p>The better you track the band, the more fuel you have left for orbit and beyond.</p>`, [{ label: 'Got it' }]);
 }
 export function showWelcome() {
-  modal('Welcome to Grim Frontier', `You run a young space program on <b>Terra</b>.<br><br>
-    🏗️ <b>Base</b>: mines, fuel plants and labs produce resources, even while you're away.<br>
-    🚀 <b>Hangar</b>: stack parts into rockets.<br>
-    🛰️ <b>Flight</b>: fly them, reach orbit, deploy satellites, build a station, then head for Selene and the planets.<br><br>
-    A <b>Sounding Rocket</b> is already loaded in the Hangar. Try launching it!`, [{ label: 'Let\'s go' }]);
+  modal('Grim Frontier', `You run a young space program on <b>Terra</b>.<br><br>
+    <b>Base</b>: mines, fuel plants and labs produce resources, even while you're away.<br>
+    <b>Hangar</b>: stack parts into rockets.<br>
+    <b>Flight</b>: launch, reach orbit, deploy satellites, build a station, then head for Selene and the planets.<br><br>
+    The <b>Orbiter I</b> design is loaded in the Hangar and can reach orbit. Try launching it.`, [{ label: 'Let\'s go' }]);
 }

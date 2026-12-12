@@ -42,9 +42,13 @@ V.hooks.event = (e, v, x) => {
   else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
   else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); UI.stageReturned(v, x); }
   else if (e === 'meco') {
-    if (isActive) { UI.toast(`Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
+    if (isActive) { UI.toast(x == null ? 'Engine cutoff · coasting up to the high point' : `Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'flameout') {
     if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
+  }
+  else if (e === 'gate') {
+    if (isActive) { S.warp = 0; App.warpTo = null; UI.buzz(15); UI.invalidatePanel(); }
+    else UI.toast(`${v.name} is waiting for you: ${(V.GATES[x] || [x])[0].toLowerCase()}`);
   }
   else if (e === 'warp') {
     if (S.autoWarp && App.warpTo == null && (isActive || !St.active() || !St.active().mission)) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
@@ -205,7 +209,9 @@ function updateCamera(dt) {
     // blends over a band of altitude, so there is never a sudden zoom
     const airF = v.kind !== 'ship' ? 0 : v.mode === 'landed' ? 1 : v.mode === 'flight' ? smooth01((edge * 0.7 - alt) / (edge * 0.3)) : 0;
     const inAir = airF > 0.5;
-    const hvAir = Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3;
+    // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
+    // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
+    const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
     const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
@@ -216,9 +222,9 @@ function updateCamera(dt) {
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul; cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
     key = 'close' + v.id;
-    App.closeSpace = !inAir && alt > 3000 ? { body: v.body, alt } : null;
+    App.closeSpace = alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
-    if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); }
+    if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); return updateCamera(dt); }
   } else {
     App.closeSpace = null;
     if (c.mode === 'close') c.mode = 'map';
@@ -268,7 +274,7 @@ function autoRate() {
   let cap = 1e5;
   for (const x of [v, ...controlled()]) if (x && x.mission) {
     const far = V.altitude(x, G.S.ut) > BODIES[x.body].R * 4;      // cruising between worlds can go faster than orbiting close in
-    cap = Math.min(cap, x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : 600);
+    cap = Math.min(cap, x.mission.dest === 'sub' ? 15 : x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : x.manual ? 120 : 600);
   }
   return cap;
 }
@@ -287,10 +293,15 @@ function autoWarp() {
   const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;
   const alt = V.altitude(v, S.ut);
   let w;
-  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady) w = 0;
+  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || m.gate) { w = 0; App.warpTo = null; }
   else if (v.landing) w = alt > 400 ? 2 : 0;
+  else if (m.dest === 'sub') {
+    // a sounding hop is short: watch the climb, then glide quickly over the top
+    w = v.mode !== 'flight' ? 0 : alt < 3e3 ? 0 : alt < 25e3 ? 1 : 2;
+    if (v.mode === 'rails' && App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+  }
   else if (v.mode === 'flight') {
-    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : 3;
+    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : v.manual ? 2 : 3;
     else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
     else w = 3;                                         // burns in space
   } else {
@@ -367,16 +378,21 @@ function simulate(realDt) {
 // the STAGE button: if nobody presses it for a while, the flight computer takes over
 function stageTimer(dt) {
   const v = St.active();
-  if (!v || !v.stageReady) { App.stageWait = 0; return; }
+  // only a stage burning out on the climb is urgent (in orbit it can wait as long as you like)
+  if (!v || !v.stageReady || !(v.mission && v.mission.step === 'ascent' && v.mode === 'flight')) { App.stageWait = 0; return; }
   App.stageWait = (App.stageWait || 0) + dt;
-  if (App.stageWait > 12) { doStage(v); UI.toast('Flight computer staged for you'); }
+  if (App.stageWait > 15) { doStage(v); UI.toast('Range safety staged for you'); }
 }
 function doStage(v) {
   if (!v.stageReady) return;
   v.stageReady = false; App.stageWait = 0;
   V.stage(v);
 }
-$('hud-stage').addEventListener('click', () => { initAudio(); const v = St.active(); if (v) { doStage(v); UI.buzz(25); } });
+$('hud-stage').addEventListener('click', () => {
+  initAudio(); const v = St.active(); if (!v) return;
+  if (v.stageReady) { doStage(v); UI.buzz(25); return; }
+  if (V.passGate(v)) { sfx.click(); UI.buzz(20); G.S.warp = 0; App.warpTo = null; UI.invalidatePanel(); UI.updateHUD(); }
+});
 
 // ---------------------------------------------------------------- bookkeeping
 let slow = 0, approachT = 0;
@@ -396,6 +412,7 @@ function bookkeeping(dt) {
   }
   for (const p of St.tickSurveys()) { sfx.done(); UI.surveyDone(p); St.save(); }
   St.tickFreight(Date.now(), (e, f, got, c) => { UI.freightEvent(e, f, got, c); St.save(); });
+  for (const ev of (G.events || []).splice(0)) if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
   St.recalc();
   St.checkGoals(g => { sfx.goal(); UI.buzz(30); UI.goalDone(g); St.save(); });
   UI.updateTop();
@@ -412,7 +429,7 @@ let bSun = null, bSunAt = 0;
 function baseSun(now, dt) {
   const tgt = Rn.siteSun(G.S.ut);
   if (!bSun || now - bSunAt > 500) bSun = { ...tgt };
-  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk']) bSun[k] += (tgt[k] - bSun[k]) * a; }
+  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; }
   bSunAt = now;
   return bSun;
 }

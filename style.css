@@ -269,3 +269,8 @@ h4.sub span { font: 400 10.5px var(--mono); letter-spacing: 0; text-transform: n
 .frow .btn.ghost.on { border-color: var(--sig); color: var(--sig); }
 .lcost .dep { font-size: 11px; color: var(--fuel, #d8a44a); font-weight: 400; }
 .vi.freighter { border-color: var(--txt); border-radius: 0 0 4px 4px; }
+
+#hud-stage.wide { min-width: 210px; }
+#hud-stage span { white-space: nowrap; }
+#hud-stage { animation: gatepulse 1.6s ease-in-out infinite; }
+@keyframes gatepulse { 0%,100% { box-shadow: 0 0 0 0 rgba(240,106,44,.0); } 50% { box-shadow: 0 0 0 6px rgba(240,106,44,.22); } }

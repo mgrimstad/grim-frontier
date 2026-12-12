@@ -236,6 +236,7 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
   if (!sky) { stars(ctx, W, H, dpr, 1); return; }
   const C = SKYDEF[sky.id], { a, day, dusk } = sky;
   const zen = mixC(C[3], C[0], day), hor = mixC(mixC(C[4], C[1], day), C[2], dusk * 0.75);
+  const moonUp = sky.id === HOME;
   // gradient from overhead down to the horizon
   const [gx, gy] = w2s(sky.p.x, sky.p.y);
   let ux = W / 2 - gx, uy = H / 2 - gy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
@@ -256,6 +257,17 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
     const warm = mixC([255, 250, 235], [255, 170, 90], dusk);
     sg.addColorStop(0, rgba(warm, 0.9 * a)); sg.addColorStop(0.08, rgba(warm, 0.55 * a)); sg.addColorStop(1, rgba(warm, 0));
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
+  }
+  // Selene, where it really is (seen from the middle of the screen), when it is above the horizon
+  if (moonUp && a > 0.05) {
+    const m = O.bodyAbs('selene', UT), up = Math.atan2(T.cy - sky.p.y, T.cx - sky.p.x), ma = Math.atan2(m.y - T.cy, m.x - T.cx);
+    if (Math.cos(ma - up) > 0.02) {
+      const [dx, dy] = sdir(ma), [sdx, sdy] = sdir(Math.atan2(-T.cy, -T.cx)), R0 = Math.min(W, H) * 0.42;
+      const lit = (1 - Math.cos(ma - Math.atan2(-T.cy, -T.cx))) / 2;
+      ctx.globalAlpha = Math.min(1, a * 1.2);
+      skyMoon(ctx, W / 2 + dx * R0, Math.max(118, H / 2 + dy * R0), 9, lit, sdx, sdy, day);     // kept clear of the telemetry
+      ctx.globalAlpha = 1;
+    }
   }
 }
 
@@ -1089,6 +1101,19 @@ function easeAng(v, key, target) {
   if (Math.abs(d) < 1e-4) v[key] = target;
   return v[key];
 }
+// the map arrow follows the velocity (or the heading while the engine burns) exactly, so it turns with the orbit even
+// under heavy time warp; only when it switches between the two does it blend across, over a fraction of a second
+function iconAngle(v, fire, target) {
+  const now = performance.now();
+  if (v._iaFire !== fire || v._ia == null) { if (v._ia != null) { v._iaFrom = v._ia; v._iaAt = now; } v._iaFire = fire; }
+  let a = target;
+  if (v._iaFrom != null) {
+    const f = Math.min(1, (now - v._iaAt) / 450), e = f * f * (3 - 2 * f);
+    a = O.wrapPi(target + O.wrapPi(v._iaFrom - target) * (1 - e));
+    if (f >= 1) v._iaFrom = null;
+  }
+  v._ia = a; return a;
+}
 function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   const a = V.vAbs(v, UT);
   const [sx, sy] = w2s(a.x, a.y);
@@ -1123,7 +1148,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     } else {
       // on the map the arrow shows where the craft is going (its heading only while the engine burns)
       const st = V.vState(v, UT), fire = v.mode === 'flight' && v.thrusting;
-      icon(ctx, sx, sy, screenAngle(easeAng(v, '_ia', fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire);
+      icon(ctx, sx, sy, screenAngle(iconAngle(v, fire, fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire);
     }
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
@@ -1298,6 +1323,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
         ctx.font = "500 10px 'GF Mono', ui-monospace, monospace"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7, y);
+        placedLabels.push({ x: x + 7 + text.length * 3.2, y, w: text.length * 6.4 + 8 });       // vessel names keep clear of it
       };
       if (k === 0 || P.body !== patches[0].body) {
         mark(0, `Pe ${fmtDist(O.periR(el) - B.R)}`);
@@ -1343,7 +1369,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.stroke(); ctx.setLineDash([]);
   }
   drawClouds(ctx, UT, sky, false);
-  if (sc.closeSpace && !mapMode) drawBackdrop(ctx, sc.closeSpace, UT, []);
+  if (sc.closeSpace && !mapMode) { ctx.globalAlpha = sc.closeSpace.fade ?? 1; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
   sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {};
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
@@ -1367,7 +1393,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   drawDebris(ctx, UT, active, mapMode);
   mapGlyphs = [];
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
-  if (mapMode) { drawFreightMap(ctx, UT); drawGlyphCounts(ctx); }
+  if (mapMode) { drawFreightMap(ctx, UT); drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
     const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
     if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
@@ -1380,6 +1406,18 @@ export function drawScene(ctx, W, H, dpr, sc) {
   return hits;
 }
 
+// on the map: a small cross where each wreck lies, with how much scrap is left
+function drawWreckMarks(ctx, UT, wrecks) {
+  if (!wrecks || !wrecks.length) return;
+  const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), ra = O.rotAngle(HOME, UT);
+  if (b.R * T.scale < 30) return;
+  for (const w of wrecks) {
+    const ang = w.surf + ra, [x, y] = w2s(p.x + b.R * Math.cos(ang), p.y + b.R * Math.sin(ang));
+    ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3); ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3); ctx.stroke();
+    label(ctx, `Wreck · ${Math.max(0, Math.round(w.scrap))}`, x, y + 12, 'rgba(240,106,44,0.75)');
+  }
+}
 function drawWrecks(ctx, UT, wrecks, sky) {
   const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), ra = O.rotAngle(HOME, UT), day = sky ? sky.day : 0.3;
   for (const w of wrecks) {
@@ -1677,25 +1715,47 @@ let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
 function surfDay(v, UT) { const st = V.vState(v, UT), p = O.bodyAbs(v.body, UT); return smooth(-0.15, 0.15, sunElev(v.body, p.x + st.x, p.y + st.y, UT)); }
+// the sky over the launch site, shared by the Base tab and the flight view: the sun's height and which side it is on,
+// and where Selene stands and how much of it is lit (h: + toward the right of the screen, as the flight view sees it)
 export function siteSun(UT) {
-  const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), a = LAUNCH_SITE + O.rotAngle(HOME, UT);
-  const e = sunElev(HOME, p.x + b.R * Math.cos(a), p.y + b.R * Math.sin(a), UT);
-  return { elev: e, day: smooth(-0.22, 0.18, e), dusk: Math.max(0, 1 - Math.abs(e) / 0.3) };
+  const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), u = LAUNCH_SITE + O.rotAngle(HOME, UT);
+  const wx = p.x + b.R * Math.cos(u), wy = p.y + b.R * Math.sin(u);
+  const e = sunElev(HOME, wx, wy, UT), sa = Math.atan2(-wy, -wx);
+  const m = O.bodyAbs('selene', UT), ma = Math.atan2(m.y - wy, m.x - wx);
+  return { elev: e, day: smooth(-0.22, 0.18, e), dusk: Math.max(0, 1 - Math.abs(e) / 0.3), h: Math.sin(sa - u),
+           mElev: Math.cos(ma - u), mH: Math.sin(ma - u), mLit: (1 - Math.cos(ma - sa)) / 2 };
 }
-function baseBackdrop(W, gy, dpr, sun) {
-  const qd = Math.round(sun.day * 16), qk = Math.round(sun.dusk * 16);
-  const key = `${W}|${gy}|${dpr}|${qd}|${qk}`;
+// one sky palette for Terra, wherever it is drawn
+export function terraSkyCols(day, dusk) {
+  const C = SKYDEF.terra;
+  return { zen: mixC(C[3], C[0], day), hor: mixC(mixC(C[4], C[1], day), C[2], dusk * 0.75) };
+}
+// Selene in the sky: a disc lit on the sun's side, the rest in earthshine
+function skyMoon(ctx, x, y, r, lit, sdx, sdy, day) {
+  const mg = ctx.createRadialGradient(x, y, 0, x, y, r * 4); mg.addColorStop(0, `rgba(230,226,215,${0.14 * (1 - day * 0.7)})`); mg.addColorStop(1, 'rgba(230,226,215,0)');
+  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, O.TAU); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.clip();
+  ctx.fillStyle = `rgba(40,44,52,${0.55 + 0.35 * (1 - day)})`; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  // the lit part: a disc shifted toward the sun; fully over the moon when full, off it when new
+  const sl = Math.hypot(sdx, sdy) || 1, off = 2 * r * (1 - lit);
+  ctx.fillStyle = '#e6e2d6'; ctx.beginPath(); ctx.arc(x + sdx / sl * off, y + sdy / sl * off, r, 0, O.TAU); ctx.fill();
+  ctx.restore();
+}
+function baseBackdrop(W, gy, dpr, sun, H) {
+  const qd = Math.round(sun.day * 24), qk = Math.round(sun.dusk * 24), qh = Math.round((sun.h || 0) * 12);
+  const key = `${W}|${gy}|${dpr}|${qd}|${qk}|${qh}|${H}`;
   if (baseBgKey === key) return baseBg;
   baseBgKey = key;
-  const day = qd / 16, dusk = qk / 16;
+  const day = qd / 24, dusk = qk / 24, sx = W * (0.5 + 0.45 * Math.max(-1, Math.min(1, qh / 12)));
   baseBg = document.createElement('canvas'); baseBg.width = W * dpr; baseBg.height = gy * dpr;
   const g = baseBg.getContext('2d'); g.scale(dpr, dpr);
-  const N = [[5, 7, 11], [11, 17, 26], [26, 36, 51], [42, 47, 60]], D = [[42, 93, 156], [79, 134, 196], [143, 184, 224], [195, 214, 230]];
-  const sky = g.createLinearGradient(0, 0, 0, gy);
-  [0, 0.45, 0.8, 1].forEach((st, i) => sky.addColorStop(st, rgba(mixC(N[i], D[i], day), 1)));
+  // the same palette and gradient as the flight view's sky, so stepping onto the pad changes nothing
+  const { zen, hor } = terraSkyCols(day, dusk);
+  const span = Math.max(H * 0.9, 200), sky = g.createLinearGradient(0, gy - span, 0, gy);
+  sky.addColorStop(0, rgba(zen, 1)); sky.addColorStop(0.7, rgba(mixC(zen, hor, 0.6), 1)); sky.addColorStop(1, rgba(hor, 1));
   g.fillStyle = sky; g.fillRect(0, 0, W, gy);
   if (dusk > 0) {
-    const glow = g.createRadialGradient(W * 0.2, gy, 0, W * 0.2, gy, W * 0.95);
+    const glow = g.createRadialGradient(sx, gy, 0, sx, gy, W * 0.95);
     glow.addColorStop(0, `rgba(240,140,80,${0.45 * dusk})`); glow.addColorStop(0.4, `rgba(180,90,90,${0.14 * dusk})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = glow; g.fillRect(0, 0, W, gy);
   }
@@ -1711,15 +1771,18 @@ export function drawBase(ctx, W, H, o) {
   const gy = Math.round(H * 0.74);
   const sun = o.sun || { day: 0, dusk: 1 };
   baseDay = sun.day;
-  ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun), 0, 0, W, gy);
-  // Selene, low in the sky
-  const mx = W * 0.8 - scroll * 0.02, my = H * 0.14;
-  const mg = ctx.createRadialGradient(mx, my, 0, mx, my, 40); mg.addColorStop(0, 'rgba(230,226,215,0.16)'); mg.addColorStop(1, 'rgba(230,226,215,0)');
-  ctx.globalAlpha = Math.max(0.25, 1 - sun.day * 0.75);
-  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 40, 0, O.TAU); ctx.fill();
-  ctx.fillStyle = '#e6e2d6'; ctx.beginPath(); ctx.arc(mx, my, 10, 0, O.TAU); ctx.fill();
-  ctx.fillStyle = rgba(mixC([8, 11, 17], [79, 134, 196], sun.day), 0.92); ctx.beginPath(); ctx.arc(mx + 4.5, my - 2, 9.5, 0, O.TAU); ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
+  // the sun and Selene where they really are in the sky over the site (the same places the flight view shows them)
+  if (sun.elev > -0.12 && sun.h != null) {
+    const px = W * (0.5 + 0.45 * sun.h), py = gy - Math.max(-0.1, sun.elev) * gy * 0.9;
+    const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
+    sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
+  }
+  if (sun.mElev != null && sun.mElev > 0.02) {
+    const mx = W * (0.5 + 0.45 * sun.mH), my = gy - sun.mElev * gy * 0.9;
+    skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day);
+  }
   const ridge = (par, top, bot, amp, base, seed, snow) => {
     const g = ctx.createLinearGradient(0, gy - base - amp * 1.4, 0, gy);
     g.addColorStop(0, top); g.addColorStop(1, bot);
@@ -2232,6 +2295,14 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       ctx.strokeStyle = '#8f98a4'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(hx, -ch); ctx.lineTo(hx + Math.sin(sw) * 30, -ch + 30); ctx.stroke();
       ctx.fillStyle = '#c9a46a'; ctx.fillRect(hx + Math.sin(sw) * 30 - 2, -ch + 30, 4, 3);
       beacon(ctx, 35, -ch - 6, t, 0.4);
+      // haul trucks shuttling out to the wreck sites and back while there is scrap to bring in
+      if (baseScrap > 0) for (let j = 0; j < 2; j++) {
+        const u = (t * 0.05 + j * 0.5) % 1, out = u < 0.5, f = out ? u * 2 : (1 - u) * 2, x = 50 + f * 90;
+        ctx.fillStyle = '#c9a46a'; ctx.fillRect(x - 6, -4.5, 8, 3.2); ctx.fillStyle = '#2a2d32'; ctx.fillRect(x + 2, -5.5, 3.5, 4.2);
+        if (!out) { ctx.fillStyle = '#5a554e'; ctx.fillRect(x - 5.5, -6.2, 7, 1.8); }                   // loaded on the way back
+        ctx.fillStyle = '#121315'; ctx.beginPath(); ctx.arc(x - 4, -1, 1.3, 0, O.TAU); ctx.arc(x + 3.5, -1, 1.3, 0, O.TAU); ctx.fill();
+        if (baseDay < 0.5) { ctx.fillStyle = 'rgba(255,220,160,0.9)'; ctx.fillRect(out ? x + 5.5 : x - 6.5, -3.5, 1, 1); }
+      }
       break;
     }
     case 'store': {

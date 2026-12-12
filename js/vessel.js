@@ -342,8 +342,31 @@ export function startNodeBurn(v, UT) {
 export const burnRemaining = v => v.burnPlan ? Math.max(0, v.burnPlan.total - v.burnPlan.done) : 0;
 function autoStage(v) {
   const st = activeStage(v, 0);
-  if (st.fuel <= 1e-6 && !st.last) { stage(v); return true; }
+  if (st.fuel <= 1e-6 && !st.last) {
+    // without the Flight Computer the crew separates the stage: hold here until STAGE is pressed
+    if (v.autostage) stage(v);
+    else if (!v.stageReady) { v.stageReady = true; v.throttle = 0; hooks.event('stageready', v); }
+    return true;
+  }
   return false;
+}
+// ---- mission gates: before the Flight Computer, each big step waits for the player's go
+// (the launch itself always does). Returns true while the mission should hold.
+export const GATES = {
+  launch: ['LAUNCH', 'start the countdown'], insert: ['ORBIT INSERTION', 'burn at the high point'], raise: ['RAISE ORBIT', 'two burns up to the target'],
+  transfer: ['TRANSFER BURN', 'leave for the target'], deploy: ['DEPLOY', 'release the payload'], dock: ['DOCK', 'close in and berth'],
+  land: ['BEGIN DESCENT', 'deorbit and land'], base: ['ASSEMBLE', 'join the refinery'], deorbit: ['DEORBIT STAGE', 'clear the orbit'],
+};
+function gate(v, key) {
+  const m = v.mission; m.gates = m.gates || {};
+  if (m.gates[key]) return false;
+  if (key !== 'launch' && !v.manual) { m.gates[key] = true; return false; }
+  if (m.gate !== key) { m.gate = key; v.throttle = 0; hooks.event('gate', v, key); }
+  return true;
+}
+export function passGate(v) {
+  const m = v.mission; if (!m || !m.gate) return false;
+  m.gates = m.gates || {}; m.gates[m.gate] = true; m.gate = null; return true;
 }
 function autopilot(v, UT) {
   if (!v.auto) return;
@@ -419,6 +442,11 @@ function ascentPilot(v, UT) {
   // closed-loop insertion: arrive at the target height with zero climb rate and circular speed
   const vc = Math.sqrt(b.mu / r), need = vc - vh;
   const el = currentElements(v, UT), pe = O.periR(el) - b.R;
+  // flown by hand: cut the engine once the high point is set and leave the insertion burn to the player
+  if (v.manual && el.e < 1 && alt > edge * 0.85 && O.apoR(el) - b.R >= target * 0.97 && pe < edge) {
+    v.throttle = 0; v.auto = null; v.sas = 'pro'; v.cmdHeading = null; v.meco = true; hooks.sound('done');
+    return;
+  }
   const safe = edge + 4e3;
   const cap = acc > 0 ? Math.min(1, 2.4 * G0 / acc) : 1, accE = acc * cap;
   if (need <= 0.5) {
@@ -578,6 +606,7 @@ export function nextEventTime(v, UT) {
   if (v.mission && v.mission.step === 'raise_coast' && v.mode === 'rails') t = Math.min(t, O.timeToAp(v.el, UT) - 40);
   if (v.mission && v.mission.step === 'land_coast' && v.mission.landT != null) t = Math.min(t, v.mission.landT);
   if (v.auto === 'circ' && v.circ && !v.burning) { const bt = burnTime(v, v.circ.dv); t = Math.min(t, v.circ.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
+  if ((v.mission && v.mission.gate) || v.stageReady) t = Math.min(t, UT);       // waiting on the player: no warping past it
   return t;
 }
 
@@ -664,6 +693,7 @@ function phaseKey(v, UT) {
     case 'return': case 'return_burn': case 'return_coast': case 'reentry': return 'return';
     case 'raise': case 'raise_burn1': case 'raise_coast': case 'raise_burn2': case 'phase_wait': return 'raise';
     case 'land': case 'land_burn': case 'land_coast': case 'land_descent': return 'land';
+    case 'insert': case 'insert_burn': return 'insert';
     case 'window': return 'window';
     case 'transfer_plan': case 'transfer_burn': return 'xfer';
     case 'correct_plan': case 'correct_burn': case 'coast': return 'cruise';
@@ -708,6 +738,20 @@ export function launchWindow(UT, tb) {
   let dt = (need - cur) / rate; dt = ((dt % per) + per) % per;
   return UT + dt;
 }
+// in a stable orbit around Terra: on to the next part of the profile
+function afterOrbit(v, UT, m, tb, planet) {
+  const i = orbitInfo(v, UT);
+  hooks.event('morbit', v);
+  if (planet) { m.step = 'window'; m.windowT = launchWindow(UT, tb) - O.period(i.el) * 0.75; if (m.windowT < UT) m.windowT = UT; }
+  else if (tb) { m.step = 'transfer_plan'; m.search = null; }
+  else if (m.dest === 'station') {
+    const st = hooks.station && hooks.station(v.body);
+    const r1 = vState(v, UT).r;
+    if (st && st.mode !== 'landed' && O.periR(st.el) - r1 > 15e3) { m.step = 'phase_wait'; m.windowT = phaseWindow(v, st, UT); m.rStation = O.periR(st.el); m.stId = st.id; }
+    else { m.step = 'final'; m.wait = UT + 45; }
+  } else if (m.orbitAlt && BODIES[v.body].R + m.orbitAlt - vState(v, UT).r > 12e3) { m.step = 'raise'; m.wait = UT + 6; }
+  else { m.step = 'final'; m.wait = UT + 3; }
+}
 function missionPilot(v, UT) {
   const m = v.mission; if (!m || m.step === 'done' || m.step === 'failed') return;
   if (m.dest === 'sub') return soundingPilot(v, UT);
@@ -715,8 +759,9 @@ function missionPilot(v, UT) {
   if ((v.auto === 'circ' || v.auto === 'node') && !v.burning) hooks.event('warp', v);
   switch (m.step) {
     case 'launch':
-      // a short countdown so the camera is on the pad before ignition
-      if (m.t0 == null) m.t0 = UT + 3.2;
+      // rolled out: wait for LAUNCH, then a short countdown so the camera is on the pad before ignition
+      if (gate(v, 'launch')) { v.throttle = 0; return; }
+      if (m.t0 == null) m.t0 = UT + 5.2;
       if (UT < m.t0) { v.throttle = 0; return; }
       if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + 2.8; hooks.event('ignition', v); }
       return;
@@ -724,18 +769,28 @@ function missionPilot(v, UT) {
       if (v.auto === 'ascent' && vesselFuel(v) <= 1e-6) return fail(v, 'Ran out of fuel before reaching space');
       if (v.auto) return;
       const i = orbitInfo(v, UT);
+      if (!i.stable && v.meco && !i.escape) { m.step = 'insert'; hooks.event('meco', v, null); return; }
       if (!i.stable) return fail(v, 'Could not reach a stable orbit');
-      hooks.event('morbit', v);
-      if (planet) { m.step = 'window'; m.windowT = launchWindow(UT, tb) - O.period(i.el) * 0.75; if (m.windowT < UT) m.windowT = UT; }
-      else if (tb) { m.step = 'transfer_plan'; m.search = null; }
-      else if (m.dest === 'station') {
-        const st = hooks.station && hooks.station(v.body);
-        const r1 = vState(v, UT).r;
-        if (st && st.mode !== 'landed' && O.periR(st.el) - r1 > 15e3) { m.step = 'phase_wait'; m.windowT = phaseWindow(v, st, UT); m.rStation = O.periR(st.el); m.stId = st.id; }
-        else { m.step = 'final'; m.wait = UT + 45; }
-      } else if (m.orbitAlt && BODIES[v.body].R + m.orbitAlt - vState(v, UT).r > 12e3) { m.step = 'raise'; m.wait = UT + 6; }
-      else { m.step = 'final'; m.wait = UT + 3; }
+      return afterOrbit(v, UT, m, tb, planet);
+    }
+    // ---- flown by hand: coasting up to the high point, waiting for the insertion burn
+    case 'insert': {
+      if (v.mode === 'rails' || v.mode === 'flight') {
+        const i = orbitInfo(v, UT);
+        if (i.stable) return afterOrbit(v, UT, m, tb, planet);
+        if (gate(v, 'insert')) return;
+        if (startCirc(v, UT, 'ap')) m.step = 'insert_burn'; else return fail(v, 'Could not reach a stable orbit');
+      }
       return;
+    }
+    case 'insert_burn': {
+      if (v.auto) return;
+      const i = orbitInfo(v, UT);
+      if (!i.stable) {
+        if ((m.insFix || 0) < 2 && !i.escape && startCirc(v, UT, 'ap')) { m.insFix = (m.insFix || 0) + 1; return; }
+        return fail(v, 'Could not reach a stable orbit');
+      }
+      return afterOrbit(v, UT, m, tb, planet);
     }
     // ---- raise to a higher orbit (or up to the station) with a two-burn transfer
     case 'phase_wait': {
@@ -744,6 +799,7 @@ function missionPilot(v, UT) {
     }
     case 'raise': {
       if (UT < (m.wait || 0) - 20 || v.mode !== 'rails') return;
+      if (gate(v, 'raise')) return;
       const b = BODIES[v.body], s = vState(v, UT);
       const r2 = m.rStation || b.R + m.orbitAlt;
       const r1 = s.r, aT = (r1 + r2) / 2;
@@ -783,6 +839,7 @@ function missionPilot(v, UT) {
     case 'transfer_plan': case 'correct_plan': {
       if (v.mode !== 'rails') return;
       const correcting = m.step === 'correct_plan';
+      if (!correcting && !m.search && gate(v, 'transfer')) return;
       if (!m.search) {
         const el = currentElements(v, UT), per = O.period(el), cand = [];
         if (!correcting) {
@@ -865,6 +922,7 @@ function missionPilot(v, UT) {
     // ---- powered landing: deorbit onto a path that meets the ground, then brake and set down
     case 'land': {
       if (UT < m.wait || v.mode !== 'rails') return;
+      if (gate(v, 'land')) return;
       const b = BODIES[v.body], s = vState(v, UT), sp = Math.hypot(s.vx, s.vy);
       const rp = b.R * 0.75, want = Math.sqrt(2 * b.mu * rp / (s.r * (s.r + rp)));
       v.node = { t: UT + 3, pro: -(sp - want), rad: 0 }; startNodeBurn(v, UT); m.step = 'land_burn';
@@ -911,12 +969,14 @@ function missionPilot(v, UT) {
         }
       }
       if (UT < m.wait) return;
+      if (gate(v, m.dest === 'station' ? 'dock' : m.dest === 'jovus_base' ? 'base' : 'deploy')) return;
       m.step = 'done';
       hooks.event(m.dest === 'station' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest === 'jovus_base' ? 'mbase' : 'mdeploy', v);
       return;
     // ---- after the payload is delivered, the spent stage clears the orbit
     case 'return': {
       if (v.mode !== 'rails' || UT < (m.wait || 0)) return;
+      if (gate(v, 'deorbit')) return;
       const s = vState(v, UT), b = BODIES[v.body], sp = Math.hypot(s.vx, s.vy);
       const rp = b.atm ? b.R + b.atm.h * 0.3 : b.R * 0.6;            // aim the low point deep into the air (or the ground)
       const want = Math.sqrt(2 * b.mu * rp / (s.r * (s.r + rp)));
@@ -978,7 +1038,8 @@ function soundingPilot(v, UT) {
   const m = v.mission;
   v.sas = 'pitch'; v.pitch = 0;
   if (v.mode === 'landed' && m.step === 'launch') {
-    if (m.t0 == null) m.t0 = UT + 3.2;
+    if (gate(v, 'launch')) { v.throttle = 0; return; }
+    if (m.t0 == null) m.t0 = UT + 5.2;
     v.throttle = UT < m.t0 ? 0 : 1;
     if (v.throttle && !v.holdUntil) { v.holdUntil = UT + 1.8; hooks.event('ignition', v); }
     return;
@@ -987,7 +1048,9 @@ function soundingPilot(v, UT) {
   m.step = 'up';
   const s = vState(v, UT), alt = s.r - BODIES[v.body].R, vr = (s.x * s.vx + s.y * s.vy) / s.r;
   const st = activeStage(v, 0);
-  if (st.fuel <= 1e-6) { autoStage(v); v.throttle = 0; } else v.throttle = 1;
+  // a climb you can watch: hold about 2.7 g instead of the motor's full kick
+  const acc = st.F / massOf(v.parts);
+  if (st.fuel <= 1e-6) { autoStage(v); v.throttle = 0; } else v.throttle = acc > 0 ? Math.min(1, 2.7 * G0 / acc) : 1;
   if (!m.space && alt > 70e3) { m.space = true; hooks.event('msounding', v); }
   if (vr < 0 && alt < 25e3 && (m.space || st.fuel <= 1e-6)) { m.step = 'done'; hooks.event('mrecover', v); }
 }

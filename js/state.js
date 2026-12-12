@@ -192,7 +192,7 @@ export function econTick(dt) {
     while (take > 0 && W.length) {
       const w = W[0], t = Math.min(take, w.scrap);
       w.scrap -= t; take -= t; gain('metal', t);
-      if (w.scrap <= 0.01) { W.shift(); recalc(); }
+      if (w.scrap <= 0.01) { W.shift(); recalc(); (G.events = G.events || []).push({ e: 'wreck', max: w.max }); }
     }
     G.R.scrap = W.reduce((n, w) => n + w.scrap, 0);
   }

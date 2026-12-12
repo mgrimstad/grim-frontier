@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -167,7 +167,7 @@ export const PROJECTS = [
 // ---------------------------------------------------------------- research
 // Programs unlock rockets/payloads/destinations; upgrades multiply production.
 export const TECH = [
-  { id: 'autostage', g: 'program', name: 'Flight Computer', cost: 120, req: [], unlocks: 'Rockets drop their spent stages by themselves. No more pressing STAGE.' },
+  { id: 'autostage', g: 'program', name: 'Flight Computer', cost: 250, req: [], unlocks: 'Rockets fly the whole mission on their own: staging, orbit insertion, orbit raises, transfers, deploys and deorbits. You only give the go for launch.' },
   { id: 'comms',   g: 'program', name: 'Communications', cost: 20, req: [], unlocks: 'Comm Satellite. Each one in Terra orbit adds +4% to base production (up to 10).' },
   { id: 'heavy',   g: 'program', name: 'Heavy Rocketry', cost: 80, req: [], unlocks: 'Workhorse heavy launcher (needs Launch Pad Lv 2).' },
   { id: 'orbital', g: 'program', name: 'Orbital Construction', cost: 1500, req: ['heavy'], unlocks: 'Station Core, Lab and Habitat modules.' },

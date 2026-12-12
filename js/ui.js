@@ -191,7 +191,7 @@ function head(p, title, sub, onClose) {
 function basePanel() {
   const S = G.S, i = App.baseSel;
   const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i >= 3 ? S.plots[i - 3] : undefined;
-  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}`, p => {
+  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}`, p => {
     if (i < 0) return overview(p);
     if (i === 2) return observatory(p);
     if (!slot) return buildMenu(p, i - 3);
@@ -289,6 +289,24 @@ function observatory(p) {
     const c = { metal: OBS.cost[S.obs] }; up.querySelector('small').textContent = fmtCost(c); up.disabled = !St.canAfford(c);
   });
 }
+// where the crashed stages lie and how far the crews have got with each
+const downrange = w => Math.abs(O.wrapPi(w.surf - Math.PI / 2)) * BODIES[HOME].R;
+function salvageSites(p) {
+  const S = G.S;
+  p.appendChild(el('h4', 'sub', `Wreck sites <span>${S.wrecks.length ? `${S.wrecks.length} out there` : 'none'}</span>`));
+  if (!S.wrecks.length) { p.appendChild(el('p', 'tip', 'Nothing to haul. When a spent stage deorbits and comes down on Terra it leaves a wreck site downrange, and your crews truck the scrap back here as metal. A wreck left alone just sits there.')); return; }
+  const box = el('div', 'runs'); p.appendChild(box);
+  const rows = S.wrecks.map((w, k) => {
+    const r = el('div', 'run', `<div><b>Stage wreck</b><small>${fmt(downrange(w) / 1000)} km downrange${k === 0 ? ' · crews on site' : ' · waiting its turn'}</small></div><span class="rt"></span><div class="progress"><i></i></div>`);
+    box.appendChild(r); return { w, r };
+  });
+  updaters.push(() => {
+    for (const { w, r } of rows) {
+      r.querySelector('.rt').textContent = `${fmt(w.max - Math.max(0, w.scrap))} / ${fmt(w.max)} hauled`;
+      r.querySelector('.progress i').style.width = `${Math.round((1 - Math.max(0, w.scrap) / Math.max(1, w.max)) * 100)}%`;
+    }
+  });
+}
 function buildingCard(p, i, slot) {
   const S = G.S, type = slot.b;
   const name = type === 'pad' ? 'Launch Pad' : type === 'hangar' ? 'Assembly Hall' : BUILDINGS[type].name;
@@ -308,6 +326,7 @@ function buildingCard(p, i, slot) {
     App.flash = { i, t: performance.now() };
     invalidatePanel();
   });
+  if (type === 'salvage') salvageSites(p);
   p.appendChild(up);
   const note = el('div', 'note'); p.appendChild(note);
   updaters.push(() => {
@@ -354,7 +373,7 @@ function fleetPanel(p) {
 }
 function missionPanel(v) {
   const m = v.mission;
-  setPanel(`flight|mission|${v.id}|${m.step === 'failed'}`, p => {
+  setPanel(`flight|mission|${v.id}|${m.step === 'failed'}|${m.gate === 'launch'}|${!!v.manual}`, p => {
     const pay = v.cargo ? PARTS[v.cargo].name : 'Sounding flight';
     head(p, `${pay} → ${DESTS[m.dest].short}`, v.name);
     if (m.step === 'failed') {
@@ -362,10 +381,17 @@ function missionPanel(v) {
       p.appendChild(btn('Scrap rocket', 'ghost', () => { St.removeVessel(v); St.save(); invalidatePanel(); }));
       return;
     }
+    if (m.step === 'launch' && m.gate === 'launch' && v.bill) {
+      // still on the pad: you can stand the launch down and get the rocket's cost back
+      p.appendChild(btn('Scrub launch<small>roll it back, full refund</small>', 'ghost sm', () => {
+        const b = v.bill; St.gain('metal', b.metal || 0); St.gain('fuel', b.fuel || 0); if (b.depot) St.depotAdd(b.depot);
+        St.removeVessel(v); St.save(); toast('Launch scrubbed · rocket rolled back'); setTab('launch');
+      }));
+    }
     const steps = V.missionSteps(m.dest, v.recover);
     const tl = el('div', 'tl'); p.appendChild(tl);
     const rows = steps.map(([, label]) => { const r = el('div', 'tls', `<i></i><span>${label}</span><small></small>`); tl.appendChild(r); return r; });
-    p.appendChild(el('p', 'tip', 'Fully automatic. ◀ ▶ at the top changes the time speed.'));
+    p.appendChild(el('p', 'tip', v.manual ? 'You give the go for each step: press the orange button. The Flight Computer (research) flies them for you.' : 'Fully automatic. ◀ ▶ at the top changes the time speed.'));
     updaters.push(() => {
       const vv = St.byId(v.id); if (!vv || !vv.mission) return;
       const UT = G.S.ut, k = V.missionStep(vv, UT);
@@ -380,7 +406,11 @@ function missionPanel(v) {
 }
 function missionDetail(v, UT) {
   const m = v.mission, i = V.orbitInfo(v, UT), alt = V.altitude(v, UT);
+  if (v.stageReady) return 'press STAGE';
+  if (m.gate) return m.gate === 'insert' ? `waiting for you · Ap in ${fmtT(Math.max(0, i.tAp))}` : 'waiting for you';
+  if (m.step === 'launch' && m.t0 != null) return `T−${Math.max(0, Math.ceil(m.t0 - UT))}`;
   if (v.mode === 'landed') return 'ignition';
+  if (m.step === 'insert') return `Ap in ${fmtT(Math.max(0, i.tAp))}`;
   if (m.dest === 'sub') return fmtDist(alt);
   if (v.auto === 'ascent') return v.coast ? `Ap ${fmtDist(i.ap)}` : `${fmtDist(alt)} · Ap ${fmtDist(Math.max(0, i.ap))}`;
   if (v.auto === 'circ') { if (!v.burning) return `in ${fmtT(v.circ.t - V.burnTime(v, v.circ.dv) / 2 - UT)}`; return i.escape ? 'braking' : `Pe ${fmtDist(i.pe)}`; }
@@ -547,15 +577,21 @@ function assetPanel(v) {
 
 // ---------------------------------------------------------------- HUD over the flight view
 export function updateHUD() {
-  if (App.tab !== 'flight') return;
+  if (App.tab !== 'flight') { for (const id of ['hud-count', 'hud-stage']) { const c = $(id); if (c && !c.hidden) c.hidden = true; } return; }
   const v = St.active(), UT = G.S.ut;
   $('hud-name').textContent = v ? v.name : 'Fleet';
   $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[G.S.warp] + '×');
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
   $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
   const tel = $('hud-tel'), cnt = $('hud-count'), stg = $('hud-stage');
-  const ready = !!(v && v.stageReady);
+  // one action button: STAGE when a stage is spent, otherwise whatever step the mission is waiting on
+  const gate = v && v.mission && v.mission.gate, ready = !!(v && (v.stageReady || gate));
   if (stg.hidden === ready) stg.hidden = !ready;
+  if (ready) {
+    const [lab, sub] = v.stageReady ? ['STAGE', 'tap to separate'] : V.GATES[gate] || [gate.toUpperCase(), ''];
+    const html = `<span>${lab}</span><small>${sub}</small>`;
+    if (stg.dataset.k !== lab) { stg.innerHTML = html; stg.dataset.k = lab; stg.classList.toggle('wide', lab.length > 7); }
+  }
   const m = v && v.mission;
   const left = m && m.step === 'launch' && m.t0 != null ? m.t0 - UT : -1;
   const ctext = left > 0 ? `T−${Math.ceil(left)}` : '';
@@ -570,6 +606,7 @@ export function updateHUD() {
 // ---------------------------------------------------------------- camera helpers
 export function setCamMode(mode) {
   const c = App.cam, v = St.active();
+  if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
   c.mode = mode;
   if (mode === 'close') App.selModule = null;
   if (mode === 'map') {
@@ -702,7 +739,7 @@ export function renderLaunch(page) {
   }
   const sc = St.launchCost('sounding', null);
   const snd = el('div', 'quick', `<div><b>Sounding rocket</b><small>Quick hop to space · +${St.soundingSci()} science · ${fmtCost(sc)}</small></div>`);
-  const sb = btn('Fly', 'sm', () => doLaunch('sounding', null, 'sub'));
+  const sb = btn('Roll out', 'sm', () => doLaunch('sounding', null, 'sub'));
   sb.disabled = !St.canAfford(sc) || !!flying;
   snd.appendChild(sb); page.appendChild(snd);
 
@@ -754,13 +791,13 @@ export function renderLaunch(page) {
     });
     if (!St.rocketUnlocked(rk)) reason = reason || (R.tech && !St.hasTech(R.tech) ? `Research ${TECH.find(t => t.id === R.tech).name}` : `Upgrade the Launch Pad to level ${R.pad}`);
   }
-  if (flying && !reason) reason = `Wait for ${flying.name} to reach orbit`;
+  if (flying && !reason) reason = flying.mode === 'landed' ? `${flying.name} is on the pad` : `Wait for ${flying.name} to reach orbit`;
   const cost = rk ? St.launchBill(rk, pay, dest) : { metal: 0, fuel: 0, depot: 0 };
   const bar = el('div', 'lbar'); page.appendChild(bar);
   const w = !reason ? why(cost) : '';
   const dep = cost.depot >= 0.5 ? ` <span class="dep">+ ${fmt(cost.depot)} t from the depot</span>` : '';
-  bar.appendChild(el('div', 'lcost', `<span class="k">Cost</span><b>${fmtCost(cost)}${dep}</b><small>${reason || w || 'Ready for launch'}</small>`));
-  const lb = btn('Launch', 'big', () => doLaunch(rk, pay, dest));
+  bar.appendChild(el('div', 'lcost', `<span class="k">Cost</span><b>${fmtCost(cost)}${dep}</b><small>${reason || w || 'Rolls out to the pad. You give the go there.'}</small>`));
+  const lb = btn('Roll out', 'big', () => doLaunch(rk, pay, dest));
   lb.disabled = !!reason || !St.canAfford(cost);
   bar.appendChild(lb);
 }
@@ -771,11 +808,12 @@ function doLaunch(rk, pay, dest) {
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
   v.rocket = rk;
   v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
-  v.autostage = St.hasTech('autostage'); v.fairing = !!pay;
+  v.autostage = St.hasTech('autostage'); v.manual = !v.autostage; v.fairing = !!pay;
   // each payload type has its own band of altitudes, so Terra's satellites spread out instead of sharing one orbit
   const BAND = { sat1: [90e3, 190e3], sat2: [130e3, 260e3], comm1: [220e3, 360e3], stcore: [160e3, 160e3] };
   if (dest === 'leo' && BAND[pay]) v.mission.orbitAlt = BAND[pay][0] + Math.random() * (BAND[pay][1] - BAND[pay][0]);
   v.recover = St.hasTech('reuse1') && DESTS[dest].body === HOME;
+  v.bill = cost;
   v.rocketCost = St.rocketMetal(rk);
   S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
@@ -966,8 +1004,8 @@ export function showHelp() {
     <li><b>Base.</b> Mines, fuel plants and labs produce resources, even while you're away. Each plot is zoned for one kind of building.</li>
     <li><b>Observatory.</b> Start a survey and come back later: new plots, production boosts and finds on other worlds.</li>
     <li><b>Launch.</b> Pick a payload and a destination. The right rocket is chosen for you.</li>
-    <li><b>Flight.</b> Every mission flies itself. Press STAGE when a stage burns out (until you research the Flight Computer). Once a rocket reaches orbit the pad is free for the next launch.</li>
-    <li><b>Spent stages.</b> They deorbit after delivering. On Terra the wreckage becomes scrap for a Salvage Yard; with Stage Recovery they land for reuse. Elsewhere, your satellites study the impact.</li>
+    <li><b>Flight.</b> Roll a rocket out from the Launch tab, then press LAUNCH on the pad. Until you research the Flight Computer you give the go for every big step with the orange button: STAGE, orbit insertion, raising the orbit, the transfer burn, deploying and deorbiting the spent stage. Once a rocket reaches orbit the pad is free for the next launch.</li>
+    <li><b>Spent stages.</b> They deorbit after delivering. On Terra the wreck comes down downrange and stays there as a wreck site (marked on the map). A Salvage Yard's crews truck it back as metal; with no wrecks out there the yard is idle. With Stage Recovery, stages land for reuse instead. Elsewhere, your satellites study the impact.</li>
     <li><b>Space.</b> Satellites earn science, comm satellites boost the base, and stations host labs. Satellites at the same world overlap, so spread out.</li>
     <li><b>Colonies.</b> Each world gets one base that grows module by module. Once a base reaches Colony size it is self-sufficient: it makes 20% more and can build modules on site, without a launch. Colonists move in over time, up to the room your habitats give them; a bigger colony makes more. Outposts become settlements, colonies and cities.</li>
     <li><b>Helium-3.</b> Terra runs out of road: the top research and upgrades need He-3, which only comes from Selene and beyond. Scout a world with a satellite before you found a base there.</li>

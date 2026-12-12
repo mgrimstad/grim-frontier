@@ -4,6 +4,7 @@ import { BODIES, PARTS, HOME, LAUNCH_SITE } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as A from './art.js';
+import * as LA from './launchers.js';
 
 // ---------------------------------------------------------------- view transform
 // World is y-up. The screen is mirrored horizontally so that "east" (the way planets spin) is to the right
@@ -625,7 +626,7 @@ function drawLaunchSite(ctx, UT, sky) {
     ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(wx, -31, 8, 0, O.TAU); ctx.fill(); }
   // fixed service tower sized to the rocket on the pad; its umbilical arms reach the vehicle and swing clear at T-3
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null;
-  const rh = pv ? partsHeight(pv.parts) * VIS : 30, th = Math.min(160, Math.max(24, rh + 8));
+  const rh = pv ? partsHeight(pv.parts, pv.rocket) * VIS : 30, th = Math.min(160, Math.max(24, rh + 8));
   let retract = 1;
   if (pv) { const m = pv.mission, left = m && m.t0 != null ? m.t0 - UT : 99; retract = smooth(3.2, 0.6, left); }
   const steel = rgba(mixC([30, 34, 40], [66, 72, 80], C.day), 1), steelD = rgba(mixC([18, 20, 24], [40, 44, 50], C.day), 1);
@@ -646,7 +647,8 @@ function drawLaunchSite(ctx, UT, sky) {
   ctx.strokeStyle = steel; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X1 + 6.5, -th - 1.2); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X0 - 2, -th - 1.2); ctx.stroke();
   ctx.fillStyle = (Math.floor(UT * 1.2) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(X0 + 3.6, -th - 6, 0.7, 0.7);
   // umbilical arms: one to the upper stage, one to the booster, the crew-access arm near the top
-  const halfW = hgt => { if (!pv) return 1; let yy = 0; for (let i = pv.parts.length - 1; i >= 0; i--) { const d = PARTS[pv.parts[i].id]; yy += ph(pv.parts[i].id) * VIS; if (yy >= hgt) return d.w * VIS / 2; } return 1.2; };
+  const pinfo = pv ? LA.modelFor(pv.parts.map(p => p.id), pv.rocket) : null;
+  const halfW = hgt => pinfo ? (pinfo.M.fairing && hgt > rh - pinfo.M.fairing.h * VIS ? pinfo.M.fairing.w : pinfo.M.w) * VIS / 2 : 1.2;
   const arms = [0.3, 0.66, 0.9].map(f => Math.min(th - 4, rh * f));
   arms.forEach((ay, j) => {
     // the arms swing sideways, away from the vehicle: seen side-on they fold back toward the tower
@@ -713,7 +715,12 @@ function drawPadFront(ctx, UT, sky, v) {
 // so tanks are drawn taller and engines shorter than the simulated parts. Everything visual measures with these.
 const VF = { tank: 1.55, engine: 0.6 };
 export const ph = id => PARTS[id].h * (VF[PARTS[id].cat] || 1);
-export const partsHeight = parts => parts.reduce((h, p) => h + ph(p.id || p), 0);
+const rawHeight = parts => parts.reduce((h, p) => h + ph(p.id || p), 0);
+export const partsHeight = (parts, hint) => {
+  const ids = parts.map(p => p.id || p), info = LA.modelFor(ids, hint);
+  if (!info) return rawHeight(ids);
+  return LA.modelHeight(info, true, rawHeight(ids.filter(id => PARTS[id].cat === 'payload')));
+};
 const fairingRange = ids => { const pi = ids.findIndex(id => PARTS[id].payload); return pi < 0 ? -1 : pi; };
 // Draws a stack upward from (0,0) = bottom centre. k = px per metre. Returns pixel height.
 // Drawn like a real launcher rather than a pile of parts: runs of tanks become one continuous stage body,
@@ -828,6 +835,15 @@ function powerhead(ctx, w, yt, yb, k) {
   ctx.beginPath(); ctx.moveTo(w * 0.15, yt); ctx.quadraticCurveTo(w * 0.32, yt + h * 0.4, w * 0.14, yb); ctx.stroke();                         // feed line
 }
 export function drawRocket(ctx, parts, k, opts = {}) {
+  const ids0 = parts.map(p => p.id || p), info = opts.raw ? null : LA.modelFor(ids0, opts.rocket);
+  if (info) {
+    const pay = ids0.filter(id => PARTS[id].cat === 'payload');
+    const hpx = LA.drawLauncher(ctx, info, k, opts, g => pay.length ? drawRocket(g, pay, k, { raw: true }) : 0);
+    const bw = info.M.w * k * 0.9;
+    if (opts.throttle > 0) drawPlume(ctx, bw, opts.throttle, opts.P ?? 1, k, opts.hM || hpx / k);
+    if (opts.heat > 0.02) drawHeat(ctx, bw, hpx, opts.heat);
+    return hpx;
+  }
   let y = 0;
   const ids = parts.map(p => p.id || p), n = ids.length;
   const fr = opts.fairing ? fairingRange(ids) : -1;
@@ -1044,6 +1060,8 @@ function rocketK(v, isActive, mapMode) {
 }
 // how far the drawing's centre of mass sits above the simulated one: none on the ground (the base stays on the pad), full in the air
 const comLift = (v, UT) => v.mode === 'landed' ? 0 : smooth(0, 150, V.altitude(v, UT) - (v.comH || 0));
+// how far above the drawn rocket's base its pivot sits: the simulated value on the pad, the drawing's own balance point in the air
+const visCom = (v, UT) => { const f = comLift(v, UT); return (v.comH || 0) * (1 - f) + partsHeight(v.parts, v.rocket) * VIS * 0.4 * f; };
 function heatOf(v, UT) {
   if (v.mode !== 'flight') return 0;
   const b = BODIES[v.body]; if (!b.atm) return 0;
@@ -1083,13 +1101,13 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const P = V.pressure(v.body, V.altitude(v, UT));
       const burning = (v.mode === 'flight' || v.mode === 'landed') && (v.thrusting || v.landing);
       const ramp = v.mode === 'landed' && v.holdUntil ? Math.max(0.25, Math.min(1, (UT - (v.holdUntil - 2.8)) / 1.6)) : 1;
-      if (v.mode !== 'landed') ctx.translate(0, (v.comH || 0) * kk * (1 + (VIS - 1) * comLift(v, UT)));     // the position is the centre of mass
+      if (v.mode !== 'landed') ctx.translate(0, visCom(v, UT) * kk);     // the position is the centre of mass
       // landing legs swing down for the last stretch of a powered landing and stay down on the ground
       const nowMs = performance.now(), ldt = Math.min(0.1, (nowMs - (v._legAt || nowMs)) / 1000); v._legAt = nowMs;
       const wantLegs = (v.landing && V.altitude(v, UT) < 3000) || (v.mode === 'landed' && v._legs > 0);
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
-      drawRocket(ctx, v.parts, kk * VIS, { throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
+      drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       ctx.restore();
     } else {
@@ -1523,7 +1541,7 @@ function updateSmoke(v, UT, dt, sky) {
   // the trail behind the climbing rocket starts as soon as it clears the deck
   // laid down by distance travelled, not by time, so it stays one continuous column at any speed or warp
   if (v.mode === 'flight' && bottom > 3 && !v.landing && firing) {
-    const back = ((v.comH || 0) * (1 + (VIS - 1) * comLift(v, UT)) + bw * 1.2) / VIS, x = s.x - ux * back, y = s.y - uy * back;
+    const back = (visCom(v, UT) + bw * 0.6) / VIS, x = s.x - ux * back, y = s.y - uy * back;
     const a = Math.atan2(y, x) - ra, r = Math.hypot(x, y);
     const L = trailLast && trailLast.id === v.id ? trailLast : null;
     if (L) {

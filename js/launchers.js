@@ -1,0 +1,226 @@
+// Grim Frontier: launcher art. Each rocket is drawn as a designed vehicle, the way real modern launchers look:
+// one constant diameter from engines to fairing, clusters of engines under a heat shield, a carbon interstage that hides
+// the upper-stage engines, grid fins and landing legs on reusable boosters, and a fairing the same width as the body.
+// The simulation still flies the part stacks; this only decides what you see.
+// Units are simulation metres (the renderer multiplies by its visual scale).
+const TAU = Math.PI * 2;
+const mixC = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const LW = (k, v) => Math.max(0.35, v * k);
+
+const LIVERY = {
+  white:  { body: [234, 232, 226], band: [40, 42, 46], text: [40, 42, 46] },
+  carbon: { body: [44, 46, 50], band: [226, 224, 218], text: [226, 224, 218] },
+  steel:  { body: [176, 180, 184], band: [52, 54, 58], text: [52, 54, 58], steel: true },
+};
+// stages bottom to top. eng: the simulated engine that marks this stage; n: engines in the cluster
+export const MODELS = {
+  sounding:   { w: 0.6, stages: [{ eng: 'eng_hammer', h: 6.6, n: 3, kind: 'booster', fins: 'aero' }], nose: 1.6, livery: 'white' },
+  pathfinder: { w: 0.7, livery: 'carbon',
+                stages: [{ eng: 'eng_hammer', h: 7.6, n: 9, kind: 'booster', inter: 1.0 }, { eng: 'eng_ember', h: 1.9, n: 1, kind: 'upper' }], fairing: { h: 2.6, w: 0.78 } },
+  workhorse:  { w: 1.85, livery: 'white',
+                stages: [{ eng: 'eng_titan', h: 21, n: 9, kind: 'booster', inter: 3.2, reuse: true }, { eng: 'eng_wisp', h: 6.2, n: 2, kind: 'upper' }], fairing: { h: 6.8, w: 2.6 } },
+  voyager:    { w: 3.2, livery: 'white',
+                stages: [{ eng: 'eng_titan', h: 25, n: 7, kind: 'booster', inter: 3.6, reuse: true }, { eng: 'eng_atom', h: 9.5, n: 2, kind: 'nuclear' }], fairing: { h: 8.5, w: 3.2 } },
+  colossus:   { w: 4.4, livery: 'steel',
+                stages: [{ eng: 'eng_titan', h: 29, n: 13, kind: 'booster', inter: 2.4, reuse: true }, { eng: 'eng_comet', h: 9.5, n: 3, kind: 'upper', inter: 2.4 }, { eng: 'eng_atom', h: 8, n: 2, kind: 'nuclear' }], fairing: { h: 9.5, w: 4.4 } },
+};
+// which design a stack of parts belongs to (works for whole rockets, spent boosters and lone upper stages)
+export function modelFor(ids, hint) {
+  const has = id => ids.includes(id);
+  let key = hint && MODELS[hint] ? hint : null;
+  if (key) { /* the launch told us */ }
+  else if (has('tank_xl') || has('eng_comet')) key = 'colossus';
+  else if (has('eng_titan') && has('eng_atom')) key = 'voyager';
+  else if (has('eng_titan') || has('eng_wisp')) key = 'workhorse';
+  else if (has('eng_atom')) key = 'voyager';
+  else if (has('eng_ember') || ids.filter(i => i === 'tank_s').length > 2) key = 'pathfinder';
+  else if (has('eng_hammer')) key = 'sounding';
+  if (!key) return null;
+  const M = MODELS[key];
+  // the lowest engine left says which stage is at the bottom now
+  let bottom = 0;
+  for (let i = ids.length - 1; i >= 0; i--) { const s = M.stages.findIndex(st => st.eng === ids[i]); if (s >= 0) { bottom = s; break; } }
+  // a spent booster has no engines above its own
+  let top = M.stages.length - 1;
+  if (ids.some(id => id === 'dec_s' || id === 'dec_l' || id === 'adapter') && !ids.some(id => id === 'probe')) {
+    for (let s = bottom + 1; s < M.stages.length; s++) if (!ids.includes(M.stages[s].eng)) { top = s - 1; break; }
+  }
+  if (!ids.includes('probe')) top = Math.min(top, bottom);
+  return { key, M, bottom, top };
+}
+export function modelHeight(info, fairing, payloadH) {
+  const { M, bottom, top } = info;
+  let h = 0;
+  for (let s = bottom; s <= top; s++) h += M.stages[s].h + (s < top && M.stages[s].inter ? M.stages[s].inter : 0);
+  if (top === bottom && M.stages[bottom].inter && top < M.stages.length - 1) h += M.stages[bottom].inter;      // spent booster keeps its interstage
+  if (top === M.stages.length - 1) h += fairing && M.fairing ? M.fairing.h : M.nose ? M.nose : (payloadH || 0) + 0.6;
+  return h;
+}
+
+// ---------------------------------------------------------------- drawing helpers
+function body(ctx, w, y0, h, L, k) {
+  // lit from the left: highlight, the body colour, a long core shadow; a cool rim on the far side
+  const c = L.body, x = -w / 2;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  if (L.steel) { g.addColorStop(0, '#5f6368'); g.addColorStop(0.16, '#e6e8ea'); g.addColorStop(0.3, '#9ea3a8'); g.addColorStop(0.5, '#c9cdd1'); g.addColorStop(0.82, '#6e7378'); g.addColorStop(1, '#4a4f55'); }
+  else { g.addColorStop(0, rgba(mixC(c, [0, 0, 0], 0.35))); g.addColorStop(0.14, rgba(mixC(c, [255, 255, 255], 0.35))); g.addColorStop(0.36, rgba(c)); g.addColorStop(0.8, rgba(mixC(c, [0, 0, 0], 0.38))); g.addColorStop(0.95, rgba(mixC(c, [0, 0, 0], 0.55))); g.addColorStop(1, rgba(mixC(mixC(c, [0, 0, 0], 0.4), [120, 150, 200], 0.15))); }
+  ctx.fillStyle = g; ctx.fillRect(x, y0 - h, w, h);
+}
+function rings(ctx, w, y0, h, k, every, a = 0.1) {
+  ctx.fillStyle = `rgba(0,0,0,${a})`;
+  for (let y = y0 - every * k; y > y0 - h + 0.5; y -= every * k) ctx.fillRect(-w / 2, y, w, LW(k, 0.04));
+}
+function raceway(ctx, w, y0, h, k) {
+  ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect(w * 0.22, y0 - h * 0.97, LW(k, 0.12), h * 0.94);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(w * 0.22 - LW(k, 0.04), y0 - h * 0.97, LW(k, 0.04), h * 0.94);
+}
+function interstage(ctx, w, y0, h, k, steel) {
+  const x = -w / 2, g = ctx.createLinearGradient(x, 0, x + w, 0);
+  if (steel) { g.addColorStop(0, '#3e4246'); g.addColorStop(0.2, '#8e9398'); g.addColorStop(0.8, '#45494e'); g.addColorStop(1, '#303337'); }
+  else { g.addColorStop(0, '#141518'); g.addColorStop(0.18, '#3f4247'); g.addColorStop(0.45, '#26282c'); g.addColorStop(1, '#111214'); }
+  ctx.fillStyle = g; ctx.fillRect(x, y0 - h, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; for (let i = 1; i < 10; i++) ctx.fillRect(x + w * i / 10, y0 - h, LW(k, 0.02), h);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x, y0 - h, w, LW(k, 0.08));
+}
+// one engine bell: regen-cooled (sea level) or a long thin vacuum extension
+function bell(ctx, x, yt, wt, wb, len, vac, fire, k) {
+  const yb = yt + len;
+  const g = ctx.createLinearGradient(x - wb / 2, 0, x + wb / 2, 0);
+  if (vac) { g.addColorStop(0, '#1b1c1f'); g.addColorStop(0.3, '#6a6662'); g.addColorStop(0.5, '#9a958e'); g.addColorStop(0.7, '#57534f'); g.addColorStop(1, '#151618'); }
+  else { g.addColorStop(0, '#111214'); g.addColorStop(0.35, '#45484d'); g.addColorStop(0.52, '#6c7076'); g.addColorStop(0.72, '#36383c'); g.addColorStop(1, '#0d0e10'); }
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - wt / 2, yt); ctx.lineTo(x + wt / 2, yt);
+  ctx.bezierCurveTo(x + wt * 0.62, yt + len * 0.45, x + wb * 0.47, yb - len * 0.15, x + wb / 2, yb); ctx.lineTo(x - wb / 2, yb);
+  ctx.bezierCurveTo(x - wb * 0.47, yb - len * 0.15, x - wt * 0.62, yt + len * 0.45, x - wt / 2, yt); ctx.closePath(); ctx.fill();
+  if (!vac) { ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(0.3, wb * 0.02); ctx.beginPath(); for (let q = -3; q <= 3; q++) { const f = q / 3.5; ctx.moveTo(x + f * wt / 2, yt); ctx.quadraticCurveTo(x + f * wt * 0.7, yt + len * 0.5, x + f * wb / 2, yb); } ctx.stroke(); }
+  else { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - wb * 0.4, yt + len * 0.45, wb * 0.8, Math.max(0.4, len * 0.025)); }
+  if (fire) { ctx.fillStyle = 'rgba(255,170,90,0.35)'; ctx.fill(); }
+  ctx.fillStyle = 'rgba(190,190,194,0.5)'; ctx.fillRect(x - wb / 2, yb - Math.max(0.4, len * 0.03), wb, Math.max(0.4, len * 0.03));
+}
+// a booster's engine section: a short skirt, the heat shield, and the cluster in two rows (back row higher, in shadow)
+function boosterEngines(ctx, w, y0, n, k, fire) {
+  // short sea-level bells end at y0; the skirt and heat shield sit on top of them
+  const nf = n >= 9 ? 5 : 3, nb = n >= 9 ? 4 : n >= 7 ? 2 : n >= 3 ? 2 : 0;
+  const len = w * 0.36 * k, bw = (w / Math.max(3.2, nf + 0.4)) * k, top = y0 - len, skirt = Math.max(0.3, w * 0.12) * k;
+  for (let i = 0; i < nb; i++) { const x = (-((nb - 1) / 2) + i) * bw * 1.05; bell(ctx, x, top - len * 0.12, bw * 0.45, bw * 0.92, len * 0.95, false, fire, k); ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(x - bw * 0.5, top - len * 0.12, bw, len * 0.95); }
+  for (let i = 0; i < nf; i++) { const x = (-((nf - 1) / 2) + i) * bw * 1.05; bell(ctx, x, top, bw * 0.48, bw * 0.98, len, false, fire, k); }
+  const g = ctx.createLinearGradient(-w * k / 2, 0, w * k / 2, 0); g.addColorStop(0, '#1a1b1e'); g.addColorStop(0.25, '#4a4d52'); g.addColorStop(1, '#141517');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-w * k / 2, top - skirt); ctx.lineTo(w * k / 2, top - skirt); ctx.lineTo(w * k * 0.52, top + LW(k, 0.06)); ctx.lineTo(-w * k * 0.52, top + LW(k, 0.06)); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0d0e10'; ctx.fillRect(-w * k * 0.52, top, w * k * 1.04, LW(k, 0.08));
+  return top - skirt;
+}
+function upperEngines(ctx, w, y0, n, k, fire, nuclear) {
+  const len = (nuclear ? 0.9 : 1.1) * w * k, bw = (n > 1 ? w * 0.46 : w * 0.7) * k;
+  if (nuclear) {
+    // reactor section with fold-out radiator panels
+    const rh = w * 0.5 * k;
+    ctx.fillStyle = '#3c3f44'; ctx.fillRect(-w * k * 0.38, y0 - rh, w * k * 0.76, rh);
+    ctx.fillStyle = '#9fc7b5'; ctx.fillRect(-w * k * 0.38, y0 - rh * 0.6, w * k * 0.76, LW(k, 0.1));
+  }
+  for (let i = 0; i < n; i++) { const x = n > 1 ? (i - (n - 1) / 2) * bw * 1.05 : 0; bell(ctx, x, y0, bw * 0.3, bw, len, true, fire, k); }
+}
+function gridFins(ctx, w, y, k, out) {
+  const fw = w * 0.38 * k, fh = w * 0.3 * k;
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.translate(sd * w * k / 2, y); ctx.rotate(out ? 0 : sd * 1.35);
+    ctx.fillStyle = '#3a3d42'; ctx.fillRect(sd < 0 ? -fw : 0, -fh / 2, fw, fh);
+    ctx.strokeStyle = 'rgba(12,13,15,0.85)'; ctx.lineWidth = LW(k, 0.04); ctx.beginPath();
+    for (let j = 1; j < 5; j++) { const x = (sd < 0 ? -fw : 0) + fw * j / 5; ctx.moveTo(x, -fh / 2); ctx.lineTo(x, fh / 2); ctx.moveTo(sd < 0 ? -fw : 0, -fh / 2 + fh * j / 5); ctx.lineTo(sd < 0 ? 0 : fw, -fh / 2 + fh * j / 5); }
+    ctx.stroke(); ctx.restore();
+  }
+}
+// carbon landing legs: folded flat along the base, or swung down to about 30 degrees with a telescoping strut and a foot
+function legs(ctx, w, y0, k, f, L) {
+  const lw = Math.max(1.2, w * 0.13 * k), psi = f * (Math.PI - 0.55), Lp = L * k;
+  const front = Lp * Math.cos(Math.PI - psi);
+  if (f > 0.05) { ctx.fillStyle = '#1d1f23'; ctx.fillRect(-lw * 0.45, y0 - Math.max(0, -front), lw * 0.9, Math.abs(front)); }
+  for (const sd of [-1, 1]) {
+    const hx = sd * (w * k / 2 + lw * 0.2), dx = sd * Math.sin(psi), dy = -Math.cos(psi), fx = hx + dx * Lp, fy = y0 + dy * Lp;
+    if (f > 0.03) { ctx.strokeStyle = '#7a7e84'; ctx.lineWidth = Math.max(0.6, w * 0.04 * k); ctx.beginPath(); ctx.moveTo(sd * w * k * 0.5, y0 - Lp * 0.34); ctx.lineTo(hx + dx * Lp * 0.45, y0 + dy * Lp * 0.45); ctx.stroke(); }
+    const nx = -dy, ny = dx;
+    ctx.fillStyle = '#1d1f23'; ctx.beginPath();
+    ctx.moveTo(hx + nx * lw * 0.6, y0 + ny * lw * 0.6); ctx.lineTo(fx + nx * lw * 0.3, fy + ny * lw * 0.3); ctx.lineTo(fx - nx * lw * 0.3, fy - ny * lw * 0.3); ctx.lineTo(hx - nx * lw * 0.6, y0 - ny * lw * 0.6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = Math.max(0.3, lw * 0.15); ctx.beginPath(); ctx.moveTo(hx - sd * lw * 0.3, y0); ctx.lineTo(fx - sd * lw * 0.15, fy); ctx.stroke();
+    if (f > 0.85) { ctx.fillStyle = '#2b2d31'; ctx.beginPath(); ctx.ellipse(fx, fy, lw, lw * 0.3, 0, 0, TAU); ctx.fill(); }
+  }
+}
+function fairingShape(ctx, w, h, y0, k, L) {
+  const top = y0 - h, cylH = h * 0.5, x = -w / 2;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  if (L.steel) { g.addColorStop(0, '#5f6368'); g.addColorStop(0.18, '#e6e8ea'); g.addColorStop(0.5, '#c4c8cc'); g.addColorStop(1, '#4a4f55'); }
+  else { const c = L === LIVERY.carbon ? [226, 224, 218] : L.body; g.addColorStop(0, rgba(mixC(c, [0, 0, 0], 0.35))); g.addColorStop(0.16, rgba(mixC(c, [255, 255, 255], 0.35))); g.addColorStop(0.4, rgba(c)); g.addColorStop(0.85, rgba(mixC(c, [0, 0, 0], 0.4))); g.addColorStop(1, rgba(mixC(c, [0, 0, 0], 0.55))); }
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 - cylH);
+  ctx.bezierCurveTo(x, top + h * 0.18, -w * 0.12, top, 0, top); ctx.bezierCurveTo(w * 0.12, top, w / 2, top + h * 0.18, w / 2, y0 - cylH); ctx.lineTo(w / 2, y0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(-LW(k, 0.03), top + h * 0.04, LW(k, 0.06), h * 0.96);       // the separation seam
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, y0 - LW(k, 0.1), w, LW(k, 0.1));
+}
+
+// draw a launcher (or what is left of one) upward from y = 0; returns the height in px
+export function drawLauncher(ctx, info, k, opts, drawPayload) {
+  const { M, bottom, top } = info, L = LIVERY[M.livery], W = M.w, wk = W * k;
+  const fire = opts.throttle > 0, hang = engineHang(info, k);
+  let y = -hang;                                    // a lone upper stage stands on its engine bells
+  ctx.save();
+  // standing on deployed legs: lift the whole vehicle so the feet, not the engines, touch the ground
+  if (opts.legs != null) {
+    const S0 = M.stages[bottom], engH = S0.kind === 'booster' ? (W * 0.36 + Math.max(0.3, W * 0.12)) * k : hang;
+    const Lp = (S0.kind === 'booster' ? W * 2.6 : W * 2.4) * k, psi = opts.legs * (Math.PI - 0.55);
+    const footBelow = -engH - Math.cos(psi) * Lp + (S0.kind === 'booster' ? 0 : 0);
+    if (footBelow > 0) ctx.translate(0, -footBelow);
+  }
+  for (let s = bottom; s <= top; s++) {
+    const S = M.stages[s], h = S.h * k, isBottom = s === bottom;
+    let bodyBottom = y;
+    if (isBottom) {
+      if (S.kind === 'booster') bodyBottom = boosterEngines(ctx, W, y, S.n, k, fire);
+      else { upperEngines(ctx, W, y, S.n, k, fire, S.kind === 'nuclear'); if (S.kind === 'nuclear') bodyBottom = y - W * 0.5 * k; }
+    }
+    const bh = h - (y - bodyBottom);
+    body(ctx, wk, bodyBottom, bh, L, k);
+    const t0 = bodyBottom - bh;
+    rings(ctx, wk, bodyBottom, bh, k, S.kind === 'booster' ? 2.6 : 2.2, M.livery === 'steel' ? 0.16 : 0.08);
+    raceway(ctx, wk, bodyBottom, bh, k);
+    if (S.kind === 'booster') {
+      // livery: a dark band near the top of the booster and the program stripe
+      if (M.livery !== 'carbon') { ctx.fillStyle = rgba(L.band, 0.9); ctx.fillRect(-wk / 2, t0 + h * 0.06, wk, Math.max(1, h * 0.012)); }
+      ctx.fillStyle = '#f06a2c'; ctx.fillRect(-wk / 2, t0 + h * 0.09, wk, Math.max(0.8, h * 0.006));
+      if (S.reuse) {
+        // landing legs: stowed flat along the base, or deployed
+        if (opts.legs != null) legs(ctx, W, bodyBottom, k, opts.legs, W * 2.6);
+        else {
+          // stowed: the leg's outer face lies flush along the base, slightly darker than the tank, with its hinge at the bottom
+          ctx.fillStyle = 'rgba(24,25,28,0.55)'; ctx.fillRect(-wk * 0.12, bodyBottom - W * 2.4 * k, wk * 0.24, W * 2.4 * k);
+          ctx.fillStyle = 'rgba(24,25,28,0.7)'; for (const sd of [-1, 1]) ctx.fillRect(sd > 0 ? wk / 2 - LW(k, 0.1) : -wk / 2, bodyBottom - W * 2.4 * k, LW(k, 0.1), W * 2.4 * k);
+        }
+      }
+      if (S.fins === 'aero') { ctx.fillStyle = '#2a2c30'; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * wk / 2, bodyBottom - h * 0.02); ctx.lineTo(sd * wk * 1.15, bodyBottom + h * 0.02); ctx.lineTo(sd * wk / 2, bodyBottom - h * 0.2); ctx.fill(); } }
+    } else if (opts.legs != null && isBottom) legs(ctx, W, bodyBottom, k, opts.legs, W * 2.4);
+    y = t0;
+    // interstage above this stage (hides the next stage's engines); a spent booster keeps it, open at the top
+    if (S.inter && (s < top || (s === top && top < M.stages.length - 1))) {
+      interstage(ctx, wk, y, S.inter * k, k, M.livery === 'steel');
+      if (S.reuse) gridFins(ctx, W, y - S.inter * k * 0.6, k, !!opts.fins);
+      y -= S.inter * k;
+    }
+  }
+  if (top === M.stages.length - 1) {
+    if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L); y -= M.fairing.h * k; }
+    else if (M.nose) {
+      const h = M.nose * k, g = ctx.createLinearGradient(-wk / 2, 0, wk / 2, 0); g.addColorStop(0, '#77746e'); g.addColorStop(0.3, '#f2f0ea'); g.addColorStop(1, '#5f5d58');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-wk / 2, y); ctx.bezierCurveTo(-wk / 2, y - h * 0.4, -wk * 0.12, y - h, 0, y - h); ctx.bezierCurveTo(wk * 0.12, y - h, wk / 2, y - h * 0.4, wk / 2, y); ctx.closePath(); ctx.fill();
+      y -= h;
+    } else {
+      // payload uncovered: a payload adapter cone, then the payload itself
+      ctx.fillStyle = '#2a2c30'; ctx.beginPath(); ctx.moveTo(-wk / 2, y); ctx.lineTo(wk / 2, y); ctx.lineTo(wk * 0.3, y - 0.6 * k); ctx.lineTo(-wk * 0.3, y - 0.6 * k); ctx.closePath(); ctx.fill();
+      y -= 0.6 * k;
+      ctx.save(); ctx.translate(0, y); const ph = drawPayload ? drawPayload(ctx) : 0; ctx.restore(); y -= ph;
+    }
+  }
+  ctx.restore();
+  return -y;
+}
+// how far below y = 0 the engines of an upper stage hang when it is the bottom stage (so it can stand on them / legs)
+export function engineHang(info, k) {
+  const S = info.M.stages[info.bottom];
+  return S.kind === 'booster' ? 0 : (S.kind === 'nuclear' ? 0.9 : 1.1) * info.M.w * k;
+}

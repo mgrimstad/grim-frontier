@@ -680,6 +680,7 @@ function doLaunch(rk, pay, dest) {
   if (!St.canAfford(cost) || St.flying()) { sfx.no(); return; }
   St.pay(cost);
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
+  v.rocket = rk;
   v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
   v.autostage = St.hasTech('autostage'); v.fairing = !!pay;
   // each payload type has its own band of altitudes, so Terra's satellites spread out instead of sharing one orbit

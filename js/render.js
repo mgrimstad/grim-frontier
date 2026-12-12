@@ -1073,7 +1073,10 @@ function heatOf(v, UT) {
   const b = BODIES[v.body]; if (!b.atm) return 0;
   const s = V.vState(v, UT), alt = s.r - b.R, rho = b.atm.rho0 * V.pressure(v.body, alt);
   const w = O.omega(v.body), sp = Math.hypot(s.vx + w * s.y, s.vy - w * s.x);
-  return Math.min(1.2, Math.max(0, (rho * sp * sp * sp) / 1.5e7 - 0.05));
+  // only on the way down: climbing out there's no plasma, and the glow belongs on the leading (engine-first) end
+  const vr = (s.x * s.vx + s.y * s.vy) / s.r;
+  if (vr >= 0 || v.thrusting && !v.landing) return 0;
+  return Math.min(1, -vr / Math.max(1, sp) * 4) * Math.min(1.2, Math.max(0, (rho * sp * sp * sp) / 1.5e7 - 0.05));
 }
 // what the eye sees turns smoothly: autopilot attitude flips, staging kicks and warp steps are eased out
 function easeAng(v, key, target) {
@@ -1388,8 +1391,10 @@ function drawPings(ctx, UT, vessels) {
 function relScreen(active, UT, wx, wy) {
   const a = V.vAbs(active, UT), [x0, y0] = w2s(a.x, a.y), [x1, y1] = w2s(wx, wy);
   const f = rocketK(active, true, false) * VIS / T.scale, d = Math.hypot(wx - a.x, wy - a.y);
-  const fe = 1 + (f - 1) * Math.exp(-d / ((partsHeight(active.parts) || 10) * VIS * 3));
-  return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f];
+  // monotonic: the stretched offset keeps growing with distance, so a trail never folds back on itself
+  const lam = (partsHeight(active.parts) || 10) * VIS * 3, q = d / lam;
+  const fe = 1 + (f - 1) * (q < 1e-6 ? 1 : (1 - Math.exp(-q)) / q);
+  return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f, fe];
 }
 const debris = [];
 export function addDebris(v, parts, UT) {
@@ -1483,7 +1488,10 @@ function drawSparks(ctx, UT, active, mapMode) {
 }
 
 // exhaust smoke: puffs left in the air (they turn with the planet), sized relative to the rocket drawing
-const smoke = [];
+export const smoke = [];
+// the climb trail: a continuous ribbon of points, widening and fading with age
+export const trail = [];
+let trailSeg = 0, trailLayer = null;
 let smokeV = null, smokeAcc = 0;
 let puffW = null, puffF = null, puffD = null;
 // a lumpy, lit-from-above billow
@@ -1504,7 +1512,7 @@ function puffSprite(warm) {
 let padAcc = 0, steamAcc = 0, trailLast = null;
 function updateSmoke(v, UT, dt, sky) {
   if (!v || v.kind !== 'ship') { smoke.length = 0; return; }
-  if (smokeV !== v.id) { smoke.length = 0; smokeV = v.id; }
+  if (smokeV !== v.id) { smoke.length = 0; trail.length = 0; smokeV = v.id; }
   const b = BODIES[v.body];
   const firing = v.thrusting && (v.mode === 'flight' || v.mode === 'landed');
   if (!b.atm || !(firing || v.landing)) return;
@@ -1517,7 +1525,7 @@ function updateSmoke(v, UT, dt, sky) {
   const atSite = v.body === HOME && Math.abs(O.wrapPi(Math.atan2(s.y, s.x) - ra - LAUNCH_SITE)) * b.R < 120;
   const I = Math.max(0, 1 - bottom / 55) * Math.min(1, v.throttle || 1);
   const floor = b.R - (atSite || v.body === HOME && Math.abs(O.wrapPi(Math.atan2(s.y, s.x) - ra - LAUNCH_SITE)) * b.R < 900 ? PAD_DROP : 0);
-  const push = o => { if (smoke.length < 600) smoke.push(Object.assign({ body: v.body, born: now, floor }, o)); };
+  const push = o => { if (smoke.length < 1400) smoke.push(Object.assign({ body: v.body, born: now, floor }, o)); };
   if (atSite && I > 0) {
     // exhaust forced through the flame trench comes out of the tunnels on both flanks
     padAcc += dt * 46 * I;
@@ -1550,31 +1558,31 @@ function updateSmoke(v, UT, dt, sky) {
     const back = (visCom(v, UT) + bw * 0.6) / VIS, x = s.x - ux * back, y = s.y - uy * back;
     const a = Math.atan2(y, x) - ra, r = Math.hypot(x, y);
     const L = trailLast && trailLast.id === v.id ? trailLast : null;
-    if (L) {
-      const dx = (a - L.a) * b.R, dz = r - L.r, dist = Math.hypot(dx, dz), gap = bw * 0.35 * (1 + alt / 4000);
-      const n = Math.min(24, Math.floor(dist / gap));
-      for (let j = 1; j <= n; j++) {
-        const f = j / n, pa = L.a + (a - L.a) * f, pr = L.r + (r - L.r) * f;
-        push({ ground: false, a: pa + (Math.random() - 0.5) * bw * 0.4 / b.R, r: pr, life: 6 + Math.random() * 3,
-               s0: bw * 0.8, s1: bw * (2.6 + Math.random() * 1.6) * (1 + (1 - P) * 2), da: (Math.random() - 0.5) * 1.2 / b.R, dr: 0.2, slow: 0, trail: true });
-      }
-      if (n > 0 || dist > gap * 40) trailLast = { id: v.id, a, r };
-    } else trailLast = { id: v.id, a, r };
+    const sp = Math.hypot(s.vx, s.vy), gap = Math.max(bw * 0.25, sp * 0.03);
+    if (!L) trailSeg++;
+    if (!L || Math.hypot((a - L.a) * b.R, r - L.r) >= gap) {
+      if (trail.length > 900) trail.splice(0, trail.length - 900);
+      trail.push({ body: v.body, seg: trailSeg, a, r, born: now, life: 16 + Math.random() * 4, bw, P, w: 0.8 + Math.random() * 0.4,
+                   da: (Math.random() - 0.5) * 3 / b.R, dr: (Math.random() - 0.3) * 0.8 });
+      trailLast = { id: v.id, a, r };
+    }
   } else trailLast = null;
   void sky; void hM;
 }
 function drawSmoke(ctx, UT, active, mapMode, sky, groundPass) {
-  if (!smoke.length) return;
+  if (!smoke.length && !trail.length) return;
   if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
   const now = performance.now();
   const day = sky ? sky.day : 0.2;
   const base = mixC([70, 76, 90], [214, 218, 224], day);
   for (let i = smoke.length - 1; i >= 0; i--) if ((now - smoke[i].born) / 1000 > smoke[i].life) smoke.splice(i, 1);
-  if (mapMode || !active || !smoke.length) return;
-  const k = rocketK(active, true, false), ra = O.rotAngle(smoke[0].body, UT), bp = O.bodyAbs(smoke[0].body, UT);
+  for (let i = trail.length - 1; i >= 0; i--) if ((now - trail[i].born) / 1000 > trail[i].life) trail.splice(i, 1);
+  if (mapMode || !active || !(smoke.length || trail.length)) return;
+  const k = rocketK(active, true, false), sb = (smoke[0] || trail[0]).body, ra = O.rotAngle(sb, UT), bp = O.bodyAbs(sb, UT);
   ctx.save();
   // smoke never shows below the ground line
   if (groundClip) { const cp = new Path2D(); cp.rect(-10, -10, T.W + 20, T.H + 20); cp.addPath(groundClip); ctx.clip(cp, 'evenodd'); }
+  if (!groundPass && trail.length > 1 && trail[0].body === active.body) drawTrail(ctx, UT, active, day);
   for (const p of smoke) {
     const age = (now - p.born) / 1000, e = age / p.life;
     const tt = p.slow ? (1 - Math.exp(-p.slow * age)) / p.slow : age;     // billows slow down as they spread
@@ -1591,10 +1599,39 @@ function drawSmoke(ctx, UT, active, mapMode, sky, groundPass) {
   }
   ctx.restore();
 }
+function drawTrail(ctx, UT, active, day) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  if (!trailLayer || trailLayer.width !== W || trailLayer.height !== H) { trailLayer = document.createElement('canvas'); trailLayer.width = W; trailLayer.height = H; }
+  const g = trailLayer.getContext('2d'), tr = ctx.getTransform();
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(tr);
+  g.lineCap = 'butt';
+  const now = performance.now(), ra = O.rotAngle(active.body, UT), bp = O.bodyAbs(active.body, UT);
+  const col = mixC([150, 154, 166], [246, 246, 248], day);
+  let prev = null;
+  for (const p of trail) {
+    const age = (now - p.born) / 1000, e = Math.min(1, age / p.life);
+    const aa = p.a + ra + p.da * age, rr = p.r + p.dr * age;
+    const [x, y, , fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
+    // width in the rocket's own (visual) metres: about an engine skirt at the nozzle, many times that once it has spread
+    const wv = p.bw * (0.6 + (9 + (1 - p.P) * 10) * Math.sqrt(e)) * p.w;
+    const wpx = Math.max(1.2, wv / VIS * T.scale * fe);
+    const al = 0.78 * Math.pow(1 - e, 1.5) * Math.min(1, p.P * 1.8 + 0.15) * Math.min(1, age / 0.12);
+    const cur = { x, y, wpx, al, seg: p.seg };
+    if (prev && prev.seg === cur.seg && Math.abs(x - prev.x) + Math.abs(y - prev.y) < T.W * 2) {
+      g.globalAlpha = (prev.al + al) / 2; g.strokeStyle = rgba(col, 1); g.lineWidth = (prev.wpx + wpx) / 2;
+      g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(x, y); g.stroke();
+    }
+    prev = cur;
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  ctx.filter = 'blur(2px)'; ctx.drawImage(trailLayer, 0, 0); ctx.filter = 'none';
+  ctx.restore();
+}
 function drawPuff(ctx, x, y, size, age, e, p, day) {
   {
     if (x < -size || x > T.W + size || y < -size || y > T.H + size) return;
-    const al = Math.max(0, Math.min(1, (1 - e) * 1.4) * (p.trail ? 0.42 : p.slow ? 0.85 : 0.6)) * (age < 0.25 ? age / 0.25 : 1);
+    const al = p.trail ? 0.34 * Math.pow(1 - e, 1.6) * (p.thin ?? 1) * (age < 0.15 ? age / 0.15 : 1)
+      : Math.max(0, Math.min(1, (1 - e) * 1.4) * (p.slow ? 0.85 : 0.6)) * (age < 0.25 ? age / 0.25 : 1);
     ctx.globalAlpha = al * (0.25 + 0.75 * day); ctx.drawImage(puffW, x - size, y - size, size * 2, size * 2);
     if (day < 0.9) { ctx.globalAlpha = al * (1 - day) * 0.8; ctx.drawImage(puffD, x - size, y - size, size * 2, size * 2); }
     if (age < 0.6 && !p.trail) { ctx.globalAlpha = (1 - age / 0.6) * 0.5; ctx.drawImage(puffF, x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6); }

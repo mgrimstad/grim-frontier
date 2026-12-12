@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Grim Frontier - build a space program, fly real orbits, build a station and reach the planets.">
+<title>Grim Frontier</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="res" id="r-metal"><div class="t"><span class="dot" style="background:var(--metal)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-fuel"><div class="t"><span class="dot" style="background:var(--fuel)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-sci"><div class="t"><span class="dot" style="background:var(--sci)"></span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <div class="res" id="r-pw"><div class="t"><span class="bolt">⚡</span><b class="v">0</b><small class="cap"></small></div><div class="rate"></div></div>
+    <button id="btn-menu" aria-label="Menu">☰</button>
+  </header>
+  <div id="goalbar"><span class="gl">MISSION</span><span class="gt"></span><span class="gr"></span></div>
+  <div id="stage">
+    <div id="main">
+      <canvas id="cv"></canvas>
+      <div id="hud" hidden>
+        <div class="hrow">
+          <button id="hud-name" class="hb"></button>
+          <span class="sp"></span>
+          <button id="hud-warp-dn" class="hb sq">◀</button><span id="hud-warp" class="hw">1×</span><button id="hud-warp-up" class="hb sq">▶</button>
+        </div>
+        <div id="hud-tel"></div>
+        <div class="hcol">
+          <button id="hud-cam" class="hb">MAP</button>
+          <button id="hud-focus" class="hb sq" aria-label="Focus vessel">⌖</button>
+          <button id="hud-sys" class="hb sq" aria-label="Solar system">☉</button>
+        </div>
+      </div>
+      <div id="toast"></div>
+    </div>
+    <section id="panel"></section>
+    <div id="page" hidden></div>
+  </div>
+  <nav id="tabs">
+    <button data-tab="base"><span>🏗️</span>Base</button>
+    <button data-tab="hangar"><span>🚀</span>Hangar</button>
+    <button data-tab="flight"><span>🛰️</span>Flight</button>
+    <button data-tab="tech"><span>🔬</span>Tech</button>
+    <button data-tab="goals"><span>🎯</span>Missions</button>
+  </nav>
+</div>
+<div id="modal" hidden><div class="mbox"><h2 id="modal-title"></h2><div id="modal-body"></div><div id="modal-btns"></div></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

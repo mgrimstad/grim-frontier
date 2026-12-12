@@ -1668,32 +1668,40 @@ function drawSmoke(ctx, UT, active, mapMode, sky, groundPass) {
   ctx.restore();
 }
 function drawTrail(ctx, UT, active, day) {
-  const W = ctx.canvas.width, H = ctx.canvas.height;
-  if (!trailLayer || trailLayer.width !== W || trailLayer.height !== H) { trailLayer = document.createElement('canvas'); trailLayer.width = W; trailLayer.height = H; }
-  const g = trailLayer.getContext('2d'), tr = ctx.getTransform();
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(tr);
-  g.lineCap = 'butt';
+  if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
   const now = performance.now(), ra = O.rotAngle(active.body, UT), bp = O.bodyAbs(active.body, UT);
-  const col = mixC([150, 154, 166], [246, 246, 248], day);
-  let prev = null;
+  // where each trail point is on screen now, how wide and how dense
+  const pts = [];
   for (const p of trail) {
     const age = (now - p.born) / 1000, e = Math.min(1, age / p.life);
     const aa = p.a + ra + p.da * age, rr = p.r + p.dr * age;
     const [x, y, , fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
     // width in the rocket's own (visual) metres: about an engine skirt at the nozzle, many times that once it has spread
     const wv = p.bw * (0.6 + (9 + (1 - p.P) * 10) * Math.sqrt(e)) * p.w;
-    const wpx = Math.max(1.2, wv / VIS * T.scale * fe);
-    const al = 0.78 * Math.pow(1 - e, 1.5) * Math.min(1, p.P * 1.8 + 0.15) * Math.min(1, age / 0.12);
-    const cur = { x, y, wpx, al, seg: p.seg };
-    if (prev && prev.seg === cur.seg && Math.abs(x - prev.x) + Math.abs(y - prev.y) < T.W * 2) {
-      g.globalAlpha = (prev.al + al) / 2; g.strokeStyle = rgba(col, 1); g.lineWidth = (prev.wpx + wpx) / 2;
-      g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(x, y); g.stroke();
-    }
-    prev = cur;
+    pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * fe), al: 0.78 * Math.pow(1 - e, 1.5) * Math.min(1, p.P * 1.8 + 0.15) * Math.min(1, age / 0.12), seg: p.seg, id: p.born });
   }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-  ctx.filter = 'blur(2px)'; ctx.drawImage(trailLayer, 0, 0); ctx.filter = 'none';
-  ctx.restore();
+  // lay soft billows densely along the path between points (spacing set on screen, so it never shows gaps or steps)
+  let budget = 0;
+  for (let k = 1; k < pts.length; k++) { const a = pts[k - 1], b = pts[k]; if (a.seg === b.seg) budget += Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, 0.32 * (a.w + b.w) / 2); }
+  const stretch = Math.max(1, budget / 1800);
+  const night = 1 - day;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k];
+    if (a.seg !== b.seg) continue;
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d > T.W * 2) continue;
+    const n = Math.max(1, Math.ceil(d / Math.max(1, 0.32 * (a.w + b.w) / 2) / stretch));
+    for (let j = 0; j < n; j++) {
+      const f = j / n, x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, w = a.w + (b.w - a.w) * f, al = a.al + (b.al - a.al) * f;
+      if (al < 0.01 || x < -w || x > T.W + w || y < -w || y > T.H + w) continue;
+      const hsh = hash(Math.floor(a.id) * 13 + j * 7), sz = w * (0.62 + hsh * 0.3);
+      const ox = (hash(j * 31 + Math.floor(a.id)) - 0.5) * w * 0.25, oy = (hsh - 0.5) * w * 0.25;
+      ctx.globalAlpha = al * 0.32 * Math.min(1.6, stretch) * (0.35 + 0.65 * day);
+      ctx.drawImage(puffW, x + ox - sz, y + oy - sz, sz * 2, sz * 2);
+      if (night > 0.1) { ctx.globalAlpha = al * 0.2 * night; ctx.drawImage(puffD, x + ox - sz, y + oy - sz, sz * 2, sz * 2); }
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 function drawPuff(ctx, x, y, size, age, e, p, day) {
   {

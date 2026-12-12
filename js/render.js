@@ -95,9 +95,7 @@ function samplerFor(id) {
     let land = 0;
     if (id === 'terra') {
       land = n + (m - 0.5) * 0.18 - 0.04 * (rr > 0.85 ? 1 : 0);
-      const capE = 0.1 + (m - 0.5) * 0.08 + (n - 0.5) * 0.05;
-      if (rr < capE) c = mixC([232, 238, 244], [200, 214, 226], smooth(capE - 0.03, capE, rr));
-      else if (land > 0.53) {
+      if (land > 0.53) {
         const h = smooth(0.53, 0.75, land), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
         c = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);
         c = mixC(c, [190, 180, 140], smooth(0.545, 0.53, land) * 0.4);                 // soft beaches
@@ -112,6 +110,7 @@ function samplerFor(id) {
       c = mixC(base, id === 'selene' ? [82, 84, 88] : [60, 50, 44], mare * 0.8);
       c = mixC(c, [0, 0, 0], (0.5 - m) * 0.25);
       for (const [cx2, cy2, cr] of craters) {
+        if (Math.abs(u - cx2) > cr * 1.15 || Math.abs(v - cy2) > cr * 1.15) continue;
         const dd = Math.hypot(u - cx2, v - cy2) / cr;
         if (dd < 1.15) {
           const lit = ((u - cx2) * -0.7 + (v - cy2) * -0.7) / cr;
@@ -125,7 +124,6 @@ function samplerFor(id) {
       c = mixC(c, [210, 150, 110], smooth(0.6, 0.8, m) * 0.35);
       const can = Math.abs(nz2(u * 2.2 - 5, v * 2.2 + 1, 4) - 0.5);
       c = mixC(c, [60, 28, 20], smooth(0.016, 0.006, can) * 0.6);
-      if (rr < 0.12 + (m - 0.5) * 0.1) c = [236, 226, 220];
     } else if (id === 'aurelia') {
       const sw = rr * 9 + nz(u * 2.5, v * 2.5, 4) * 3.2 + Math.atan2(v, u) * 0.6;
       c = mixC([196, 170, 116], [238, 220, 170], (0.5 + 0.5 * Math.sin(sw)) * 0.8 + (m - 0.5) * 0.4);
@@ -142,6 +140,14 @@ function samplerFor(id) {
   const cloud = (u, v, fine = 0) => smooth(0.5, 0.75, nz2(u * 4 + 50 + Math.sin(v * 3) * 0.6, v * 4 - 20, 5 + fine));
   return (SAMP[id] = { col, cloud });
 }
+// build the planet textures in the background after start-up, one world at a time, so the first look at a planet
+// never stalls a frame
+export function prewarmTextures() {
+  const ids = ['terra', 'selene', 'rubra', 'aurelia', 'ignis', 'jovus'];
+  const next = () => { const id = ids.shift(); if (!id) return; const t = performance.now(); texFor(id); App_texMs[id] = Math.round(performance.now() - t); setTimeout(next, 120); };
+  setTimeout(next, 600);
+}
+export const App_texMs = {};
 function texFor(id) {
   if (TEX[id]) return TEX[id];
   const N = id === 'terra' ? 1024 : id === 'jovus' ? 512 : 384, c = N / 2;
@@ -171,13 +177,13 @@ function surfacePatch(id, layer, u0, v0, u1, v1, res) {
   const key = id + layer, P = PATCH[key], now = performance.now();
   const span = Math.max(u1 - u0, v1 - v0);
   if (P && P.u0 <= u0 && P.v0 <= v0 && P.u1 >= u1 && P.v1 >= v1 && P.span < span * 2.2) return P;
-  if (P && now - P.at < 220) return P.u1 > P.u0 ? P : null;          // do not resample more than a few times a second
+  if (P && now - P.at < 400) return P.u1 > P.u0 ? P : null;          // do not resample more than a few times a second
   // pad the region so small moves stay inside it
   const pad = span * 0.35; u0 -= pad; v0 -= pad; u1 += pad; v1 += pad;
   const W = Math.max(8, Math.min(320, Math.round(res * (u1 - u0) / Math.max(u1 - u0, v1 - v0)))), H = Math.max(8, Math.min(320, Math.round(res * (v1 - v0) / Math.max(u1 - u0, v1 - v0))));
   const cv = P && P.cv.width === W && P.cv.height === H ? P.cv : Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data, S = samplerFor(id);
-  const fine = span < 0.05 ? 3 : span < 0.2 ? 2 : 1;
+  const fine = span < 0.08 ? 2 : 1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = u0 + (u1 - u0) * (x + 0.5) / W, v = v0 + (v1 - v0) * (y + 0.5) / H, i = (y * W + x) * 4;
     if (layer === 'clouds') { d[i] = 250; d[i + 1] = 252; d[i + 2] = 255; d[i + 3] = S.cloud(u, v, fine) * 235; }
@@ -355,7 +361,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
         }
         u0 = Math.max(-1.02, u0); v0 = Math.max(-1.02, v0); u1 = Math.min(1.02, u1); v1 = Math.min(1.02, v1);
         if (u1 > u0 && v1 > v0) {
-          const P = surfacePatch(id, layer, u0, v0, u1, v1, 300);
+          const P = surfacePatch(id, layer, u0, v0, u1, v1, 200);
           if (P) ctx.drawImage(P.cv, P.u0 * half, P.v0 * half, (P.u1 - P.u0) * half, (P.v1 - P.v0) * half);
         }
         void dpr;

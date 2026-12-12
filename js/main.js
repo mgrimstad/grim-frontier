@@ -190,6 +190,7 @@ function tap(x, y) {
   S.active = v.id; UI.invalidatePanel(); UI.buzz(8);
 }
 
+const smooth01 = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 // ---------------------------------------------------------------- camera
 function updateCamera(dt) {
   const c = App.cam, v = St.active(), UT = G.S.ut;
@@ -200,8 +201,13 @@ function updateCamera(dt) {
     const B = BODIES[v.body], alt = Math.max(0, s.r - B.R), size = Rn.vesselSize(v);
     const edge = B.atm ? B.atm.h : 30e3;
     // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
-    const inAir = v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && alt < edge * 0.55));
-    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    // between "in the air" (pulled back, the ground falling away) and "in space" (a close-up of the craft) the framing
+    // blends over a band of altitude, so there is never a sudden zoom
+    const airF = v.kind !== 'ship' ? 0 : v.mode === 'landed' ? 1 : v.mode === 'flight' ? smooth01((edge * 0.7 - alt) / (edge * 0.3)) : 0;
+    const inAir = airF > 0.5;
+    const hvAir = Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3;
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
@@ -215,7 +221,12 @@ function updateCamera(dt) {
     App.closeSpace = null;
     if (c.mode === 'close') c.mode = 'map';
     // follow the active vessel into a new sphere of influence
-    if (v && c.lastBody && v.body !== c.lastBody && c.focus && c.focus.type === 'body' && c.focus.id === c.lastBody) UI.setCamMode('map');
+    // (a cut, not a zoom: easing from a planet-sized view to a solar-system-sized one would fill the screen with the Sun)
+    if (v && c.lastBody && v.body !== c.lastBody && c.focus && c.focus.type === 'body' && c.focus.id === c.lastBody) { UI.setCamMode('map'); c.snap = true; }
+    // and re-frame the map as the mission moves on (after a capture the orbit is far smaller than the approach)
+    const stepNow = v && v.mission ? v.mission.step : null;
+    if (v && stepNow !== c.lastStep && c.focus && c.focus.type === 'body' && c.focus.id === v.body && v.body !== 'sol') UI.setCamMode('map');
+    c.lastStep = stepNow;
     if (!c.focus) c.focus = v ? { type: 'vessel', id: v.id } : { type: 'body', id: HOME };
     let f = null;
     if (c.focus.type === 'vessel') { const fv = St.byId(c.focus.id); if (fv) f = V.vAbs(fv, UT); else c.focus = { type: 'body', id: HOME }; }
@@ -491,4 +502,5 @@ if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }
 requestAnimationFrame(t => { last = t; frame(t); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
-window.__gf = { G, St, V, O, App, UI, BODIES, Rn };   // for testing
+window.__gf = { G, St, V, O, App, UI, BODIES, Rn };
+Rn.prewarmTextures();   // for testing

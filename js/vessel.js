@@ -851,7 +851,12 @@ function missionPilot(v, UT) {
     case 'capture': {
       if (v.auto) return;
       const i = orbitInfo(v, UT);
-      if (!i.stable) return fail(v, 'Capture burn failed');
+      if (!i.stable) {
+        // captured, but the low point dips into the air or the ground
+        if (!i.escape && m.dest.endsWith('_surface')) { m.step = 'land_coast'; hooks.event('mreturning', v); return; }   // we were going down anyway
+        if (!i.escape && (m.capFix || 0) < 2 && startCirc(v, UT, 'ap')) { m.capFix = (m.capFix || 0) + 1; return; }      // raise it at the high point
+        return fail(v, 'Capture burn failed');
+      }
       hooks.event('morbit', v);
       if (m.dest.endsWith('_surface')) { m.step = 'land'; m.wait = UT + 8; }
       else { m.step = 'final'; m.wait = UT + 3; }

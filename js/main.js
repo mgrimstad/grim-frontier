@@ -213,6 +213,8 @@ function updateCamera(dt) {
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
     const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - alt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
+    // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
+    if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul; cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
     key = 'close' + v.id;
     App.closeSpace = !inAir && alt > 3000 ? { body: v.body, alt } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
@@ -393,6 +395,7 @@ function bookkeeping(dt) {
     }
   }
   for (const p of St.tickSurveys()) { sfx.done(); UI.surveyDone(p); St.save(); }
+  St.tickFreight(Date.now(), (e, f, got, c) => { UI.freightEvent(e, f, got, c); St.save(); });
   St.recalc();
   St.checkGoals(g => { sfx.goal(); UI.buzz(30); UI.goalDone(g); St.save(); });
   UI.updateTop();
@@ -419,10 +422,11 @@ function catchUp(show) {
   if (away < 2) return;
   const S = G.S, before = { ...S.res };
   St.recalc(); St.econTick(away);
+  let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; });
   if (show && away > 60) {
     const d = k => S.res[k] - before[k];
     UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
-      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}
+      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
       ${(S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1) ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
       ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
   }
@@ -453,6 +457,13 @@ function baseYields() {
   return out;
 }
 
+// how full each colony's cargo yard is (0..1 per good), for the containers drawn beside its pads
+function yardFills() {
+  if (!St.yardOpen()) return {};
+  const out = {};
+  for (const b of St.bases()) { const c = St.yardCap(b), y = St.yard(b); out[b.body] = { metal: y.metal / c.metal, he3: y.he3 / c.he3, fuel: y.fuel / c.fuel }; }
+  return out;
+}
 // ---------------------------------------------------------------- frame
 let last = performance.now(), saveT = 0;
 function frame(now) {
@@ -487,6 +498,7 @@ function frame(now) {
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
+      freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
     });
   }
 }

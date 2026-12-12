@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
 export const SAVE_KEY = 'grimFrontier.save.v3';
@@ -20,7 +20,13 @@ export function freshState() {
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
     goal: 0, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
+    freighters: [], fcount: 0, goalVer: 2,
   };
+}
+export function resetAll() {
+  G.noSave = true;
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* blocked */ }
+  location.reload();
 }
 export function load() {
   try {
@@ -32,6 +38,9 @@ export function load() {
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res),
                                         survey: Object.assign(f.survey, d.survey) });
         V.setNextId(S.nextId || 1);
+        if (!d.freighters) S.freighters = [];
+        // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
+        if ((d.goalVer || 1) < 2) { const old = GOALS.filter(g => !g.v2); const g = old[S.goal]; S.goal = g ? GOALS.indexOf(g) : GOALS.length; S.goalVer = 2; }
         // older saves: several separate outposts become one Selene base (hub + mines)
         const outs = S.vessels.filter(v => v.kind === 'outpost' && !v.base);
         if (outs.length) {
@@ -48,6 +57,7 @@ export function load() {
 }
 const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search']);
 export function save() {
+  if (G.noSave) return;                  // a reset is under way: never write the old game back
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) { /* storage blocked */ }
 }
@@ -173,6 +183,7 @@ export function gain(res, amt) {
 }
 export function econTick(dt) {
   gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt); gain('he3', (G.R.he3 || 0) * dt);
+  stockTick(dt);
   growColonies(dt);
   // salvage crews work through the wreck sites, oldest first
   const W = G.S.wrecks;
@@ -241,6 +252,8 @@ export function owned(payload) {
   const S = G.S;
   if (payload === 'mlab' || payload === 'mhab') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
   if (payload === 'stcore') return stations().length;
+  if (payload === 'mdepot') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === 'depot').length, 0);
+  if (payload === 'freighter') return S.freighters.length;
   if (payload === 'outpost') return S.vessels.filter(v => v.kind === 'outpost').length;
   if (PAYLOADS[payload].base) { const b = worldBase(PARTS[payload].world || 'selene'); return b && b.base ? b.base.modules.filter(m => m === PARTS[payload].mod).length : 0; }
   if (PARTS[payload].world && PARTS[payload].mod === 'hub') return worldBase(PARTS[payload].world) ? 1 : 0;
@@ -269,6 +282,117 @@ export function launchCost(rocket, payload) {
   };
 }
 export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(body) * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0));
+
+// ---------------------------------------------------------------- logistics
+// cargo yards: what a base stockpiles for export (per second), and how much the yard holds
+export const yardOpen = () => !!G.S.tech.logistics;
+export function exportRate(v) {
+  const o = baseOutput(v), fx = (G.R && G.R.fx) || {}, E = FREIGHT.export;
+  return { metal: o.metal * (1 + (fx.metal || 0)) * E.metal, fuel: o.fuel * (1 + (fx.fuel || 0)) * E.fuel, he3: o.he3 * E.he3 };
+}
+export function yardCap(v) {
+  const r = exportRate(v), h = FREIGHT.stockHours * 3600;
+  return { metal: Math.max(2000, r.metal * h), fuel: Math.max(30, r.fuel * h), he3: Math.max(5, r.he3 * h) };
+}
+export const yard = v => (v.base.stock = v.base.stock || { metal: 0, fuel: 0, he3: 0 });
+function stockTick(dt) {
+  if (!yardOpen()) return;
+  for (const v of G.S.vessels) {
+    if (v.kind !== 'outpost' || !v.base) continue;
+    const r = exportRate(v), c = yardCap(v), y = yard(v);
+    for (const k of ['metal', 'fuel', 'he3']) y[k] = Math.min(c[k], (y[k] || 0) + r[k] * dt);
+  }
+}
+// the station's fuel depot
+export const homeStation = () => stations(HOME)[0] || null;
+export function depotCap() { const st = homeStation(); return st ? st.station.modules.filter(m => m === 'depot').length * PARTS.mdepot.fuelCap : 0; }
+export function depotFuel() { const st = homeStation(); return st ? Math.min(depotCap(), st.station.fuel || 0) : 0; }
+export function depotAdd(t) {
+  const st = homeStation(), cap = depotCap(); if (!st || cap <= 0) return t;
+  const put = Math.max(0, Math.min(t, cap - (st.station.fuel || 0)));
+  st.station.fuel = (st.station.fuel || 0) + put; return t - put;            // returns what didn't fit
+}
+export function depotTake(t) { const st = homeStation(); if (!st) return 0; const got = Math.min(t, depotFuel()); st.station.fuel = depotFuel() - got; return got; }
+// a launch headed beyond Terra orbit tops up at the depot: up to half its fuel comes from there
+export const beyondHome = dest => !!(DESTS_[dest] && DESTS_[dest].body && DESTS_[dest].body !== HOME);
+export function launchBill(rocket, payload, dest) {
+  const c = launchCost(rocket, payload);
+  const dep = beyondHome(dest) ? Math.min(depotFuel(), c.fuel * FREIGHT.depotShare) : 0;
+  return { metal: c.metal, fuel: c.fuel - dep, depot: dep };
+}
+// freighters: { id, name, world, t0, t1 (ms wall clock, null when parked), auto, cargo, runs, total }
+export const freighters = world => G.S.freighters.filter(f => !world || f.world === world);
+export const freightHold = () => { const k = G.S.tech.bulk ? FREIGHT.bulk : 1; return { metal: FREIGHT.hold.metal * k, he3: FREIGHT.hold.he3 * k, fuel: FREIGHT.hold.fuel * k }; };
+export const runTime = world => FREIGHT.time[world] * (G.S.tech.bulk ? FREIGHT.bulkTime : 1) * (G.S.dev ? 0.1 : 1);
+// what a run burns, and where it comes from: the colony's yard first (it refuels there), then the depot, then Terra
+export function runFuel(f) {
+  const need = FREIGHT.fuel[f.world], b = worldBase(f.world), y = b ? yard(b) : { fuel: 0 };
+  const local = Math.min(need, y.fuel || 0), dep = Math.min(need - local, depotFuel()), home = need - local - dep;
+  return { need, local, depot: dep, home };
+}
+// why a freighter can't start a run right now (null if it can)
+export function runBlock(f) {
+  if (f.t1) return 'Under way';
+  if (!homeStation()) return 'Needs a space station to deliver to';
+  if (!depotCap()) return 'Needs a Fuel Depot at the station';
+  const b = worldBase(f.world); if (!b) return 'Its colony is gone';
+  const fu = runFuel(f);
+  if (fu.home > 0 && G.S.res.fuel < fu.home - 1e-6 && !G.S.dev) return `Needs ${Math.ceil(fu.home)} t fuel`;
+  return null;
+}
+export function startRun(f, at = Date.now()) {
+  if (runBlock(f)) return false;
+  const b = worldBase(f.world), y = yard(b), fu = runFuel(f), hold = freightHold();
+  y.fuel -= fu.local; depotTake(fu.depot); if (!G.S.dev) G.S.res.fuel -= fu.home;
+  // load the hold: metal and helium-3, plus spare fuel beyond what the colony keeps for refuelling
+  const spare = Math.max(0, y.fuel - yardCap(b).fuel * FREIGHT.reserve);
+  f.cargo = { metal: Math.min(y.metal, hold.metal), he3: Math.min(y.he3, hold.he3), fuel: Math.min(spare, hold.fuel) };
+  y.metal -= f.cargo.metal; y.he3 -= f.cargo.he3; y.fuel -= f.cargo.fuel;
+  f.t0 = at; f.t1 = at + runTime(f.world) * 1000; f.unloaded = false;
+  return true;
+}
+// where a run stands: liftoff, outbound, at the station, inbound, landing
+export function runPhase(f, now = Date.now()) {
+  if (!f.t1) return { ph: 'parked', e: 0, D: 0 };
+  const e = (now - f.t0) / 1000, D = (f.t1 - f.t0) / 1000, A = Math.min(FREIGHT.anim, D * 0.1), dock = Math.min(40, D * 0.08);
+  const ph = e < A ? 'liftoff' : e < D / 2 - dock ? 'outbound' : e < D / 2 + dock ? 'station' : e < D - A ? 'inbound' : 'landing';
+  return { ph, e, D, A, dock };
+}
+// deliveries at the station, and the end of each run (wall clock, so it all catches up after time away)
+export function tickFreight(now = Date.now(), on = () => {}) {
+  for (const f of G.S.freighters) {
+    let guard = 0;
+    while (f.t1 && guard++ < 400) {
+      const D = (f.t1 - f.t0) / 1000, arrive = f.t0 + (D / 2 - Math.min(40, D * 0.08)) * 1000;
+      if (!f.unloaded && now >= arrive) {
+        f.unloaded = true;
+        const c = f.cargo || {}, got = { metal: 0, he3: 0, fuel: 0 };
+        if (c.metal) { const before = G.S.res.metal; gain('metal', c.metal); got.metal = G.S.res.metal - before; f.left = Math.max(0, c.metal - got.metal); }
+        if (c.he3) { gain('he3', c.he3); got.he3 = c.he3; }
+        if (c.fuel) { const left = depotAdd(c.fuel); got.depot = c.fuel - left; if (left > 0) { const b0 = G.S.res.fuel; gain('fuel', left); got.fuel = G.S.res.fuel - b0; } }
+        f.total = f.total || { metal: 0, he3: 0, fuel: 0 };
+        f.total.metal += c.metal || 0; f.total.he3 += c.he3 || 0; f.total.fuel += c.fuel || 0;
+        G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
+        on('unload', f, got, c);
+      }
+      if (now < f.t1) break;
+      const end = f.t1;
+      // whatever didn't fit in storage at home rode back down to the yard
+      if (f.left > 0) { const b = worldBase(f.world); if (b) yard(b).metal = Math.min(yardCap(b).metal, yard(b).metal + f.left); f.left = 0; }
+      f.t0 = null; f.t1 = null; f.cargo = null; f.runs = (f.runs || 0) + 1; G.S.stats.runs = (G.S.stats.runs || 0) + 1;
+      on('home', f);
+      // a standing route goes straight back out (if it can't, it waits at the colony and tries again)
+      if (f.auto && G.S.tech.autoroute) { if (!startRun(f, end)) { f.waiting = runBlock(f); break; } f.waiting = null; }
+      else break;
+    }
+    if (!f.t1 && f.auto && G.S.tech.autoroute && now - (f.tryAt || 0) > 5000) { f.tryAt = now; if (startRun(f, now)) f.waiting = null; else f.waiting = runBlock(f); }
+  }
+}
+export function addFreighter(world) {
+  const S = G.S, n = S.fcount = (S.fcount || 0) + 1;
+  const f = { id: 'f' + n + '_' + Math.floor(Math.random() * 1e6), name: `Freighter ${FREIGHT.names[(n - 1) % FREIGHT.names.length]}`, world, t0: null, t1: null, auto: !!S.tech.autoroute, runs: 0 };
+  S.freighters.push(f); return f;
+}
 
 // ---------------------------------------------------------------- observatory
 export const surveySlots = () => G.S.obs >= OBS.twoAt ? 2 : 1;
@@ -333,17 +457,24 @@ export const GOALS = [
   { text: 'Put a satellite around Aurelia or Rubra', check: () => satsAt('aurelia') + satsAt('rubra') >= 1, reward: { science: 800 } },
   { text: 'Have 10 Comm Satellites', check: () => satsAt('terra', 'comm1') >= 10, p: () => n(satsAt('terra', 'comm1'), 10), reward: { science: 600 } },
   { text: 'Grow the Selene base to 4 modules', check: () => { const b = worldBase('selene'); return !!b && b.base.modules.length >= 4; }, p: () => n(worldBase('selene') ? worldBase('selene').base.modules.length : 0, 4), reward: { science: 1000 } },
+  { text: 'Research Orbital Refuelling', v2: true, check: S => S.tech.depots, reward: { metal: 3000 } },
+  { text: 'Dock a Fuel Depot to your station', v2: true, hint: 'Launch: Station · Fuel Depot Module', check: () => depotCap() > 0, reward: { fuel: 60 } },
   { text: 'Upgrade the Launch Pad to level 3', check: S => S.pad >= 3, reward: { science: 1000 } },
   { text: 'Research Nuclear Propulsion', check: S => S.tech.nuclear, reward: { metal: 5000 } },
   { text: 'Put a satellite around Jovus', check: () => satsAt('jovus') >= 1, reward: { science: 5000 } },
   { text: 'Satellites at all six worlds', check: () => worldsWithSats() >= 6, p: () => n(worldsWithSats(), 6), reward: { metal: 20000 } },
   { text: 'Reach 10,000 science per hour', check: () => G.R.science * 3600 >= 10000, p: () => n(Math.floor(G.R.science * 3600), 10000), reward: { metal: 50000 } },
   { text: 'Mine helium-3 on Selene', hint: 'Research Helium-3 Mining, then launch an He-3 Extractor', check: S => S.res.he3 > 0.5, reward: { science: 5000 } },
+  { text: 'Research Lunar Logistics', v2: true, check: S => S.tech.logistics, reward: { metal: 20000 } },
+  { text: 'Base a Cargo Freighter at Selene', v2: true, hint: 'Launch: Selene surface · Cargo Freighter', check: S => S.freighters.some(f => f.world === 'selene'), reward: { science: 15000 } },
+  { text: 'Fly 3 cargo runs', v2: true, hint: 'Flight: tap the Selene base, then Start a run', check: S => (S.stats.runs || 0) >= 3, p: () => n(G.S.stats.runs || 0, 3), reward: { science: 25000 } },
+  { text: 'Set up a standing route', v2: true, hint: 'Research Cargo Automation', check: S => S.tech.autoroute && S.freighters.some(f => f.auto), reward: { metal: 200000 } },
   { text: 'Grow a base into a Settlement', hint: 'Bases attract colonists over time; habitats give them room', check: () => bases().some(b => colonyTier(b) >= 1), reward: { science: 10000 } },
   { text: 'Found the Rubra Colony', hint: 'Colonial Program · Colossus · a satellite at Rubra first', check: () => !!worldBase('rubra'), reward: { science: 60000 } },
   { text: 'Grow a base into a Colony', check: () => bases().some(b => colonyTier(b) >= 2), reward: { science: 100000 } },
   { text: 'Found the Ignis Foundry', check: () => !!worldBase('ignis'), reward: { science: 200000 } },
   { text: 'Found the Jovus Refinery', check: () => !!worldBase('jovus'), reward: { science: 400000 } },
+  { text: 'Haul 500 He-3 home by freighter', v2: true, check: S => (S.stats.cargoHe3 || 0) >= 500, p: () => n(Math.floor(G.S.stats.cargoHe3 || 0), 500), reward: { science: 500000 } },
   { text: 'Grow a base into a City', check: () => bases().some(b => colonyTier(b) >= 3), reward: { science: 600000 } },
   { text: 'Research Asteroid Prospecting', check: S => S.tech.drills3, reward: { science: 20000 } },
 ];

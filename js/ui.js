@@ -1,6 +1,6 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, WORLDS, MOD_NAMES, MOD_TEXT, COLONY } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -401,16 +401,76 @@ const MOD_INFO = {
   core: ['Station Core', 'Command, power and docking ports. Everything else docks to it.'],
   lab: ['Lab Module', 'Runs experiments around the clock. Each extra lab adds a little less.'],
   hab: ['Habitat Module', 'Crew quarters. Each habitat lifts station science by 15%.'],
-  depot: ['Fuel Depot', 'Stores fuel for refuelling ships.'],
+  depot: ['Fuel Depot', `Holds ${PARTS.mdepot.fuelCap} t of propellant. Freighters unload colony fuel here and refuel for the trip back; rockets bound beyond Terra orbit top up here.`],
 };
 const BASE_INFO = new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, MOD_TEXT[m] || ''] });
 const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
+// ---- the colony's cargo yard and the freighters based there
+const PH_TEXT = { liftoff: 'Lifting off', outbound: 'Climbing out to Terra', station: 'Unloading at the station', inbound: 'Flying back', landing: 'Landing', parked: 'On the pad' };
+function phText(f, w) {
+  const r = St.runPhase(f), orbital = WORLDS[w].where === 'orbit';
+  if (r.ph === 'parked') return f.waiting ? `Waiting · ${f.waiting}` : orbital ? 'Docked at the refinery' : 'On the pad';
+  if (orbital && r.ph === 'liftoff') return 'Undocking';
+  if (orbital && r.ph === 'landing') return 'Docking';
+  if (r.ph === 'outbound') return `Bound for ${St.homeStation() ? St.homeStation().name : 'Terra'}`;
+  if (r.ph === 'inbound') return `Returning to ${BODIES[w].name}`;
+  return PH_TEXT[r.ph];
+}
+const cargoText = c => [c.metal >= 1 ? `${fmt(c.metal)} metal` : '', c.he3 >= 0.05 ? `${fmt(c.he3)} He-3` : '', c.fuel >= 0.5 ? `${fmt(c.fuel)} t fuel` : ''].filter(Boolean).join(' · ') || 'empty hold';
+function logistics(p, v) {
+  const w = v.body, fl = St.freighters(w), y = St.yard(v);
+  p.appendChild(el('h4', 'sub', `Cargo yard <span>${FREIGHT.stockHours} h of surplus</span>`));
+  const yd = el('div', 'yard'); p.appendChild(yd);
+  const rows = {};
+  for (const k of ['metal', 'he3', 'fuel']) {
+    const r = el('div', 'yrow', `<span>${k === 'he3' ? 'He-3' : k[0].toUpperCase() + k.slice(1)}</span><div class="progress"><i class="${k}"></i></div><b></b>`);
+    yd.appendChild(r); rows[k] = r;
+  }
+  if (!fl.length) p.appendChild(el('p', 'tip', `The surplus waits here for a freighter. Launch a Cargo Freighter to ${WORLDS[w].where === 'orbit' ? 'the refinery' : 'this colony'} to haul it up to your station.`));
+  const fr = fl.map(f => {
+    const row = el('div', 'run frow', `<div><b>${f.name}</b><small class="ph"></small></div><span class="rt"></span><div class="progress"><i></i></div>`);
+    const go = btn('Start a run<small></small>', 'sm', () => {
+      if (!St.startRun(f)) { sfx.no(); toast(St.runBlock(f) || 'Not now'); return; }
+      St.save(); sfx.build(); buzz(15); toast(`${f.name} is loading cargo`, 'good'); invalidatePanel();
+    });
+    row.appendChild(go);
+    if (G.S.tech.autoroute) {
+      const tg = btn(f.auto ? 'Standing route: on' : 'Standing route: off', 'sm ghost' + (f.auto ? ' on' : ''), () => {
+        f.auto = !f.auto; f.waiting = null; St.save(); sfx.click(); St.tickFreight(); invalidatePanel();
+      });
+      row.appendChild(tg);
+    }
+    p.appendChild(row);
+    return { f, row, go };
+  });
+  updaters.push(() => {
+    const c = St.yardCap(v), r = St.exportRate(v);
+    for (const k of ['metal', 'he3', 'fuel']) {
+      const R0 = rows[k], val = y[k] || 0;
+      R0.querySelector('i').style.width = `${Math.min(100, val / Math.max(1e-9, c[k]) * 100)}%`;
+      R0.querySelector('b').textContent = `${fmt(val)}${k === 'fuel' ? ' t' : ''}${r[k] > 0 ? ` · +${k === 'metal' ? perMin(r[k]) : perHour(r[k])}` : ''}`;
+      R0.style.display = r[k] > 0 || val > 0.01 ? '' : 'none';
+    }
+    const now = Date.now();
+    for (const { f, row, go } of fr) {
+      const ph = St.runPhase(f, now);
+      row.querySelector('.ph').textContent = `${phText(f, w)}${f.t1 && f.cargo ? ' · ' + cargoText(f.cargo) : f.runs ? ` · ${f.runs} run${f.runs > 1 ? 's' : ''}` : ''}`;
+      row.querySelector('.rt').textContent = f.t1 ? fmtT(Math.max(0, (f.t1 - now) / 1000)) : '';
+      row.querySelector('.progress i').style.width = f.t1 ? `${Math.min(100, ph.e / ph.D * 100)}%` : '0%';
+      const block = St.runBlock(f), fu = St.runFuel(f);
+      go.style.display = f.t1 ? 'none' : '';
+      go.disabled = !!block;
+      go.querySelector('small').textContent = block || `burns ${fmt(fu.need)} t: ${[fu.local >= 0.05 ? `${fmt(fu.local)} here` : '', fu.depot >= 0.05 ? `${fmt(fu.depot)} depot` : '', fu.home >= 0.05 ? `${fmt(fu.home)} Terra` : ''].filter(Boolean).join(', ')}`;
+    }
+  });
+}
 function assetPanel(v) {
   if (v.kind === 'outpost') v = St.worldBase(v.body) || v;
   const sel = App.selModule && App.selModule.id === v.id ? App.selModule.idx : -1;
   const nMods = v.station ? v.station.modules.length : v.base ? v.base.modules.length : 0;
   const nOut = nMods;
-  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}|${v.kind === "outpost" ? St.colonyTier(v) + "|" + St.localLeft(v) + "|" + Math.floor(Date.now() / 4000) : ""}`, p => {
+  const fk = v.kind === 'outpost' ? St.freighters(v.body).map(f => `${f.id}${f.t1 ? 1 : 0}${f.auto ? 1 : 0}${f.waiting ? 1 : 0}`).join(',') + '|' + St.yardOpen() + '|' + G.S.tech.autoroute : v.kind === 'station' ? St.depotCap() : '';
+  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}|${fk}|${v.kind === "outpost" ? St.colonyTier(v) + "|" + St.localLeft(v) + "|" + Math.floor(Date.now() / 4000) : ""}`, p => {
     const isBase = v.kind === 'outpost';
     const W = isBase && WORLDS[v.body];
     const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `${W && W.where === 'orbit' ? 'Orbital base' : 'Surface base'} · ${nOut} module${nOut > 1 ? 's' : ''}`;
@@ -430,6 +490,7 @@ function assetPanel(v) {
       if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
       else p.appendChild(el('p', 'tip', isBase ? `Tap a module to inspect it. Colonists move in over time, up to the room your habitats give them. More people, more output.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
     }
+    if (isBase && St.yardOpen()) logistics(p, v);
     if (isBase && St.colonyTier(v) >= 2) {
       // self-sufficient colonies build on site
       const left = St.localLeft(v);
@@ -473,7 +534,7 @@ function assetPanel(v) {
       const sm = 1 + (fx.space || 0);
       if (v.kind === 'sat' && PARTS[v.sat.part].comm) h += stat('Base bonus', `+${Math.round(COMM_BONUS * 100)}%`) + stat('Network', `${G.R.comms} / 10`);
       else if (v.kind === 'sat') h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Coverage', v.share != null && v.share < 0.999 ? `${Math.round(v.share * 100)}% (overlap)` : '100%');
-      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length);
+      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '');
       st.innerHTML = h;
     });
   });
@@ -544,7 +605,25 @@ export function openVessels() {
     });
     list.appendChild(row);
   }
+  for (const f of S.freighters) {
+    const b = St.worldBase(f.world);
+    const row = el('button', 'vrow', `<span class="vi freighter"></span><span class="vt"><b>${f.name}</b><small>${phText(f, f.world)}</small></span><span class="vinc">${f.runs ? `${f.runs} run${f.runs > 1 ? 's' : ''}` : ''}</span>`);
+    row.addEventListener('click', () => { if (!b) return; S.active = b.id; closeModal(); setTab('flight'); setCamMode('close'); invalidatePanel(); });
+    list.appendChild(row);
+  }
   modal('Fleet', list, [{ label: 'Close', cls: 'ghost' }]);
+}
+// a freighter reached the station, or got home
+export function freightEvent(e, f, got, c) {
+  const st = St.homeStation();
+  if (e === 'unload') {
+    const parts = [got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.he3 >= 0.05 ? `+${fmt(got.he3)} He-3` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : ''].filter(Boolean);
+    const lost = c && c.metal - got.metal > 1 ? ` · storage full: ${fmt(c.metal - got.metal)} metal rides back to the yard` : '';
+    const what = parts.length ? ' · ' + parts.join(' · ') : lost ? '' : ' · the yard was empty';
+    if (!document.hidden) toast(`${f.name} docked at ${st ? st.name : 'the station'}${what}${lost}`, parts.length ? 'good' : undefined);
+    sfx.done && sfx.done();
+  }
+  invalidatePanel();
 }
 export function bodyCard(id) {
   const b = BODIES[id], sats = St.sciSatsAt(id);
@@ -567,6 +646,8 @@ const PAYLOAD_TEXT = {
   lice: () => 'Rocket fuel from lunar ice',
   llab: () => 'Science from the Selene base',
   lhe3: () => 'Helium-3 from the Selene base',
+  mdepot: () => `Holds ${PARTS.mdepot.fuelCap} t of propellant at the station`,
+  freighter: () => 'Hauls this colony\'s cargo yard up to your station',
 };
 const payText = id => (PAYLOAD_TEXT[id] || (() => { const d = PARTS[id]; return d.world ? (d.mod === 'hub' ? `Founds the ${WORLDS[d.world].name}` : MOD_TEXT[d.mod]) : d.desc || ''; }))();
 const baseSub = w => { const b = St.worldBase(w); return b ? `${St.tierName(St.colonyTier(b))} · ${b.base.modules.length} module${b.base.modules.length > 1 ? 's' : ''} · ${Math.floor(St.colonyPop(b))} people` : `Found the ${WORLDS[w].name}`; };
@@ -586,12 +667,14 @@ function payloadBlock(id) {
   if (!St.payloadUnlocked(id)) return `Found the ${WORLDS[P.world || 'selene'].name} first`;
   if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
   if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
-  if ((id === 'mlab' || id === 'mhab') && !St.stations().length) return 'Needs a Station Core in orbit';
+  if ((id === 'mlab' || id === 'mhab' || id === 'mdepot') && !St.stations().length) return 'Needs a Station Core in orbit';
+  if (id === 'freighter' && !St.depotCap()) return 'Dock a Fuel Depot to your station first: freighters refuel there';
   return null;
 }
 function destBlock(pay, dk) {
   if (!PAYLOADS[pay].dests.includes(dk)) return 'Not for this payload';
   if (!St.destUnlocked(dk)) return 'Research ' + TECH.find(t => t.id === DESTS[dk].tech).name;
+  if (PAYLOADS[pay].freighter && !St.worldBase(DESTS[dk].body)) return `Found the ${WORLDS[DESTS[dk].body].name} first`;
   return null;
 }
 function yieldText(pay, dest) {
@@ -667,18 +750,19 @@ export function renderLaunch(page) {
     if (!St.rocketUnlocked(rk)) reason = reason || (R.tech && !St.hasTech(R.tech) ? `Research ${TECH.find(t => t.id === R.tech).name}` : `Upgrade the Launch Pad to level ${R.pad}`);
   }
   if (flying && !reason) reason = `Wait for ${flying.name} to reach orbit`;
-  const cost = rk ? St.launchCost(rk, pay) : { metal: 0, fuel: 0 };
+  const cost = rk ? St.launchBill(rk, pay, dest) : { metal: 0, fuel: 0, depot: 0 };
   const bar = el('div', 'lbar'); page.appendChild(bar);
   const w = !reason ? why(cost) : '';
-  bar.appendChild(el('div', 'lcost', `<span class="k">Cost</span><b>${fmtCost(cost)}</b><small>${reason || w || 'Ready for launch'}</small>`));
+  const dep = cost.depot >= 0.5 ? ` <span class="dep">+ ${fmt(cost.depot)} t from the depot</span>` : '';
+  bar.appendChild(el('div', 'lcost', `<span class="k">Cost</span><b>${fmtCost(cost)}${dep}</b><small>${reason || w || 'Ready for launch'}</small>`));
   const lb = btn('Launch', 'big', () => doLaunch(rk, pay, dest));
   lb.disabled = !!reason || !St.canAfford(cost);
   bar.appendChild(lb);
 }
 function doLaunch(rk, pay, dest) {
-  const S = G.S, cost = St.launchCost(rk, pay);
+  const S = G.S, cost = dest === 'sub' ? St.launchCost(rk, pay) : St.launchBill(rk, pay, dest);
   if (!St.canAfford(cost) || St.flying()) { sfx.no(); return; }
-  St.pay(cost);
+  St.pay(cost); if (cost.depot) St.depotTake(cost.depot);
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
   v.rocket = rk;
   v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
@@ -697,7 +781,7 @@ export function finishMission(v, how) {
   const S = G.S, UT = S.ut;
   if (how === 'sounding') { const n = St.soundingSci(); St.gain('science', n); toast(`Reached space · +${n} science`, 'good'); return; }
   if (how === 'recover') { S.stats.sounding++; St.removeVessel(v); toast('Sounding rocket recovered'); St.save(); invalidatePanel(); return; }
-  let asset = null;
+  let asset = null, freighter = null;
   if (how === 'deploy') {
     asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
     if (asset) S.vessels.push(asset);
@@ -705,6 +789,9 @@ export function finishMission(v, how) {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
     if (st && d) { st.station.modules.push(d.mod); S.stats.docks++; asset = st; }
+  } else if (how === 'orbitbase' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'freighter') {
+    const pi = V.payloadIndex(v); asset = St.worldBase(v.body); freighter = St.addFreighter(v.body);
+    v.parts.splice(pi, 1); v.ver++;
   } else if (how === 'orbitbase') {
     const pi = V.payloadIndex(v), mod = pi >= 0 ? PARTS[v.parts[pi].id].mod : 'hab';
     asset = St.worldBase(v.body);
@@ -716,6 +803,8 @@ export function finishMission(v, how) {
     } else asset.base.modules.push(mod === 'hub' ? 'hab' : mod);
     if (pi >= 0) { v.parts.splice(pi, 1); v.ver++; }
     S.stats.outposts++;
+  } else if (how === 'land' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'freighter') {
+    asset = St.worldBase(v.body); freighter = St.addFreighter(v.body);
   } else if (how === 'land') {
     // one base per world: the first lander founds it, later ones bring modules that plug into it
     const pi = V.payloadIndex(v), mod = pi >= 0 ? PARTS[v.parts[pi].id].mod : 'mine';
@@ -728,6 +817,7 @@ export function finishMission(v, how) {
     } else asset.base.modules.push(mod === 'hub' ? 'mine' : mod);
     S.stats.outposts++;
   }
+  if (freighter && !St.byId(asset ? asset.id : -1)) asset = null;
   S.stats.missions++;
   // the spent stage stays behind and clears the orbit (or flies home); the payload is now its own asset
   const stays = (how === 'deploy' || how === 'dock' || how === 'orbitbase') && v.parts.some(p => PARTS[p.id].thrust);
@@ -742,6 +832,7 @@ export function finishMission(v, how) {
     if (asset) { if (was) S.active = asset.id; ping(asset.id); }
   }
   St.recalc(); St.save(); sfx.goal(); buzz(30);
+  if (freighter) { toast(`${freighter.name} is based at the ${WORLDS[freighter.world].name}`, 'good'); invalidatePanel(); return; }
   const what = how === 'land' || how === 'orbitbase' ? (asset && asset.base && asset.base.modules.length > 1 ? 'has a new module' : 'is up and running') : how === 'dock' ? 'has a new module' : 'is operating';
   toast(asset ? `${asset.name} ${what}` : 'Mission complete', 'good');
   invalidatePanel();
@@ -861,7 +952,7 @@ export function openMenu() {
     { label: 'Resume' },
     { label: 'Reset progress', cls: 'danger', fn: () => modal('Reset everything?', 'This deletes your base, fleet and research and starts over. It can\'t be undone.', [
       { label: 'Cancel', cls: 'ghost' },
-      { label: 'Reset', cls: 'danger', fn: () => { localStorage.removeItem(St.SAVE_KEY); location.reload(); } },
+      { label: 'Reset', cls: 'danger', fn: () => St.resetAll() },
     ]) },
   ]);
 }

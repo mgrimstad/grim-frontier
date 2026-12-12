@@ -224,3 +224,83 @@ export function engineHang(info, k) {
   const S = info.M.stages[info.bottom];
   return S.kind === 'booster' ? 0 : (S.kind === 'nuclear' ? 0.9 : 1.1) * info.M.w * k;
 }
+
+// ---------------------------------------------------------------- the Cargo Freighter
+// A squat, reusable cargo lander: three vacuum engines under a heat shield, an off-white propellant section with the
+// program stripe, a carbon cargo bay with hinged doors, an avionics cap with a docking ring, RCS quads on the
+// shoulders, and four wide-stance carbon legs (two in view). Drawn upward from y = 0 (the feet, or the bells).
+export const FREIGHTER = { w: 2.1, prop: 1.9, bay: 1.9, cap: 0.75, eng: 0.62, legL: 2.3 };
+export function freighterHeight() { const F = FREIGHTER; return F.eng + F.prop + F.bay + F.cap + 0.3; }
+export function drawFreighter(ctx, k, opts = {}) {
+  const F = FREIGHTER, W = F.w * k, L = LIVERY.white, fire = opts.throttle > 0;
+  const lf = opts.legs == null ? 0 : opts.legs;
+  ctx.save();
+  // stand on the feet when the legs are down
+  const engH = F.eng * k, Lp = F.legL * k, psi = lf * (Math.PI - 0.62), footBelow = -engH - Math.cos(psi) * Lp;
+  if (footBelow > 0) ctx.translate(0, -footBelow);
+  let y = 0;
+  // engines: three short vacuum bells, the middle one forward
+  const bw = W * 0.3;
+  for (const x of [-0.31, 0.31]) { bell(ctx, x * W, y - engH, bw * 0.42, bw * 0.95, engH * 0.95, true, fire, k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x * W - bw / 2, y - engH, bw, engH * 0.95); }
+  bell(ctx, 0, y - engH, bw * 0.44, bw, engH, true, fire, k);
+  y -= engH;
+  // heat shield / thrust skirt
+  const sk = Math.max(0.6, 0.22 * k);
+  const g0 = ctx.createLinearGradient(-W / 2, 0, W / 2, 0); g0.addColorStop(0, '#16171a'); g0.addColorStop(0.25, '#45484d'); g0.addColorStop(1, '#121315');
+  ctx.fillStyle = g0; ctx.beginPath(); ctx.moveTo(-W * 0.55, y); ctx.lineTo(W * 0.55, y); ctx.lineTo(W / 2, y - sk); ctx.lineTo(-W / 2, y - sk); ctx.closePath(); ctx.fill();
+  y -= sk;
+  // propellant section: off-white, panel rings, the dark band and the program stripe
+  const ph = F.prop * k - sk;
+  body(ctx, W, y, ph, L, k);
+  rings(ctx, W, y, ph, k, 0.7, 0.07);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-W * 0.06, y - ph, LW(k, 0.06), ph);                     // weld seam
+  ctx.fillStyle = rgba(L.band, 0.9); ctx.fillRect(-W / 2, y - ph * 0.86, W, Math.max(1, ph * 0.07));
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(-W / 2, y - ph * 0.74, W, Math.max(0.8, ph * 0.035));
+  // legs hang from the propellant section
+  legsWide(ctx, F.w, y + sk * 0.5, k, lf, F.legL);
+  y -= ph;
+  // cargo bay: carbon, two hinged doors with seams and latches, a hatch
+  const bh = F.bay * k, x0 = -W / 2;
+  const g1 = ctx.createLinearGradient(x0, 0, x0 + W, 0); g1.addColorStop(0, '#141518'); g1.addColorStop(0.2, '#44474c'); g1.addColorStop(0.5, '#2b2d31'); g1.addColorStop(1, '#101113');
+  ctx.fillStyle = g1; ctx.fillRect(x0, y - bh, W, bh);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)'; for (let i = 1; i < 8; i++) ctx.fillRect(x0 + W * i / 8, y - bh, LW(k, 0.02), bh);
+  ctx.strokeStyle = 'rgba(200,200,205,0.28)'; ctx.lineWidth = LW(k, 0.04);
+  ctx.strokeRect(x0 + W * 0.1, y - bh * 0.92, W * 0.38, bh * 0.84); ctx.strokeRect(x0 + W * 0.52, y - bh * 0.92, W * 0.38, bh * 0.84);
+  ctx.fillStyle = 'rgba(210,210,214,0.5)'; for (const yy of [0.25, 0.5, 0.75]) { ctx.fillRect(x0 + W * 0.47, y - bh * yy, W * 0.06, LW(k, 0.06)); }
+  // a lit hatch window
+  ctx.fillStyle = opts.night ? 'rgba(242,194,122,0.9)' : 'rgba(120,140,170,0.6)'; ctx.fillRect(x0 + W * 0.18, y - bh * 0.62, W * 0.08, bh * 0.1);
+  y -= bh;
+  // shoulder ring with RCS quads
+  ctx.fillStyle = '#3a3d42'; ctx.fillRect(-W / 2, y - LW(k, 0.12), W, LW(k, 0.12));
+  for (const sd of [-1, 1]) { ctx.fillStyle = '#5c6066'; ctx.fillRect(sd * W / 2 - (sd > 0 ? 0 : W * 0.06), y - LW(k, 0.36), W * 0.06, LW(k, 0.28)); ctx.fillStyle = '#26282c'; ctx.fillRect(sd * W / 2 + (sd > 0 ? W * 0.06 : -W * 0.1), y - LW(k, 0.3), W * 0.04, LW(k, 0.14)); }
+  y -= LW(k, 0.12);
+  // avionics cap: a short off-white frustum, radiator strip, docking ring and a beacon
+  const ch = F.cap * k, wt = W * 0.62;
+  const g2 = ctx.createLinearGradient(-W / 2, 0, W / 2, 0); g2.addColorStop(0, '#77746e'); g2.addColorStop(0.25, '#f2f0ea'); g2.addColorStop(0.55, '#d6d3cc'); g2.addColorStop(1, '#5f5d58');
+  ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(-W / 2, y); ctx.lineTo(W / 2, y); ctx.lineTo(wt / 2, y - ch); ctx.lineTo(-wt / 2, y - ch); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(230,232,236,0.85)'; ctx.fillRect(-W * 0.2, y - ch * 0.62, W * 0.16, ch * 0.4);       // radiator
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-W * 0.2, y - ch * 0.42, W * 0.16, LW(k, 0.03));
+  y -= ch;
+  ctx.fillStyle = '#8d9198'; ctx.fillRect(-wt * 0.42, y - LW(k, 0.22), wt * 0.84, LW(k, 0.22));
+  ctx.fillStyle = '#5a5e64'; ctx.fillRect(-wt * 0.42, y - LW(k, 0.22), wt * 0.84, LW(k, 0.05));
+  y -= LW(k, 0.22);
+  const t = (opts.time || 0);
+  ctx.fillStyle = Math.sin(t * 2.6) > 0.55 ? '#ff5a3c' : '#40160e'; ctx.fillRect(wt * 0.3, y - LW(k, 0.12), LW(k, 0.12), LW(k, 0.12));
+  ctx.restore();
+  return -y;
+}
+// four-leg stance: the two outer legs reach well beyond the body; the two inner ones sit behind, darker
+function legsWide(ctx, w, y0, k, f, L) {
+  const lw = Math.max(1.1, w * 0.1 * k), psi = f * (Math.PI - 0.62), Lp = L * k;
+  for (const pass of [0, 1]) for (const sd of [-1, 1]) {
+    const inner = pass === 0, hx = sd * (w * k / 2) * (inner ? 0.45 : 1.02);
+    const dx = sd * Math.sin(psi) * (inner ? 0.55 : 1), dy = -Math.cos(psi), fx = hx + dx * Lp, fy = y0 + dy * Lp;
+    const col = inner ? '#121315' : '#1d1f23';
+    if (f > 0.03) { ctx.strokeStyle = inner ? '#4a4d52' : '#7a7e84'; ctx.lineWidth = Math.max(0.5, w * 0.035 * k); ctx.beginPath(); ctx.moveTo(sd * w * k * (inner ? 0.2 : 0.42), y0 - Lp * 0.42); ctx.lineTo(hx + dx * Lp * 0.5, y0 + dy * Lp * 0.5); ctx.stroke(); }
+    const nx = -dy, ny = dx;
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(hx + nx * lw * 0.55, y0 + ny * lw * 0.55); ctx.lineTo(fx + nx * lw * 0.28, fy + ny * lw * 0.28); ctx.lineTo(fx - nx * lw * 0.28, fy - ny * lw * 0.28); ctx.lineTo(hx - nx * lw * 0.55, y0 - ny * lw * 0.55); ctx.closePath(); ctx.fill();
+    if (!inner) { ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = Math.max(0.3, lw * 0.15); ctx.beginPath(); ctx.moveTo(hx - sd * lw * 0.25, y0); ctx.lineTo(fx - sd * lw * 0.12, fy); ctx.stroke(); }
+    if (f > 0.85) { ctx.fillStyle = inner ? '#1a1b1e' : '#2b2d31'; ctx.beginPath(); ctx.ellipse(fx, fy, lw * 0.95, lw * 0.3, 0, 0, TAU); ctx.fill(); }
+  }
+}

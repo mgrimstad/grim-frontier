@@ -41,7 +41,8 @@ export const PARTS = {
   llab:    { name: 'Lunar Lab', cat: 'payload', mass: 2.2, cost: 160, w: 1.25, h: 2.4, payload: 'module', mod: 'lab', desc: 'Joins the Selene base: low-gravity science around the clock.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
   mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
-  mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 60, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20, tech: 'depots', desc: 'Dock to a station: stores 20 t of fuel for refuelling ships.' },
+  mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 60, tech: 'depots', desc: 'Dock to a station: holds 60 t of propellant. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
+  freighter: { name: 'Cargo Freighter', cat: 'payload', mass: 3.0, cost: 900, w: 1.25, h: 2.8, payload: 'freighter', tech: 'logistics', desc: 'A reusable cargo lander. Based at a colony, it hauls the colony\'s surplus up to your station and flies back for more.' },
   tank_s:  { name: 'FT-100 Tank', cat: 'tank', mass: 0.125, fuel: 1, cost: 4, w: 1.25, h: 1.9, desc: 'Small fuel tank (1 t fuel).' },
   tank_m:  { name: 'FT-400 Tank', cat: 'tank', mass: 0.5, fuel: 4, cost: 12, w: 1.25, h: 3.75, tech: 'rocketry', desc: 'Long fuel tank (4 t fuel).' },
   tank_l:  { name: 'FT-1600 Tank', cat: 'tank', mass: 2, fuel: 16, cost: 40, w: 2.5, h: 3.75, tech: 'heavy', desc: 'Wide 2.5 m tank (16 t fuel).' },
@@ -101,8 +102,10 @@ export const PAYLOADS = {
   lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
+  mdepot:  { dests: ['station'], tech: 'depots', grow: 1.9 },
+  freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base'], tech: 'logistics', grow: 1.6, freighter: true },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mdepot', 'outpost', 'freighter', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -182,6 +185,10 @@ export const TECH = [
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 2000, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
   { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
+  { id: 'depots', g: 'program', name: 'Orbital Refuelling', cost: 9000, req: ['orbital', 'lunar'], unlocks: 'Fuel Depot modules for the station. Missions beyond Terra orbit top up there and need up to half as much fuel from the ground.' },
+  { id: 'logistics', g: 'program', name: 'Lunar Logistics', cost: 40000, req: ['depots', 'lunarice'], needBase: true, unlocks: 'Cargo Freighters. Colonies stockpile their surplus in a cargo yard; a freighter based there hauls it up to your station: extra metal, He-3 and depot fuel.' },
+  { id: 'autoroute', g: 'upgrade', name: 'Cargo Automation', cost: 150000, req: ['logistics'], unlocks: 'Standing routes: freighters fly run after run on their own, even while the app is closed.' },
+  { id: 'bulk', g: 'upgrade', name: 'Bulk Freight', cost: 900000, he3: 150, req: ['autoroute', 'colonial'], unlocks: 'Freighters carry 2.5x the cargo and turn around 25% faster.' },
   { id: 'lunarhab', g: 'program', name: 'Lunar Habitation', cost: 12000, req: ['lunar'], needBase: true, unlocks: 'Habitat modules for the Selene base: +15% base output each.' },
   { id: 'lunarice', g: 'program', name: 'Polar Ice Mining', cost: 18000, req: ['lunar'], needBase: true, unlocks: 'Ice Extractor modules: the Selene base makes rocket fuel.' },
   { id: 'lunarlab', g: 'program', name: 'Lunar Science', cost: 30000, req: ['lunarhab'], needBase: true, unlocks: 'Lunar Lab modules: science from the Selene base.' },
@@ -232,6 +239,22 @@ for (const w of ['rubra', 'ignis', 'jovus']) {
 }
 // the Selene base: per second, per module (each extra module of a kind adds a bit less)
 export const LUNAR = { hub: { metal: 0.6, fuel: 0.02 }, mine: { metal: 1.3 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, hab: 0.15, falloff: 0.82 };
+// ---------------------------------------------------------------- logistics: cargo yards, freighters and the fuel depot
+// A colony keeps sending home what it makes; on top of that it stockpiles a surplus (export share of its output)
+// in a cargo yard, up to stockHours of it. A freighter based there carries the yard up to the station.
+// Runs take real time (like surveys) so standing routes keep flying while the app is closed.
+export const FREIGHT = {
+  export: { metal: 1, fuel: 1, he3: 1 },
+  stockHours: 8,
+  hold: { metal: 60000, he3: 80, fuel: 120 },
+  bulk: 2.5, bulkTime: 0.75,
+  time: { selene: 420, rubra: 1500, ignis: 2100, jovus: 3000 },        // real seconds for a round trip
+  fuel: { selene: 6, rubra: 28, ignis: 40, jovus: 64 },                 // propellant a round trip burns (t)
+  reserve: 0.5,                                                         // share of the yard's fuel kept back for refuelling
+  depotShare: 0.5,                                                      // most of a launch's fuel the depot can supply
+  anim: 24,                                                             // seconds of liftoff / landing you can watch
+  names: ['Kestrel', 'Heron', 'Osprey', 'Petrel', 'Tern', 'Albatross', 'Gannet', 'Shrike', 'Swift', 'Plover', 'Curlew', 'Skua'],
+};
 export const COMM_BONUS = 0.04, COMM_MAX = 10;
 export const SAT_FALLOFF = 0.7;                   // each extra satellite at the same world earns 70% of the previous
 export const LAB_FALLOFF = 0.85;                   // same for station labs

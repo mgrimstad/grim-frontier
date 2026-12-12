@@ -577,7 +577,7 @@ let placedLabels = [], pendingLabels = [];
 function bodyLabel(id, text, x, y) { pendingLabels.push({ p: id === 'sol' ? 0 : BODIES[id].parent === 'sol' ? 2 : 1, text, x, y }); }
 function flushBodyLabels(ctx) { pendingLabels.sort((a, b) => b.p - a.p).forEach(l => label(ctx, l.text, l.x, l.y)); pendingLabels = []; }
 function label(ctx, text, x, y, color) {
-  const w = text.length * 7.5 + 6, h = 12;
+  const w = text.length * 8 + 14, h = 16;
   if (placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < h)) return;
   placedLabels.push({ x, y, w });
   ctx.save();
@@ -646,7 +646,7 @@ function drawLaunchSite(ctx, UT, sky) {
   ctx.strokeStyle = steel; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X1 + 6.5, -th - 1.2); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X0 - 2, -th - 1.2); ctx.stroke();
   ctx.fillStyle = (Math.floor(UT * 1.2) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(X0 + 3.6, -th - 6, 0.7, 0.7);
   // umbilical arms: one to the upper stage, one to the booster, the crew-access arm near the top
-  const halfW = hgt => { if (!pv) return 1; let yy = 0; for (let i = pv.parts.length - 1; i >= 0; i--) { const d = PARTS[pv.parts[i].id]; yy += d.h * VIS; if (yy >= hgt) return d.w * VIS / 2; } return 1.2; };
+  const halfW = hgt => { if (!pv) return 1; let yy = 0; for (let i = pv.parts.length - 1; i >= 0; i--) { const d = PARTS[pv.parts[i].id]; yy += ph(pv.parts[i].id) * VIS; if (yy >= hgt) return d.w * VIS / 2; } return 1.2; };
   const arms = [0.3, 0.66, 0.9].map(f => Math.min(th - 4, rh * f));
   arms.forEach((ay, j) => {
     // the arms swing sideways, away from the vehicle: seen side-on they fold back toward the tower
@@ -659,9 +659,7 @@ function drawLaunchSite(ctx, UT, sky) {
     ctx.restore();
   });
   // lightning masts with catenary wire
-  { const mh = Math.max(40, th + 18), D = padGeom().D, mc = rgba(mixC([22, 24, 28], [84, 88, 94], C.day), 1);
-    ctx.fillStyle = mc; ctx.fillRect(D + 6, -mh, 0.5, mh); ctx.fillRect(-D - 14, -mh, 0.5, mh);
-    ctx.strokeStyle = rgba(mixC([40, 44, 50], [140, 146, 152], C.day), 0.35); ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(-D - 13.7, -mh); ctx.quadraticCurveTo(-4, -mh + 10, D + 6.3, -mh); ctx.stroke(); }
+  // (no free-standing lightning masts: at this scale they read as stray lines)
   ctx.restore();
 }
 // the concrete hardstand, drawn over the rocket's lower end: the flame dives into the trench and the
@@ -711,7 +709,11 @@ function drawPadFront(ctx, UT, sky, v) {
 }
 
 // ---------------------------------------------------------------- rockets
-export const partsHeight = parts => parts.reduce((h, p) => h + PARTS[p.id || p].h, 0);
+// Drawn proportions: real launchers are slender (12-15 times as tall as wide) with short engines tucked under the stage,
+// so tanks are drawn taller and engines shorter than the simulated parts. Everything visual measures with these.
+const VF = { tank: 1.55, engine: 0.6 };
+export const ph = id => PARTS[id].h * (VF[PARTS[id].cat] || 1);
+export const partsHeight = parts => parts.reduce((h, p) => h + ph(p.id || p), 0);
 const fairingRange = ids => { const pi = ids.findIndex(id => PARTS[id].payload); return pi < 0 ? -1 : pi; };
 // Draws a stack upward from (0,0) = bottom centre. k = px per metre. Returns pixel height.
 // Drawn like a real launcher rather than a pile of parts: runs of tanks become one continuous stage body,
@@ -833,7 +835,7 @@ export function drawRocket(ctx, parts, k, opts = {}) {
   const firstDec = ids.findIndex(id => PARTS[id].decoupler);
   for (let i = n - 1; i >= 0; i--) {
     if (fr >= 0 && i <= fr) {
-      const hM = ids.slice(0, fr + 1).reduce((h, id) => h + PARTS[id].h, 0) + 0.5;
+      const hM = ids.slice(0, fr + 1).reduce((h, id) => h + ph(id), 0) + 0.5;
       const w = Math.max(...ids.slice(0, fr + 1).map(id => PARTS[id].w)) * 1.14 * k;
       drawFairing(ctx, w, hM * k, y);
       y -= hM * k;
@@ -843,7 +845,7 @@ export function drawRocket(ctx, parts, k, opts = {}) {
     if (d.cat === 'tank') {
       // swallow the whole run of tanks of this width into one body
       let j = i, hM = 0;
-      while (j >= 0 && PARTS[ids[j]].cat === 'tank' && PARTS[ids[j]].w === d.w && !(fr >= 0 && j <= fr)) { hM += PARTS[ids[j]].h; j--; }
+      while (j >= 0 && PARTS[ids[j]].cat === 'tank' && PARTS[ids[j]].w === d.w && !(fr >= 0 && j <= fr)) { hM += ph(ids[j]); j--; }
       const h = hM * k, top = y - h;
       const booster = firstDec >= 0 && i > firstDec;               // below the first separator: the first stage
       stageBody(ctx, w, top, h, k, { livery: booster, soot: booster && opts.soot ? opts.soot : 0 });
@@ -855,7 +857,7 @@ export function drawRocket(ctx, parts, k, opts = {}) {
       y = top; i = j + 1;
       continue;
     }
-    const h = d.h * k, top = y - h;
+    const h = ph(id) * k, top = y - h;
     ctx.save();
     switch (d.cat) {
       case 'engine': {
@@ -1147,6 +1149,29 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     if (isActive && Math.hypot(sx - bx, sy - by) > 28) label(ctx, v.name, sx, sy + (v.kind === 'ship' ? -16 : 16), 'rgba(236,231,220,0.9)');
   }  ctx.globalAlpha = 1;
 }
+// In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
+// when it passes through the planet's shadow (its windows and lights still read).
+let litCv = null;
+function litVessel(ctx, v, UT, hits, dpr) {
+  const W = Math.round(T.W * dpr), H = Math.round(T.H * dpr);
+  if (!litCv || litCv.width !== W || litCv.height !== H) { litCv = document.createElement('canvas'); litCv.width = W; litCv.height = H; }
+  const g = litCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawVessel(g, v, UT, true, false, hits);
+  const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), [qx, qy] = w2s(0, 0);
+  let ux = qx - sx, uy = qy - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  const R = Math.max(40, Math.min(Math.max(T.W, T.H), vesselSize(v) * T.scale * (v.kind === 'ship' ? 1 : 1.3)));
+  g.globalCompositeOperation = 'source-atop';
+  const lg = g.createLinearGradient(sx + ux * R, sy + uy * R, sx - ux * R, sy - uy * R);
+  lg.addColorStop(0, 'rgba(255,246,230,0.08)'); lg.addColorStop(0.45, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(4,6,14,0.5)');
+  g.fillStyle = lg; g.fillRect(0, 0, T.W, T.H);
+  // in the planet's shadow?
+  const b = BODIES[v.body], bp = O.bodyAbs(v.body, UT), rx = a.x - bp.x, ry = a.y - bp.y, sl = Math.hypot(bp.x, bp.y) || 1;
+  const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
+  const shade = along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
+  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${0.55 * shade})`; g.fillRect(0, 0, T.W, T.H); }
+  g.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(litCv, 0, 0); ctx.restore();
+}
 let mapGlyphs = [];
 function mapGlyph(ctx, v, x, y, on) {
   const near = !on && mapGlyphs.find(g => Math.hypot(g.x - x, g.y - y) < 9);
@@ -1286,7 +1311,10 @@ export function drawScene(ctx, W, H, dpr, sc) {
   mapGlyphs = [];
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
   if (mapMode) drawGlyphCounts(ctx);
-  if (active) drawVessel(ctx, active, UT, true, mapMode, hits);
+  if (active) {
+    const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
+    if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
+  }
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
   drawSmoke(ctx, UT, active, mapMode, sky, true);
   drawSparks(ctx, UT, active, mapMode);
@@ -1353,7 +1381,7 @@ export function addFairing(v, UT) {
   if (v.mode !== 'flight') return;
   const s = V.vState(v, UT), ids = v.parts.map(p => p.id), fr = fairingRange(ids);
   if (fr < 0) return;
-  const hF = ids.slice(0, fr + 1).reduce((h, id) => h + PARTS[id].h, 0) + 0.5, below = partsHeight(v.parts) - hF + 0.5 - (v.comH || 0);
+  const hF = ids.slice(0, fr + 1).reduce((h, id) => h + ph(id), 0) + 0.5, below = partsHeight(v.parts) - hF + 0.5 - (v.comH || 0);
   const ux = Math.cos(v.heading), uy = Math.sin(v.heading), rx = -uy, ry = ux;
   for (const side of [-1, 1]) {
     debris.push({ kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
@@ -1889,12 +1917,12 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       ctx.fillStyle = '#4a535f'; ctx.fillRect(-58, -th - 3, 40, 3); ctx.fillRect(-46, -th - 14, 2, 11);
       ctx.strokeStyle = '#4a535f'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-45, -th - 14); ctx.lineTo(-20, -th - 3); ctx.moveTo(-45, -th - 14); ctx.lineTo(-58, -th - 3); ctx.stroke();
       beacon(ctx, -45, -th - 17, t);
-      const armR = rocket && rocket.length ? 1 : 0.35;
+      const armR = rocket && rocket.length && !ghost ? 1 : 0.35;
       for (const f of [0.38, 0.66, 0.9]) { ctx.fillStyle = f > 0.8 ? '#cfcbc3' : '#4a535f'; ctx.fillRect(-36, -th * f, 30 * armR, f > 0.8 ? 3 : 2); }
       // lightning masts
       ctx.fillStyle = '#2c333d'; ctx.fillRect(48, -th - 20, 2, th + 11); ctx.fillRect(-70, -th - 10, 2, th + 1);
       beacon(ctx, 49, -th - 22, t, 1.7);
-      if (rocket && rocket.length) {
+      if (rocket && rocket.length && !ghost) {
         const hM = partsHeight(rocket), k = Math.min(9, (th + 10) / hM);
         ctx.save(); ctx.translate(0, -13); ctx.globalAlpha = ghost ? 0.3 : 1;
         drawRocket(ctx, rocket, k, { fairing: !ghost && rocket.some(p => PARTS[p.id || p].payload) });
@@ -2323,6 +2351,13 @@ function colonyLayer(ctx, L, k, t, pop, world, night) {
 }
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
+  // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
+  { const x0 = (L.left - 700) * k, x1 = (L.right + 700) * k, H = (world === 'rubra' ? 420 : 90) * k;
+    const sg = ctx.createLinearGradient(0, 0, 0, -H);
+    if (world === 'rubra') { sg.addColorStop(0, 'rgba(206,140,98,0.62)'); sg.addColorStop(0.25, 'rgba(150,92,66,0.38)'); sg.addColorStop(0.7, 'rgba(70,40,34,0.12)'); sg.addColorStop(1, 'rgba(40,24,22,0)'); }
+    else if (world === 'ignis') { sg.addColorStop(0, 'rgba(255,214,170,0.10)'); sg.addColorStop(1, 'rgba(255,214,170,0)'); }
+    else { sg.addColorStop(0, 'rgba(200,204,214,0.07)'); sg.addColorStop(1, 'rgba(200,204,214,0)'); }
+    ctx.fillStyle = sg; ctx.fillRect(x0, -H, x1 - x0, H); }
   if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
   A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
   // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil

@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -33,7 +33,11 @@ export const PARTS = {
   sat2:    { name: 'Science Satellite', cat: 'payload', mass: 0.8, cost: 30, w: 1.25, h: 1.3, payload: 'sat', sci: 3, tech: 'science', desc: '3x the science of a survey satellite.' },
   stcore:  { name: 'Station Core', cat: 'payload', mass: 2.0, cost: 50, w: 1.25, h: 2.4, payload: 'station', tech: 'orbital', desc: 'Deploy in orbit to found a space station. Modules dock to it.' },
   comm1:   { name: 'Comm Satellite', cat: 'payload', mass: 0.5, cost: 25, w: 1.25, h: 1.1, payload: 'sat', sci: 0, comm: true, desc: 'Relays data for the base: +4% to all base production.' },
-  outpost: { name: 'Lunar Outpost', cat: 'payload', mass: 3.0, cost: 150, w: 1.25, h: 2.8, payload: 'module', mod: 'outpost', desc: 'Lands on Selene and mines metal and ice.' },
+  outpost: { name: 'Lunar Base Hub', cat: 'payload', mass: 3.0, cost: 150, w: 1.25, h: 2.8, payload: 'module', mod: 'hub', desc: 'Lands on Selene and founds your base there. Everything else plugs into it.' },
+  lmine:   { name: 'Regolith Mine', cat: 'payload', mass: 2.6, cost: 120, w: 1.25, h: 2.6, payload: 'module', mod: 'mine', desc: 'Joins the Selene base: digs metal out of the regolith.' },
+  lhab:    { name: 'Lunar Habitat', cat: 'payload', mass: 2.4, cost: 110, w: 1.25, h: 2.5, payload: 'module', mod: 'hab', desc: 'Joins the Selene base: crews boost everything the base makes by 15%.' },
+  lice:    { name: 'Ice Extractor', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'ice', desc: 'Joins the Selene base: mines polar ice into rocket fuel.' },
+  llab:    { name: 'Lunar Lab', cat: 'payload', mass: 2.2, cost: 160, w: 1.25, h: 2.4, payload: 'module', mod: 'lab', desc: 'Joins the Selene base: low-gravity science around the clock.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
   mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 60, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20, tech: 'depots', desc: 'Dock to a station: stores 20 t of fuel for refuelling ships.' },
@@ -85,9 +89,13 @@ export const PAYLOADS = {
   stcore:  { dests: ['leo'], tech: 'orbital', max: 1 },
   mlab:    { dests: ['station'], tech: 'orbital', grow: 1.45 },
   mhab:    { dests: ['station'], tech: 'orbital', grow: 1.6 },
-  outpost: { dests: ['selene_surface'], tech: 'lunar', grow: 1.55 },
+  outpost: { dests: ['selene_surface'], tech: 'lunar', max: 1 },
+  lmine:   { dests: ['selene_surface'], tech: 'lunar', grow: 1.75, base: true },
+  lhab:    { dests: ['selene_surface'], tech: 'lunarhab', grow: 1.85, base: true },
+  lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
+  llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost', 'lmine', 'lhab', 'lice', 'llab'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -163,6 +171,10 @@ export const TECH = [
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 2000, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
   { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
+  { id: 'lunarhab', g: 'program', name: 'Lunar Habitation', cost: 12000, req: ['lunar'], needBase: true, unlocks: 'Habitat modules for the Selene base: +15% base output each.' },
+  { id: 'lunarice', g: 'program', name: 'Polar Ice Mining', cost: 18000, req: ['lunar'], needBase: true, unlocks: 'Ice Extractor modules: the Selene base makes rocket fuel.' },
+  { id: 'lunarlab', g: 'program', name: 'Lunar Science', cost: 30000, req: ['lunarhab'], needBase: true, unlocks: 'Lunar Lab modules: science from the Selene base.' },
+  { id: 'regolith', g: 'upgrade', name: 'Regolith Processing', cost: 60000, req: ['lunarice'], needBase: true, fx: { lunar: 0.4 }, unlocks: '+40% from everything at the Selene base.' },
   { id: 'drills2', g: 'upgrade', name: 'Deep Core Drilling', cost: 15000, req: ['drills1', 'lunar'], fx: { metal: 0.5 }, unlocks: '+50% metal from mines and outposts.' },
   { id: 'refine2', g: 'upgrade', name: 'Catalytic Cracking', cost: 30000, req: ['refine1'], fx: { fuel: 0.5 }, unlocks: '+50% fuel.' },
   { id: 'store2',  g: 'upgrade', name: 'Orbital Warehousing', cost: 40000, req: ['store1', 'orbital'], fx: { store: 2 }, unlocks: 'Triples storage.' },
@@ -175,7 +187,9 @@ export const TECH = [
 // ---------------------------------------------------------------- space income
 export const SAT_SCI = 0.01;                       // per second, x payload sci x body multiplier
 export const STATION_SCI = { core: 0.01, lab: 0.05 };
-export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // per second per outpost
+export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
+// the Selene base: per second, per module (each extra module of a kind adds a bit less)
+export const LUNAR = { hub: { metal: 0.6, fuel: 0.02 }, mine: { metal: 1.3 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, hab: 0.15, falloff: 0.82 };
 export const COMM_BONUS = 0.04, COMM_MAX = 10;
 export const SAT_FALLOFF = 0.7;                   // each extra satellite at the same world earns 70% of the previous
 export const LAB_FALLOFF = 0.85;                   // same for station labs

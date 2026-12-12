@@ -19,6 +19,7 @@ St.recalc();
 
 V.hooks.toast = m => UI.toast(m);
 V.hooks.sound = n => sfx[n] && sfx[n]();
+V.hooks.station = body => St.stations(body)[0];
 V.hooks.event = (e, v, x) => {
   const S = G.S, isActive = v.id === S.active;
   if (e === 'crash') {
@@ -38,7 +39,7 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
-  else if (e === 'mreentry') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
+  else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
   else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); UI.stageReturned(v, x); }
   else if (e === 'meco') {
     if (isActive) { UI.toast(`Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
@@ -199,7 +200,7 @@ function updateCamera(dt) {
     const edge = B.atm ? B.atm.h : 30e3;
     // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
     const inAir = v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && alt < edge * 0.55));
-    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? 2.4 : v.kind === 'station' ? 1.15 : 2), 12);
+    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 1.15 : v.kind === 'outpost' ? 1.1 : 2), 12);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     const lift = v.kind === 'ship' && v.mode === 'landed' ? Math.min(size * 0.5, hv * 0.3) : v.kind === 'outpost' ? size * 0.6 : 0;
@@ -250,7 +251,10 @@ function nextEvent() {
 function autoRate() {
   const v = St.active();
   let cap = 1e5;
-  for (const x of [v, ...controlled()]) if (x && x.mission) cap = Math.min(cap, x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : 600);
+  for (const x of [v, ...controlled()]) if (x && x.mission) {
+    const far = V.altitude(x, G.S.ut) > BODIES[x.body].R * 4;      // cruising between worlds can go faster than orbiting close in
+    cap = Math.min(cap, x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : 600);
+  }
   return cap;
 }
 // AUTO time warp: pick the speed from what the flight is doing
@@ -268,7 +272,8 @@ function autoWarp() {
   const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;
   const alt = V.altitude(v, S.ut);
   let w;
-  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || v.landing) w = 0;
+  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady) w = 0;
+  else if (v.landing) w = alt > 400 ? 2 : 0;
   else if (v.mode === 'flight') {
     if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : 3;
     else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
@@ -297,7 +302,8 @@ function simulate(realDt) {
     for (let i = 0; i < n; i++) {
       for (const x of powered) if (St.byId(x.id) && isPowered(x)) V.physStep(x, h, S.ut);
       S.ut += h;
-      if (i % 5 === 4) for (const x of ships) if (St.byId(x.id) && x.mode !== 'rails') V.control(x, S.ut, h * 5);
+      // controls run every few substeps; precise burns (and landings) every substep
+      for (const x of ships) if (St.byId(x.id) && x.mode !== 'rails' && (i % 5 === 4 || (x.auto === 'node' && x.burning) || x.landing)) V.control(x, S.ut, i % 5 === 4 ? h * 5 : h);
       if (!powered.some(x => St.byId(x.id) && isPowered(x))) { S.ut += h * (n - i - 1); break; }
     }
   } else {
@@ -449,14 +455,14 @@ function frame(now) {
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
-      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: Rn.siteSun(G.S.ut), scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
   } else if (App.tab === 'flight') {
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
-      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, selModule: App.selModule,
+      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt,
     });
   }

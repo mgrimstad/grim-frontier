@@ -94,7 +94,7 @@ function texFor(id) {
   const spot = [0.42, -0.18];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = (x - c) / c, v = (y - c) / c, rr = Math.hypot(u, v), i = (y * N + x) * 4;
-    if (rr > 1.01) { d[i + 3] = 0; continue; }
+    if (rr > 1.06) { d[i + 3] = 0; continue; }
     let col;
     const n = nz(u * 3 + 10, v * 3 + 10), m = nz2(u * 7, v * 7, 4);
     if (id === 'terra') {
@@ -114,7 +114,7 @@ function texFor(id) {
       if (cd) {
         const cl = nz2(u * 4 + 50 + Math.sin(v * 3) * 0.6, v * 4 - 20, 5);
         const a = smooth(0.5, 0.75, cl) * 235;
-        cd[i] = 250; cd[i + 1] = 252; cd[i + 2] = 255; cd[i + 3] = rr < 0.98 ? a : 0;
+        cd[i] = 250; cd[i + 1] = 252; cd[i + 2] = 255; cd[i + 3] = a;
       }
     } else if (id === 'selene' || id === 'ignis') {
       const base = id === 'selene' ? [150, 150, 152] : [104, 92, 80];
@@ -151,8 +151,8 @@ function texFor(id) {
       if (sd < 1) col = mixC(col, [190, 92, 64], (1 - sd) * 0.9);
     } else col = [128, 128, 128];
     // limb darkening (a sphere seen from above)
-    const limb = 1 - 0.38 * Math.pow(rr, 3);
-    d[i] = col[0] * limb; d[i + 1] = col[1] * limb; d[i + 2] = col[2] * limb; d[i + 3] = rr > 1 ? (1.01 - rr) * 25500 : 255;
+    const limb = 1 - 0.38 * Math.pow(Math.min(1, rr), 3);
+    d[i] = col[0] * limb; d[i + 1] = col[1] * limb; d[i + 2] = col[2] * limb; d[i + 3] = 255;      // the disc edge comes from the clip
   }
   g.putImageData(img, 0, 0);
   const out = { cv, N };
@@ -310,7 +310,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.fill();
   } else {
     const tex = texFor(id), ra = O.rotAngle(id, UT), half = tex.N / 2;
-    ctx.save();
+    ctx.save(); ctx.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
     ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip();
     const place = (img, extra = 0) => {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(T.rot + ra + extra + Math.PI); ctx.scale(rpx / half, -rpx / half);
@@ -433,17 +433,23 @@ function siteCols(sky) {
   return { day, dark: rgba(mixC([16, 18, 22], [74, 78, 86], day), 1), mid: rgba(mixC([30, 33, 38], [128, 132, 138], day), 1),
            lite: rgba(mixC([52, 56, 62], [196, 198, 200], day), 1), conc: mixC([40, 42, 46], [170, 168, 162], day) };
 }
+let siteBase = null;
 function drawLaunchSite(ctx, UT, sky) {
   if (!siteFrame(ctx, UT)) return;
   const C = siteCols(sky);
-  // far buildings on the low ground
-  ctx.fillStyle = C.dark; ctx.fillRect(130, -58, 64, 70); ctx.fillStyle = C.lite; ctx.fillRect(130, -58, 64, 1.2);
-  ctx.fillStyle = C.mid; ctx.fillRect(146, -46, 30, 58);
-  ctx.fillStyle = C.dark; ctx.fillRect(-210, -6, 60, 18); ctx.fillRect(-140, 2, 30, 10);
-  if (C.day < 0.6) { ctx.fillStyle = 'rgba(255,205,130,0.85)'; for (let i = 0; i < 6; i++) ctx.fillRect(-206 + i * 9, 0, 4, 2); }
+  // the rest of your space center, on the low ground beside the pad: the same buildings as on the Base tab
+  if (siteBase) {
+    const u = 0.55, list = [{ b: 'hangar', l: siteBase.hangar }, { b: 'obs', l: siteBase.obs }, ...siteBase.plots];
+    list.forEach((p2, i) => {
+      if (!p2) return;
+      ctx.save(); ctx.translate(95 + i * 80, 12); ctx.scale(u, u);
+      drawBuilding(ctx, p2.b, p2.l, performance.now() / 1000, 1, null, true, siteBase.survey);
+      ctx.restore();
+    });
+  }
   // water tower that feeds the deluge system
-  ctx.fillStyle = C.mid; ctx.fillRect(88, -26, 1.2, 38); ctx.fillRect(98, -26, 1.2, 38);
-  ctx.fillStyle = C.lite; ctx.beginPath(); ctx.ellipse(93.6, -30, 8, 6, 0, 0, O.TAU); ctx.fill();
+  ctx.fillStyle = C.mid; ctx.fillRect(-84, -26, 1.2, 38); ctx.fillRect(-74, -26, 1.2, 38);
+  ctx.fillStyle = C.lite; ctx.beginPath(); ctx.ellipse(-78.4, -30, 8, 6, 0, 0, O.TAU); ctx.fill();
   // fixed service tower with swing arms and crane
   const th = 52;
   ctx.strokeStyle = C.lite; ctx.lineWidth = 0.45;
@@ -697,29 +703,25 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const kk = rocketK(v, isActive, mapMode);
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(v.heading));
       const P = V.pressure(v.body, V.altitude(v, UT));
-      const burning = v.thrusting || (v.mode === 'flight' && v.throttle > 0 && V.activeStage(v, P).fuel > 0) || v.landing;
+      const burning = (v.mode === 'flight' || v.mode === 'landed') && (v.thrusting || v.landing);
       const ramp = v.mode === 'landed' && v.holdUntil ? Math.max(0.25, Math.min(1, (UT - (v.holdUntil - 2.8)) / 1.6)) : 1;
-      // a vapour cone around max-q
-      if (v.mode === 'flight' && (v.q || 0) > 14000 && v.thrusting && v.mission && v.mission.step === 'ascent') {
-        const sp = V.surfaceSpeed(v, UT);
-        if (sp > 260 && sp < 480) {
-          const a2 = Math.min(0.35, ((v.q - 14000) / 20000)) * (1 - Math.abs(sp - 340) / 140);
-          if (a2 > 0) { const w = 3.2 * kk, yy = -hM * kk * 0.55; ctx.fillStyle = `rgba(235,240,248,${a2})`; ctx.beginPath(); ctx.moveTo(-w * 0.35, yy - w * 0.4); ctx.quadraticCurveTo(-w, yy + w * 0.5, -w * 0.9, yy + w * 1.1); ctx.lineTo(w * 0.9, yy + w * 1.1); ctx.quadraticCurveTo(w, yy + w * 0.5, w * 0.35, yy - w * 0.4); ctx.closePath(); ctx.fill(); }
-        }
-      }
       if (v.mode !== 'landed') ctx.translate(0, (v.comH || 0) * kk);     // the position is the centre of mass
       drawRocket(ctx, v.parts, kk, { throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM });
       ctx.restore();
-    } else icon(ctx, sx, sy, screenAngle(v.heading), isActive ? '#ffffff' : '#8b9099', v.throttle > 0 && v.mode === 'flight');
+    } else {
+      // on the map the arrow shows where the craft is going (its heading only while the engine burns)
+      const st = V.vState(v, UT), fire = v.mode === 'flight' && v.thrusting;
+      icon(ctx, sx, sy, screenAngle(fire ? v.heading : Math.atan2(st.vy, st.vx)), isActive ? '#ffffff' : '#8b9099', fire);
+    }
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
     if (v.kind === 'outpost') {
       const anc = baseAnchor(v, sc_vessels);
       if (anc === v) {      // other outposts are part of the same base
-        const n = sc_vessels.filter(x => x.kind === 'outpost' && x.body === v.body).length;
-        const ang = O.rotAngle(v.body, UT) + v.surf;
-        ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
-        if (k * 60 > 24) drawLunarBase(ctx, n, k, t);
+        const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
+        const ang = O.rotAngle(v.body, UT) + v.surf, sa = screenAngle(ang);
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
+        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa); }
         else { const s = 4 + Math.min(4, n); const g = ctx.createLinearGradient(-s, 0, s, 0); g.addColorStop(0, '#8d9198'); g.addColorStop(0.4, '#f2f3f5'); g.addColorStop(1, '#7a7e85'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#6ee7b7'; ctx.fillRect(-1, -s - 3, 2, 3); }
         ctx.restore();
       }
@@ -858,7 +860,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     }
     if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: true });
   }
-  sc_vessels = vessels; sc_sel = sc.selModule;
+  sc_vessels = vessels; sc_sel = sc.selModule; siteBase = sc.base || null;
   updateSmoke(active, UT, sc.realDt || 0, sky);
   drawSmoke(ctx, UT, active, mapMode, sky, false);
   drawDebris(ctx, UT, active, mapMode);
@@ -1112,20 +1114,31 @@ export let baseK = 1;                       // scale of the base scene (bigger o
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
 const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage' };
 let baseBg = null, baseBgKey = '';
-function baseBackdrop(W, gy, dpr) {
-  const key = `${W}|${gy}|${dpr}`;
+// the sun as seen from the launch site right now (the base and the flight view share one clock)
+export function siteSun(UT) {
+  const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), a = LAUNCH_SITE + O.rotAngle(HOME, UT);
+  const e = sunElev(HOME, p.x + b.R * Math.cos(a), p.y + b.R * Math.sin(a), UT);
+  return { elev: e, day: smooth(-0.22, 0.18, e), dusk: Math.max(0, 1 - Math.abs(e) / 0.3) };
+}
+function baseBackdrop(W, gy, dpr, sun) {
+  const qd = Math.round(sun.day * 16), qk = Math.round(sun.dusk * 16);
+  const key = `${W}|${gy}|${dpr}|${qd}|${qk}`;
   if (baseBgKey === key) return baseBg;
   baseBgKey = key;
+  const day = qd / 16, dusk = qk / 16;
   baseBg = document.createElement('canvas'); baseBg.width = W * dpr; baseBg.height = gy * dpr;
   const g = baseBg.getContext('2d'); g.scale(dpr, dpr);
+  const N = [[5, 7, 11], [11, 17, 26], [26, 36, 51], [42, 47, 60]], D = [[42, 93, 156], [79, 134, 196], [143, 184, 224], [195, 214, 230]];
   const sky = g.createLinearGradient(0, 0, 0, gy);
-  sky.addColorStop(0, '#05070b'); sky.addColorStop(0.45, '#0b111a'); sky.addColorStop(0.8, '#1a2433'); sky.addColorStop(1, '#3a3a44');
+  [0, 0.45, 0.8, 1].forEach((st, i) => sky.addColorStop(st, rgba(mixC(N[i], D[i], day), 1)));
   g.fillStyle = sky; g.fillRect(0, 0, W, gy);
-  const glow = g.createRadialGradient(W * 0.2, gy, 0, W * 0.2, gy, W * 0.9);
-  glow.addColorStop(0, 'rgba(230,140,90,0.28)'); glow.addColorStop(0.4, 'rgba(160,90,90,0.08)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = glow; g.fillRect(0, 0, W, gy);
-  const r = mulberry(9);
-  for (let i = 0; i < 90; i++) { const y = r() * gy * 0.7; g.fillStyle = `rgba(255,255,255,${(0.08 + r() * 0.4) * (1 - y / (gy * 0.7))})`; g.fillRect(r() * W, y, r() < 0.9 ? 1 : 1.5, r() < 0.9 ? 1 : 1.5); }
+  if (dusk > 0) {
+    const glow = g.createRadialGradient(W * 0.2, gy, 0, W * 0.2, gy, W * 0.95);
+    glow.addColorStop(0, `rgba(240,140,80,${0.45 * dusk})`); glow.addColorStop(0.4, `rgba(180,90,90,${0.14 * dusk})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, W, gy);
+  }
+  const r = mulberry(9), sa = 1 - day;
+  if (sa > 0.02) for (let i = 0; i < 90; i++) { const y = r() * gy * 0.7; g.fillStyle = `rgba(255,255,255,${sa * (0.08 + r() * 0.4) * (1 - y / (gy * 0.7))})`; g.fillRect(r() * W, y, r() < 0.9 ? 1 : 1.5, r() < 0.9 ? 1 : 1.5); }
   return baseBg;
 }
 export function drawBase(ctx, W, H, o) {
@@ -1134,13 +1147,17 @@ export function drawBase(ctx, W, H, o) {
   baseK = Math.max(1, Math.min(1.7, H / 330));
   const K = baseK, SW = BASE_SLOT_W * K;
   const gy = Math.round(H * 0.74);
-  ctx.drawImage(baseBackdrop(W, gy, dpr || 1), 0, 0, W, gy);
+  const sun = o.sun || { day: 0, dusk: 1 };
+  baseDay = sun.day;
+  ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun), 0, 0, W, gy);
   // Selene, low in the sky
   const mx = W * 0.8 - scroll * 0.02, my = H * 0.14;
   const mg = ctx.createRadialGradient(mx, my, 0, mx, my, 40); mg.addColorStop(0, 'rgba(230,226,215,0.16)'); mg.addColorStop(1, 'rgba(230,226,215,0)');
+  ctx.globalAlpha = Math.max(0.25, 1 - sun.day * 0.75);
   ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 40, 0, O.TAU); ctx.fill();
   ctx.fillStyle = '#e6e2d6'; ctx.beginPath(); ctx.arc(mx, my, 10, 0, O.TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(8,11,17,0.92)'; ctx.beginPath(); ctx.arc(mx + 4.5, my - 2, 9.5, 0, O.TAU); ctx.fill();
+  ctx.fillStyle = rgba(mixC([8, 11, 17], [79, 134, 196], sun.day), 0.92); ctx.beginPath(); ctx.arc(mx + 4.5, my - 2, 9.5, 0, O.TAU); ctx.fill();
+  ctx.globalAlpha = 1;
   const ridge = (par, top, bot, amp, base, seed, snow) => {
     const g = ctx.createLinearGradient(0, gy - base - amp * 1.4, 0, gy);
     g.addColorStop(0, top); g.addColorStop(1, bot);
@@ -1161,11 +1178,12 @@ export function drawBase(ctx, W, H, o) {
     const x = -20 + f * (W + 40), y = gy * (0.12 + hash(i * 11) * 0.4) - Math.sin(f * Math.PI) * 18;
     ctx.fillStyle = `rgba(255,255,255,${0.55 * Math.sin(f * Math.PI)})`; ctx.fillRect(x, y, 1.5, 1.5);
   }
-  ridge(0.12, '#1c2431', '#141a23', 34, 78, 1, true);
-  ridge(0.3, '#121820', '#0e1218', 20, 34, 3, false);
+  const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
+  ridge(0.12, dc([28, 36, 49], [96, 116, 140]), dc([20, 26, 35], [74, 92, 112]), 34, 78, 1, true);
+  ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
   // ground with a faint reflection of the sky glow
   const gg = ctx.createLinearGradient(0, gy, 0, H);
-  gg.addColorStop(0, '#12151a'); gg.addColorStop(0.2, '#0b0d10'); gg.addColorStop(1, '#07080a');
+  gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36]));
   ctx.fillStyle = gg; ctx.fillRect(0, gy, W, H - gy);
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
   // service road with small lights
@@ -1181,7 +1199,7 @@ export function drawBase(ctx, W, H, o) {
     ctx.fillStyle = '#1a1f27'; ctx.fillRect(x, top, 1.5 * K, base - top);
     ctx.fillRect(x - 6 * K, top, 9 * K, 2 * K);
     const lg = ctx.createRadialGradient(x - 4 * K, top + 3 * K, 0, x - 4 * K, top + 3 * K, 60 * K);
-    lg.addColorStop(0, 'rgba(255,205,140,0.22)'); lg.addColorStop(1, 'rgba(255,205,140,0)');
+    lg.addColorStop(0, `rgba(255,205,140,${0.22 * (1 - baseDay)})`); lg.addColorStop(1, 'rgba(255,205,140,0)');
     ctx.fillStyle = lg; ctx.fillRect(x - 64 * K, top - 56 * K, 120 * K, 120 * K);
     ctx.fillStyle = '#ffd9a0'; ctx.fillRect(x - 5 * K, top + 2 * K, 3 * K, 1.2 * K);
   }
@@ -1261,7 +1279,7 @@ export function drawBase(ctx, W, H, o) {
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(Math.max(rx0 - 2, v0), ry - 5, Math.min(vw, rx1 - rx0), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
-let baseScrap = 0;
+let baseScrap = 0, baseDay = 0;
 // ---- building models (units: px at baseK = 1, ground at y = 0, light from the low sun on the left)
 const COL = { body: '#20262f', face: '#29303a', edge: '#4a5563', rim: 'rgba(255,196,150,0.35)', dark: '#14181e', glass: '#f2c27a', metal: '#8f98a4' };
 // a box with a lit left edge and a darker right side for a little depth
@@ -1303,6 +1321,30 @@ function silo(ctx, x, y, w, h) {
   ctx.fillStyle = g; ctx.fillRect(x, y - h, w, h);
   ctx.beginPath(); ctx.ellipse(x + w / 2, y - h, w / 2, w * 0.28, 0, Math.PI, 0); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let yy = h * 0.25; yy < h; yy += h * 0.25) ctx.fillRect(x, y - yy, w, 1);
+}
+// a gas flare: a wind-bent teardrop flame with a hot core, flicker, glow and a wisp of heat haze
+function flare(ctx, x, y, t, s) {
+  const f = 1 + Math.sin(t * 9.3) * 0.12 + Math.sin(t * 23.7) * 0.07 + Math.sin(t * 41) * 0.04;
+  const lean = Math.sin(t * 0.7) * 2.5 + 3, h = 15 * s * f, w = 3.8 * s;
+  const gl = ctx.createRadialGradient(x, y - h * 0.4, 0, x, y - h * 0.4, 26 * s);
+  gl.addColorStop(0, 'rgba(255,170,90,0.42)'); gl.addColorStop(1, 'rgba(255,110,50,0)');
+  ctx.fillStyle = gl; ctx.fillRect(x - 28 * s, y - h * 0.4 - 28 * s, 56 * s, 56 * s);
+  const tongue = (W, H, col) => {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - W, y);
+    ctx.bezierCurveTo(x - W * 1.1, y - H * 0.45, x + lean * 0.4 - W * 0.4, y - H * 0.8, x + lean, y - H);
+    ctx.bezierCurveTo(x + lean * 0.5 + W * 0.5, y - H * 0.7, x + W * 1.1, y - H * 0.4, x + W, y); ctx.closePath(); ctx.fill();
+  };
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  tongue(w, h, 'rgba(255,110,40,0.55)');
+  tongue(w * 0.7, h * 0.72, 'rgba(255,170,70,0.75)');
+  tongue(w * 0.38, h * 0.42, 'rgba(255,240,200,0.95)');
+  ctx.restore();
+  // heat haze / smoke above
+  for (let i = 0; i < 3; i++) {
+    const ph = ((t * 0.35 + i / 3) % 1);
+    ctx.fillStyle = `rgba(120,120,130,${0.12 * (1 - ph)})`;
+    ctx.beginPath(); ctx.arc(x + lean + ph * 10, y - h - 4 - ph * 26, 3 + ph * 7, 0, O.TAU); ctx.fill();
+  }
 }
 function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   const lv = Math.min(L, 10);
@@ -1401,27 +1443,33 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       }
       // flare stack
       ctx.fillStyle = '#3c4552'; ctx.fillRect(44, -82, 4, 82);
-      if (eff > 0) {
-        const f = 1 + Math.sin(t * 9) * 0.15 + Math.sin(t * 23) * 0.08;
-        const g = ctx.createRadialGradient(46, -88, 0, 46, -88, 16); g.addColorStop(0, 'rgba(255,190,120,0.5)'); g.addColorStop(1, 'rgba(255,120,60,0)');
-        ctx.fillStyle = g; ctx.fillRect(30, -104, 32, 32);
-        ctx.fillStyle = 'rgba(255,214,150,0.9)'; ctx.beginPath(); ctx.ellipse(46, -88, 2.2, 5.5 * f, 0, 0, O.TAU); ctx.fill();
-      }
+      ctx.fillStyle = '#5a6370'; ctx.fillRect(42.5, -84, 7, 3);
+      if (eff > 0) flare(ctx, 46, -84, t, 0.7 + 0.3 * Math.min(1, eff));
       break;
     }
     case 'solar': {
-      const n = Math.min(8, 2 + lv);
-      for (let i = 0; i < n; i++) {
-        const x = -58 + (i % 4) * 30, y = -6 - Math.floor(i / 4) * 24;
-        ctx.fillStyle = '#2c333d'; ctx.fillRect(x + 12, y - 2, 2, 8);
-        ctx.save(); ctx.translate(x + 13, y - 2); ctx.transform(1, 0, -0.45, 1, 0, 0);
-        const g = ctx.createLinearGradient(0, -14, 0, 0); g.addColorStop(0, '#2b3e66'); g.addColorStop(0.5, '#14213d'); g.addColorStop(1, '#0d1528');
-        ctx.fillStyle = g; ctx.fillRect(-14, -14, 28, 14);
-        ctx.strokeStyle = 'rgba(160,190,240,0.18)'; ctx.lineWidth = 0.6;
-        ctx.beginPath(); for (let k = -14; k <= 14; k += 7) { ctx.moveTo(k, -14); ctx.lineTo(k, 0); } ctx.moveTo(-14, -7); ctx.lineTo(14, -7); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,200,160,0.25)'; ctx.fillRect(-14, -14, 28, 1);
-        ctx.restore();
-      }
+      // rows of tilted panels: a back row (smaller, darker) and a front row; more and bigger panels with levels
+      const n = Math.min(8, 2 + lv), sz = 1 + Math.min(0.35, lv * 0.03);
+      const rows = [[], []];
+      for (let i = 0; i < n; i++) rows[i < 4 ? 1 : 0].push(i);
+      rows.forEach((row, ri) => {
+        const back = ri === 0, sc = back ? 0.78 : 1, y = back ? -16 : -2, x0 = back ? -46 : -58;
+        row.forEach((i, j) => {
+          const x = x0 + j * (back ? 26 : 30);
+          ctx.save(); ctx.translate(x + 13, y); ctx.scale(sc * sz, sc * sz);
+          ctx.fillStyle = '#2c333d'; ctx.fillRect(-1, -6, 2, 8);
+          ctx.translate(0, -6); ctx.transform(1, 0, -0.55, 1, 0, 0);
+          const g = ctx.createLinearGradient(0, -12, 0, 0);
+          g.addColorStop(0, back ? '#24345a' : '#2f4778'); g.addColorStop(0.5, back ? '#111b33' : '#16243f'); g.addColorStop(1, '#0b1222');
+          ctx.fillStyle = g; ctx.fillRect(-14, -12, 28, 12);
+          ctx.strokeStyle = 'rgba(160,190,240,0.16)'; ctx.lineWidth = 0.6;
+          ctx.beginPath(); for (let k = -14; k <= 14; k += 7) { ctx.moveTo(k, -12); ctx.lineTo(k, 0); } ctx.moveTo(-14, -6); ctx.lineTo(14, -6); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,200,160,0.22)'; ctx.fillRect(-14, -12, 28, 0.8);
+          ctx.restore();
+        });
+      });
+      // inverter hut and cable run
+      block(ctx, 46, 0, 12, 9, COL.face, 3); ctx.fillStyle = '#6ee7b7'; ctx.globalAlpha = 0.6; ctx.fillRect(49, -6, 1.5, 1.5); ctx.globalAlpha = 1;
       break;
     }
     case 'lab': {
@@ -1502,7 +1550,7 @@ export function vesselSize(v) {
   if (v.kind === 'ship') return partsHeight(v.parts) || 8;
   if (v.kind === 'sat') return 9;
   if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(26, (L.right - L.left) + 2 * (4 + Math.floor((L.arrays - 1) / 2) * 4.5 + 2)) * 0.55; }
-  if (v.kind === 'outpost') return 30;
+  if (v.kind === 'outpost') { const L = baseLayout(v.base ? v.base.modules : ['hub']); return Math.max(30, (L.right - L.left + 34) * 0.5); }
   return 10;
 }
 function drawModule(ctx, m, k, sel, t) {
@@ -1606,46 +1654,92 @@ export function drawSat(ctx, part, k, t) {
   }
   if (Math.sin(t * 2.3 + part.length) > 0.85) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-0.15 * k - 1, -0.15 * k - 1, 2, 2); }
 }
-// a lunar base that grows with every outpost landed: domes, habitats, mining rigs, solar fields, a landing pad
-export function drawLunarBase(ctx, n, k0, t) {
-  const R = mulberry(5), k = k0 * 1.7;
-  // regolith pad and paths
-  ctx.fillStyle = 'rgba(200,200,200,0.06)'; ctx.fillRect(-60 * k, -0.2 * k, 120 * k, 0.4 * k);
-  const px = (Math.min(n, 14) > 6 ? 70 : 40) * k;
-  ctx.fillStyle = '#6a6a6c'; ctx.fillRect(px - 8 * k, -0.6 * k, 16 * k, 0.6 * k);
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(0.5, k * 0.12); ctx.beginPath(); ctx.arc(px, -0.6 * k, 4 * k, Math.PI, 0); ctx.stroke();
-  const slots = [0, -11, 11, -21, 21, -30, 30, -39, 39, -47, 47, -55, 55, -62];
-  for (let i = 0; i < Math.min(n, slots.length); i++) {
-    const x = slots[i] * k, kind = i === 0 ? 'dome' : ['hab', 'rig', 'solar', 'dome', 'tank', 'rig', 'solar'][(i - 1) % 7];
-    ctx.save(); ctx.translate(x, 0);
-    if (kind === 'dome') {
-      const r = (i === 0 ? 6 : 4.5) * k, g = ctx.createRadialGradient(-r * 0.35, -r * 0.5, r * 0.1, 0, 0, r);
-      g.addColorStop(0, '#f2f3f5'); g.addColorStop(0.6, '#a9aeb5'); g.addColorStop(1, '#4b5058');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = 'rgba(242,194,122,0.85)'; ctx.fillRect(-r * 0.15, -r * 0.35, r * 0.3, r * 0.15);
-      ctx.fillStyle = '#6ee7b7'; ctx.fillRect(-0.15 * k, -r - 2.2 * k, 0.3 * k, 2.2 * k);
-    } else if (kind === 'hab') {
-      const g = ctx.createLinearGradient(0, -4 * k, 0, 0); g.addColorStop(0, '#e9eaec'); g.addColorStop(1, '#6f747c');
-      ctx.fillStyle = g; ctx.fillRect(-5 * k, -3.6 * k, 10 * k, 3.6 * k);
-      ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let j = 0; j < 4; j++) ctx.fillRect((-3.8 + j * 2.2) * k, -2.4 * k, 0.9 * k, 0.6 * k);
-    } else if (kind === 'rig') {
-      ctx.strokeStyle = '#8f98a4'; ctx.lineWidth = Math.max(0.6, k * 0.25);
-      ctx.beginPath(); ctx.moveTo(-3 * k, 0); ctx.lineTo(0, -9 * k); ctx.lineTo(3 * k, 0); ctx.stroke();
-      ctx.fillStyle = '#c9a46a'; ctx.fillRect(-1 * k, (-9 + Math.abs(Math.sin(t * 1.4 + i)) * 5) * k, 2 * k, 1.4 * k);
-      ctx.fillStyle = '#4a4036'; ctx.beginPath(); ctx.moveTo(3 * k, 0); ctx.quadraticCurveTo(6 * k, -3 * k, 9 * k, 0); ctx.fill();
-    } else if (kind === 'solar') {
-      for (let j = 0; j < 3; j++) { ctx.fillStyle = '#5b6068'; ctx.fillRect((-3 + j * 3) * k, -2 * k, 0.25 * k, 2 * k); ctx.fillStyle = '#2b3e66'; ctx.fillRect((-4.2 + j * 3) * k, -2.8 * k, 2.6 * k, 0.8 * k); }
-    } else {
-      const sg = ctx.createRadialGradient(-1 * k, -3.5 * k, 0.3 * k, 0, -2.5 * k, 2.5 * k); sg.addColorStop(0, '#f4efe4'); sg.addColorStop(1, '#5c5140');
-      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, -2.5 * k, 2.5 * k, 0, O.TAU); ctx.fill();
-    }
-    ctx.restore();
+// the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
+const LMOD_W = { hub: 16, mine: 13, hab: 15, ice: 12, lab: 12 };
+export function baseLayout(mods) {
+  const out = [{ m: 'hub', x: 0 }];
+  let right = LMOD_W.hub / 2, left = -LMOD_W.hub / 2;
+  mods.slice(1).forEach((m, i) => {
+    const w = LMOD_W[m] || 12, gap = 4;
+    if (i % 2 === 0) { out.push({ m, x: right + gap + w / 2 }); right += gap + w; }
+    else { out.push({ m, x: left - gap - w / 2 }); left -= gap + w; }
+  });
+  return { mods: out, left, right };
+}
+export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0) {
+  const L = baseLayout(mods);
+  // boulders and small craters around the site
+  for (let i = 0; i < 14; i++) {
+    const x = (L.left - 30 + hash(i * 7) * (L.right - L.left + 60)) * k, r = (0.4 + hash(i * 13) * 1.4) * k;
+    if (hash(i * 3) < 0.5) { ctx.fillStyle = '#7d7f84'; ctx.beginPath(); ctx.ellipse(x, -r * 0.3, r, r * 0.6, 0, Math.PI, 0); ctx.fill(); }
+    else { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(x, 0.1 * k, r * 2.5, r * 0.35, 0, 0, O.TAU); ctx.fill(); }
   }
-  // a rover trundling between buildings
-  const rx = Math.sin(t * 0.07) * 30 * k;
-  ctx.fillStyle = '#c7ccd3'; ctx.fillRect(rx - 1.5 * k, -1.6 * k, 3 * k, 1 * k);
+  // regolith apron, tunnels between modules, a landing pad beyond the right end
+  ctx.fillStyle = 'rgba(230,230,230,0.07)'; ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
+  ctx.fillStyle = '#8c9098'; ctx.fillRect(L.left * k, -2.2 * k, (L.right - L.left) * k, 1.6 * k);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(L.left * k, -2.2 * k, (L.right - L.left) * k, Math.max(0.5, 0.15 * k));
+  const px = L.right + 14;
+  ctx.fillStyle = '#5e6066'; ctx.fillRect((px - 7) * k, -0.5 * k, 14 * k, 0.5 * k);
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = Math.max(0.5, 0.12 * k); ctx.beginPath(); ctx.arc(px * k, -0.5 * k, 3.5 * k, Math.PI, 0); ctx.stroke();
+  L.mods.forEach((p, i) => {
+    ctx.save(); ctx.translate(p.x * k, 0);
+    if (selIdx === i) { ctx.shadowColor = '#6ee7b7'; ctx.shadowBlur = 14; }
+    lunarModule(ctx, p.m, k, t, i);
+    ctx.restore();
+    if (hits) {
+      const c = Math.cos(ang), sn = Math.sin(ang), lx = p.x * k, ly = -4 * k;
+      hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, (LMOD_W[p.m] || 12) * k * 0.5) });
+    }
+  });
+  // a rover trundling along the base
+  const span = L.right - L.left + 20, rx = (L.left - 10 + ((Math.sin(t * 0.05) + 1) / 2) * span) * k;
+  ctx.fillStyle = '#c7ccd3'; ctx.fillRect(rx - 1.6 * k, -1.7 * k, 3.2 * k, 1 * k);
   ctx.fillStyle = '#2a2e35'; ctx.beginPath(); ctx.arc(rx - 1 * k, -0.45 * k, 0.45 * k, 0, O.TAU); ctx.arc(rx + 1 * k, -0.45 * k, 0.45 * k, 0, O.TAU); ctx.fill();
-  void R;
+}
+function lunarModule(ctx, m, k, t, i) {
+  const metal = (x0, w, h, c0, c1) => { const g = ctx.createLinearGradient(0, -h * k, 0, 0); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.fillRect(x0 * k, -h * k, w * k, h * k); };
+  const dome = (x0, r, lit) => {
+    const g = ctx.createRadialGradient((x0 - r * 0.35) * k, -r * 0.55 * k, r * 0.1 * k, x0 * k, 0, r * k);
+    g.addColorStop(0, '#f4f5f7'); g.addColorStop(0.6, '#a9aeb5'); g.addColorStop(1, '#4b5058');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x0 * k, 0, r * k, Math.PI, 0); ctx.fill(); ctx.shadowBlur = 0;
+    if (lit) { ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let j = -1; j <= 1; j++) ctx.fillRect((x0 + j * r * 0.35 - 0.4) * k, -r * 0.42 * k, 0.8 * k, 0.5 * k); }
+  };
+  switch (m) {
+    case 'hub':
+      dome(0, 7.5, true);
+      ctx.fillStyle = '#5b6068'; ctx.fillRect(-0.2 * k, -11.5 * k, 0.4 * k, 4 * k);
+      ctx.fillStyle = Math.sin(t * 2.4) > 0.6 ? '#ff5a3c' : '#40160e'; ctx.fillRect(-0.4 * k, -11.9 * k, 0.8 * k, 0.8 * k);
+      ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(3 * k, -8.2 * k, 1.6 * k, 0.6 * k, -0.5, 0, O.TAU); ctx.fill();
+      ctx.fillStyle = '#6ee7b7'; ctx.fillRect(-7.5 * k, -1.2 * k, 15 * k, Math.max(0.6, 0.18 * k));
+      break;
+    case 'hab':
+      metal(-7, 14, 4.2, '#eef0f2', '#6f747c'); ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.fillStyle = '#d9dce0'; ctx.ellipse(-7 * k, -2.1 * k, 1 * k, 2.1 * k, 0, 0, O.TAU); ctx.ellipse(7 * k, -2.1 * k, 1 * k, 2.1 * k, 0, 0, O.TAU); ctx.fill();
+      ctx.fillStyle = `rgba(242,194,122,${0.75 + Math.sin(t * 0.6 + i) * 0.1})`; for (let j = 0; j < 5; j++) ctx.fillRect((-5.5 + j * 2.5) * k, -3 * k, 1 * k, 0.7 * k);
+      ctx.fillStyle = 'rgba(90,85,75,0.9)'; ctx.fillRect(-7.5 * k, -0.9 * k, 15 * k, 0.9 * k);      // regolith banked against it
+      break;
+    case 'mine': {
+      ctx.strokeStyle = '#8f98a4'; ctx.lineWidth = Math.max(0.6, 0.3 * k);
+      ctx.beginPath(); ctx.moveTo(-4 * k, 0); ctx.lineTo(-1 * k, -11 * k); ctx.lineTo(2 * k, 0); ctx.moveTo(-3 * k, -4 * k); ctx.lineTo(1.3 * k, -4 * k); ctx.stroke();
+      ctx.fillStyle = '#c9a46a'; ctx.fillRect(-2 * k, (-10 + Math.abs(Math.sin(t * 1.4 + i)) * 6) * k, 2 * k, 1.4 * k);
+      ctx.fillStyle = '#4a4036'; ctx.beginPath(); ctx.moveTo(1 * k, 0); ctx.quadraticCurveTo(4.5 * k, -4 * k, 6.5 * k, 0); ctx.fill();
+      metal(-6.5, 3, 3, '#a9aeb5', '#4b5058');
+      break;
+    }
+    case 'ice': {
+      for (const x of [-3, 2.5]) { const r = 2.6; const g = ctx.createRadialGradient((x - 1) * k, -r * 1.3 * k, 0.3 * k, x * k, -r * k, r * k); g.addColorStop(0, '#f6fbff'); g.addColorStop(1, '#5a6a7a'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x * k, -r * k, r * k, 0, O.TAU); ctx.fill(); }
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#5b6068'; ctx.fillRect(5 * k, -7 * k, 0.6 * k, 7 * k);
+      const ph = (t * 0.4 + i) % 1; ctx.fillStyle = `rgba(220,235,255,${0.25 * (1 - ph)})`; ctx.beginPath(); ctx.arc(5.3 * k, (-7.5 - ph * 5) * k, (0.8 + ph * 2) * k, 0, O.TAU); ctx.fill();
+      break;
+    }
+    case 'lab':
+      dome(0, 5.2, true);
+      ctx.save(); ctx.translate(3.5 * k, -6 * k); ctx.rotate(-0.6 + Math.sin(t * 0.2 + i) * 0.3);
+      ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(0, 0, 2.2 * k, 0.8 * k, 0, Math.PI, 0); ctx.fill(); ctx.restore();
+      ctx.fillStyle = '#7f93c9'; ctx.fillRect(-5.2 * k, -1.2 * k, 10.4 * k, Math.max(0.6, 0.18 * k));
+      break;
+  }
 }
 // all outposts on a world are drawn as one base around the first one
 export function baseAnchor(v, vessels) {

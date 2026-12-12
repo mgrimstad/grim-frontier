@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
 export const SAVE_KEY = 'grimFrontier.save.v3';
@@ -32,6 +32,14 @@ export function load() {
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res),
                                         survey: Object.assign(f.survey, d.survey) });
         V.setNextId(S.nextId || 1);
+        // older saves: several separate outposts become one Selene base (hub + mines)
+        const outs = S.vessels.filter(v => v.kind === 'outpost' && !v.base);
+        if (outs.length) {
+          const keep = outs[0];
+          keep.base = { modules: ['hub', ...outs.slice(1).map(() => 'mine')] }; keep.name = `${BODIES[keep.body].name} Base`;
+          S.vessels = S.vessels.filter(v => !outs.includes(v) || v === keep);
+          if (outs.some(v => v.id === S.active)) S.active = keep.id;
+        }
         return S;
       }
     }
@@ -46,7 +54,7 @@ export function save() {
 
 // ---------------------------------------------------------------- research effects
 export function techFx() {
-  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0 };
+  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0 };
   for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] += t.fx[k];
   for (const p of PROJECTS) if (G.S.survey.done[p.id]) for (const k of ['metal', 'fuel', 'lab']) if (p.fx[k]) fx[k] += p.fx[k];
   return fx;
@@ -65,12 +73,12 @@ export function recalc() {
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
-  let sats = 0, station = 0, comms = 0, outposts = 0;
+  let sats = 0, station = 0, comms = 0, outposts = 0, lunarM = 0, lunarF = 0, lunarS = 0;
   const perBody = {};
   for (const v of S.vessels) {
     if (v.kind === 'sat' && v.sat) { (perBody[v.body] = perBody[v.body] || []).push(v); if (PARTS[v.sat.part].comm && v.body === HOME) comms++; }
     if (v.kind === 'station') station += vesselScience(v);
-    if (v.kind === 'outpost') outposts++;
+    if (v.kind === 'outpost') { const o = baseOutput(v, fx); outposts += v.base ? v.base.modules.length : 1; lunarM += o.metal; lunarF += o.fuel; lunarS += o.sci; }
   }
   // satellites at the same world overlap: best first, each next one earns SAT_FALLOFF of the previous
   for (const b in perBody) {
@@ -80,9 +88,9 @@ export function recalc() {
   const bonus = 1 + COMM_BONUS * Math.min(COMM_MAX, comms);
   const sm = 1 + fx.space, store = 1 + fx.store;
   const src = {
-    metal: { base: metal * eff * bonus * (1 + fx.metal), outposts: OUTPOST.metal * outposts * (1 + fx.metal) },
-    fuel: { base: fuel * eff * bonus * (1 + fx.fuel), outposts: OUTPOST.fuel * outposts * (1 + fx.fuel) },
-    science: { labs: sci * eff * bonus * (1 + fx.lab), satellites: sats * sm, station: station * sm },
+    metal: { base: metal * eff * bonus * (1 + fx.metal), outposts: lunarM * (1 + fx.metal) },
+    fuel: { base: fuel * eff * bonus * (1 + fx.fuel), outposts: lunarF * (1 + fx.fuel) },
+    science: { labs: sci * eff * bonus * (1 + fx.lab), satellites: sats * sm, station: station * sm, outposts: lunarS * sm },
   };
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const scrap = S.wrecks.reduce((n, w) => n + w.scrap, 0);
@@ -102,6 +110,19 @@ export function vesselScience(v) {
   }
   return 0;
 }
+// what a world base makes per second (before research multipliers on metal/fuel)
+export function baseOutput(v, fx = (G.R && G.R.fx) || {}) {
+  const mods = v.base ? v.base.modules : ['hub'];
+  const cnt = k => mods.filter(m => m === k).length;
+  const sum = n => (1 - Math.pow(LUNAR.falloff, n)) / (1 - LUNAR.falloff);
+  const k = (1 + LUNAR.hab * cnt('hab')) * (1 + (fx.lunar || 0));
+  return {
+    metal: (LUNAR.hub.metal + LUNAR.mine.metal * sum(cnt('mine'))) * k,
+    fuel: (LUNAR.hub.fuel + LUNAR.ice.fuel * sum(cnt('ice'))) * k,
+    sci: LUNAR.lab.sci * sum(cnt('lab')) * worldSci(v.body) * k,
+  };
+}
+export const worldBase = body => G.S.vessels.find(v => v.kind === 'outpost' && v.body === body) || null;
 // a world's science multiplier, raised by observatory surveys
 export function worldSci(b) {
   const p = PROJECTS.find(x => x.fx.world === b);
@@ -145,8 +166,10 @@ export const maxLevel = type => type === 'pad' ? PAD.max : type === 'hangar' ? H
 export const hasTech = id => !id || !!G.S.tech[id];
 export function techState(t) {
   if (G.S.tech[t.id]) return 'done';
-  return t.req.every(r => G.S.tech[r]) ? 'open' : 'locked';
+  return t.req.every(r => G.S.tech[r]) && (!t.needBase || worldBase('selene')) ? 'open' : 'locked';
 }
+// research reveals itself step by step: only what you could research now (or have done) is shown
+export const techVisible = t => techState(t) !== 'locked';
 
 // ---------------------------------------------------------------- vessels
 export const active = () => G.S.vessels.find(v => v.id === G.S.active) || null;
@@ -175,10 +198,11 @@ export function owned(payload) {
   if (payload === 'mlab' || payload === 'mhab') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
   if (payload === 'stcore') return stations().length;
   if (payload === 'outpost') return S.vessels.filter(v => v.kind === 'outpost').length;
+  if (PAYLOADS[payload].base) return S.vessels.filter(v => v.kind === 'outpost').reduce((n, b) => n + (b.base ? b.base.modules.filter(m => m === PARTS[payload].mod).length : 0), 0);
   return S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload).length;
 }
 export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
-export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech);
+export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase('selene'));
 export const destUnlocked = id => hasTech(DESTS[id].tech);
 export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
 export function rocketStack(rocket, payload) {
@@ -258,12 +282,12 @@ export const GOALS = [
   { text: 'Found a space station', check: () => stations().length >= 1, reward: { science: 80 } },
   { text: 'Dock 2 modules to your station', check: S => S.stats.docks >= 2, p: () => n(G.S.stats.docks, 2), reward: { science: 150 } },
   { text: 'Research Lunar Mining', check: S => S.tech.lunar, reward: { metal: 400 } },
-  { text: 'Land a mining outpost on Selene', check: S => S.stats.outposts >= 1, reward: { science: 200 } },
+  { text: 'Found a base on Selene', hint: 'Launch: Selene surface · Lunar Base Hub', check: () => !!worldBase('selene'), reward: { science: 200 } },
   { text: 'Reach 500 science per hour', check: () => G.R.science * 3600 >= 500, p: () => n(Math.floor(G.R.science * 3600), 500), reward: { metal: 1500 } },
   { text: 'Research Interplanetary Flight', check: S => S.tech.interplanetary, reward: { science: 300 } },
   { text: 'Put a satellite around Aurelia or Rubra', check: () => satsAt('aurelia') + satsAt('rubra') >= 1, reward: { science: 800 } },
   { text: 'Have 10 Comm Satellites', check: () => satsAt('terra', 'comm1') >= 10, p: () => n(satsAt('terra', 'comm1'), 10), reward: { science: 600 } },
-  { text: 'Run 3 outposts on Selene', check: S => S.stats.outposts >= 3, p: () => n(G.S.stats.outposts, 3), reward: { science: 1000 } },
+  { text: 'Grow the Selene base to 4 modules', check: () => { const b = worldBase('selene'); return !!b && b.base.modules.length >= 4; }, p: () => n(worldBase('selene') ? worldBase('selene').base.modules.length : 0, 4), reward: { science: 1000 } },
   { text: 'Upgrade the Launch Pad to level 3', check: S => S.pad >= 3, reward: { science: 1000 } },
   { text: 'Research Nuclear Propulsion', check: S => S.tech.nuclear, reward: { metal: 5000 } },
   { text: 'Put a satellite around Jovus', check: () => satsAt('jovus') >= 1, reward: { science: 5000 } },

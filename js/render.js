@@ -3,6 +3,7 @@
 import { BODIES, PARTS, HOME, LAUNCH_SITE } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
+import * as A from './art.js';
 
 // ---------------------------------------------------------------- view transform
 // World is y-up. The screen is mirrored horizontally so that "east" (the way planets spin) is to the right
@@ -286,14 +287,14 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, core);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#fff4dc'); g.addColorStop(1, '#f6dcae');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, core, 0, O.TAU); ctx.fill();
-    if (showLabel && rpx < 30) label(ctx, b.name, sx, sy + Math.max(rpx, 8) + 16);
+    if (showLabel && rpx < 30) bodyLabel(id, b.name, sx, sy + Math.max(rpx, 8) + 16);
     return;
   }
   if (sx < -margin || sx > T.W + margin || sy < -margin || sy > T.H + margin) return;
   if (rpx > 40000) { drawGroundLocal(ctx, id, p, UT, sky); return; }
   if (rpx < 2.5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, O.TAU); ctx.fill();
-    if (showLabel) label(ctx, b.name, sx, sy + 14);
+    if (showLabel) bodyLabel(id, b.name, sx, sy + 14);
     return;
   }
   const [sunx, suny] = w2s(0, 0);
@@ -346,7 +347,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       ctx.beginPath(); ctx.arc(sx, sy, rpx + ctx.lineWidth * 0.4, 0, O.TAU); ctx.stroke();
     }
   }
-  if (showLabel && rpx < 40) label(ctx, b.name, sx, sy + rpx + 14);
+  if (showLabel && rpx < 40) bodyLabel(id, b.name, sx, sy + rpx + 14);
 }
 let lightCv = null;
 function lightCanvas(n) {
@@ -523,7 +524,13 @@ function rockFeature(ctx, id, lv, r1, r2, z, near, lit, day) {
   ctx.fillStyle = rgba(lit, 0.5); ctx.fillRect(-W * 0.35, -H * 0.72, W * 0.5, Math.max(0.15, H * 0.06));
   ctx.fillStyle = rgba(sh, 0.35); for (let q = 1; q < 3; q++) ctx.fillRect(-W * 0.4, -H * q * 0.25, W * 0.8, Math.max(0.1, H * 0.03));     // strata
 }
+let placedLabels = [], pendingLabels = [];
+function bodyLabel(id, text, x, y) { pendingLabels.push({ p: id === 'sol' ? 0 : BODIES[id].parent === 'sol' ? 2 : 1, text, x, y }); }
+function flushBodyLabels(ctx) { pendingLabels.sort((a, b) => b.p - a.p).forEach(l => label(ctx, l.text, l.x, l.y)); pendingLabels = []; }
 function label(ctx, text, x, y, color) {
+  const w = text.length * 7.5 + 6, h = 12;
+  if (placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < h)) return;
+  placedLabels.push({ x, y, w });
   ctx.save();
   ctx.font = "600 11px 'GF Display', 'Barlow Condensed', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1.6px';
@@ -1006,6 +1013,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (sx < -400 || sx > T.W + 400 || sy < -400 || sy > T.H + 400) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
+  // the map is a clean schematic: small glyphs for everything that is not the active craft, grouped where they overlap
+  if (mapMode && v.kind !== 'ship') { mapGlyph(ctx, v, sx, sy, isActive); return; }
   if (v.kind === 'ship') {
     const hM = partsHeight(v.parts) || 1;
     if (hM * VIS * k > 10 || (isActive && !mapMode)) {
@@ -1047,7 +1056,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (anc === v && v.mode === 'rails') {
         const mods = v.base ? v.base.modules : ['hub'];
         ctx.save(); ctx.translate(sx, sy); const sa = screenAngle(up); ctx.rotate(sa);
-        if (k * (34 + mods.length * 7) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0);
+        if (k * (40 + mods.length * 8) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0);
         else { ctx.strokeStyle = '#c7ccd3'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, O.TAU); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-4, -1, 8, 2); }
         ctx.restore();
       } else if (anc === v) {      // other outposts are part of the same base
@@ -1082,8 +1091,27 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   }
   if (mapMode) {
     const b = O.bodyAbs(v.body, UT), [bx, by] = w2s(b.x, b.y);
-    if (Math.hypot(sx - bx, sy - by) > 28) label(ctx, v.name, sx, sy + (v.kind === 'ship' ? -16 : 16), isActive ? 'rgba(255,255,255,0.9)' : undefined);
+    if (isActive && Math.hypot(sx - bx, sy - by) > 28) label(ctx, v.name, sx, sy + (v.kind === 'ship' ? -16 : 16), 'rgba(236,231,220,0.9)');
   }  ctx.globalAlpha = 1;
+}
+let mapGlyphs = [];
+function mapGlyph(ctx, v, x, y, on) {
+  const near = !on && mapGlyphs.find(g => Math.hypot(g.x - x, g.y - y) < 9);
+  if (near) { near.n++; return; }
+  mapGlyphs.push({ x, y, n: 0 });
+  ctx.save(); ctx.translate(x, y);
+  const c = on ? '#f06a2c' : 'rgba(236,231,220,0.85)';
+  ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineWidth = 1.2;
+  if (v.kind === 'sat') { ctx.rotate(Math.PI / 4); ctx.fillRect(-2.2, -2.2, 4.4, 4.4); }
+  else if (v.kind === 'station') { ctx.strokeRect(-3.5, -3.5, 7, 7); ctx.fillRect(-1.2, -1.2, 2.4, 2.4); }
+  else if (v.kind === 'outpost') { ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(4, 3); ctx.lineTo(-4, 3); ctx.closePath(); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-1, -0.5, 2, 2); }
+  ctx.restore();
+  if (on) label(ctx, v.name, x, y + 14, 'rgba(236,231,220,0.9)');
+}
+function drawGlyphCounts(ctx) {
+  ctx.save(); ctx.font = "500 9px 'GF Mono', monospace"; ctx.textBaseline = 'middle';
+  for (const g of mapGlyphs) if (g.n) { ctx.fillStyle = 'rgba(236,231,220,0.55)'; ctx.fillText(`+${g.n}`, g.x + 6, g.y - 5); }
+  ctx.restore();
 }
 function icon(ctx, x, y, ang, color, burning) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
@@ -1160,6 +1188,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
 export function drawScene(ctx, W, H, dpr, sc) {
   const { UT, vessels, active, mapMode } = sc;
   const sky = mapMode ? null : skyState(UT);
+  placedLabels = [];
   drawSky(ctx, W, H, dpr, sky, UT);
   const hits = [];
   // body orbits
@@ -1184,6 +1213,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
+  flushBodyLabels(ctx);
   drawLaunchSite(ctx, UT, sky);
   if (sc.wrecks && T.scale > 0.01) drawWrecks(ctx, UT, sc.wrecks, sky);
   // orbit lines only in the far (map) view
@@ -1200,7 +1230,9 @@ export function drawScene(ctx, W, H, dpr, sc) {
   updateSmoke(active, UT, sc.realDt || 0, sky);
   drawSmoke(ctx, UT, active, mapMode, sky, false);
   drawDebris(ctx, UT, active, mapMode);
+  mapGlyphs = [];
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
+  if (mapMode) drawGlyphCounts(ctx);
   if (active) drawVessel(ctx, active, UT, true, mapMode, hits);
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
   drawSmoke(ctx, UT, active, mapMode, sky, true);
@@ -1680,7 +1712,7 @@ let baseScrap = 0, baseDay = 0;
 // the town that grows up around the space center: more buildings, taller blocks and more lights as the program grows
 function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600);
-  const n = 6 + Math.floor(grow * 90);
+  const nf = 6 + grow * 90, n = Math.ceil(nf);
   const par = 0.45, night = 1 - sun.day;
   // hazy, like the far ridge: the town reads as distance and never competes with the space center
   const far = mixC([30, 38, 52], [112, 132, 156], sun.day), mid = mixC([26, 33, 45], [100, 118, 138], sun.day), edge = mixC([44, 52, 66], [150, 166, 184], sun.day);
@@ -1692,7 +1724,8 @@ function townSkyline(ctx, W, gy, scroll, time, sun, town) {
       const wx = hash(s + 1) * spanW - 300, x = ((wx - scroll * (par + pass * 0.1)) % spanW + spanW) % spanW - 300;
       if (x < -60 || x > W + 60) continue;
       const tall = grow > 0.5 && i > n * 0.6 && hash(s + 2) > 0.8, w = (tall ? 9 : 14 + hash(s + 3) * 16) * (1 - pass * 0.2);
-      const h = (tall ? 30 + hash(s + 4) * 22 * grow : 10 + hash(s + 4) * (8 + 18 * grow)) * baseK;
+      const rise = Math.min(1, Math.max(0.15, nf - i));          // the newest building is still rising
+      const h = (tall ? 30 + hash(s + 4) * 22 * grow : 10 + hash(s + 4) * (8 + 18 * grow)) * baseK * rise;
       const base = gy - 34 + pass * 22 - (pass ? 0 : 6);
       ctx.fillStyle = rgba(pass ? mid : far, 1);
       ctx.fillRect(x, base - h, w, gy - (base - h));
@@ -1877,41 +1910,79 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       break;
     }
     case 'mine': {
-      // ore heaps, conveyor and a headframe with a turning wheel
-      for (let i = 0; i < Math.min(4, 1 + Math.floor(lv / 2)); i++) {
-        const hx = -52 + i * 14, hh = 12 + i * 3 + lv;
-        const g = ctx.createLinearGradient(hx - 12, 0, hx + 12, 0); g.addColorStop(0, '#4a4036'); g.addColorStop(0.4, '#6d5d4a'); g.addColorStop(1, '#2a241e');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - 14, 0); ctx.quadraticCurveTo(hx, -hh * 1.4, hx + 14, 0); ctx.fill();
+      // grows in stages: a single shaft, then a mill, a second shaft and haul trucks, a bucket-wheel excavator, a concentrator
+      const st = L >= 25 ? 4 : L >= 15 ? 3 : L >= 8 ? 2 : L >= 3 ? 1 : 0;
+      const heap = (hx, hh, w2) => { const g = ctx.createLinearGradient(hx - w2, 0, hx + w2, 0); g.addColorStop(0, '#5a4c3c'); g.addColorStop(0.4, '#7a6650'); g.addColorStop(1, '#2a241e'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - w2, 0); ctx.quadraticCurveTo(hx - w2 * 0.1, -hh * 1.5, hx + w2, 0); ctx.fill(); };
+      const headframe = (x, hh, ph) => {
+        lattice(ctx, x, 0, 20, hh, 10);
+        ctx.strokeStyle = '#4a5563'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 10, 0); ctx.lineTo(x + 10, -hh * 0.85); ctx.stroke();      // back leg
+        ctx.save(); ctx.translate(x + 10, -hh); ctx.rotate(t * 1.6 * eff + ph);
+        ctx.strokeStyle = '#a3abb6'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 9, 0, O.TAU); ctx.stroke();
+        for (let i = 0; i < 3; i++) { ctx.rotate(Math.PI / 3); ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); }
+        ctx.restore(); beacon(ctx, x + 10, -hh - 12, t, ph);
+      };
+      if (st >= 3) {
+        // bucket-wheel excavator working the far side
+        const bx = -44, by = -34;
+        ctx.fillStyle = '#262c35'; ctx.fillRect(bx + 6, -16, 34, 12); ctx.fillStyle = '#14181e'; ctx.fillRect(bx + 4, -5, 40, 5);
+        ctx.strokeStyle = '#3c4552'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx + 20, -16); ctx.lineTo(bx - 2, by); ctx.moveTo(bx + 30, -16); ctx.lineTo(bx + 34, by - 14); ctx.lineTo(bx - 2, by); ctx.stroke();
+        ctx.save(); ctx.translate(bx - 4, by); ctx.rotate(-t * 0.8 * eff);
+        ctx.strokeStyle = '#8a6a2c'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 10, 0, O.TAU); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+        ctx.fillStyle = '#6e5424'; for (let q = 0; q < 10; q++) { ctx.rotate(O.TAU / 10); ctx.fillRect(9, -2, 4, 4); }
+        ctx.restore();
       }
-      ctx.strokeStyle = '#3c4552'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, -6); ctx.lineTo(6, -38 - lv * 2); ctx.stroke();
-      // ore riding the conveyor down to the heaps
-      if (eff > 0) { ctx.fillStyle = '#8a7356'; for (let q = 0; q < 4; q++) { const u = (t * 0.25 * eff + q / 4) % 1; ctx.fillRect(6 - u * 20 - 1, -38 - lv * 2 + u * (32 + lv * 2) - 2.2, 2.4, 1.6); } }
+      heap(-46, 12 + lv, 15); if (st >= 1) heap(-30, 16 + lv, 14); if (st >= 2) heap(-58, 10 + lv * 0.8, 12);
+      // conveyor up from the heaps
+      ctx.strokeStyle = '#3c4552'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-26, -6); ctx.lineTo(-2, -36 - st * 6); ctx.stroke();
+      if (eff > 0) { ctx.fillStyle = '#8a7356'; for (let q = 0; q < 5; q++) { const u = (t * 0.25 * eff + q / 5) % 1; ctx.fillRect(-2 - u * 24 - 1, -36 - st * 6 + u * (30 + st * 6) - 2, 2.4, 1.6); } }
       const hh = 64 + lv * 5;
-      lattice(ctx, 10, 0, 22, hh, 11);
-      ctx.save(); ctx.translate(21, -hh); ctx.rotate(t * 1.6 * eff);
-      ctx.strokeStyle = '#a3abb6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 11, 0, O.TAU); ctx.stroke();
-      for (let i = 0; i < 3; i++) { ctx.rotate(Math.PI / 3); ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(11, 0); ctx.stroke(); }
-      ctx.restore();
-      block(ctx, 34, 0, 22, 20, COL.face, 5); windows(ctx, 38, -14, 2, 1, 8, 0, t, 21);
-      beacon(ctx, 21, -hh - 14, t, 2.2);
+      headframe(4, hh, 0);
+      if (st >= 2) headframe(-22, hh * 0.75, 1.3);
+      // the mill: grows from a shed to a concentrator hall with stacks
+      const mh = [18, 30, 38, 46, 60][st], mw = [22, 30, 34, 40, 46][st];
+      block(ctx, 28, 0, mw, mh, COL.face, 6); windows(ctx, 32, -mh + 8, Math.floor(mw / 8), Math.floor((mh - 10) / 8), 8, 8, t, 21);
+      ctx.fillStyle = '#d8a44a'; ctx.fillRect(28, -mh + 3, mw, 1.2);
+      if (st >= 4) { for (const x of [34, 50]) { ctx.fillStyle = '#323a46'; ctx.fillRect(x, -mh - 34, 5, 34); ctx.fillStyle = '#ff5a3c'; if (Math.sin(t * 2 + x) > 0.6) ctx.fillRect(x + 1.5, -mh - 37, 2, 2); } }
+      if (st >= 2) {
+        // a haul truck shuttling between heaps and the mill
+        const u = (Math.sin(t * 0.25 * eff) + 1) / 2, x = -52 + u * 70;
+        ctx.fillStyle = '#c99a3a'; ctx.fillRect(x - 7, -9, 10, 5); ctx.fillStyle = '#2a2d32'; ctx.fillRect(x + 3, -10, 5, 6); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x - 4, -2, 2.4, 0, O.TAU); ctx.arc(x + 5, -2, 2.4, 0, O.TAU); ctx.fill();
+      }
       break;
     }
     case 'fuel': {
+      // a propellant plant that grows into a refinery: spheres, bullet tanks, distillation columns, a cooling tower, a tank farm
+      const st = L >= 25 ? 4 : L >= 15 ? 3 : L >= 8 ? 2 : L >= 3 ? 1 : 0;
+      ctx.strokeStyle = '#4a535f'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-60, -10); ctx.lineTo(48, -10); ctx.moveTo(-60, -14); ctx.lineTo(48, -14); ctx.stroke();
+      ctx.fillStyle = '#d8a44a'; for (let x = -50; x < 44; x += 22) ctx.fillRect(x, -15.5, 2, 2.6);
+      if (st >= 3) {
+        // hyperbolic cooling tower with a slow plume
+        const cx = -40, ch = 70, g = ctx.createLinearGradient(cx - 18, 0, cx + 18, 0); g.addColorStop(0, '#3a414b'); g.addColorStop(0.3, '#8f97a2'); g.addColorStop(1, '#262c35');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 20, 0); ctx.quadraticCurveTo(cx - 8, -ch * 0.6, cx - 13, -ch); ctx.lineTo(cx + 13, -ch); ctx.quadraticCurveTo(cx + 8, -ch * 0.6, cx + 20, 0); ctx.closePath(); ctx.fill();
+        for (let q = 0; q < 3; q++) { const ph = ((t * 0.06 + q / 3) % 1); ctx.fillStyle = `rgba(226,230,236,${0.28 * (1 - ph)})`; ctx.beginPath(); ctx.ellipse(cx + ph * 10, -ch - 6 - ph * 40, 10 + ph * 16, 6 + ph * 10, 0, 0, O.TAU); ctx.fill(); }
+      }
       const n = Math.min(3, 1 + Math.floor(lv / 3));
-      ctx.strokeStyle = '#3c4552'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-56, -6); ctx.lineTo(40, -6); ctx.stroke();
       for (let i = 0; i < n; i++) {
-        const x = -38 + i * 28, r = 12 + Math.min(lv, 6);
+        const x = -38 + i * 26 + (st >= 3 ? 30 : 0), r = 11 + Math.min(lv, 6);
+        if (st >= 3 && i > 1) continue;
         ctx.fillStyle = '#3c4552'; ctx.fillRect(x - r * 0.6, -r, 2, r); ctx.fillRect(x + r * 0.6 - 2, -r, 2, r);
         sphereTank(ctx, x, -r - r * 0.9, r);
       }
-      // pipe rack with valves feeding the flare
-      ctx.strokeStyle = '#4a535f'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-56, -10); ctx.lineTo(44, -10); ctx.moveTo(-56, -14); ctx.lineTo(44, -14); ctx.stroke();
-      ctx.fillStyle = '#d8a44a'; for (let x = -44; x < 40; x += 22) ctx.fillRect(x, -15.5, 2, 2.6);
-      // flare stack
-      ctx.fillStyle = '#3c4552'; ctx.fillRect(44, -82, 4, 82);
-      ctx.fillStyle = '#4a535f'; for (let y = -76; y < -4; y += 6) ctx.fillRect(48, y, 2, 0.8);       // ladder rungs
-      ctx.fillStyle = '#5a6370'; ctx.fillRect(42.5, -84, 7, 3);
-      if (eff > 0) flare(ctx, 46, -84, t, 0.7 + 0.3 * Math.min(1, eff));
+      if (st >= 1) { for (const y of [-6, -16]) { const g = ctx.createLinearGradient(0, y - 8, 0, y); g.addColorStop(0, '#dfe2e6'); g.addColorStop(1, '#5d6570'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-60, y - 8, 30, 8, 4) : ctx.rect(-60, y - 8, 30, 8); ctx.fill(); } }
+      if (st >= 2) {
+        // distillation columns with platforms and ladders
+        for (const [x, h] of st >= 4 ? [[18, 96], [30, 120]] : [[24, 92]]) {
+          silo(ctx, x - 5, 0, 10, h);
+          ctx.fillStyle = '#4a535f'; for (let y = 18; y < h; y += 18) ctx.fillRect(x - 8, -y, 16, 1.2);
+          ctx.fillRect(x + 5, -h, 1, h);
+          if (baseDay < 0.6) { ctx.fillStyle = 'rgba(255,214,160,0.9)'; for (let y = 18; y < h; y += 18) ctx.fillRect(x - 7, -y - 2, 1.4, 1.2); }
+        }
+      }
+      // flare stack(s)
+      const fx = 46, fh = 82 + st * 12;
+      ctx.fillStyle = '#3c4552'; ctx.fillRect(fx - 2, -fh, 4, fh); ctx.fillStyle = '#5a6370'; ctx.fillRect(fx - 3.5, -fh - 2, 7, 3);
+      ctx.fillStyle = '#4a535f'; for (let y = -fh + 6; y < -4; y += 6) ctx.fillRect(fx + 2, y, 2, 0.8);
+      if (eff > 0) flare(ctx, fx, -fh - 2, t, 0.7 + 0.3 * Math.min(1, eff));
       break;
     }
     case 'solar': {
@@ -1992,14 +2063,28 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       break;
     }
     case 'store': {
-      const n = Math.min(4, 1 + Math.floor(lv / 2));
-      block(ctx, -58, 0, 40, 18, COL.face, 5);
-      roofKit(ctx, -58, -18, 40, 71);
+      // a depot that grows into a logistics hub: warehouse, silos, container stacks, a gantry crane, huge spherical tanks
+      const st = L >= 25 ? 4 : L >= 15 ? 3 : L >= 8 ? 2 : L >= 3 ? 1 : 0;
+      if (st >= 4) { sphereTank(ctx, -36, -34, 30); ctx.fillStyle = '#3c4552'; for (const x of [-60, -48, -24, -12]) ctx.fillRect(x, -14, 2, 14); ctx.fillStyle = '#d8a44a'; ctx.fillRect(-60, -34, 48, 1); }
+      block(ctx, -58, 0, 40, 18 + st * 3, COL.face, 5);
+      roofKit(ctx, -58, -18 - st * 3, 40, 71);
       ctx.fillStyle = '#14181e'; ctx.fillRect(-48, -12, 16, 12);
       ctx.fillStyle = '#d8a44a'; ctx.fillRect(-48, -13.5, 16, 1.2);
-      // a catwalk tying the silos together
-      ctx.fillStyle = '#3c4552'; ctx.fillRect(-14, -34 - lv * 3, Math.min(4, 1 + Math.floor(lv / 2)) * 18, 1.2);
-      for (let i = 0; i < n; i++) silo(ctx, -12 + i * 18, 0, 15, 34 + lv * 3 + (i % 2) * 6);
+      const ns = [1, 3, 3, 4, 4][st];
+      for (let i = 0; i < ns; i++) silo(ctx, -12 + i * 17, 0, 14, 34 + lv * 3 + (i % 2) * 6);
+      ctx.fillStyle = '#3c4552'; ctx.fillRect(-14, -34 - lv * 3, ns * 17, 1.2);
+      if (st >= 2) {
+        // container stacks in muted colours
+        const cols = ['#5b4a3a', '#3e4a5a', '#5a5a52', '#6a4c32', '#3e5048'];
+        for (let i = 0; i < 6 + st * 2; i++) { const cx = 54 + (i % 4) * 9 - 6, cy = -6 - Math.floor(i / 4) * 6; ctx.fillStyle = cols[i % 5]; ctx.fillRect(cx, cy, 8.5, 5.6); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(cx + 8, cy, 0.6, 5.6); }
+      }
+      if (st >= 3) {
+        // gantry crane over the yard, trolley moving
+        ctx.fillStyle = '#3c4552'; ctx.fillRect(44, -44, 3, 44); ctx.fillRect(88, -44, 3, 44); ctx.fillRect(40, -46, 54, 3);
+        const tx = 52 + (Math.sin(t * 0.3) + 1) * 15; ctx.fillStyle = '#c99a3a'; ctx.fillRect(tx, -45, 8, 4);
+        ctx.strokeStyle = '#8f98a4'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(tx + 4, -41); ctx.lineTo(tx + 4, -26); ctx.stroke(); ctx.fillStyle = '#5b4a3a'; ctx.fillRect(tx, -26, 8.5, 5);
+        beacon(ctx, 66, -49, t, 0.5);
+      }
       break;
     }
   }
@@ -2010,8 +2095,7 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // an integrated truss above it that lengthens with the station and carries pairs of roll-out solar wings and
 // radiators, a robotic arm, a visiting capsule at the end port, and once there are two habitats a spinning
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
-const MOD = { core: { L: 9, D: 4.4, c: [226, 223, 214], band: '#f06a2c' }, lab: { L: 8, D: 4.2, c: [228, 225, 217], band: '#8fa8d0' },
-              hab: { L: 7, D: 6.2, c: [232, 226, 212], band: '#ece7dc' }, depot: { L: 7, D: 4, c: [210, 204, 190], band: '#d8a44a' } };
+const MOD = A.STATION_MOD;
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
   let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
@@ -2041,79 +2125,22 @@ export function vesselSize(v) {
   if (v.kind === 'sat') return 10;
   if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55; }
   if (v.kind === 'outpost') {
-    if (v.mode === 'rails') return 26 + (v.base ? v.base.modules.length : 1) * 4.5;
+    if (v.mode === 'rails') return 30 + (v.base ? v.base.modules.length : 1) * 5;
     const L = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0;
     return Math.max(30, (L.right - L.left + 34 + (pop > 40 ? 30 : 0)) * 0.5);
   }
   return 10;
 }
 const lwk = (k, v) => Math.max(0.4, v * k);
-// a pressurised module seen side-on: shaded cylinder with conical ends, blanket panels, handrails and a colour band
-function drawModule(ctx, m, k, sel, t) {
-  const d = MOD[m] || MOD.lab, L = d.L * k, D = d.D * k;
-  ctx.save();
-  if (m === 'depot') {
-    ctx.strokeStyle = '#7d828a'; ctx.lineWidth = lwk(k, 0.18);
-    ctx.strokeRect(-L / 2, -D * 0.42, L, D * 0.84);
-    ctx.beginPath(); ctx.moveTo(-L / 2, -D * 0.42); ctx.lineTo(L / 2, D * 0.42); ctx.moveTo(-L / 2, D * 0.42); ctx.lineTo(L / 2, -D * 0.42); ctx.stroke();
-    for (const x of [-L * 0.25, L * 0.25]) { const r = D * 0.46; const sg = ctx.createRadialGradient(x - r * 0.35, -r * 0.4, r * 0.1, x, 0, r); sg.addColorStop(0, '#f2eee4'); sg.addColorStop(0.6, '#bdb29a'); sg.addColorStop(1, '#4e473a'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(x, 0, r, 0, O.TAU); ctx.fill(); }
-    ctx.fillStyle = d.band; ctx.fillRect(-L * 0.05, -D * 0.42, L * 0.1, D * 0.84);
-  } else if (m === 'hab') {
-    // an expandable habitat: a fat soft-goods body with restraint straps, windows and rigid end caps
-    const rr = D * 0.48;
-    const g = ctx.createLinearGradient(0, -D / 2, 0, D / 2);
-    g.addColorStop(0, '#f4efe2'); g.addColorStop(0.35, '#dcd4c0'); g.addColorStop(1, '#6a6354');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-L / 2 + rr, -D / 2); ctx.lineTo(L / 2 - rr, -D / 2); ctx.quadraticCurveTo(L / 2, -D / 2, L / 2, 0); ctx.quadraticCurveTo(L / 2, D / 2, L / 2 - rr, D / 2);
-    ctx.lineTo(-L / 2 + rr, D / 2); ctx.quadraticCurveTo(-L / 2, D / 2, -L / 2, 0); ctx.quadraticCurveTo(-L / 2, -D / 2, -L / 2 + rr, -D / 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(90,82,66,0.35)'; ctx.lineWidth = lwk(k, 0.08);
-    ctx.beginPath(); for (let q = 1; q < 6; q++) { const x = -L / 2 + L * q / 6; ctx.moveTo(x, -D / 2 + 1); ctx.quadraticCurveTo(x + k * 0.3, 0, x, D / 2 - 1); } ctx.stroke();
-    ctx.fillStyle = '#9aa0a8'; ctx.fillRect(-L / 2 - k * 0.3, -D * 0.22, k * 0.7, D * 0.44); ctx.fillRect(L / 2 - k * 0.4, -D * 0.22, k * 0.7, D * 0.44);
-    ctx.fillStyle = `rgba(242,194,122,${0.75 + Math.sin(t * 0.7) * 0.08})`; for (let q = 0; q < 3; q++) ctx.fillRect(-L * 0.18 + q * L * 0.15, -D * 0.12, k * 0.45, k * 0.35);
-  } else {
-    const ec = k * 1.1;
-    const g = ctx.createLinearGradient(0, -D / 2, 0, D / 2);
-    g.addColorStop(0, rgba(mixC(d.c, [255, 255, 255], 0.45), 1)); g.addColorStop(0.32, rgba(d.c, 1)); g.addColorStop(1, rgba(mixC(d.c, [0, 0, 0], 0.6), 1));
-    ctx.fillStyle = g; ctx.beginPath();
-    ctx.moveTo(-L / 2, -D * 0.3); ctx.lineTo(-L / 2 + ec, -D / 2); ctx.lineTo(L / 2 - ec, -D / 2); ctx.lineTo(L / 2, -D * 0.3); ctx.lineTo(L / 2, D * 0.3); ctx.lineTo(L / 2 - ec, D / 2); ctx.lineTo(-L / 2 + ec, D / 2); ctx.lineTo(-L / 2, D * 0.3); ctx.closePath(); ctx.fill();
-    // micrometeoroid blanket panels and yellow handrails
-    ctx.fillStyle = 'rgba(0,0,0,0.08)';
-    for (let x = -L / 2 + ec + k * 1.4; x < L / 2 - ec; x += k * 1.4) ctx.fillRect(x, -D / 2, lwk(k, 0.05), D);
-    ctx.fillRect(-L / 2 + ec, -D * 0.02, L - 2 * ec, lwk(k, 0.05));
-    ctx.strokeStyle = 'rgba(214,170,70,0.75)'; ctx.lineWidth = lwk(k, 0.07);
-    ctx.beginPath(); ctx.moveTo(-L / 2 + ec, -D * 0.38); ctx.lineTo(L / 2 - ec, -D * 0.38); ctx.stroke();
-    // hatches at both ends
-    ctx.fillStyle = '#3c4046'; ctx.fillRect(-L / 2 - k * 0.4, -D * 0.2, k * 0.5, D * 0.4); ctx.fillRect(L / 2 - k * 0.1, -D * 0.2, k * 0.5, D * 0.4);
-    ctx.fillStyle = d.band; ctx.fillRect(-L / 2 + ec + k * 0.3, -D / 2, k * 0.35, D);
-    if (m === 'lab') {
-      // external payload platform with experiment boxes, and a small airlock
-      ctx.fillStyle = '#7d828a'; ctx.fillRect(-L * 0.25, D / 2, L * 0.5, k * 0.3);
-      for (let q = 0; q < 4; q++) { ctx.fillStyle = q % 2 ? '#c8bf9f' : '#a9b0ba'; ctx.fillRect(-L * 0.23 + q * L * 0.12, D / 2 + k * 0.3, L * 0.09, k * 0.9); }
-      ctx.fillStyle = '#d6d2c8'; ctx.beginPath(); ctx.arc(L * 0.25, -D / 2, k * 0.9, Math.PI, 0); ctx.fill();
-    }
-    if (m === 'core') {
-      // cupola looking down at the planet, and the docking target
-      ctx.fillStyle = '#c9c5ba'; ctx.fillRect(-k * 1.1, D / 2, k * 2.2, k * 0.8);
-      ctx.fillStyle = '#28344a'; ctx.fillRect(-k * 0.8, D / 2 + k * 0.8, k * 1.6, k * 0.35);
-      ctx.fillStyle = '#1c1f24'; ctx.fillRect(-L * 0.06, -D * 0.18, L * 0.12, D * 0.3);
-    }
-  }
-  if (sel) { ctx.fillStyle = '#f06a2c'; ctx.fillRect(-L / 2, D / 2 + k * 0.6, L, Math.max(1.5, k * 0.3)); }
-  ctx.restore();
-}
+function drawModule(ctx, m, k, sel, t, seed) { A.stationModule(ctx, m, k, t, sel, seed); }
 // a roll-out solar wing: mast, two long blankets of cells with a pale edge, seen face-on as it tracks the sun
 function solarWing(ctx, x, y0, len, w, k, dir) {
   ctx.fillStyle = '#8a8f96'; ctx.fillRect(x - k * 0.12, y0, k * 0.24, dir * len * k);
-  const segs = Math.max(4, Math.round(len / 1.4));
   for (const sd of [-1, 1]) {
-    const x0 = sd < 0 ? x - (w + 0.15) * k : x + 0.15 * k;
-    const g = ctx.createLinearGradient(x0, 0, x0 + w * k, 0);
-    g.addColorStop(0, '#16213a'); g.addColorStop(0.5, '#25365c'); g.addColorStop(1, '#121b30');
-    ctx.fillStyle = g; ctx.fillRect(x0, y0 + dir * 0.8 * k, w * k, dir * (len - 0.8) * k);
-    ctx.fillStyle = 'rgba(150,170,210,0.18)';
-    for (let i = 1; i < segs; i++) ctx.fillRect(x0, y0 + dir * (0.8 + i * (len - 0.8) / segs) * k, w * k, Math.max(0.3, k * 0.04));
-    ctx.fillRect(x0 + w * k * 0.5, y0 + dir * 0.8 * k, Math.max(0.3, k * 0.03), dir * (len - 0.8) * k);
-    ctx.fillStyle = '#b9a36a'; ctx.fillRect(x0, y0 + dir * len * k, w * k, -dir * Math.max(0.5, k * 0.25));      // end spreader bar
+    const x0 = sd < 0 ? x - (w + 0.15) * k : x + 0.15 * k, ya = dir > 0 ? y0 + 0.8 * k : y0 - len * k;
+    A.solarBlanket(ctx, x0, ya, w * k, (len - 0.8) * k, k);
   }
+  ctx.fillStyle = '#b9b3a2'; ctx.fillRect(x - (w + 0.15) * k, y0 + dir * len * k - (dir > 0 ? Math.max(0.5, k * 0.25) : 0), (2 * w + 0.3) * k, Math.max(0.5, k * 0.25));
 }
 export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const L = stationLayout(v.station.modules), mods = v.station.modules;
@@ -2146,8 +2173,7 @@ export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
     const x = sd * (MOD.core.L / 2 + 2 + q * 3);
-    ctx.fillStyle = '#e6e6e2'; ctx.fillRect(x * k, (ty - 1) * k, k * 0.35, -6 * k);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; for (let j = 1; j < 4; j++) ctx.fillRect(x * k, (ty - 1 - j * 1.5) * k, k * 0.35, lwk(k, 0.08));
+    A.radiator(ctx, (x - 1.2) * k, (ty - 7.5) * k, 2.4 * k, 6.5 * k, k);
   }
   // solar wing pairs at both ends of the truss
   for (let i = 0; i < wingPairs; i++) {
@@ -2165,7 +2191,7 @@ export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
   L.mods.forEach((p, i) => {
     ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot);
-    drawModule(ctx, p.m, k, selIdx === i, t);
+    drawModule(ctx, p.m, k, selIdx === i, t, i + 1);
     ctx.restore();
     if (hits) {
       const c = Math.cos(ang), s = Math.sin(ang), lx = p.x * k, ly = -p.y * k;
@@ -2188,55 +2214,9 @@ export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
 }
-// satellites: a gold-foil bus with real hardware: arrays on booms, a camera or telescope looking down,
-// star trackers, thrusters; comm satellites have white radiator panels and two big mesh reflectors
-function mli(ctx, x, y, w, h, k, seed) {
-  const g = ctx.createLinearGradient(x, y, x + w, y + h);
-  g.addColorStop(0, '#e9c983'); g.addColorStop(0.35, '#b88a3a'); g.addColorStop(0.55, '#ddb666'); g.addColorStop(1, '#6f4f1c');
-  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = lwk(k, 0.04);
-  ctx.beginPath(); for (let i = 0; i < 9; i++) { const px = x + hash(seed + i) * w, py = y + hash(seed + i * 3) * h; ctx.moveTo(px, py); ctx.lineTo(px + (hash(seed + i * 5) - 0.5) * w * 0.4, py + (hash(seed + i * 7) - 0.5) * h * 0.3); } ctx.stroke();
-}
-export function drawSat(ctx, part, k, t) {
-  const d = PARTS[part];
-  if (d.comm) {
-    const B = 1.4;
-    for (const s of [-1, 1]) { ctx.save(); ctx.translate(s * B * k, 0); ctx.rotate(-s * Math.PI / 2); solarWing(ctx, 0, 0, 9, 1.4, k, 1); ctx.restore(); }
-    cyl(ctx, -B * k, -B * k, 2 * B * k, 2 * B * k, [214, 216, 218]);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let q = 1; q < 5; q++) ctx.fillRect(-B * k, (-B + q * B * 0.4) * k, 2 * B * k, lwk(k, 0.05));
-    mli(ctx, -B * k, B * k * 0.5, 2 * B * k, B * k * 0.5, k, 7);
-    // two mesh reflectors on arms, feeds on the earth deck
-    for (const s of [-1, 1]) {
-      ctx.save(); ctx.translate(s * B * 0.6 * k, B * k); ctx.rotate(s * 0.5);
-      ctx.strokeStyle = '#a6abb2'; ctx.lineWidth = lwk(k, 0.1); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 1.6 * k); ctx.stroke();
-      ctx.fillStyle = 'rgba(214,190,130,0.85)'; ctx.beginPath(); ctx.ellipse(0, 2.2 * k, 2.1 * k, 0.7 * k, 0, 0, Math.PI); ctx.fill();
-      ctx.strokeStyle = 'rgba(120,96,50,0.6)'; ctx.lineWidth = lwk(k, 0.04); ctx.beginPath(); for (let q = -2; q <= 2; q++) { ctx.moveTo(q * 0.4 * k, 2.2 * k); ctx.lineTo(q * 0.3 * k, 2.85 * k); } ctx.stroke();
-      ctx.restore();
-    }
-    ctx.fillStyle = '#5d636b'; ctx.fillRect(-0.5 * k, B * k, 0.35 * k, 0.6 * k); ctx.fillRect(0.15 * k, B * k, 0.35 * k, 0.6 * k);
-  } else {
-    const big = d.sci > 1, B = big ? 1.4 : 1;
-    // arrays on yokes
-    for (const s of big ? [-1, 1] : [1]) { ctx.save(); ctx.translate(s * B * k, -0.2 * k); ctx.rotate(-s * Math.PI / 2); ctx.fillStyle = '#7d828a'; ctx.fillRect(-0.06 * k, 0, 0.12 * k, 0.9 * k); ctx.translate(0, 0.9 * k); solarWing(ctx, 0, 0, big ? 7 : 5.5, big ? 1.6 : 1.3, k, 1); ctx.restore(); }
-    mli(ctx, -B * k, -B * k, 2 * B * k, 2 * B * k, k, big ? 11 : 3);
-    ctx.fillStyle = 'rgba(240,240,236,0.85)'; ctx.fillRect(-B * k, -B * k, 2 * B * k, 0.35 * k);           // radiator on the top deck
-    // instrument looking at the planet: a camera barrel, or for the science bird a telescope with a sunshade
-    if (big) {
-      cyl(ctx, -0.55 * k, B * k, 1.1 * k, 2.2 * k, [200, 202, 206]);
-      ctx.fillStyle = '#1b1e23'; ctx.beginPath(); ctx.ellipse(0, (B + 2.2) * k, 0.55 * k, 0.16 * k, 0, 0, O.TAU); ctx.fill();
-      ctx.fillStyle = '#d6d6d2'; ctx.beginPath(); ctx.moveTo(-0.55 * k, (B + 2.2) * k); ctx.lineTo(-0.9 * k, (B + 2.6) * k); ctx.lineTo(0.9 * k, (B + 2.6) * k); ctx.lineTo(0.55 * k, (B + 2.2) * k); ctx.fill();
-    } else {
-      cyl(ctx, -0.35 * k, B * k, 0.7 * k, 0.9 * k, [60, 64, 70]);
-      ctx.fillStyle = '#2b3a66'; ctx.beginPath(); ctx.ellipse(0, (B + 0.9) * k, 0.3 * k, 0.1 * k, 0, 0, O.TAU); ctx.fill();
-    }
-    // star trackers and an omni antenna
-    ctx.fillStyle = '#3a3e44'; ctx.fillRect(-B * k - 0.3 * k, -0.9 * k, 0.4 * k, 0.6 * k);
-    ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = lwk(k, 0.06); ctx.beginPath(); ctx.moveTo(0.4 * k, -B * k); ctx.lineTo(0.4 * k, (-B - 1.2) * k); ctx.stroke();
-  }
-  if (Math.sin(t * 2.3 + part.length) > 0.85) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-0.15 * k - 1, -0.15 * k - 1, 2, 2); }
-}
+export function drawSat(ctx, part, k, t) { A.satellite(ctx, part, PARTS[part], k, t); }
 // the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
-const LMOD_W = { hub: 16, mine: 13, hab: 15, ice: 12, lab: 12, he3: 13, farm: 18, solar: 16, skimmer: 14, depot: 12 };
+const LMOD_W = A.COLONY_W;
 export function baseLayout(mods) {
   const out = [{ m: 'hub', x: 0 }];
   let right = LMOD_W.hub / 2, left = -LMOD_W.hub / 2;
@@ -2289,24 +2269,25 @@ function colonyLayer(ctx, L, k, t, pop, world, night) {
   }
 }
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
-  const L = baseLayout(mods), world = opt.world || 'selene';
-  colonyLayer(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
-  // boulders and small craters around the site
-  for (let i = 0; i < 14; i++) {
-    const x = (L.left - 30 + hash(i * 7) * (L.right - L.left + 60)) * k, r = (0.4 + hash(i * 13) * 1.4) * k;
-    if (hash(i * 3) < 0.5) { ctx.fillStyle = world === 'rubra' ? '#7a4a38' : world === 'ignis' ? '#4e4640' : '#7d7f84'; ctx.beginPath(); ctx.ellipse(x, -r * 0.3, r, r * 0.6, 0, Math.PI, 0); ctx.fill(); }
-    else { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(x, 0.1 * k, r * 2.5, r * 0.35, 0, 0, O.TAU); ctx.fill(); }
+  const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
+  if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
+  A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
+  // graded apron and a pressurised walkway linking the modules
+  ctx.fillStyle = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.08), 0.9); ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
+  A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(AW.metal, [0, 0, 0], 0.2), 0.05);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L.left + 3; x < L.right; x += 3) ctx.fillRect(x * k, -2 * k, Math.max(0.4, 0.06 * k), 1.4 * k);
+  // landing pad with a parked lander, beyond the right end
+  const px = L.right + 16;
+  ctx.fillStyle = '#4e5056'; ctx.fillRect((px - 8) * k, -0.4 * k, 16 * k, 0.4 * k);
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect((px - 8) * k, -0.42 * k, 1 * k, 0.1 * k); ctx.fillRect((px + 7) * k, -0.42 * k, 1 * k, 0.1 * k);
+  if (mods.length >= 3) {
+    ctx.save(); ctx.translate(px * k, -0.4 * k);
+    drawRocket(ctx, ['probe', 'tank_m', 'eng_wisp'], k * VIS * 0.9, { legs: 1 });
+    ctx.restore();
   }
-  // regolith apron, tunnels between modules, a landing pad beyond the right end
-  ctx.fillStyle = 'rgba(230,230,230,0.07)'; ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
-  ctx.fillStyle = '#8c9098'; ctx.fillRect(L.left * k, -2.2 * k, (L.right - L.left) * k, 1.6 * k);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(L.left * k, -2.2 * k, (L.right - L.left) * k, Math.max(0.5, 0.15 * k));
-  const px = L.right + 14;
-  ctx.fillStyle = '#5e6066'; ctx.fillRect((px - 7) * k, -0.5 * k, 14 * k, 0.5 * k);
-  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = Math.max(0.5, 0.12 * k); ctx.beginPath(); ctx.arc(px * k, -0.5 * k, 3.5 * k, Math.PI, 0); ctx.stroke();
   L.mods.forEach((p, i) => {
     ctx.save(); ctx.translate(p.x * k, 0);
-    lunarModule(ctx, p.m, k, t, i, world);
+    A.colonyModule(ctx, p.m, k, t, i, world);
     if (selIdx === i) { const w = (LMOD_W[p.m] || 12) * k; ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, 0.6 * k, w, Math.max(1.5, 0.4 * k)); }
     ctx.restore();
     if (hits) {
@@ -2314,10 +2295,6 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
       hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, (LMOD_W[p.m] || 12) * k * 0.5) });
     }
   });
-  // a rover trundling along the base
-  const span = L.right - L.left + 20, rx = (L.left - 10 + ((Math.sin(t * 0.05) + 1) / 2) * span) * k;
-  ctx.fillStyle = '#c7ccd3'; ctx.fillRect(rx - 1.6 * k, -1.7 * k, 3.2 * k, 1 * k);
-  ctx.fillStyle = '#2a2e35'; ctx.beginPath(); ctx.arc(rx - 1 * k, -0.45 * k, 0.45 * k, 0, O.TAU); ctx.arc(rx + 1 * k, -0.45 * k, 0.45 * k, 0, O.TAU); ctx.fill();
 }
 function lunarModule(ctx, m, k, t, i, world = 'selene') {
   const metal = (x0, w, h, c0, c1) => { const g = ctx.createLinearGradient(0, -h * k, 0, 0); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.fillRect(x0 * k, -h * k, w * k, h * k); };
@@ -2396,69 +2373,7 @@ function lunarModule(ctx, m, k, t, i, world = 'selene') {
 // the Jovus refinery: a truss spine with modules hung along it, a turning habitat ring, a reactor on a long boom
 // (sunlight is weak out here) with big radiators, and skimmer booms trailing down toward the clouds
 export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0) {
-  const n = mods.length, pitch = 7, len = 12 + n * pitch, L = -len / 2;
-  const lw = v => Math.max(0.4, v * k);
-  // reactor boom out to the left, shadow shield and radiators
-  ctx.strokeStyle = '#6d727a'; ctx.lineWidth = lw(0.25);
-  ctx.beginPath(); ctx.moveTo(L * k, -0.6 * k); ctx.lineTo((L - 16) * k, -0.6 * k); ctx.moveTo(L * k, 0.6 * k); ctx.lineTo((L - 16) * k, 0.6 * k);
-  for (let x = 0; x < 16; x += 1.6) { ctx.moveTo((L - x) * k, -0.6 * k); ctx.lineTo((L - x - 1.6) * k, 0.6 * k); }
-  ctx.stroke();
-  ctx.fillStyle = '#3a3d43'; ctx.beginPath(); ctx.moveTo((L - 15) * k, -2.4 * k); ctx.lineTo((L - 16) * k, -2.4 * k); ctx.lineTo((L - 17.5) * k, 0); ctx.lineTo((L - 16) * k, 2.4 * k); ctx.lineTo((L - 15) * k, 2.4 * k); ctx.closePath(); ctx.fill();
-  cyl(ctx, (L - 20.5) * k, -1.3 * k, 3 * k, 2.6 * k, [120, 116, 108]);
-  ctx.fillStyle = '#9fc7b5'; ctx.fillRect((L - 20.5) * k, -0.15 * k, 3 * k, lw(0.3));
-  for (const sd of [-1, 1]) {
-    ctx.fillStyle = '#2b3038'; ctx.fillRect((L - 13) * k, sd < 0 ? -9 * k : 1 * k, 9 * k, 8 * k);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)'; for (let q = 1; q < 6; q++) ctx.fillRect((L - 13 + q * 1.5) * k, sd < 0 ? -9 * k : 1 * k, lw(0.12), 8 * k);
-    ctx.fillStyle = 'rgba(240,106,44,0.18)'; ctx.fillRect((L - 13) * k, sd < 0 ? -1.4 * k : 1 * k, 9 * k, lw(0.4));     // warm root of the panels
-  }
-  // the spine: a square truss
-  ctx.strokeStyle = '#8a8f97'; ctx.lineWidth = lw(0.2);
-  ctx.beginPath(); ctx.moveTo(L * k, -1 * k); ctx.lineTo(-L * k, -1 * k); ctx.moveTo(L * k, 1 * k); ctx.lineTo(-L * k, 1 * k);
-  for (let x = L; x < -L - 0.1; x += 2) { ctx.moveTo(x * k, -1 * k); ctx.lineTo((x + 2) * k, 1 * k); ctx.moveTo(x * k, 1 * k); ctx.lineTo((x + 2) * k, -1 * k); }
-  ctx.stroke();
-  // habitat ring around the hub, seen nearly edge-on, with spokes and lit windows (more as the colony grows)
-  const ry = 9 + Math.min(10, pop / 12), rx = 2.6, hubX = (L + 6) * k;
-  ctx.save(); ctx.translate(hubX, 0);
-  ctx.strokeStyle = '#5d626a'; ctx.lineWidth = lw(0.3);
-  ctx.beginPath(); for (let q = 0; q < 6; q++) { const a = t * 0.15 + q * O.TAU / 6; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k); } ctx.stroke();
-  ctx.strokeStyle = '#2f3339'; ctx.lineWidth = lw(1.5); ctx.beginPath(); ctx.ellipse(0, 0, rx * k, ry * k, 0, 0, O.TAU); ctx.stroke();
-  ctx.strokeStyle = '#cfcbc3'; ctx.lineWidth = lw(1.1); ctx.beginPath(); ctx.ellipse(0, 0, rx * k, ry * k, 0, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
-  ctx.fillStyle = 'rgba(242,194,122,0.85)';
-  const nl = Math.min(24, 4 + pop / 3);
-  for (let j = 0; j < nl; j++) { const a = t * 0.15 + j * O.TAU / 24; if (Math.cos(a) > 0.1) continue; ctx.fillRect(Math.cos(a) * rx * k - lw(0.2), Math.sin(a) * ry * k - lw(0.2), lw(0.4), lw(0.4)); }
-  ctx.restore();
-  mods.forEach((m, i) => {
-    const xm = L + 6 + i * pitch, x = xm * k;
-    if (m === 'hub') {
-      cyl(ctx, x - 2.4 * k, -2.2 * k, 4.8 * k, 4.4 * k, [226, 224, 218]);
-      ctx.fillStyle = '#f06a2c'; ctx.fillRect(x - 2.4 * k, -0.2 * k, 4.8 * k, lw(0.35));
-      ctx.fillStyle = '#3a3d43'; ctx.fillRect(x - 0.8 * k, -3 * k, 1.6 * k, 0.8 * k); ctx.fillRect(x - 0.8 * k, 2.2 * k, 1.6 * k, 0.8 * k);   // docking ports
-    } else if (m === 'skimmer') {
-      // a boom that trails a scoop down into the upper clouds, with a pumping line glowing faintly
-      ctx.strokeStyle = '#8a8f97'; ctx.lineWidth = lw(0.25);
-      ctx.beginPath(); ctx.moveTo(x - 0.5 * k, 1 * k); ctx.lineTo(x - 0.5 * k, 14 * k); ctx.moveTo(x + 0.5 * k, 1 * k); ctx.lineTo(x + 0.5 * k, 14 * k);
-      for (let y = 1; y < 14; y += 1.5) { ctx.moveTo(x - 0.5 * k, y * k); ctx.lineTo(x + 0.5 * k, (y + 1.5) * k); } ctx.stroke();
-      ctx.fillStyle = '#4a4e55'; ctx.beginPath(); ctx.moveTo(x - 2.2 * k, 14 * k); ctx.lineTo(x + 2.2 * k, 14 * k); ctx.lineTo(x + 1 * k, 17 * k); ctx.lineTo(x - 1 * k, 17 * k); ctx.closePath(); ctx.fill();
-      const ph = (t * 0.6 + i) % 1; ctx.fillStyle = 'rgba(159,199,181,0.8)'; ctx.fillRect(x - lw(0.15), (14 - ph * 12) * k, lw(0.3), lw(0.8));
-      cyl(ctx, x - 1.8 * k, -1.6 * k, 3.6 * k, 3.2 * k, [196, 200, 204]);
-      ctx.fillStyle = '#9fc7b5'; ctx.fillRect(x - 1.8 * k, -1.6 * k, lw(0.5), 3.2 * k);
-    } else if (m === 'depot') {
-      for (const yy of [-2.6, 2.6]) { const g = ctx.createRadialGradient((x - 0.6 * k), (yy - 0.6) * k, 0.2 * k, x, yy * k, 2 * k); g.addColorStop(0, '#f4efe4'); g.addColorStop(1, '#6d6558'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, yy * k, 2 * k, 0, O.TAU); ctx.fill(); }
-      ctx.fillStyle = '#d8a44a'; ctx.fillRect(x - 2 * k, -0.2 * k, 4 * k, lw(0.4));
-    } else {
-      // pressurised module: shaded cylinder, ribbing, a colour band for what it is, windows on habitats
-      const c = { hab: '#ece7dc', lab: '#8fa8d0' }[m] || '#d9dce0';
-      cyl(ctx, x - 2.6 * k, -1.7 * k, 5.2 * k, 3.4 * k, [222, 220, 214]);
-      ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let q = 1; q < 4; q++) ctx.fillRect(x + (-2.6 + q * 1.3) * k, -1.7 * k, lw(0.1), 3.4 * k);
-      ctx.fillStyle = c; ctx.fillRect(x - 2.6 * k, -1.7 * k, lw(0.6), 3.4 * k);
-      if (m === 'hab') { ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let q = 0; q < 3; q++) ctx.fillRect(x + (-1.4 + q * 1.2) * k, -0.5 * k, lw(0.5), lw(0.4)); }
-      if (m === 'lab') { ctx.strokeStyle = '#d9dce0'; ctx.lineWidth = lw(0.12); ctx.beginPath(); ctx.moveTo(x, -1.7 * k); ctx.lineTo(x + 1 * k, -4 * k); ctx.stroke(); ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(x + 1 * k, -4.2 * k, 1 * k, 0.4 * k, -0.4, 0, O.TAU); ctx.fill(); }
-    }
-    if (selIdx === i) { ctx.fillStyle = '#f06a2c'; ctx.fillRect(x - 2.6 * k, 3.2 * k, 5.2 * k, Math.max(1.5, 0.35 * k)); }
-    if (hits) { const cc = Math.cos(ang), sn = Math.sin(ang); hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + x * cc, sy: sy + x * sn, r: Math.max(12, 3.5 * k) }); }
-  });
-  // nav lights at the ends
-  if (Math.sin(t * 2.4) > 0.7) { ctx.fillStyle = '#4fbf6e'; ctx.fillRect(-L * k, -1.2 * k, lw(0.5), lw(0.5)); ctx.fillStyle = '#ff5a3c'; ctx.fillRect((L - 21) * k, -0.2 * k, lw(0.5), lw(0.5)); }
+  A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
 }
 export function baseAnchor(v, vessels) {
   return vessels.filter(x => x.kind === 'outpost' && x.body === v.body).sort((a, b) => a.id - b.id)[0] || v;

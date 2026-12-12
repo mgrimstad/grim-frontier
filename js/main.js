@@ -35,11 +35,10 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'liftoff') { /* the timeline shows it */ }
   else if (e === 'separate') { Rn.addDebris(v, x, S.ut); if (isActive) UI.buzz(20); v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
-    if (isActive) { App.stageWait = 0; if (S.warp > 0) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
+    if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
-  else if (e === 'mreentry') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; S.warp = St.PHYS_WARP_MAX; } }
-  else if (e === 'mlandingburn') { if (isActive) S.warp = 0; }
+  else if (e === 'mreentry') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
   else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); UI.stageReturned(v, x); }
   else if (e === 'meco') {
     if (isActive) { UI.toast(`Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
@@ -47,7 +46,7 @@ V.hooks.event = (e, v, x) => {
     if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
   }
   else if (e === 'warp') {
-    if (App.warpTo == null && (isActive || !St.active() || !St.active().mission)) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+    if (S.autoWarp && App.warpTo == null && (isActive || !St.active() || !St.active().mission)) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
     return;
   } else if (e === 'morbit') {
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
@@ -58,7 +57,7 @@ V.hooks.event = (e, v, x) => {
   else if (e === 'msounding') UI.finishMission(v, 'sounding');
   else if (e === 'mrecover') UI.finishMission(v, 'recover');
   else if (e === 'mfailed') { S.stats.failed++; UI.toast(`Mission failed: ${x}`, 'bad'); UI.invalidatePanel(); }
-  else if (e === 'longburn') { if (isActive && S.warp < 3) S.warp = 3; }
+
 
 };
 
@@ -76,8 +75,10 @@ if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { initAudio(); sfx.click(); UI.setTab(b.dataset.tab); });
 $('btn-menu').addEventListener('click', UI.openMenu);
 $('hud-name').addEventListener('click', UI.openVessels);
-$('hud-warp-up').addEventListener('click', () => { const S = G.S; App.warpTo = null; if (S.warp < St.WARPS.length - 1) S.warp++; sfx.click(); });
-$('hud-warp-dn').addEventListener('click', () => { const S = G.S; App.warpTo = null; if (S.warp > 0) S.warp--; sfx.click(); });
+$('hud-warp-up').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp < St.WARPS.length - 1) S.warp++; sfx.click(); });
+$('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp > 0) S.warp--; sfx.click(); });
+// tapping the speed readout toggles automatic time warp
+$('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
 $('hud-cam').addEventListener('click', () => {
   const v = St.active();
   if (App.cam.mode === 'close' || !v) UI.setCamMode('map'); else { UI.setCamMode('close'); App.cam.closeMul = 1; }
@@ -167,11 +168,15 @@ function tap(x, y) {
   let best = null, bd = 1e9;
   for (const h of App.hits) {
     const d = Math.hypot(h.sx - x, h.sy - y);
-    const pri = h.type === 'vessel' ? 0 : 6;          // prefer vessels when overlapping
+    const pri = h.type === 'module' ? -4 : h.type === 'vessel' ? 0 : 6;          // prefer modules, then vessels
     if (d < h.r + 10 && d + pri < bd) { bd = d + pri; best = h; }
   }
-  if (!best) return;
+  if (!best) { if (App.selModule) { App.selModule = null; UI.invalidatePanel(); } return; }
   sfx.click();
+  if (best.type === 'module') {
+    App.selModule = App.selModule && App.selModule.id === best.id && App.selModule.idx === best.idx ? null : { id: best.id, idx: best.idx };
+    UI.invalidatePanel(); UI.buzz(6); return;
+  }
   if (best.type === 'body') {
     const f = App.cam.focus;
     if (App.cam.mode === 'map' && f && f.type === 'body' && f.id === best.id) UI.bodyCard(best.id);
@@ -187,20 +192,24 @@ function tap(x, y) {
 function updateCamera(dt) {
   const c = App.cam, v = St.active(), UT = G.S.ut;
   let cx, cy, scale, rot, key;
-  if (c.mode === 'close' && v && v.kind === 'ship') {
-    const s = V.vState(v, UT), a = V.vAbs(v, UT), up = Math.atan2(s.y, s.x);
-    const alt = Math.max(0, s.r - BODIES[v.body].R), hM = Rn.partsHeight(v.parts) || 8;
-    const hv = Math.max(hM * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3;
+  if (c.mode === 'close' && v) {
+    const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
+    const s = V.vState(tv, UT), a = V.vAbs(tv, UT), up = Math.atan2(s.y, s.x);
+    const B = BODIES[v.body], alt = Math.max(0, s.r - B.R), size = Rn.vesselSize(v);
+    const edge = B.atm ? B.atm.h : 30e3;
+    // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
+    const inAir = v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && alt < edge * 0.55));
+    const hv = inAir ? Math.max(size * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3 : Math.max(size * (v.kind === 'ship' ? 2.4 : v.kind === 'station' ? 1.15 : 2), 12);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
-    const lift = Math.min(hM * 0.5, hv * 0.3);
+    const lift = v.kind === 'ship' && v.mode === 'landed' ? Math.min(size * 0.5, hv * 0.3) : v.kind === 'outpost' ? size * 0.6 : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     key = 'close' + v.id;
-    const edge = BODIES[v.body].atm ? BODIES[v.body].atm.h : 30e3;
+    App.closeSpace = !inAir && alt > 3000 ? { body: v.body, alt } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
     if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); }
-    if (alt > 350e3 && !c.autoMap) { c.autoMap = true; UI.setCamMode('map'); }
   } else {
+    App.closeSpace = null;
     if (c.mode === 'close') c.mode = 'map';
     // follow the active vessel into a new sphere of influence
     if (v && c.lastBody && v.body !== c.lastBody && c.focus && c.focus.type === 'body' && c.focus.id === c.lastBody) UI.setCamMode('map');
@@ -244,7 +253,35 @@ function autoRate() {
   for (const x of [v, ...controlled()]) if (x && x.mission) cap = Math.min(cap, x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : 600);
   return cap;
 }
+// AUTO time warp: pick the speed from what the flight is doing
+function autoWarp() {
+  const S = G.S, v = St.active();
+  if (!S.autoWarp) return;
+  const flying = controlled();
+  if (!v || v.kind !== 'ship' || !v.mission) {
+    // watching something else: keep real time unless a mission is under way in the background
+    if (flying.some(x => x.mode === 'flight')) S.warp = 3;
+    else if (flying.length && App.warpTo == null) { const t = nextEvent(); S.warp = 0; if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+    else if (!flying.length) S.warp = 0;
+    return;
+  }
+  const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;
+  const alt = V.altitude(v, S.ut);
+  let w;
+  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || v.landing) w = 0;
+  else if (v.mode === 'flight') {
+    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : 3;
+    else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
+    else w = 3;                                         // burns in space
+  } else {
+    w = 0;
+    if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+  }
+  if (flying.some(x => x !== v && x.mode === 'flight') && w === 0 && v.mode === 'rails') w = 3;
+  S.warp = w;
+}
 function simulate(realDt) {
+  autoWarp();
   const S = G.S, v = St.active();
   const ships = controlled();
   if (v && v.kind === 'ship' && v.mode !== 'docked' && !ships.includes(v)) ships.push(v);
@@ -419,7 +456,7 @@ function frame(now) {
   } else if (App.tab === 'flight') {
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
-      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks,
+      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt,
     });
   }

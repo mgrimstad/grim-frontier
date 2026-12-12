@@ -61,7 +61,7 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
   font-size: 11px; font-weight: 600; letter-spacing: .06em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .hb.sq { width: 30px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .hb.sq svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; }
-.hw { min-width: 48px; text-align: center; font-family: var(--mono); font-size: 12px; text-shadow: 0 1px 3px #000; }
+.hw { min-width: 64px; text-align: center; font-family: var(--mono); font-size: 12px; text-shadow: 0 1px 3px #000; background: none; border: 0; color: inherit; padding: 6px 2px; pointer-events: auto; letter-spacing: .02em; }
 #hud-name { max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; }
 #hud-tel { position: absolute; left: 12px; right: 12px; top: 50px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
 #hud-tel span { display: flex; flex-direction: column; font-family: var(--mono); font-size: 12.5px; text-shadow: 0 1px 4px #000; white-space: nowrap; }
@@ -350,3 +350,4 @@ body.dev #top::after { content: 'DEV'; position: absolute; right: 44px; top: 4px
 #hud-stage[hidden], #hud-count[hidden] { display: none; }
 .plist { display: block; }
 .plist .tech { display: flex; }
+.chips.mods { flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 2px; border-bottom: 0; }

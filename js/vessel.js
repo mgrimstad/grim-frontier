@@ -50,11 +50,29 @@ function drainStage(v, dm) {
   for (let i = st.a; i < st.b; i++) if (v.parts[i].fuel) v.parts[i].fuel *= k;
   if (st.fuel - dm <= 1e-6) for (let i = st.a; i < st.b; i++) if (v.parts[i].fuel) v.parts[i].fuel = 0;
 }
+// height of the centre of mass above the bottom of the stack (m); ships pivot and fly about this point
+export function comHeight(parts) {
+  let y = 0, m = 0, my = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const d = PARTS[parts[i].id], pm = d.mass + (parts[i].fuel || 0);
+    my += pm * (y + d.h / 2); m += pm; y += d.h;
+  }
+  return m > 0 ? my / m : 0;
+}
 export function stage(v) {
   const gs = groups(v.parts);
   if (gs.length < 2) return false;
   const dropped = v.parts.slice(gs[0][0]);
+  const comOld = v.comH ?? comHeight(v.parts);
   v.parts = v.parts.slice(0, gs[0][0]);
+  if (v.mode === 'flight') {
+    // the remaining stack's centre of mass sits higher up the old stack: move the reference point there
+    const ux = Math.cos(v.heading), uy = Math.sin(v.heading), hD = dropped.reduce((h, p) => h + PARTS[p.id].h, 0);
+    v.sepBottom = { x: v.pos.x - ux * comOld, y: v.pos.y - uy * comOld };
+    v.comH = comHeight(v.parts);
+    const sh = hD + v.comH - comOld;
+    v.pos.x += ux * sh; v.pos.y += uy * sh;
+  } else v.comH = comHeight(v.parts);
   hooks.sound('stage');
   hooks.event('separate', v, dropped);
   return true;
@@ -228,7 +246,8 @@ export function physStep(v, h, UT) {
     if (st.F * v.throttle / m <= b.g * 1.001 || st.fuel <= 0) return;
     toFlight(v, UT);
     const ux = v.pos.x / b.R, uy = v.pos.y / b.R;
-    v.pos.x += ux * 0.5; v.pos.y += uy * 0.5;
+    v.comH = comHeight(v.parts);                    // from here on the position is the centre of mass
+    v.pos.x += ux * (v.comH + 0.3); v.pos.y += uy * (v.comH + 0.3);
     v.onPad = false; hooks.event('liftoff', v);
   }
   if (v.mode !== 'flight') return;
@@ -250,7 +269,8 @@ export function physStep(v, h, UT) {
     const w = O.omega(v.body), svx = vx + w * y, svy = vy - w * x;
     const ux = x / r, uy = y / r, vd = -(svx * ux + svy * uy), vhx = svx - (svx * ux + svy * uy) * ux, vhy = svy - (svx * ux + svy * uy) * uy;
     const g = b.mu / (r * r);
-    const need = vd > 2 ? Math.min(45, (vd * vd - 4) / (2 * Math.max(1, alt - 1)) + g) : g * 0.9;
+    const hAlt = alt - (v.comH || 0);
+    const need = vd > 2 ? Math.min(45, (vd * vd - 4) / (2 * Math.max(1, hAlt - 1)) + g) : g * 0.9;
     ax += ux * need; ay += uy * need;
     ax -= vhx * 0.4; ay -= vhy * 0.4;                      // kill sideways drift
     v.thrusting = need > g * 0.5; v.throttle = Math.min(1, need / 30);
@@ -268,7 +288,8 @@ export function physStep(v, h, UT) {
   vx += ax * h; vy += ay * h; x += vx * h; y += vy * h;
   v.pos.x = x; v.pos.y = y; v.vel.x = vx; v.vel.y = vy;
   const r2 = Math.hypot(x, y);
-  if (r2 <= b.R) {
+  const foot = (v.comH || 0) * Math.max(0, (Math.cos(v.heading) * x + Math.sin(v.heading) * y) / r2);   // engine end below the CoM
+  if (r2 - foot <= b.R) {
     const w = O.omega(v.body), sv = Math.hypot(vx + w * y, vy - w * x);
     if (sv < 8) {
       v.mode = 'landed'; v.surf = O.wrapPi(Math.atan2(y, x) - O.rotAngle(v.body, UT)); v.throttle = 0; v.pos = v.vel = null;

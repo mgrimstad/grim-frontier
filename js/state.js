@@ -15,7 +15,7 @@ export function freshState() {
   return {
     v: 3, t: Date.now(), ut: 0, warp: 0,
     res: { metal: 120, fuel: 20, science: 0 },
-    plots, pad: 1, hangar: 1, obs: 1, tech: {}, survey: { runs: [], done: {} }, dev: false, wrecks: [],
+    plots, pad: 1, hangar: 1, obs: 1, tech: {}, survey: { runs: [], done: {} }, dev: false, wrecks: [], autoWarp: true,
     pick: { payload: 'sat1', dest: 'leo' },
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
     goal: 0, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },

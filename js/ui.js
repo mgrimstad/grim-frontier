@@ -391,18 +391,40 @@ function shipPanel(v) {
     p.appendChild(btn('Scrap', 'ghost', () => { St.removeVessel(v); St.save(); invalidatePanel(); }));
   });
 }
+const MOD_INFO = {
+  core: ['Station Core', 'Command, power and docking ports. Everything else docks to it.'],
+  lab: ['Lab Module', 'Runs experiments around the clock. Each extra lab adds a little less.'],
+  hab: ['Habitat Module', 'Crew quarters. Each habitat lifts station science by 15%.'],
+  depot: ['Fuel Depot', 'Stores fuel for refuelling ships.'],
+};
 function assetPanel(v) {
-  setPanel(`flight|asset|${v.id}`, p => {
-    const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? 'Space station' : 'Mining outpost';
-    head(p, v.name, kind);
+  const sel = App.selModule && App.selModule.id === v.id ? App.selModule.idx : -1;
+  const nMods = v.station ? v.station.modules.length : 0;
+  const nOut = v.kind === 'outpost' ? G.S.vessels.filter(x => x.kind === 'outpost' && x.body === v.body).length : 0;
+  setPanel(`flight|asset|${v.id}|${sel}|${nMods}|${nOut}`, p => {
+    const isBase = v.kind === 'outpost';
+    const kind = v.kind === 'sat' ? PARTS[v.sat.part].name : v.kind === 'station' ? `Space station · ${nMods} module${nMods > 1 ? 's' : ''}` : `${nOut} outpost${nOut > 1 ? 's' : ''}`;
+    head(p, isBase ? `${BODIES[v.body].name} Base` : v.name, kind);
     const st = el('div', 'stats'); p.appendChild(st);
+    if (v.kind === 'station') {
+      const chips = el('div', 'chips mods');
+      v.station.modules.forEach((m, i) => {
+        const c = el('button', `btn chip${i === sel ? ' on' : ''}`, (MOD_INFO[m] || [m])[0].replace(' Module', ''));
+        c.onclick = () => { App.selModule = i === sel ? null : { id: v.id, idx: i }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
+        chips.appendChild(c);
+      });
+      p.appendChild(chips);
+      if (sel >= 0) { const m = v.station.modules[sel]; p.appendChild(el('p', 'tip', `<b>${(MOD_INFO[m] || [m])[0]}.</b> ${(MOD_INFO[m] || ['', ''])[1]}`)); }
+      else p.appendChild(el('p', 'tip', 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
+    }
+    if (isBase) p.appendChild(el('p', 'tip', 'Every outpost you land joins this base: domes, habitats, mining rigs and solar fields.'));
     const row = el('div', 'row2');
     row.appendChild(btn('Fleet', 'ghost', openVessels));
     row.appendChild(btn('Launch more', '', () => setTab('launch')));
     p.appendChild(row);
     updaters.push(() => {
       const UT = G.S.ut, B = BODIES[v.body], fx = G.R.fx || {};
-      if (v.kind === 'outpost') { st.innerHTML = stat('Location', `${B.name} surface`) + stat('Metal', `+${perMin(OUTPOST.metal * (1 + fx.metal))}`) + stat('Fuel', `+${fmt(OUTPOST.fuel * 60 * (1 + fx.fuel))} t/min`) + stat('Outposts', G.R.outposts); return; }
+      if (isBase) { st.innerHTML = stat('Location', `${B.name} surface`) + stat('Metal', `+${perMin(OUTPOST.metal * nOut * (1 + fx.metal))}`) + stat('Fuel', `+${fmt(OUTPOST.fuel * nOut * 60 * (1 + fx.fuel))} t/min`) + stat('Outposts', nOut); return; }
       const i = V.orbitInfo(v, UT);
       let h = stat('Orbiting', B.name) + stat('Altitude', `${fmtDist(i.pe)} – ${fmtDist(i.ap)}`);
       const sm = 1 + (fx.space || 0);
@@ -419,9 +441,9 @@ export function updateHUD() {
   if (App.tab !== 'flight') return;
   const v = St.active(), UT = G.S.ut;
   $('hud-name').textContent = v ? v.name : 'Fleet';
-  $('hud-warp').textContent = (App.warpTo ? '» ' : '') + St.WARPS[G.S.warp] + '×';
+  $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[G.S.warp] + '×');
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
-  $('hud-cam').style.visibility = v && v.kind === 'ship' ? 'visible' : 'hidden';
+  $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
   const tel = $('hud-tel'), cnt = $('hud-count'), stg = $('hud-stage');
   const ready = !!(v && v.stageReady);
   if (stg.hidden === ready) stg.hidden = !ready;
@@ -440,7 +462,7 @@ export function updateHUD() {
 export function setCamMode(mode) {
   const c = App.cam, v = St.active();
   c.mode = mode;
-  if (mode === 'close') c.autoMap = false;
+  if (mode === 'close') App.selModule = null;
   if (mode === 'map') {
     const UT = G.S.ut;
     let r = 1e6, body = v ? v.body : HOME;
@@ -620,7 +642,9 @@ export function finishMission(v, how) {
   } else if (how === 'land') {
     asset = V.newVessel('outpost', `Selene Outpost ${S.stats.outposts + 1}`, v.body);
     const s = V.vState(v, UT);
-    asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT));
+    // every outpost joins the first one, so the base grows in one place
+    const anc = S.vessels.find(x => x.kind === 'outpost' && x.body === v.body);
+    asset.mode = 'landed'; asset.surf = anc ? anc.surf : O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT));
     S.vessels.push(asset); S.stats.outposts++;
   }
   S.stats.missions++;

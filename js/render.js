@@ -81,7 +81,7 @@ function makeNoise(seed) {
 const TEX = {};
 function texFor(id) {
   if (TEX[id]) return TEX[id];
-  const N = id === 'terra' || id === 'jovus' ? 512 : 256, c = N / 2;
+  const N = id === 'terra' ? 1024 : id === 'jovus' ? 512 : 384, c = N / 2;
   const cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data;
   const nz = makeNoise(id.length * 131 + id.charCodeAt(0) * 7), nz2 = makeNoise(id.charCodeAt(1) * 53 + 11);
@@ -945,7 +945,9 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   // outer flame: narrow at sea level, a wide soft bloom in vacuum
   const spread = bw * (0.55 + vac * 1.1);
   const og = ctx.createLinearGradient(0, 0, 0, L);
-  og.addColorStop(0, `rgba(255,214,150,${0.75 - vac * 0.35})`); og.addColorStop(0.35, `rgba(255,140,60,${0.45 - vac * 0.2})`); og.addColorStop(1, 'rgba(255,90,40,0)');
+  // in air: a tight orange flame; in vacuum: a wide, faint, pale-blue bloom with only a short bright core
+  const c0 = mixC([255, 214, 150], [226, 232, 255], vac), c1 = mixC([255, 140, 60], [150, 170, 230], vac);
+  og.addColorStop(0, rgba(c0, 0.75 - vac * 0.45)); og.addColorStop(0.35, rgba(c1, 0.45 - vac * 0.33)); og.addColorStop(1, rgba(c1, 0));
   ctx.fillStyle = og; ctx.beginPath(); ctx.moveTo(-bw * 0.42, 0); ctx.quadraticCurveTo(-spread, L * 0.45, 0, L); ctx.quadraticCurveTo(spread, L * 0.45, bw * 0.42, 0); ctx.closePath(); ctx.fill();
   if (vac > 0.5) {
     const vg = ctx.createLinearGradient(0, 0, 0, L * 0.9);
@@ -953,7 +955,7 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
     ctx.fillStyle = vg; ctx.beginPath(); ctx.moveTo(-bw * 0.45, 0); ctx.lineTo(-spread * 1.3, L * 0.9); ctx.lineTo(spread * 1.3, L * 0.9); ctx.lineTo(bw * 0.45, 0); ctx.closePath(); ctx.fill();
   }
   // bright core
-  const cl = L * (0.32 + P * 0.18);
+  const cl = L * (0.32 + P * 0.18) * (1 - vac * 0.45);
   const cg = ctx.createLinearGradient(0, 0, 0, cl);
   cg.addColorStop(0, 'rgba(255,255,245,0.95)'); cg.addColorStop(1, 'rgba(255,230,170,0)');
   ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.3, 0); ctx.quadraticCurveTo(-bw * 0.22, cl * 0.6, 0, cl); ctx.quadraticCurveTo(bw * 0.22, cl * 0.6, bw * 0.3, 0); ctx.closePath(); ctx.fill();
@@ -2122,7 +2124,7 @@ export function stationLayout(mods) {
 }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
-  if (v.kind === 'sat') return 10;
+  if (v.kind === 'sat') return PARTS[v.sat.part].comm ? 13 : PARTS[v.sat.part].sci > 1 ? 10 : 6.5;
   if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55; }
   if (v.kind === 'outpost') {
     if (v.mode === 'rails') return 30 + (v.base ? v.base.modules.length : 1) * 5;
@@ -2272,6 +2274,13 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
   A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
+  // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil
+  { const dk = A.rgba(AW.soilD, 0.55), lt = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.15), 0.5);
+    for (let q = 0; q < 2; q++) { ctx.fillStyle = dk; ctx.fillRect((L.left - 40) * k, (0.35 + q * 0.5) * k, (L.right - L.left + 110) * k, Math.max(0.6, 0.12 * k)); }
+    for (let i = 0; i < 40; i++) {
+      const x = L.left - 60 + hash(i * 19 + 3) * (L.right - L.left + 140), r = (0.15 + hash(i * 23) * 0.5);
+      ctx.fillStyle = hash(i * 7) > 0.5 ? dk : lt; ctx.beginPath(); ctx.ellipse(x * k, (0.2 + hash(i * 5) * 1.6) * k, r * 1.6 * k, r * 0.5 * k, 0, 0, O.TAU); ctx.fill();
+    } }
   // graded apron and a pressurised walkway linking the modules
   ctx.fillStyle = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.08), 0.9); ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
   A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(AW.metal, [0, 0, 0], 0.2), 0.05);

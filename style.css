@@ -92,8 +92,8 @@ body.dev #top::after { content: 'DEV'; position: absolute; right: 40px; top: 4px
   max-width: 88%; text-align: center; transition: opacity .3s, transform .3s; pointer-events: none; z-index: 5; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.good { border-left-color: var(--sig); } #toast.bad { border-left-color: var(--warn); }
-#hud-count { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); font-family: var(--display); font-size: 56px; font-weight: 500;
-  letter-spacing: .06em; color: var(--txt); text-shadow: 0 2px 16px rgba(0,0,0,.6); pointer-events: none; animation: fadein .3s ease; }
+#hud-count { position: absolute; left: 12px; top: 84px; font-family: var(--mono); font-size: 22px; font-weight: 500; padding: 4px 8px 4px 10px;
+  letter-spacing: .02em; color: var(--txt); background: rgba(13,14,16,.72); border-left: 2px solid var(--sig); pointer-events: none; animation: fadein .3s ease; }
 #hud-stage { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); pointer-events: auto; min-width: 156px; height: 60px; border-radius: var(--r);
   background: var(--sig); color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; animation: stagepulse 1s ease-in-out infinite; }
 #hud-stage span { font-family: var(--display); font-size: 20px; font-weight: 600; letter-spacing: .28em; padding-left: .28em; }

@@ -162,54 +162,140 @@ export function radiator(ctx, x, y, w, h, k) {
 }
 
 // ---------------------------------------------------------------- satellites (drawn centred, +y toward the planet)
-// Earth-observation bird: graphite bus with silver insulation, one wide array on a yoke, a baffled telescope looking down,
-// star trackers and a high-gain dish on a boom. The comm bird: a boxy white bus with finned radiators, two long wings,
-// and two big mesh reflectors.
-export function satellite(ctx, part, d, k, t) {
-  if (d.comm) {
-    const B = 1.5;
-    for (const s of [-1, 1]) {
-      ctx.fillStyle = '#7d828a'; ctx.fillRect(s > 0 ? B * k : -B * k - 1.2 * k, -0.08 * k, 1.2 * k, 0.16 * k);
-      for (let q = 0; q < 4; q++) solarBlanket(ctx, s > 0 ? (B + 1.2 + q * 2.1) * k : -(B + 1.2 + (q + 1) * 2.1) * k + 0.1 * k, -1.1 * k, 2 * k, 2.2 * k, k);
-    }
-    vcyl(ctx, -B * k, -B * k, 2 * B * k, 2 * B * k, [214, 214, 210]);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let q = 1; q < 7; q++) ctx.fillRect(-B * k, (-B + q * B / 3.5) * k, 2 * B * k, LW(k, 0.04));     // radiator fins
-    ctx.fillStyle = '#2a2d32'; ctx.fillRect(-B * k, B * k - 0.5 * k, 2 * B * k, 0.5 * k);                                             // earth deck
-    for (const s of [-1, 1]) {
-      ctx.save(); ctx.translate(s * B * 0.7 * k, B * k); ctx.rotate(s * 0.55);
-      ctx.strokeStyle = '#9aa0a8'; ctx.lineWidth = LW(k, 0.08); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 1.4 * k); ctx.stroke();
-      const g = ctx.createLinearGradient(-2.2 * k, 0, 2.2 * k, 0); g.addColorStop(0, '#9c8556'); g.addColorStop(0.4, '#d9c48f'); g.addColorStop(1, '#6e5c38');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 2 * k, 2.2 * k, 0.75 * k, 0, 0, Math.PI); ctx.fill();
-      ctx.strokeStyle = 'rgba(70,58,34,0.5)'; ctx.lineWidth = LW(k, 0.03); ctx.beginPath(); for (let q = -3; q <= 3; q++) { ctx.moveTo(q * 0.6 * k, 2 * k); ctx.lineTo(q * 0.45 * k, 2.6 * k); } ctx.stroke();
-      ctx.restore();
-    }
-    ctx.fillStyle = '#5d636b'; ctx.fillRect(-0.5 * k, B * k, 0.35 * k, 0.6 * k); ctx.fillRect(0.15 * k, B * k, 0.35 * k, 0.6 * k);
-    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.2 * k, -B * k + 0.3 * k, 0.15 * k, 0.6 * k);
-  } else {
-    const big = d.sci > 1, B = big ? 1.4 : 1.05, H = big ? 1.9 : 1.4;
-    // array on a yoke, out to one side (two for the science bird)
-    for (const s of big ? [-1, 1] : [1]) {
-      ctx.fillStyle = '#7d828a'; ctx.fillRect(s > 0 ? B * k : -B * k - 1.1 * k, -0.4 * k, 1.1 * k, 0.12 * k);
-      const n = big ? 3 : 2;
-      for (let q = 0; q < n; q++) solarBlanket(ctx, s > 0 ? (B + 1.1 + q * 1.9) * k : -(B + 1.1 + (q + 1) * 1.9) * k + 0.1 * k, -1.35 * k, 1.8 * k, 1.9 * k, k);
-    }
-    // bus: graphite structure, silver insulation on the sides, a thin orange mark
-    ctx.fillStyle = '#2b2e33'; ctx.fillRect(-B * k, -H / 2 * k, 2 * B * k, H * k);
-    const sg = ctx.createLinearGradient(-B * k, 0, B * k, 0); sg.addColorStop(0, '#8b8f94'); sg.addColorStop(0.3, '#dcdcd8'); sg.addColorStop(0.55, '#a6a9ad'); sg.addColorStop(1, '#5a5e63');
-    ctx.fillStyle = sg; ctx.fillRect(-B * k + 0.12 * k, -H / 2 * k + 0.12 * k, 2 * B * k - 0.24 * k, H * k - 0.24 * k);
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = LW(k, 0.03); ctx.beginPath();
-    for (let i = 0; i < 6; i++) { const px = (-B + 0.2 + hash(i * 7 + (big ? 3 : 1)) * (2 * B - 0.4)) * k, py = (-H / 2 + 0.2 + hash(i * 11) * (H - 0.4)) * k; ctx.moveTo(px, py); ctx.lineTo(px + 0.4 * k, py + (hash(i * 3) - 0.5) * 0.3 * k); } ctx.stroke();
-    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.25 * k, -H / 2 * k + 0.25 * k, 0.12 * k, 0.5 * k);
-    // telescope with a black baffle, looking at the planet
-    const tw = big ? 1.1 : 0.7, tl = big ? 2 : 0.9;
-    vcyl(ctx, -tw / 2 * k, H / 2 * k, tw * k, tl * k, [190, 192, 196]);
-    ctx.fillStyle = '#141619'; ctx.beginPath(); ctx.moveTo(-tw / 2 * k, (H / 2 + tl) * k); ctx.lineTo(-tw * 0.75 * k, (H / 2 + tl + 0.5) * k); ctx.lineTo(tw * 0.75 * k, (H / 2 + tl + 0.5) * k); ctx.lineTo(tw / 2 * k, (H / 2 + tl) * k); ctx.fill();
-    // star trackers and a dish on a boom
-    ctx.fillStyle = '#1c1e22'; ctx.fillRect(-B * k - 0.25 * k, -H / 2 * k + 0.2 * k, 0.3 * k, 0.45 * k); ctx.fillRect(-B * k - 0.25 * k, -H / 2 * k + 0.8 * k, 0.3 * k, 0.45 * k);
-    ctx.strokeStyle = '#a6abb2'; ctx.lineWidth = LW(k, 0.06); ctx.beginPath(); ctx.moveTo(-0.3 * k, -H / 2 * k); ctx.lineTo(-0.9 * k, (-H / 2 - 1.1) * k); ctx.stroke();
-    ctx.fillStyle = '#d6d6d2'; ctx.beginPath(); ctx.ellipse(-0.9 * k, (-H / 2 - 1.25) * k, 0.55 * k, 0.2 * k, -0.4, 0, Math.PI); ctx.fill();
+// Drawn in a three-quarter view so they have volume: every box shows a front, a top and a side face. Materials are what
+// real spacecraft wear: silvered and black insulation blankets with a crinkle, white optical-mirror radiators,
+// blue-black cells behind cover glass, aluminium honeycomb edges, and one small orange program mark.
+const DX = 0.5, DY = -0.32;                         // depth direction for the three-quarter view (per metre of depth)
+function box3(ctx, x, y, w, h, d, k, front, top, side) {
+  const ox = d * DX * k, oy = d * DY * k;
+  ctx.fillStyle = top; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ox, y + oy); ctx.lineTo(x + w + ox, y + oy); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = side; ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w + ox, y + oy); ctx.lineTo(x + w + ox, y + h + oy); ctx.lineTo(x + w, y + h); ctx.closePath(); ctx.fill();
+  if (typeof front === 'function') front(x, y, w, h); else { ctx.fillStyle = front; ctx.fillRect(x, y, w, h); }
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(0.4, k * 0.03);
+  ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w + ox, y + oy); ctx.stroke();
+}
+// insulation blanket: a base gradient with crinkle highlights and taped seams
+function blanket(ctx, x, y, w, h, k, seed, kind) {
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  if (kind === 'black') { g.addColorStop(0, '#2c2e33'); g.addColorStop(0.5, '#1d1f23'); g.addColorStop(1, '#121316'); }
+  else if (kind === 'gold') { g.addColorStop(0, '#d9b76c'); g.addColorStop(0.45, '#9c742e'); g.addColorStop(0.6, '#c8a052'); g.addColorStop(1, '#5e4318'); }
+  else { g.addColorStop(0, '#e2e3e1'); g.addColorStop(0.4, '#a9acaf'); g.addColorStop(0.62, '#d0d2d1'); g.addColorStop(1, '#6d7175'); }
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const n = Math.min(160, Math.max(10, Math.round(w * h / (k * k) * 14)));
+  for (let i = 0; i < n; i++) {
+    const px = x + hash(seed + i) * w, py = y + hash(seed + i * 3 + 1) * h, L = (0.06 + hash(seed + i * 5) * 0.16) * k, a = hash(seed + i * 7) * Math.PI;
+    ctx.strokeStyle = kind === 'black' ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(0.3, k * 0.025);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * L, py + Math.sin(a) * L); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.moveTo(px + 0.05 * k, py + 0.05 * k); ctx.lineTo(px + Math.cos(a) * L + 0.05 * k, py + Math.sin(a) * L + 0.05 * k); ctx.stroke();
   }
-  if (Math.sin(t * 2.3 + part.length) > 0.88) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-0.1 * k - 1, -0.1 * k - 1, 2, 2); }
+  ctx.fillStyle = kind === 'black' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.14)';
+  ctx.fillRect(x + w * 0.5, y, Math.max(0.4, k * 0.04), h);
+  ctx.restore();
+}
+// optical solar reflectors: a grid of small mirror tiles that catch the sky
+function osr(ctx, x, y, w, h, k) {
+  ctx.fillStyle = '#c9cdd2'; ctx.fillRect(x, y, w, h);
+  const s = Math.max(2, 0.35 * k);
+  for (let yy = y; yy < y + h; yy += s) for (let xx = x; xx < x + w; xx += s) {
+    const v = hash(Math.round(xx * 3 + yy * 7));
+    ctx.fillStyle = v > 0.93 ? 'rgba(170,196,232,0.35)' : `rgba(255,255,255,${0.08 + v * 0.18})`;
+    ctx.fillRect(xx + 0.4, yy + 0.4, s - 0.8, s - 0.8);
+  }
+}
+// a solar wing: yoke, hinges, and panels drawn in slight perspective with cell strings and a sweep of reflected sun
+function wing(ctx, x0, y0, dir, panels, pw, ph, k, t, seed) {
+  const gap = 0.12 * k, yoke = 0.9 * k;
+  ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.6, 0.09 * k);
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dir * yoke, y0 - ph * 0.32 * k); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dir * yoke, y0 + ph * 0.32 * k); ctx.stroke();
+  for (let i = 0; i < panels; i++) {
+    const px = x0 + dir * (yoke + i * (pw * k + gap)), x = dir > 0 ? px : px - pw * k, y = y0 - ph * k / 2, skew = 0.12 * ph * k;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(x, y + skew); ctx.lineTo(x + pw * k, y); ctx.lineTo(x + pw * k, y + ph * k); ctx.lineTo(x, y + ph * k + skew); ctx.closePath(); ctx.clip();
+    const g = ctx.createLinearGradient(x, y, x + pw * k, y + ph * k); g.addColorStop(0, '#1c2a46'); g.addColorStop(1, '#0d1322'); ctx.fillStyle = g; ctx.fillRect(x, y, pw * k, ph * k + skew);
+    // cell strings
+    ctx.fillStyle = 'rgba(150,172,210,0.16)';
+    const cw = pw * k / Math.max(3, Math.round(pw * 2.2)), ch = ph * k / Math.max(4, Math.round(ph * 2.6));
+    for (let xx = x + cw; xx < x + pw * k; xx += cw) ctx.fillRect(xx, y, Math.max(0.3, k * 0.02), ph * k + skew);
+    for (let yy = y + ch; yy < y + ph * k + skew; yy += ch) ctx.fillRect(x, yy, pw * k, Math.max(0.3, k * 0.015));
+    // a soft band of reflected sun sweeping slowly across the cover glass
+    const ph2 = (t * 0.05 + i * 0.13 + seed * 0.07) % 1.6 - 0.3;
+    const sg = ctx.createLinearGradient(x, y, x + pw * k, y + ph * k);
+    const cl = v => Math.min(1, Math.max(0, v));
+    sg.addColorStop(cl(ph2 - 0.15), 'rgba(190,210,240,0)'); sg.addColorStop(cl(ph2), 'rgba(190,210,240,0.22)'); sg.addColorStop(cl(ph2 + 0.15), 'rgba(190,210,240,0)');
+    ctx.fillStyle = sg; ctx.fillRect(x, y, pw * k, ph * k + skew);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(190,186,176,0.85)'; ctx.lineWidth = Math.max(0.4, k * 0.04);
+    ctx.beginPath(); ctx.moveTo(x, y + skew); ctx.lineTo(x + pw * k, y); ctx.lineTo(x + pw * k, y + ph * k); ctx.lineTo(x, y + ph * k + skew); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = '#5d6168'; ctx.fillRect(dir > 0 ? x - gap : x + pw * k, y0 - 0.12 * k, gap, 0.24 * k);      // hinge
+  }
+}
+function dish(ctx, x, y, r, k, rot, gold) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  const g = ctx.createLinearGradient(-r, -r * 0.4, r, r * 0.4);
+  if (gold) { g.addColorStop(0, '#6e5a32'); g.addColorStop(0.4, '#d8c38c'); g.addColorStop(1, '#5a4826'); } else { g.addColorStop(0, '#8d9095'); g.addColorStop(0.4, '#f1f0ec'); g.addColorStop(1, '#73777c'); }
+  ctx.fillStyle = '#2a2c30'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.36, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -r * 0.03, r * 0.94, r * 0.32, 0, 0, TAU); ctx.fill();
+  if (gold) { ctx.strokeStyle = 'rgba(70,56,28,0.55)'; ctx.lineWidth = Math.max(0.3, k * 0.02); ctx.beginPath(); for (let q = 0; q < 8; q++) { const a = q * TAU / 8; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.32); } ctx.stroke(); }
+  ctx.strokeStyle = '#a9adb3'; ctx.lineWidth = Math.max(0.4, k * 0.04); ctx.beginPath(); ctx.moveTo(-r * 0.6, 0); ctx.lineTo(0, -r * 0.9); ctx.lineTo(r * 0.6, 0); ctx.stroke();
+  ctx.fillStyle = '#d6d6d2'; ctx.fillRect(-0.1 * k, -r * 0.95, 0.2 * k, 0.15 * k);
+  ctx.restore();
+}
+function thrusters(ctx, x, y, k) { ctx.fillStyle = '#4a4d52'; for (const dx of [-0.2, 0.2]) { ctx.beginPath(); ctx.moveTo(x + dx * k - 0.06 * k, y); ctx.lineTo(x + dx * k + 0.06 * k, y); ctx.lineTo(x + dx * k + 0.11 * k, y + 0.2 * k); ctx.lineTo(x + dx * k - 0.11 * k, y + 0.2 * k); ctx.fill(); } }
+export function satellite(ctx, part, d, k, t) {
+  const seed = part.length * 17;
+  if (d.comm) {
+    // geostationary-class comm bird: big bus with mirror radiators north and south, two long wings, two deployed reflectors
+    const B = 1.6, H = 2.6, D = 1.8;
+    wing(ctx, (B + D * DX) * k, -0.1 * k, 1, 4, 1.9, 2.3, k, t, 3);
+    box3(ctx, -B * k, -H / 2 * k, 2 * B * k, H * k, D, k, (x, y, w, h) => { blanket(ctx, x, y, w, h * 0.35, k, seed, 'silver'); osr(ctx, x, y + h * 0.35, w, h * 0.5, k); blanket(ctx, x, y + h * 0.85, w, h * 0.15, k, seed + 9, 'black'); }, '#b9bcbf', '#6b6f74');
+    wing(ctx, -B * k, -0.1 * k, -1, 4, 1.9, 2.3, k, t, 5);
+    dish(ctx, -B * 0.7 * k - 1.6 * k, (H / 2 + 1.6) * k, 2.2 * k, k, 0.45, true);
+    dish(ctx, B * 0.9 * k + 1.8 * k, (H / 2 + 1.3) * k, 2.0 * k, k, -0.4, true);
+    ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.5, 0.07 * k); ctx.beginPath(); ctx.moveTo(-B * k, H / 2 * k); ctx.lineTo(-B * 0.7 * k - 1.6 * k, (H / 2 + 1.6) * k); ctx.moveTo(B * k, H / 2 * k); ctx.lineTo(B * 0.9 * k + 1.8 * k, (H / 2 + 1.3) * k); ctx.stroke();
+    ctx.fillStyle = '#d4d3cd'; for (let q = -1; q <= 1; q++) ctx.fillRect(q * 0.5 * k - 0.15 * k, H / 2 * k, 0.3 * k, 0.5 * k);     // feed horns
+    ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(0.4, k * 0.03); ctx.beginPath(); ctx.moveTo(0.3 * k, -H / 2 * k); ctx.lineTo(0.3 * k, (-H / 2 - 1) * k); ctx.stroke();
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.2 * k, -H / 2 * k + 0.25 * k, 0.12 * k, 0.55 * k);
+    thrusters(ctx, -B * 0.6 * k, H / 2 * k, k); thrusters(ctx, B * 0.6 * k, H / 2 * k, k);
+  } else if (d.sci > 1) {
+    // science bird: a space telescope. Tube with its aperture door open, a sunshield skirt, the bus and arrays at its base
+    const R = 1.1, TL = 4.4, B = 1.5;
+    wing(ctx, (B + 0.9 * DX) * k, 1.2 * k, 1, 3, 1.7, 2, k, t, 7);
+    box3(ctx, -B * k, 0.4 * k, 2 * B * k, 1.6 * k, 1.6, k, (x, y, w, h) => blanket(ctx, x, y, w, h, k, seed + 3, 'black'), '#3a3d42', '#17181b');
+    wing(ctx, -B * k, 1.2 * k, -1, 3, 1.7, 2, k, t, 9);
+    // tube: silvered blanket, a ring at the aperture, the door hinged back
+    const g = ctx.createLinearGradient(-R * k, 0, R * k, 0); g.addColorStop(0, '#7b7f84'); g.addColorStop(0.3, '#e4e4e0'); g.addColorStop(0.62, '#b8bbbd'); g.addColorStop(1, '#55595e');
+    ctx.fillStyle = g; ctx.fillRect(-R * k, (0.4 - TL) * k, 2 * R * k, TL * k);
+    blanket(ctx, -R * k, (0.4 - TL) * k, 2 * R * k, TL * k, k, seed + 21, 'silver');
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let q = 1; q < 4; q++) ctx.fillRect(-R * k, (0.4 - TL + q * TL / 4) * k, 2 * R * k, Math.max(0.4, 0.05 * k));
+    ctx.fillStyle = '#2b2d31'; ctx.fillRect(-R * 1.05 * k, (0.4 - TL - 0.2) * k, 2.1 * R * k, 0.3 * k);
+    ctx.fillStyle = '#0c0d0f'; ctx.beginPath(); ctx.ellipse(0, (0.4 - TL - 0.2) * k, R * k, 0.28 * k, 0, 0, TAU); ctx.fill();
+    ctx.save(); ctx.translate(R * k, (0.4 - TL - 0.2) * k); ctx.rotate(-0.9); blanket(ctx, 0, -0.1 * k, 2.1 * R * k, 0.22 * k, k, seed + 31, 'silver'); ctx.restore();
+    // high-gain dish on a boom, star trackers, the orange mark
+    ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.5, 0.06 * k); ctx.beginPath(); ctx.moveTo(-B * k, 1.8 * k); ctx.lineTo(-B * k - 1.2 * k, 3 * k); ctx.stroke();
+    dish(ctx, -B * k - 1.3 * k, 3.2 * k, 0.9 * k, k, 2.6, false);
+    ctx.fillStyle = '#16181b'; ctx.fillRect(B * 0.4 * k, 2 * k, 0.35 * k, 0.4 * k); ctx.fillRect(B * 0.7 * k, 2 * k, 0.35 * k, 0.4 * k);
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-R * k + 0.2 * k, (0.4 - TL * 0.35) * k, 0.12 * k, 0.6 * k);
+  } else {
+    // survey bird: a compact bus in black and silver blankets, one three-panel wing, a camera with its baffle looking down
+    const B = 1.05, H = 1.5, D = 1.1;
+    wing(ctx, (B + D * DX) * k, -0.15 * k, 1, 3, 1.5, 1.8, k, t, 1);
+    box3(ctx, -B * k, -H / 2 * k, 2 * B * k, H * k, D, k, (x, y, w, h) => { blanket(ctx, x, y, w * 0.6, h, k, seed, 'silver'); blanket(ctx, x + w * 0.6, y, w * 0.4, h, k, seed + 5, 'black'); }, '#cfd0ce', '#5b5f64');
+    // a white radiator on the top deck, the camera, an X-band patch, a whip antenna, star trackers with sunshades
+    ctx.fillStyle = '#ecebe6'; ctx.beginPath(); ctx.moveTo(-B * k + 0.1 * k, -H / 2 * k); ctx.lineTo(-B * k + 0.1 * k + D * DX * k * 0.8, (-H / 2 + D * DY * 0.8) * k); ctx.lineTo(B * k * 0.4 + D * DX * k * 0.8, (-H / 2 + D * DY * 0.8) * k); ctx.lineTo(B * k * 0.4, -H / 2 * k); ctx.closePath(); ctx.fill();
+    const cw = 0.75, cl = 1.1;
+    const cg = ctx.createLinearGradient(-cw / 2 * k, 0, cw / 2 * k, 0); cg.addColorStop(0, '#3b3e43'); cg.addColorStop(0.35, '#9ea2a7'); cg.addColorStop(1, '#2a2c30');
+    ctx.fillStyle = cg; ctx.fillRect(-cw / 2 * k - 0.1 * k, H / 2 * k, cw * k, cl * k);
+    ctx.fillStyle = '#111215'; ctx.beginPath(); ctx.moveTo(-cw / 2 * k - 0.1 * k, (H / 2 + cl) * k); ctx.lineTo(-cw * 0.8 * k - 0.1 * k, (H / 2 + cl + 0.4) * k); ctx.lineTo(cw * 0.8 * k - 0.1 * k, (H / 2 + cl + 0.4) * k); ctx.lineTo(cw / 2 * k - 0.1 * k, (H / 2 + cl) * k); ctx.fill();
+    ctx.fillStyle = 'rgba(90,120,180,0.5)'; ctx.beginPath(); ctx.ellipse(-0.1 * k, (H / 2 + cl + 0.38) * k, cw * 0.55 * k, 0.08 * k, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#c8c7c1'; ctx.fillRect(B * 0.45 * k, H / 2 * k, 0.4 * k, 0.12 * k);
+    ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(0.35, k * 0.025); ctx.beginPath(); ctx.moveTo(-0.6 * k, -H / 2 * k); ctx.lineTo(-0.9 * k, (-H / 2 - 1.2) * k); ctx.stroke();
+    for (const dy of [-0.35, 0.15]) { ctx.fillStyle = '#16181b'; ctx.fillRect(-B * k - 0.32 * k, dy * k, 0.32 * k, 0.32 * k); ctx.fillStyle = '#2d3035'; ctx.beginPath(); ctx.moveTo(-B * k - 0.32 * k, dy * k); ctx.lineTo(-B * k - 0.6 * k, (dy - 0.1) * k); ctx.lineTo(-B * k - 0.6 * k, (dy + 0.42) * k); ctx.lineTo(-B * k - 0.32 * k, (dy + 0.32) * k); ctx.fill(); }
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-B * k + 0.18 * k, -H / 2 * k + 0.2 * k, 0.1 * k, 0.45 * k);
+    thrusters(ctx, B * 0.7 * k, H / 2 * k, k);
+  }
+  // nav strobe
+  if (Math.sin(t * 2.3 + seed) > 0.9) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(-0.1 * k - 1, -0.1 * k - 1, 2, 2); }
 }
 
 // ---------------------------------------------------------------- colonies (side view, ground at y = 0, metres * k)

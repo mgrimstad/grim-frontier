@@ -1,24 +1,24 @@
 // Grim Frontier — game state, idle economy, research, missions, save/load.
-import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, DESIGNS, SAT_SCI, STATION_SCI, HOME } from './data.js';
+import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME, ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, COMM_BONUS, COMM_MAX, SOUNDING_SCI } from './data.js';
 import * as V from './vessel.js';
 import * as O from './orbit.js';
 
-export const SAVE_KEY = 'grimFrontier.save.v1';
+export const SAVE_KEY = 'grimFrontier.save.v2';
 export const OFFLINE_CAP = 12 * 3600;
 export const WARPS = [1, 2, 4, 10, 50, 100, 1000, 10000, 100000];
-export const PHYS_WARP_MAX = 2;          // index into WARPS (4x) while under physics
+export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while under physics
 export const G = { S: null, R: {}, listeners: [] };
 
 export function freshState() {
   const plots = Array.from({ length: PLOTS }, () => null);
   plots[0] = { b: 'mine', l: 1 }; plots[1] = { b: 'solar', l: 1 }; plots[2] = { b: 'fuel', l: 1 };
   return {
-    v: 1, t: Date.now(), ut: 0, warp: 0,
+    v: 2, t: Date.now(), ut: 0, warp: 0,
     res: { metal: 120, fuel: 20, science: 0 },
     plots, pad: 1, hangar: 1, tech: {},
-    design: DESIGNS[1].parts.slice(), designs: DESIGNS.map(d => ({ name: d.name, parts: d.parts.slice() })),
+    pick: { payload: 'sat1', dest: 'leo' },
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
-    goal: 0, stats: { launches: 0, maxAlt: 0, soi: {}, orbit: {}, docks: 0, refuels: 0, landings: 0 },
+    goal: 0, stats: { launches: 0, maxAlt: 0, soi: {}, orbit: {}, docks: 0, refuels: 0, landings: 0, sounding: 0, missions: 0, outposts: 0 },
     settings: { sound: true, haptics: true }, seen: {},
   };
 }
@@ -27,7 +27,7 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      if (d && d.v === 1) {
+      if (d && d.v === 2) {
         const f = freshState();
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res) });
         V.setNextId(S.nextId || 1);
@@ -55,10 +55,16 @@ export function recalc() {
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
-  let space = 0;
-  for (const v of S.vessels) space += vesselScience(v);
-  G.R = { supply, demand, eff, metal: metal * eff, fuel: fuel * eff, labSci: sci * eff, spaceSci: space,
-          science: sci * eff + space, metalCap, fuelCap };
+  let space = 0, comms = 0, outposts = 0;
+  for (const v of S.vessels) {
+    space += vesselScience(v);
+    if (v.kind === 'sat' && v.sat && PARTS[v.sat.part].comm && v.body === HOME) comms++;
+    if (v.kind === 'outpost') outposts++;
+  }
+  const bonus = 1 + COMM_BONUS * Math.min(COMM_MAX, comms);
+  G.R = { supply, demand, eff, bonus, comms, outposts,
+          metal: metal * eff * bonus + OUTPOST.metal * outposts, fuel: fuel * eff * bonus + OUTPOST.fuel * outposts,
+          labSci: sci * eff * bonus, spaceSci: space, science: sci * eff * bonus + space, metalCap, fuelCap };
 }
 export function vesselScience(v) {
   if (v.mode === 'landed' || v.mode === 'flight') return 0;
@@ -117,29 +123,28 @@ export function padVessel() { return G.S.vessels.find(v => v.onPad && v.mode ===
 
 // ---------------------------------------------------------------- goals
 const PLANETS = ['ignis', 'aurelia', 'rubra', 'jovus'];
+const satsOf = (body, part) => G.S.vessels.filter(v => v.kind === 'sat' && v.body === body && (!part || v.sat.part === part)).length;
 export const GOALS = [
-  { text: 'Launch a rocket (Hangar tab → Launch)', check: S => S.stats.launches >= 1, reward: { science: 5 } },
-  { text: 'Reach 10 km altitude', check: S => S.stats.maxAlt >= 10e3, reward: { science: 10, metal: 50 } },
-  { text: 'Reach space: 70 km', check: S => S.stats.maxAlt >= 70e3, reward: { science: 20 } },
-  { text: 'Research a technology (Tech tab)', check: S => Object.keys(S.tech).length >= 1, reward: { metal: 100 } },
+  { text: 'Fly a sounding rocket (Launch tab)', check: S => S.stats.sounding >= 1, reward: { metal: 40 } },
+  { text: 'Put a Survey Satellite into Terra orbit', check: () => satsOf('terra', 'sat1') >= 1, reward: { science: 10 } },
   { text: 'Build a Research Lab at the base', check: () => count('lab') >= 1, reward: { metal: 60 } },
-  { text: 'Get into orbit around Terra', check: S => S.stats.orbit.terra, reward: { science: 40 } },
-  { text: 'Deploy a satellite in Terra orbit', check: () => satCount('terra') >= 1, reward: { science: 30 } },
+  { text: 'Research Communications', check: S => S.tech.comms, reward: { metal: 80 } },
+  { text: 'Launch a Comm Satellite', check: () => satsOf('terra', 'comm1') >= 1, reward: { science: 20 } },
+  { text: 'Have 4 satellites around Terra', check: () => satsOf('terra') >= 4, reward: { science: 40 } },
   { text: 'Upgrade the Launch Pad to level 2', check: S => S.pad >= 2, reward: { science: 30 } },
-  { text: 'Have 3 satellites orbiting Terra', check: () => satCount('terra') >= 3, reward: { science: 60 } },
-  { text: 'Research Orbital Construction', check: S => S.tech.orbital, reward: { metal: 200 } },
-  { text: 'Found a space station in Terra orbit', check: () => stations('terra').length >= 1, reward: { science: 80 } },
-  { text: 'Dock a module to your station', check: S => S.stats.docks >= 1, reward: { science: 100 } },
-  { text: "Fly into Selene's sphere of influence", check: S => S.stats.soi.selene, reward: { science: 100 } },
-  { text: 'Get into orbit around Selene', check: S => S.stats.orbit.selene, reward: { science: 150 } },
-  { text: 'Deploy a satellite around Selene', check: () => satCount('selene') >= 1, reward: { science: 150 } },
-  { text: 'Grow a station to 4 modules', check: () => stations().some(s => s.station.modules.length >= 4), reward: { science: 200 } },
-  { text: 'Refuel a ship at your station', check: S => S.stats.refuels >= 1, reward: { science: 250 } },
-  { text: "Escape Terra's sphere of influence", check: S => S.stats.soi.sol, reward: { science: 300 } },
-  { text: "Reach another planet's sphere of influence", check: S => PLANETS.some(b => S.stats.soi[b]), reward: { science: 500 } },
-  { text: 'Get into orbit around another planet', check: S => PLANETS.some(b => S.stats.orbit[b]), reward: { science: 800 } },
-  { text: 'Deploy a satellite at another planet', check: () => PLANETS.some(b => satCount(b) >= 1), reward: { science: 1000 } },
-  { text: 'Have satellites at 4 different worlds', check: () => new Set(G.S.vessels.filter(v => v.kind === 'sat').map(v => v.body)).size >= 4, reward: { science: 1500 } },
+  { text: 'Research Heavy Rocketry', check: S => S.tech.heavy, reward: { metal: 200 } },
+  { text: 'Build a Storage Yard (the Workhorse needs 40 t of fuel)', check: () => count('store') >= 1, reward: { fuel: 20 } },
+  { text: 'Put a satellite into orbit around Selene', check: () => satsOf('selene') >= 1, reward: { science: 80 } },
+  { text: 'Research Orbital Construction', check: S => S.tech.orbital, reward: { metal: 300 } },
+  { text: 'Found a space station', check: () => stations().length >= 1, reward: { science: 80 } },
+  { text: 'Dock a module to your station', check: S => S.stats.docks >= 1, reward: { science: 120 } },
+  { text: 'Research Lunar Mining', check: S => S.tech.lunar, reward: { metal: 400 } },
+  { text: 'Land a mining outpost on Selene', check: S => S.stats.outposts >= 1, reward: { science: 200 } },
+  { text: 'Grow your station to 4 modules', check: () => stations().some(s => s.station.modules.length >= 4), reward: { science: 250 } },
+  { text: 'Have 10 Comm Satellites (max bonus)', check: () => satsOf('terra', 'comm1') >= 10, reward: { science: 300 } },
+  { text: 'Run 3 outposts on Selene', check: S => S.stats.outposts >= 3, reward: { science: 500 } },
+  { text: 'Earn 1,000 science per hour', check: () => G.R.science * 3600 >= 1000, reward: { metal: 2000 } },
+  { text: 'Research Interplanetary Flight', check: S => S.tech.interplanetary, reward: { science: 500 } },
 ];
 export function goalProgress() { const g = GOALS[G.S.goal]; return g ? g : null; }
 export function checkGoals(onDone) {
@@ -159,3 +164,21 @@ export const names = {
   sat: body => `${BODIES[body].name} Sat ${++G.S.count.sat}`,
   station: () => `Station ${GREEK[G.S.count.station++ % GREEK.length]}`,
 };
+
+// ---------------------------------------------------------------- catalog
+export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech);
+export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
+export function rocketStack(rocket, payload) {
+  return ROCKETS[rocket].stack.flatMap(p => p === 'PAYLOAD' ? (payload ? [payload] : []) : [p]);
+}
+// cheapest rocket that can take this payload to this destination (unlocked or not)
+export function rocketFor(payload, dest) {
+  const m = payload ? PARTS[payload].mass : 0;
+  if (dest === 'sub') return 'sounding';
+  return ROCKET_ORDER.find(r => ROCKETS[r].dests.includes(dest) && ROCKETS[r].maxPayload >= m) || null;
+}
+export function launchCost(rocket, payload) {
+  const ids = rocketStack(rocket, payload), disc = 1 - 0.08 * (G.S.hangar - 1);
+  return { metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost * (id === payload ? 1 : disc), 0)), fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) };
+}
+export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * BODIES[body].sci * 3600;

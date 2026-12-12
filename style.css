@@ -225,3 +225,35 @@ h3 { font-size: 13px; font-weight: 600; letter-spacing: .02em; margin-bottom: 8p
 .mrow { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--txt); font-size: 13px; }
 .toggle { min-width: 56px; min-height: 30px; border-radius: 999px; border: 1px solid var(--line2); font-size: 10px; letter-spacing: .12em; font-weight: 700; color: var(--dim); }
 .toggle.on { background: var(--txt); color: #0a0a0a; border-color: var(--txt); }
+
+/* ---------- launch page ---------- */
+.lrow { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0; }
+.lrow > div { flex: 1; } .lrow b { font-size: 13px; font-weight: 600; display: block; } .lrow small { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
+.lrow small.m, .prow .m { font-family: var(--mono); color: var(--faint); font-size: 10.5px; }
+.lrow .btn { width: 96px; flex: none; }
+.plist2 { border-top: 1px solid var(--line); }
+.prow { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.prow > div { flex: 1; min-width: 0; } .prow b { font-size: 13px; font-weight: 500; display: block; } .prow small { font-size: 11px; color: var(--dim); display: block; margin-top: 2px; }
+.prow .radio { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line2); flex: none; }
+.prow.on .radio { border-color: var(--txt); box-shadow: inset 0 0 0 3px var(--bg); background: var(--txt); }
+.prow.on b { font-weight: 600; }
+.prow.locked { opacity: .4; }
+.chips2 { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip2 { padding: 8px 12px; border: 1px solid var(--line2); border-radius: 999px; font-size: 11px; letter-spacing: .04em; color: var(--txt); }
+.chip2.on { background: var(--txt); color: #0a0a0a; border-color: var(--txt); }
+.chip2.off { color: var(--faint); border-color: var(--line); }
+.rcard { display: flex; gap: 14px; align-items: stretch; }
+.rprev { width: 72px; height: 190px; flex: none; }
+.rinfo { flex: 1; min-width: 0; } .rinfo b { font-size: 14px; font-weight: 600; } .rinfo > small { display: block; font-size: 11.5px; color: var(--dim); margin: 3px 0 4px; line-height: 1.4; }
+.lbar { position: sticky; bottom: -18px; background: var(--bg); border-top: 1px solid var(--line); margin-top: 16px; padding: 12px 0 18px; display: flex; flex-direction: column; gap: 10px; }
+.lcost b { display: block; font-family: var(--mono); font-size: 15px; font-weight: 500; margin-top: 2px; }
+.lcost small { display: block; font-size: 11px; color: var(--dim); margin-top: 3px; }
+/* ---------- mission timeline ---------- */
+.tl { display: flex; flex-direction: column; margin: 4px 0 2px; }
+.tls { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; position: relative; }
+.tls i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--faint); justify-self: center; z-index: 1; background: var(--bg); }
+.tls:not(:last-child)::after { content: ''; position: absolute; left: 8.5px; top: 18px; bottom: -6px; width: 1px; background: var(--line2); }
+.tls span { font-size: 12.5px; color: var(--faint); }
+.tls small { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.tls.done i { background: var(--dim); border-color: var(--dim); } .tls.done span { color: var(--dim); }
+.tls.cur i { background: var(--acc); border-color: var(--acc); box-shadow: 0 0 0 4px rgba(110,231,183,.15); } .tls.cur span { color: var(--txt); font-weight: 600; }

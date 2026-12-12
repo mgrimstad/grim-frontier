@@ -295,6 +295,12 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(-s * 2.2, -s * 0.15, s * 1.6, s * 0.3); ctx.fillRect(s * 0.6, -s * 0.15, s * 1.6, s * 0.3);
     ctx.fillStyle = '#e9eaec'; ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
     ctx.restore();
+  } else if (v.kind === 'outpost') {
+    const s = Math.max(4, 3 * k);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(O.rotAngle(v.body, UT) + v.surf));
+    ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#6ee7b7'; ctx.fillRect(-1, -s - 3, 2, 3);
+    ctx.restore();
   } else if (v.kind === 'station') {
     const mods = v.station.modules;
     const s = Math.max(4, 2.4 * k);
@@ -427,12 +433,12 @@ export function drawScene(ctx, W, H, dpr, sc) {
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4);
   drawLaunchSite(ctx, UT);
   // trajectories
-  if (mapMode || (active && T.scale < 0.05)) {
+  if (mapMode || active) {
     for (const v of vessels) {
       if (v === active || v.mode === 'landed' || v.mode === 'docked' || !v.pred) continue;
       drawPatches(ctx, v.pred.slice(0, 1), UT, { color: '#8b9099', alpha: 0.3, width: 1, markers: false });
     }
-    if (active && active.pred) drawPatches(ctx, active.pred, UT, {});
+    if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: mapMode || T.scale < 0.02 });
     if (active && nodePred) {
       drawPatches(ctx, nodePred, UT, { dash: [5, 5], color: '#e8c27a', from: active.node.t });
       const f = V.nodeFrame(active, active.node.t);

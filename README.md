@@ -1,6 +1,6 @@
 # Grim Frontier
 
-A 2D space-program game for phones: grow a space center on Terra, build rockets part by part, fly real orbits (patched conics like KSP), deploy satellites, assemble a space station over multiple launches, refuel there, and head out to Selene and the planets. The base and your satellites keep producing while you're away.
+An idle space-program game for phones. Grow a space center on Terra, buy pre-made rockets and payloads, and launch them: each flight is fully automatic (with real orbital mechanics under the hood). Every satellite, station module and lunar outpost becomes a source of resources, and everything keeps producing while you're away.
 
 **Play / install:** https://mgrimstad.github.io/grim-frontier/ (Chrome on Android → ⋮ → Install app)
 

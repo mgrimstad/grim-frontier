@@ -1,6 +1,7 @@
 // Grim Frontier — DOM interface: top bar, tabs, panels, flight controls, maneuver planner,
 // hangar (rocket builder), research, missions, menus.
-import { BODIES, PARTS, PART_CATS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, G0 } from './data.js';
+import { OUTPOST } from './data.js';
+import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, G0, ROCKETS, PAYLOADS, PAYLOAD_ORDER, DESTS, SOUNDING_SCI } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -87,7 +88,7 @@ export function setTab(t) {
   const page = $('page');
   if (t === 'hangar' || t === 'tech' || t === 'goals') {
     page.hidden = false; page.innerHTML = '';
-    if (t === 'hangar') renderHangar(page);
+    if (t === 'hangar') renderLaunch(page);
     if (t === 'tech') renderTech(page);
     if (t === 'goals') renderGoals(page);
   } else page.hidden = true;
@@ -97,6 +98,7 @@ export function setTab(t) {
 
 // ---------------------------------------------------------------- panel (bottom area under the canvas)
 let panelKey = '', updaters = [];
+const stat = (k, val) => `<div class="stat">${k}<b>${val}</b></div>`;
 function setPanel(key, build) {
   if (key === panelKey) { for (const u of updaters) u(); return; }
   panelKey = key; updaters = [];
@@ -170,9 +172,9 @@ function head(title) {
 }
 function buildingCard(p, i, slot) {
   const S = G.S, type = slot.b;
-  const name = type === 'pad' ? 'Launch Pad' : type === 'hangar' ? 'Hangar' : BUILDINGS[type].name;
+  const name = type === 'pad' ? 'Launch Pad' : type === 'hangar' ? 'Assembly Hall' : BUILDINGS[type].name;
   p.appendChild(head(`${name} · Lv ${slot.l}`));
-  const desc = type === 'pad' ? 'Bigger pads can launch heavier rockets.' : type === 'hangar' ? 'Bigger hangars allow more parts per rocket. Level 2 unlocks 2.5 m wide parts.' : BUILDINGS[type].desc;
+  const desc = type === 'pad' ? 'Bigger pads can launch bigger rockets (the Workhorse needs Lv 2).' : type === 'hangar' ? 'Builds your rockets. Each level makes rocket parts 8% cheaper.' : BUILDINGS[type].desc;
   p.appendChild(el('p', 'tip', desc));
   const st = el('div', 'stats'); p.appendChild(st);
   const max = St.maxLevel(type);
@@ -184,13 +186,13 @@ function buildingCard(p, i, slot) {
     St.recalc(); St.save(); sfx.build(); buzz(20); invalidatePanel();
   });
   p.appendChild(up);
-  if (type === 'hangar') p.appendChild(btn('Open Hangar', 'ghost', () => setTab('hangar')));
+  if (type === 'hangar' || type === 'pad') p.appendChild(btn('Go to Launch', 'ghost', () => setTab('hangar')));
   const note = el('div', 'note'); p.appendChild(note);
   updaters.push(() => {
     const L = slot.l;
     let rows = [];
-    if (type === 'pad') rows = [['Max launch mass', `${fmt(PAD.mass[L])} t`, L < max ? `${fmt(PAD.mass[L + 1])} t` : '']];
-    else if (type === 'hangar') rows = [['Max parts', HANGAR.parts[L], L < max ? HANGAR.parts[L + 1] : ''], ['2.5 m parts', L >= 2 ? 'yes' : 'no', L < max ? (L + 1 >= 2 ? 'yes' : 'no') : '']];
+    if (type === 'pad') rows = [['Rockets', L >= 2 ? 'Pathfinder, Workhorse' : 'Pathfinder', L < max ? (L + 1 >= 2 ? 'Pathfinder, Workhorse' : '') : '']];
+    else if (type === 'hangar') rows = [['Rocket discount', `${(L - 1) * 8}%`, L < max ? `${L * 8}%` : '']];
     else rows = [['Output', effLine(type, L), effLine(type, L + 1)]];
     const s = bstats(type, L);
     if (s.power < 0) rows.push(['Power use', -s.power, -bstats(type, L + 1).power]);
@@ -211,14 +213,15 @@ function flightPanel() {
   if (!v) {
     return setPanel('flight|none', p => {
       p.appendChild(el('h3', '', 'No vessel selected'));
-      p.appendChild(el('p', 'tip', 'Build a rocket in the Hangar and launch it, or pick one of your vessels. Pinch to zoom out to the whole solar system; tap a planet to look at it.'));
+      p.appendChild(el('p', 'tip', 'Pick a payload in the Launch tab, or one of your satellites and stations. Pinch to zoom out to the whole solar system; tap a planet to look at it.'));
       const row = el('div', 'row2');
       row.appendChild(btn('Vessels', 'ghost', openVessels));
-      row.appendChild(btn('Go to Hangar', '', () => setTab('hangar')));
+      row.appendChild(btn('Launch something', '', () => setTab('hangar')));
       p.appendChild(row);
     });
   }
   if (v.kind !== 'ship') return infoPanel(v);
+  if (v.mission && v.mission.step !== 'done') return missionPanel(v);
   if (v.mode === 'docked') return dockedPanel(v);
   if (App.flightMode === 'node') return nodePanel(v);
   controlsPanel(v);
@@ -236,7 +239,7 @@ function flightPhase(v, UT) {
   if (i.ap > (B.atm ? B.atm.h : 0) + 1000) return 'coast';
   return 'falling';
 }
-const stat = (k, val) => `<div class="stat">${k}<b>${val}</b></div>`;
+
 function title(p, kicker, name) { p.appendChild(el('div', 'ph-title', `<b>${kicker}</b><span class="k">${name || ''}</span>`)); }
 function controlsPanel(v) {
   const ph = flightPhase(v, G.S.ut);
@@ -346,7 +349,8 @@ function orbitPanel(p, v) {
   const bCirc = btn('Circularize', 'ghost', () => { const vv = St.active(); if (V.startCirc(vv, G.S.ut, 'ap')) armWarp(vv); });
   const bTarget = btn('Target', 'ghost', openTargets);
   const bList = btn('Vessels', 'ghost', openVessels);
-  for (const b of [bDeploy, bDock, bPlan, bCirc, bTarget, bList]) acts.appendChild(b);
+  const bScrap = btn('Deorbit', 'ghost', () => { const vv = St.active(); St.removeVessel(vv); St.save(); invalidatePanel(); toast('Deorbited'); });
+  for (const b of [bDeploy, bList, bScrap]) acts.appendChild(b);
   updaters.push(() => {
     const vv = St.active(); if (!vv) return;
     const i = V.orbitInfo(vv, G.S.ut);
@@ -513,11 +517,12 @@ function infoPanel(v) {
     const st = el('div', 'stats'); p.appendChild(st);
     const row = el('div', 'row2');
     row.appendChild(btn('Vessels', 'ghost', openVessels));
-    row.appendChild(btn('Set as target', 'ghost', () => { G.S.target = { type: 'vessel', id: v.id }; toast(`${v.name} is now the target`); }));
+    row.appendChild(btn('Launch more', '', () => setTab('hangar')));
     p.appendChild(row);
-    if (v.kind === 'station') p.appendChild(el('p', 'tip', 'To add modules: launch a rocket carrying a module, plan a burn to meet this station (set it as the target to see closest approach), get within 25 km, then tap DOCK.'));
+    if (v.kind === 'station') p.appendChild(el('p', 'tip', 'Add modules from the Launch tab: pick a Lab or Habitat module with the destination Station. The rocket docks automatically.'));
     updaters.push(() => {
       const UT = G.S.ut, i = V.orbitInfo(v, UT), B = BODIES[v.body];
+      if (v.kind === 'outpost') { st.innerHTML = stat('Location', `${B.name} surface`) + stat('Metal', `+${fmt(OUTPOST.metal * 60)}/min`) + stat('Fuel', `+${fmt(OUTPOST.fuel * 60)} t/min`) + stat('Outposts', G.R.outposts); return; }
       let h = `<div class="stat">Orbiting<b>${B.name}</b></div>
         <div class="stat">Ap / Pe<b>${fmtDist(i.ap)} / ${fmtDist(i.pe)}</b></div>
         <div class="stat">Science<b class="c-sci">+${fmt(St.vesselScience(v) * 3600)}/h</b></div>`;
@@ -526,6 +531,7 @@ function infoPanel(v) {
         const cap = V.stationFuelCap(v);
         if (cap) h += `<div class="stat">Fuel depot<b class="c-fuel">${fmt(v.station.fuel)} / ${cap} t</b></div>`;
       } else h += `<div class="stat">Type<b>${PARTS[v.sat.part].name}</b></div>`;
+      if (v.sat && PARTS[v.sat.part].comm) h = h.replace(/Science<b[^>]*>[^<]*<\/b>/, `Base bonus<b>+5%</b>`);
       st.innerHTML = h;
     });
   });
@@ -716,149 +722,173 @@ export function bodyCard(id) {
 
 // ---------------------------------------------------------------- HANGAR
 let hgSel = -1, hgCat = 'tank';
-function renderHangar(page) {
+// ---------------------------------------------------------------- LAUNCH (buy a pre-made rocket + payload)
+const PAYLOAD_TEXT = {
+  sat1: () => `+${fmt(St.SAT_RATE_H('sat1', 'terra'))} sci/h at Terra · 3× at Selene`,
+  comm1: () => '+5% to all base production (up to 10)',
+  sat2: () => `+${fmt(St.SAT_RATE_H('sat2', 'terra'))} sci/h at Terra · 3× at Selene`,
+  stcore: () => 'Founds your space station. Modules dock to it.',
+  mlab: () => '+180 sci/h on the station',
+  mhab: () => '+25% station science',
+  outpost: () => '+72 metal/min and +2.4 t fuel/min from Selene',
+};
+function payloadBlock(id) {
+  const P = PAYLOADS[id];
+  if (!St.payloadUnlocked(id)) return 'Research: ' + TECH.find(t => t.id === P.tech).name;
+  if (id === 'stcore' && St.stations().length) return 'You already have a station';
+  if ((id === 'mlab' || id === 'mhab') && !St.stations().length) return 'Launch a Station Core first';
+  return null;
+}
+function renderLaunch(page) {
   const S = G.S;
   page.innerHTML = '';
-  const top = el('div', 'hg-stats'); page.appendChild(top);
-  const mid = el('div', 'hg-mid'); page.appendChild(mid);
-  const cv = el('canvas', 'hg-cv'); mid.appendChild(cv);
-  const side = el('div', 'hg-side'); mid.appendChild(side);
-  const stages = el('div', 'hg-stages'); side.appendChild(stages);
-  const selBox = el('div', 'hg-sel'); side.appendChild(selBox);
-  const chips = el('div', 'chips'); page.appendChild(chips);
-  const plist = el('div', 'plist'); page.appendChild(plist);
-  const acts = el('div', 'hg-acts'); page.appendChild(acts);
-  acts.appendChild(btn('Designs', 'ghost', openDesigns));
-  acts.appendChild(btn('Clear', 'ghost', () => { S.design = []; hgSel = -1; redraw(); }));
-  const launch = btn('Launch', '', doLaunch); acts.appendChild(launch);
+  page.appendChild(el('div', 'pg-head', `<h2>Launch</h2><span>Pad Lv ${S.pad}</span>`));
+  // sounding rocket: the cheap science starter
+  const snd = el('div', 'lrow', '');
+  const sc = St.launchCost('sounding', null);
+  snd.innerHTML = `<div><b>Sounding Rocket</b><small>Suborbital science flight · +${SOUNDING_SCI} science</small><small class="m">${fmt(sc.metal)} metal · ${fmt(sc.fuel)} t fuel</small></div>`;
+  const sb = btn('Launch', 'sm', () => doLaunch('sounding', null, 'sub'));
+  sb.disabled = !St.canAfford(sc) || !!busy();
+  snd.appendChild(sb); page.appendChild(snd);
 
-  for (const [id, name] of PART_CATS) {
-    const c = btn(name, 'chip' + (id === hgCat ? ' on' : ''), () => { hgCat = id; for (const x of chips.children) x.classList.toggle('on', x === c); fillParts(); });
+  page.appendChild(el('h3', '', 'Payload'));
+  const list = el('div', 'plist2'); page.appendChild(list);
+  for (const id of PAYLOAD_ORDER) {
+    const d = PARTS[id], block = payloadBlock(id);
+    const r = el('button', 'prow' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''), `<span class="radio"></span><div><b>${d.name}</b><small>${block || PAYLOAD_TEXT[id]()}</small></div><span class="m">${d.mass} t</span>`);
+    r.addEventListener('click', () => {
+      if (block) { toast(block); sfx.no(); return; }
+      S.pick.payload = id;
+      if (!PAYLOADS[id].dests.includes(S.pick.dest)) S.pick.dest = PAYLOADS[id].dests[0];
+      sfx.click(); renderLaunch(page);
+    });
+    list.appendChild(r);
+  }
+  const pay = S.pick.payload;
+  page.appendChild(el('h3', '', 'Destination'));
+  const chips = el('div', 'chips2'); page.appendChild(chips);
+  for (const dk of ['leo', 'station', 'selene', 'selene_surface', 'planets']) {
+    const D = DESTS[dk], ok = PAYLOADS[pay].dests.includes(dk);
+    const c = el('button', 'chip2' + (S.pick.dest === dk ? ' on' : '') + (ok ? '' : ' off'), D.short);
+    c.addEventListener('click', () => {
+      if (D.locked) { toast(D.locked); return; }
+      if (!ok) { toast(`${PARTS[pay].name} can't go there`); return; }
+      S.pick.dest = dk; sfx.click(); renderLaunch(page);
+    });
     chips.appendChild(c);
   }
-  function fillParts() {
-    plist.innerHTML = '';
-    for (const id in PARTS) {
-      const d = PARTS[id]; if (d.cat !== hgCat) continue;
-      const ok = St.partUnlocked(id);
-      const b = el('button', 'pbtn' + (ok ? '' : ' locked'));
-      const ic = el('canvas'); ic.width = 88; ic.height = 88;
-      const g = ic.getContext('2d'); g.scale(2, 2);
-      const k = Math.min(34 / d.h, 30 / Math.max(d.w, d.wTop || 0));
-      g.translate(22, 22 + d.h * k / 2); drawRocket(g, [id], k, {});
-      b.appendChild(ic);
-      const stats = d.thrust ? `${d.thrust[1]} kN · Isp ${d.isp[1]}s` : d.fuel ? `${d.fuel} t fuel` : d.payload ? (d.payload === 'module' ? 'station module' : d.payload) : d.decoupler ? 'separator' : '';
-      b.appendChild(el('div', 'pt', `<b>${d.name}</b><small>${ok ? `${stats} · ${d.cost} metal` : d.tech && !St.hasTech(d.tech) ? 'Research: ' + TECH.find(t => t.id === d.tech).name : 'Needs Hangar Lv 2'}</small>`));
-      b.addEventListener('click', () => {
-        if (!ok) { sfx.no(); toast(d.desc); return; }
-        const at = hgSel >= 0 ? hgSel + 1 : S.design.length;
-        S.design.splice(at, 0, id); hgSel = at; sfx.click(); redraw();
-      });
-      plist.appendChild(b);
-    }
-  }
-  function redraw() {
-    const parts = S.design;
-    // stats
-    const mp = V.makeParts(parts);
-    const mass = V.massOf(mp), maxMass = PAD.mass[S.pad], maxParts = HANGAR.parts[S.hangar];
-    const cost = { metal: parts.reduce((s, id) => s + PARTS[id].cost, 0), fuel: parts.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) };
-    top.innerHTML = `<span class="${mass > maxMass ? 'bad' : ''}">Mass<b>${mass.toFixed(1)} / ${fmt(maxMass)} t</b></span>
-      <span class="${parts.length > maxParts ? 'bad' : ''}">Parts<b>${parts.length} / ${maxParts}</b></span>
-      <span>Cost<b>${fmt(cost.metal)} metal · ${fmt(cost.fuel)} t</b></span>`;
-    // stages
-    const sl = V.analyze(mp, 1, BODIES[HOME].g), vac = V.analyze(mp, 0, BODIES[HOME].g);
-    let h = '';
-    sl.forEach((s, i) => {
-      const n = sl.length - i;
-      h += `<div class="stg"><b>Stage ${n}${i === 0 ? ' (lift-off)' : ''}</b><span>Δv ${fmt(vac[i].dv)} m/s</span>
-        <span class="${i === 0 && s.twr < 1.15 ? 'bad' : ''}">TWR ${i === 0 ? s.twr.toFixed(2) : vac[i].twr.toFixed(2)}</span></div>`;
+  // rocket
+  const dest = S.pick.dest, rk = St.rocketFor(pay, dest);
+  page.appendChild(el('h3', '', 'Rocket'));
+  const card = el('div', 'rcard'); page.appendChild(card);
+  let reason = payloadBlock(pay);
+  if (!rk) { card.innerHTML = '<p class="tip">No rocket can fly this yet.</p>'; reason = reason || 'No rocket'; }
+  else {
+    const R = ROCKETS[rk], stack = St.rocketStack(rk, pay), mp = V.makeParts(stack);
+    const cv = el('canvas', 'rprev'); card.appendChild(cv);
+    const info = el('div', 'rinfo', `<b>${R.name}</b><small>${R.desc}</small>
+      <div class="stats">${stat('Mass', V.massOf(mp).toFixed(1) + ' t')}${stat('Delta-v', fmtV(V.totalDv(mp)))}${stat('Stages', V.groups(mp).length)}${stat('Needs', `Pad Lv ${R.pad}${R.tech ? ' · ' + TECH.find(t => t.id === R.tech).name : ''}`)}</div>`);
+    card.appendChild(info);
+    requestAnimationFrame(() => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const hM = partsHeight(stack), k = Math.min((H - 16) / hM, 26);
+      g.translate(W / 2, H - 8); drawRocket(g, stack, k, {});
     });
-    const tot = vac.reduce((a, x) => a + x.dv, 0);
-    h += `<div class="stg tot"><b>Total Δv</b><span>${fmt(tot)} m/s</span></div><div class="hint">Orbit needs ~3,400 m/s · Selene ~5,200</div>`;
-    stages.innerHTML = parts.length ? h : '<div class="hint">Add parts from the list below, top to bottom: a Probe Core first, then tanks and an engine. Add a Stage Separator and more tanks + engine underneath for a second stage.</div>';
-    // selected part
-    selBox.innerHTML = '';
-    if (hgSel >= 0 && hgSel < parts.length) {
-      const d = PARTS[parts[hgSel]];
-      selBox.appendChild(el('div', 'sn', `<b>${d.name}</b><small>${d.desc}</small>`));
-      const r = el('div', 'row3');
-      r.appendChild(btn('▲', 'sm', () => { if (hgSel > 0) { [parts[hgSel - 1], parts[hgSel]] = [parts[hgSel], parts[hgSel - 1]]; hgSel--; redraw(); } }));
-      r.appendChild(btn('▼', 'sm', () => { if (hgSel < parts.length - 1) { [parts[hgSel + 1], parts[hgSel]] = [parts[hgSel], parts[hgSel + 1]]; hgSel++; redraw(); } }));
-      r.appendChild(btn('✕', 'sm danger', () => { parts.splice(hgSel, 1); hgSel = Math.min(hgSel, parts.length - 1); redraw(); }));
-      selBox.appendChild(r);
-    } else if (parts.length) selBox.appendChild(el('div', 'hint', 'Tap a part on the rocket to select it. New parts go below the selected one.'));
-    // preview
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = cv.clientWidth, H = cv.clientHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 1;
-    for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    for (let y = 0; y < H; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    const hM = partsHeight(parts) || 1, wM = parts.reduce((m, id) => Math.max(m, PARTS[id].w), 1);
-    const k = Math.min((H - 20) / hM, (W - 16) / (wM * 1.6), 40);
-    g.save(); g.translate(W / 2, H - 10 - (H - 20 - hM * k) / 2); drawRocket(g, parts, k, { sel: hgSel }); g.restore();
-    cv.onclick = e => {
-      const r = cv.getBoundingClientRect(), y = e.clientY - r.top;
-      let yb = H - 10 - (H - 20 - hM * k) / 2;
-      for (let i = parts.length - 1; i >= 0; i--) {
-        const top = yb - PARTS[parts[i]].h * k;
-        if (y >= top && y <= yb) { hgSel = hgSel === i ? -1 : i; sfx.click(); redraw(); return; }
-        yb = top;
-      }
-      hgSel = -1; redraw();
-    };
-    launch.disabled = !parts.length;
+    if (!St.rocketUnlocked(rk)) reason = reason || (R.tech && !St.hasTech(R.tech) ? `Research ${TECH.find(t => t.id === R.tech).name}` : `Upgrade the Launch Pad to Lv ${R.pad}`);
   }
-  fillParts();
-  requestAnimationFrame(redraw);
-  renderHangar.redraw = redraw;
+  // cost & launch
+  const bar = el('div', 'lbar'); page.appendChild(bar);
+  const cost = rk ? St.launchCost(rk, pay) : { metal: 0, fuel: 0 };
+  const short = [];
+  if (cost.metal > S.res.metal) short.push(`${fmt(cost.metal - S.res.metal)} metal`);
+  if (cost.fuel > S.res.fuel) short.push(`${fmt(cost.fuel - S.res.fuel)} t fuel`);
+  if (!reason && cost.fuel > G.R.fuelCap) reason = `Needs ${fmt(cost.fuel)} t of fuel storage. Build a Storage Yard`;
+  if (!reason && cost.metal > G.R.metalCap) reason = `Needs ${fmt(cost.metal)} metal storage. Build a Storage Yard`;
+  if (!reason && busy()) reason = busy();
+  bar.appendChild(el('div', 'lcost', `<span class="k">Total</span><b>${fmt(cost.metal)} metal · ${fmt(cost.fuel)} t fuel</b><small>${reason ? reason : short.length ? 'Short ' + short.join(', ') + '. The base keeps producing' : 'Ready'}</small>`));
+  const lb = btn('Launch', 'big', () => doLaunch(rk, pay, dest));
+  lb.disabled = !!reason || short.length > 0;
+  bar.appendChild(lb);
+  renderLaunch.page = page;
 }
-function doLaunch() {
-  const S = G.S, parts = S.design;
-  const mp = V.makeParts(parts), mass = V.massOf(mp);
-  const cost = { metal: parts.reduce((s, id) => s + PARTS[id].cost, 0), fuel: parts.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) };
-  const fail = msg => { sfx.no(); modal('Can\'t launch yet', msg, [{ label: 'OK' }]); };
-  if (!parts.includes('probe')) return fail('Every rocket needs a <b>Probe Core</b> to steer it. Add one at the top.');
-  if (!parts.some(id => PARTS[id].thrust)) return fail('This rocket has no engine.');
-  if (mass > PAD.mass[S.pad]) return fail(`Too heavy for the launch pad: ${mass.toFixed(1)} t (max ${PAD.mass[S.pad]} t). Upgrade the Launch Pad at the base.`);
-  if (parts.length > HANGAR.parts[S.hangar]) return fail(`Too many parts for the hangar: ${parts.length} (max ${HANGAR.parts[S.hangar]}). Upgrade the Hangar at the base.`);
-  const pv = St.padVessel();
-  if (pv) return fail(`<b>${pv.name}</b> is still on the pad. Launch it or recover it first.`);
-  const cur = St.active();
-  if (cur && cur.mode === 'flight') return fail(`<b>${cur.name}</b> is still flying. Get it into orbit or land it first.`);
-  if (!St.canAfford(cost)) return fail(`You need ${fmtCost(cost)}.<br>Mines and Fuel Plants at the base keep producing, even while you're away.`);
+function busy() {
+  const v = St.active();
+  if (v && v.mission && v.mission.step !== 'done' && v.mission.step !== 'failed') return `${v.name} is still flying`;
+  return null;
+}
+function doLaunch(rk, pay, dest) {
+  const S = G.S, cost = St.launchCost(rk, pay);
+  if (!St.canAfford(cost) || busy()) { sfx.no(); return; }
   St.pay(cost);
-  const v = V.launchVessel(parts, St.names.rocket(), S.ut);
+  const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
+  v.payload = pay; V.startMission(v, dest);
   S.vessels.push(v); S.active = v.id; S.stats.launches++;
-  St.save(); sfx.build();
+  St.save(); sfx.build(); buzz(30);
   App.flightMode = 'controls';
   setTab('flight'); setCamMode('close'); App.cam.closeMul = 1;
-  if (!S.seen.fly) { S.seen.fly = true; showFlyHelp(); }
 }
-function openDesigns() {
-  const S = G.S, list = el('div', 'vlist');
-  for (const d of S.designs) {
-    const r = el('div', 'drow');
-    const load = el('button', 'vrow', `<span><b>${d.name}</b><small>${d.parts.length} parts · Δv ${fmt(V.totalDv(V.makeParts(d.parts)))} m/s</small></span>`);
-    load.addEventListener('click', () => {
-      if (d.parts.some(id => !St.partUnlocked(id))) { toast('This design uses parts you haven\'t unlocked'); return; }
-      S.design = d.parts.slice(); hgSel = -1; closeModal(); renderHangar.redraw && renderHangar.redraw();
-    });
-    const del = el('button', 'btn sm danger', '✕');
-    del.addEventListener('click', () => { S.designs = S.designs.filter(x => x !== d); closeModal(); openDesigns(); });
-    r.appendChild(load); r.appendChild(del); list.appendChild(r);
+// called by the mission autopilot when it reaches the end of the profile
+export function finishMission(v, how) {
+  const S = G.S, UT = S.ut;
+  if (how === 'sounding') { St.gain('science', SOUNDING_SCI); toast(`Reached space · +${SOUNDING_SCI} science`, 'good'); return; }
+  if (how === 'recover') { S.stats.sounding++; St.removeVessel(v); toast('Sounding rocket recovered'); St.save(); invalidatePanel(); return; }
+  let asset = null;
+  if (how === 'deploy') {
+    asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
+    if (asset) S.vessels.push(asset);
+  } else if (how === 'dock') {
+    const st = St.stations('terra')[0] || St.stations()[0];
+    const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
+    if (st && d) { st.station.modules.push(d.mod); S.stats.docks++; asset = st; }
+  } else if (how === 'land') {
+    asset = V.newVessel('outpost', `Selene Outpost ${S.stats.outposts + 1}`, v.body);
+    const s = V.vState(v, UT);
+    asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT));
+    S.vessels.push(asset); S.stats.outposts++;
   }
-  modal('Rocket designs', list, [
-    { label: 'Save current design', fn: () => {
-      if (!S.design.length) return;
-      const name = prompt('Name this design:', `Design ${S.designs.length + 1}`);
-      if (name) { S.designs.push({ name: name.slice(0, 30), parts: S.design.slice() }); St.save(); toast('Design saved'); }
-    } },
-    { label: 'Close', cls: 'ghost' },
-  ]);
+  St.removeVessel(v);
+  S.stats.missions++;
+  if (asset) { S.active = asset.id; App.cam.focus = { type: 'body', id: asset.body }; }
+  St.recalc(); St.save(); sfx.goal(); buzz(40);
+  toast(asset ? `Mission complete: ${asset.name} is now ${how === 'land' ? 'mining' : 'operating'}` : 'Mission complete', 'good');
+  invalidatePanel();
+}
+
+// ---- mission timeline in the flight panel
+function missionPanel(v) {
+  const m = v.mission;
+  setPanel(`flight|mission|${v.id}|${m.step === 'failed'}`, p => {
+    const pay = v.payload ? PARTS[v.payload].name : 'Sounding flight';
+    p.appendChild(el('div', 'ph-title', `<b>${pay} → ${DESTS[m.dest].short}</b><span class="k">${v.name}</span>`));
+    if (m.step === 'failed') {
+      p.appendChild(el('p', 'tip warn', `Mission failed: ${m.why || 'unknown'}.`));
+      p.appendChild(btn('Scrap rocket', 'ghost', () => { St.removeVessel(v); St.save(); invalidatePanel(); }));
+      return;
+    }
+    const steps = V.MISSION_STEPS[m.dest];
+    const tl = el('div', 'tl'); p.appendChild(tl);
+    const rows = steps.map(s => { const r = el('div', 'tls', `<i></i><span>${s}</span><small></small>`); tl.appendChild(r); return r; });
+    p.appendChild(el('p', 'tip', 'Fully automatic. Use ◀ ▶ at the top to speed time up.'));
+    updaters.push(() => {
+      const vv = St.byId(v.id); if (!vv || !vv.mission) return;
+      const UT = G.S.ut, k = V.missionStep(vv, UT);
+      rows.forEach((r, i) => { r.className = 'tls ' + (i < k ? 'done' : i === k ? 'cur' : ''); r.querySelector('small').textContent = i === k ? missionDetail(vv, UT) : ''; });
+    });
+  });
+}
+function missionDetail(v, UT) {
+  const m = v.mission, i = V.orbitInfo(v, UT), alt = V.altitude(v, UT);
+  if (v.mode === 'landed') return 'Ignition';
+  if (m.dest === 'sub') return fmtDist(alt);
+  if (v.auto === 'ascent') return v.coast ? `Ap ${fmtDist(i.ap)} · ${fmtDist(alt)}` : `${fmtDist(alt)} · Ap ${fmtDist(Math.max(0, i.ap))}`;
+  if (v.auto === 'circ') return v.burning ? `Pe ${fmtDist(i.pe)}` : `in ${fmtT(v.circ.t - V.burnTime(v, v.circ.dv) / 2 - UT)}`;
+  if (v.auto === 'node') return v.burning ? `${fmtV(V.burnRemaining(v))} left` : `in ${fmtT(v.node ? v.node.t - V.burnTime(v, Math.hypot(v.node.pro, v.node.rad)) / 2 - UT : 0)}`;
+  if (m.step === 'transfer_plan' || m.step === 'correct_plan') return 'Computing trajectory';
+  if (m.step === 'coast' && v.pred && v.pred[0]) return `arrive in ${fmtT(v.pred[0].t1 - UT)}`;
+  if (m.step === 'final') return m.dest === 'station' ? 'Closing in' : '';
+  return '';
 }
 
 // ---------------------------------------------------------------- TECH
@@ -922,18 +952,18 @@ export function openMenu() {
   ]);
 }
 export function showFlyHelp() {
-  modal('How to fly', `<ol class="help">
-    <li>Tap <b>Launch</b>. The engine runs at full power.</li>
-    <li>Drag the <b>needle</b> on the gauge to stay inside the <b>green band</b>. A matching guide line is drawn on your rocket. The band tilts from straight up toward flat as you climb.</li>
-    <li>Staging and engine cutoff are automatic. When your highest point reaches 80 km the engine stops and the view switches to orbit.</li>
-    <li>Tap <b>Circularize</b>. The autopilot burns at the top of the arc to put you in orbit.</li>
-    <li>In orbit: <b>Deploy</b> satellites, or <b>Plan burn</b> to travel further.</li>
-  </ol><p>The better you track the band, the more fuel you have left for orbit and beyond.</p>`, [{ label: 'Got it' }]);
+  modal('How it works', `<ol class="help">
+    <li><b>Base</b>: mines, fuel plants and labs produce resources, even while you're away.</li>
+    <li><b>Launch</b>: pick a payload and a destination. The right rocket is chosen for you. Pay with metal and fuel, then tap Launch.</li>
+    <li>The flight is <b>automatic</b>: liftoff, gravity turn, coast, circularize, and for Selene a transfer and capture. Watch your orbit line form, and speed up time with the arrows.</li>
+    <li>Every payload keeps working: satellites earn science, comm satellites boost the base, stations host labs, and outposts mine Selene.</li>
+    <li>Spend science in <b>Research</b> on bigger rockets and new payloads.</li>
+  </ol>`, [{ label: 'Got it' }]);
 }
 export function showWelcome() {
   modal('Grim Frontier', `You run a young space program on <b>Terra</b>.<br><br>
     <b>Base</b>: mines, fuel plants and labs produce resources, even while you're away.<br>
-    <b>Hangar</b>: stack parts into rockets.<br>
-    <b>Flight</b>: launch, reach orbit, deploy satellites, build a station, then head for Selene and the planets.<br><br>
-    The <b>Orbiter I</b> design is loaded in the Hangar and can reach orbit. Try launching it.`, [{ label: 'Let\'s go' }]);
+    <b>Launch</b>: buy a rocket and payload with those resources. The flight to orbit is automatic.<br>
+    <b>Space</b>: every satellite, station module and outpost earns more resources.<br><br>
+    Start with a <b>Sounding Rocket</b> for some quick science, then put a satellite in orbit.`, [{ label: 'Let\'s go' }]);
 }

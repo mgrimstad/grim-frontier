@@ -241,6 +241,7 @@ const score = a => a.time > 0 ? Math.max(0, Math.round(100 - a.err / a.time * 18
 
 export function control(v, UT, dtReal) {
   guidedAscent(v, UT, dtReal);
+  missionPilot(v, UT);
   autopilot(v, UT);
   const target = targetHeading(v, UT);
   const d = O.wrapPi(target - v.heading), maxTurn = (v.mode === 'landed' ? 0 : 1.6) * dtReal;
@@ -524,4 +525,132 @@ export function spendDv(v, dv) {
     else { drainStage(v, st.fuel); need -= can; }
   }
   return need <= 0.01;
+}
+
+// ---------------------------------------------------------------- automatic missions
+// The player only presses Launch. This flies the whole profile: ascent, circularize, and for Selene a
+// searched transfer burn, an optional correction, coast, capture, then deploy / dock / land.
+export const MISSION_STEPS = {
+  sub: ['Liftoff', 'Climb to space', 'Recovery'],
+  leo: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Deploy satellite'],
+  station: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Rendezvous & dock'],
+  selene: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Transfer burn', 'Coast to Selene', 'Capture', 'Deploy'],
+  selene_surface: ['Liftoff', 'Gravity turn', 'Coast to space', 'Circularize', 'Transfer burn', 'Coast to Selene', 'Capture', 'Land outpost'],
+};
+export function startMission(v, dest) { v.mission = { dest, step: 'launch' }; }
+export function missionStep(v, UT) {
+  const m = v.mission; if (!m) return -1;
+  const steps = MISSION_STEPS[m.dest];
+  if (m.step === 'done') return steps.length;
+  if (m.dest === 'sub') return v.mode === 'landed' ? 0 : m.space ? 2 : (altitude(v, UT) < 2000 ? 0 : 1);
+  switch (m.step) {
+    case 'launch': return 0;
+    case 'ascent':
+      if (v.auto === 'ascent') return altitude(v, UT) < 1500 ? 0 : v.coast ? 2 : 1;
+      if (v.auto === 'circ') return v.burning ? 3 : 2;
+      return 3;
+    case 'transfer_plan': case 'transfer_burn': return 4;
+    case 'correct_plan': case 'correct_burn': case 'coast': return 5;
+    case 'capture': return 6;
+    default: return steps.length - 1;
+  }
+}
+function fail(v, why) { v.mission.step = 'failed'; v.mission.why = why; v.auto = null; v.throttle = 0; hooks.event('mfailed', v, why); }
+function targetBody(m) { return m.dest === 'selene' || m.dest === 'selene_surface' ? 'selene' : null; }
+function scorePath(np, tb, want) {
+  const P = np && np.find(p => p.body === tb); if (!P) return null;
+  const pe = O.periR(P.el) - BODIES[tb].R;
+  if (pe < 15e3) return null;
+  return { pe, err: Math.abs(pe - want) };
+}
+function missionPilot(v, UT) {
+  const m = v.mission; if (!m || m.step === 'done' || m.step === 'failed') return;
+  if (m.dest === 'sub') return soundingPilot(v, UT);
+  const tb = targetBody(m);
+  // ask the game to speed time up whenever we're just waiting
+  if ((v.auto === 'circ' || v.auto === 'node') && !v.burning) hooks.event('warp', v);
+  switch (m.step) {
+    case 'launch':
+      if (v.mode === 'landed') { v.auto = 'ascent'; v.coast = false; m.step = 'ascent'; }
+      return;
+    case 'ascent': {
+      if (v.auto === 'ascent' && !v.coast && vesselFuel(v) <= 1e-6) return fail(v, 'Ran out of fuel before reaching space');
+      if (v.auto) return;
+      const i = orbitInfo(v, UT);
+      if (!i.stable) return fail(v, 'Could not reach a stable orbit');
+      hooks.event('morbit', v);
+      if (tb) { m.step = 'transfer_plan'; m.search = null; }
+      else { m.step = 'final'; m.wait = UT + (m.dest === 'station' ? 45 : 3); }
+      return;
+    }
+    case 'transfer_plan': case 'correct_plan': {
+      if (v.mode !== 'rails') return;
+      const correcting = m.step === 'correct_plan';
+      if (!m.search) {
+        const el = currentElements(v, UT), per = O.period(el), cand = [];
+        if (!correcting) {
+          const r1 = O.apoR(el), r2 = BODIES[tb].a, mu = BODIES[v.body].mu;
+          const h = Math.sqrt(mu / r1) * (Math.sqrt(2 * r2 / (r1 + r2)) - 1);
+          for (let k = 0; k < 90; k++) for (const d of [-6, 0, 8, 18]) cand.push({ t: UT + 90 + per * k / 90, pro: h + d, rad: 0 });
+        } else {
+          for (const dt of [300, 900, 1800, 3600]) for (let pro = -40; pro <= 40; pro += 2) for (const rad of [-20, -8, 0, 8, 20]) cand.push({ t: UT + dt, pro, rad });
+        }
+        m.search = { cand, i: 0, best: null };
+      }
+      const S = m.search;
+      for (let n = 0; n < 10 && S.i < S.cand.length; n++, S.i++) {
+        const c = S.cand[S.i];
+        v.node = { t: c.t, pro: c.pro, rad: c.rad };
+        const sc = scorePath(nodePred(v, UT), tb, 80e3);
+        if (sc) { const score = sc.err + (correcting ? Math.hypot(c.pro, c.rad) * 300 : 0); if (!S.best || score < S.best.score) S.best = { ...c, score }; }
+      }
+      v.node = null;
+      if (S.i < S.cand.length) return;
+      if (!S.best) return fail(v, correcting ? 'Could not line up the approach to ' + BODIES[tb].name : 'No transfer to ' + BODIES[tb].name + ' found');
+      v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad }; m.search = null;
+      startNodeBurn(v, UT);
+      m.step = correcting ? 'correct_burn' : 'transfer_burn';
+      return;
+    }
+    case 'transfer_burn': case 'correct_burn': {
+      if (v.auto) return;
+      if (vesselFuel(v) <= 1e-6) return fail(v, 'Out of fuel');
+      const sc = scorePath(ensurePred(v, UT), tb, 80e3);
+      if (sc && sc.pe < 400e3) { m.step = 'coast'; hooks.event('mcoast', v); return; }
+      m.corrections = (m.corrections || 0) + 1;
+      if (m.corrections > 2) return fail(v, 'Missed ' + BODIES[tb].name);
+      m.step = 'correct_plan'; m.search = null;
+      return;
+    }
+    case 'coast':
+      if (v.body === tb) { if (startCirc(v, UT, 'pe')) m.step = 'capture'; else fail(v, 'Capture failed'); return; }
+      if (v.mode === 'rails' && !scorePath(ensurePred(v, UT), tb, 80e3)) { m.step = 'correct_plan'; m.search = null; return; }
+      hooks.event('warp', v);
+      return;
+    case 'capture': {
+      if (v.auto) return;
+      const i = orbitInfo(v, UT);
+      if (!i.stable) return fail(v, 'Capture burn failed');
+      hooks.event('morbit', v);
+      m.step = 'final'; m.wait = UT + 3;
+      return;
+    }
+    case 'final':
+      if (UT < m.wait) return;
+      m.step = 'done';
+      hooks.event(m.dest === 'station' ? 'mdock' : m.dest === 'selene_surface' ? 'mland' : 'mdeploy', v);
+      return;
+  }
+}
+function soundingPilot(v, UT) {
+  const m = v.mission;
+  v.sas = 'pitch'; v.pitch = 0;
+  if (v.mode === 'landed' && m.step === 'launch') { v.throttle = 1; return; }
+  if (v.mode === 'landed') return;
+  m.step = 'up';
+  const s = vState(v, UT), alt = s.r - BODIES[v.body].R, vr = (s.x * s.vx + s.y * s.vy) / s.r;
+  const st = activeStage(v, 0);
+  if (st.fuel <= 1e-6) { autoStage(v); v.throttle = 0; } else v.throttle = 1;
+  if (!m.space && alt > 70e3) { m.space = true; hooks.event('msounding', v); }
+  if (vr < 0 && alt < 25e3 && (m.space || st.fuel <= 1e-6)) { m.step = 'done'; hooks.event('mrecover', v); }
 }

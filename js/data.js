@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -32,6 +32,8 @@ export const PARTS = {
   sat1:    { name: 'Survey Satellite', cat: 'payload', mass: 0.4, cost: 10, w: 1.25, h: 1.0, payload: 'sat', sci: 1, desc: 'Deploy in orbit to collect science around that world.' },
   sat2:    { name: 'Science Satellite', cat: 'payload', mass: 0.8, cost: 30, w: 1.25, h: 1.3, payload: 'sat', sci: 3, tech: 'science', desc: '3x the science of a survey satellite.' },
   stcore:  { name: 'Station Core', cat: 'payload', mass: 2.0, cost: 50, w: 1.25, h: 2.4, payload: 'station', tech: 'orbital', desc: 'Deploy in orbit to found a space station. Modules dock to it.' },
+  comm1:   { name: 'Comm Satellite', cat: 'payload', mass: 0.5, cost: 25, w: 1.25, h: 1.1, payload: 'sat', sci: 0, comm: true, desc: 'Relays data for the base: +5% to all base production.' },
+  outpost: { name: 'Lunar Outpost', cat: 'payload', mass: 3.0, cost: 150, w: 1.25, h: 2.8, payload: 'module', mod: 'outpost', desc: 'Lands on Selene and mines metal and ice.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
   mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 60, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20, tech: 'depots', desc: 'Dock to a station: stores 20 t of fuel for refuelling ships.' },
@@ -51,10 +53,37 @@ export const PARTS = {
 };
 export const PART_CATS = [['control', 'Control'], ['payload', 'Payload'], ['tank', 'Tanks'], ['engine', 'Engines'], ['structure', 'Structure']];
 
-export const DESIGNS = [
-  { name: 'Sounding Rocket', parts: ['probe', 'tank_s', 'tank_s', 'eng_hammer'] },
-  { name: 'Orbiter I', parts: ['probe', 'sat1', 'tank_s', 'tank_s', 'eng_ember', 'dec_s', 'tank_s', 'tank_s', 'tank_s', 'tank_s', 'eng_hammer'] },
-];
+// ---------------------------------------------------------------- pre-made rockets (no custom building)
+// stack: parts top to bottom; 'PAYLOAD' is replaced by the chosen payload part.
+export const ROCKETS = {
+  sounding:   { name: 'Sounding Rocket', stack: ['probe', 'tank_s', 'tank_s', 'eng_hammer'], pad: 1,
+                desc: 'Straight up and back down. Brings back upper-atmosphere data.', dests: ['sub'], maxPayload: 0 },
+  pathfinder: { name: 'Pathfinder', stack: ['probe', 'PAYLOAD', 'tank_s', 'tank_s', 'eng_ember', 'dec_s', 'tank_s', 'tank_s', 'tank_s', 'tank_s', 'eng_hammer'], pad: 1,
+                desc: 'Light two-stage launcher. Small satellites to Terra orbit.', dests: ['leo'], maxPayload: 0.8 },
+  workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], pad: 2, tech: 'heavy',
+                desc: 'Heavy two-stage launcher. Station modules, and missions to Selene.', dests: ['leo', 'station', 'selene', 'selene_surface'], maxPayload: 3.2 },
+};
+export const ROCKET_ORDER = ['pathfinder', 'workhorse'];
+export const DESTS = {
+  sub:            { name: 'Suborbital hop', short: 'Suborbital' },
+  leo:            { name: 'Terra orbit (90 km)', short: 'Terra orbit', body: 'terra' },
+  station:        { name: 'Dock at station', short: 'Station', body: 'terra' },
+  selene:         { name: 'Selene orbit (100 km)', short: 'Selene orbit', body: 'selene' },
+  selene_surface: { name: 'Selene surface', short: 'Selene surface', body: 'selene' },
+  planets:        { name: 'Other planets', short: 'Planets', locked: 'Interplanetary missions arrive in a coming update' },
+};
+// what you can buy to put on top of a rocket, where it may go, and what it unlocks with
+export const PAYLOADS = {
+  sat1:    { dests: ['leo', 'selene'] },
+  comm1:   { dests: ['leo'], tech: 'comms' },
+  sat2:    { dests: ['leo', 'selene'], tech: 'science' },
+  stcore:  { dests: ['leo'], tech: 'orbital', unique: true },
+  mlab:    { dests: ['station'], tech: 'orbital' },
+  mhab:    { dests: ['station'], tech: 'orbital' },
+  outpost: { dests: ['selene_surface'], tech: 'lunar' },
+};
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'outpost'];
+export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
 export const PAD = { mass: [0, 20, 80, 300, 1000, 5000], cost: [0, 150, 900, 5000, 25000] };
@@ -84,17 +113,16 @@ export const PLOTS = 8;
 
 // ---------------------------------------------------------------- research
 export const TECH = [
-  { id: 'rocketry',  name: 'Rocketry', cost: 15, req: [], unlocks: 'FT-400 long tank, Wisp vacuum engine' },
-  { id: 'guidance',  name: 'Guidance Computer', cost: 40, req: ['rocketry'], unlocks: 'Ascent autopilot: one tap from pad to orbit' },
-  { id: 'orbital',   name: 'Orbital Construction', cost: 60, req: ['rocketry'], unlocks: 'Station Core, Lab and Habitat modules, docking' },
-  { id: 'heavy',     name: 'Heavy Rocketry', cost: 100, req: ['rocketry'], unlocks: '2.5 m tanks, Titan engine, separators, adapter (needs Hangar Lv 2)' },
-  { id: 'science',   name: 'Advanced Sensors', cost: 120, req: ['orbital'], unlocks: 'Science Satellite (3x science)' },
-  { id: 'depots',    name: 'Fuel Depots', cost: 150, req: ['orbital'], unlocks: 'Fuel Depot module: refuel ships at your station' },
-  { id: 'efficient', name: 'Efficient Engines', cost: 250, req: ['heavy'], unlocks: 'Comet 2.5 m vacuum engine' },
-  { id: 'heavylift', name: 'Heavy Lift', cost: 400, req: ['heavy'], unlocks: 'FT-3200 huge tank' },
-  { id: 'nuclear',   name: 'Nuclear Propulsion', cost: 600, req: ['efficient'], unlocks: 'Atom nuclear engine (800 s Isp)' },
+  { id: 'comms',   name: 'Communications', cost: 20, req: [], unlocks: 'Comm Satellite: each one in Terra orbit adds +5% to base production (up to 10)' },
+  { id: 'heavy',   name: 'Heavy Rocketry', cost: 60, req: [], unlocks: 'Workhorse heavy launcher (needs Launch Pad Lv 2)' },
+  { id: 'orbital', name: 'Orbital Construction', cost: 120, req: ['heavy'], unlocks: 'Station Core, Lab and Habitat modules' },
+  { id: 'science', name: 'Advanced Sensors', cost: 150, req: ['comms'], unlocks: 'Science Satellite (3x the science of a survey satellite)' },
+  { id: 'lunar',   name: 'Lunar Mining', cost: 300, req: ['heavy'], unlocks: 'Lunar Outpost: mines metal and ice on Selene' },
+  { id: 'interplanetary', name: 'Interplanetary Flight', cost: 1500, req: ['lunar', 'orbital'], unlocks: 'Missions to Aurelia, Rubra, Ignis and Jovus (coming soon)', soon: true },
 ];
 
 // ---------------------------------------------------------------- satellites & station science (per second)
 export const SAT_SCI = 0.01;        // x part sci x body sci
 export const STATION_SCI = { core: 0.01, lab: 0.05 };
+export const OUTPOST = { metal: 1.2, fuel: 0.04 };   // per second per outpost
+export const COMM_BONUS = 0.05, COMM_MAX = 10;

@@ -40,7 +40,19 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'staged') {
     if (isActive) { UI.toast('Stage separation'); UI.buzz(40); }
   }
-  else if (e === 'longburn') { if (isActive && S.warp < St.PHYS_WARP_MAX) { S.warp = St.PHYS_WARP_MAX; UI.toast('Long burn: speeding time up 4x'); } }
+  else if (e === 'warp') {
+    if (isActive && App.warpTo == null) { const t = V.nextEventTime(v, S.ut); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+    return;
+  } else if (e === 'morbit') {
+    if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
+  } else if (e === 'mcoast') { if (isActive) UI.setCamMode('map'); }
+  else if (e === 'mdeploy') UI.finishMission(v, 'deploy');
+  else if (e === 'mdock') UI.finishMission(v, 'dock');
+  else if (e === 'mland') UI.finishMission(v, 'land');
+  else if (e === 'msounding') UI.finishMission(v, 'sounding');
+  else if (e === 'mrecover') UI.finishMission(v, 'recover');
+  else if (e === 'mfailed') { UI.toast(`Mission failed: ${x}`, 'bad'); UI.invalidatePanel(); }
+  else if (e === 'longburn') { if (isActive && S.warp < 2) S.warp = 2; }
 };
 
 function resize() {
@@ -171,7 +183,7 @@ function updateCamera(dt) {
   if (c.mode === 'close' && v && v.kind === 'ship') {
     const s = V.vState(v, UT), a = V.vAbs(v, UT), up = Math.atan2(s.y, s.x);
     const alt = Math.max(0, s.r - BODIES[v.body].R), hM = Rn.partsHeight(v.parts) || 8;
-    const hv = Math.max(hM * 1.4, 14) + alt * 1.15;
+    const hv = Math.max(hM * 1.4, 14) + alt * 1.15 + Math.pow(Math.min(alt, 120e3) / 80e3, 1.6) * 650e3;
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     const lift = Math.min(hM * 0.5, hv * 0.3);
@@ -331,6 +343,7 @@ function frame(now) {
   const v = St.active();
   if (App.tab === 'flight' && v && v.kind === 'ship' && v.mode === 'flight' && v.thrusting) engine(v.throttle, V.pressure(v.body, V.altitude(v, G.S.ut)) * 0.8 + 0.2);
   else engine(0, 0);
+  if (v && App.tab === 'flight') V.ensurePred(v, G.S.ut);
   // draw
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
   if (App.tab === 'base') {

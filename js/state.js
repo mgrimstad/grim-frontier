@@ -620,7 +620,7 @@ export const GOALS = [
   { text: 'Base a Cargo Freighter at Selene', v2: true, hint: 'Launch: Selene surface · Cargo Freighter', check: S => S.freighters.some(f => f.world === 'selene'), reward: { science: 15000 } },
   { text: 'Fly 3 cargo runs', v2: true, hint: 'Flight: tap the Selene base, then Start a run', check: S => (S.stats.runs || 0) >= 3, p: () => n(G.S.stats.runs || 0, 3), reward: { science: 25000 } },
   { text: 'Set up a standing route', v2: true, hint: 'Research Cargo Automation', check: S => S.tech.autoroute && S.freighters.some(f => f.auto), reward: { metal: 200000 } },
-  { text: 'Grow a base into a Settlement', hint: 'Bases attract colonists over time; habitats give them room', check: () => bases().some(b => colonyTier(b) >= 1), reward: { science: 10000 } },
+  { text: 'Grow a base into a Settlement', hint: 'Colonists arrive in real time: about a day for the first 10. Habitats give them room', check: () => bases().some(b => colonyTier(b) >= 1), reward: { science: 10000 } },
   { text: 'Found the Rubra Colony', hint: 'Colonial Program · Colossus · a satellite at Rubra first', check: () => !!worldBase('rubra'), reward: { science: 60000 } },
   { text: 'Grow a base into a Colony', check: () => bases().some(b => colonyTier(b) >= 2), reward: { science: 100000 } },
   { text: 'Found the Ignis Foundry', check: () => !!worldBase('ignis'), reward: { science: 200000 } },

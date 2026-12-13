@@ -425,6 +425,24 @@ function missionPanel(v) {
     const tl = el('div', 'tl'); p.appendChild(tl);
     const rows = steps.map(([, label]) => { const r = el('div', 'tls', `<i></i><span>${label}</span><small></small>`); tl.appendChild(r); return r; });
     p.appendChild(el('p', 'tip', v.manual ? 'You give the go for each step: press the orange button. The Flight Computer (research) flies them for you.' : 'Fully automatic. ◀ ▶ at the top changes the time speed.'));
+    // once this rocket is clear of the pad, the next one can go up while it flies on (several modules at once)
+    const again = el('div', 'again'); again.hidden = true; p.insertBefore(again, tl);
+    let againSig = '';
+    updaters.push(() => {
+      const vv = St.byId(v.id), mm = vv && vv.mission, pay = vv && vv.cargo;
+      let show = !!(mm && pay && !['launch', 'ascent', 'failed', 'done'].includes(mm.step) && !St.flying() && !payloadBlock(pay) && !destBlock(pay, mm.dest));
+      // one-of-a-kind payloads (a station core, a base's hub) and full networks: none extra, counting ones still on their way
+      if (show && PAYLOADS[pay].max && St.owned(pay) + G.S.vessels.filter(x => x.cargo === pay && x.mission && !['done', 'failed'].includes(x.mission.step)).length >= PAYLOADS[pay].max) show = false;
+      const rk = show ? St.rocketFor(pay, mm.dest) : null;
+      if (!rk || !St.rocketUnlocked(rk)) show = false;
+      const cost = show ? St.launchBill(rk, pay, mm.dest) : null, ok = show && St.canAfford(cost);
+      const sig = show ? `${pay}|${mm.dest}|${ok}|${fmtCost(cost)}` : '';
+      if (sig === againSig) return; againSig = sig; again.hidden = !show; again.innerHTML = '';
+      if (!show) return;
+      again.appendChild(el('div', '', `<b>The pad is free</b><small>Send another ${PARTS[pay].name} to ${DESTS[mm.dest].short} while this one flies on · ${fmtCost(cost)}</small>`));
+      const b = btn('Launch another', 'sm', () => { G.S.pick = { payload: pay, dest: mm.dest }; doLaunch(rk, pay, mm.dest); });
+      b.disabled = !ok; again.appendChild(b);
+    });
     updaters.push(() => {
       const vv = St.byId(v.id); if (!vv || !vv.mission) return;
       const UT = G.S.ut, k = V.missionStep(vv, UT);

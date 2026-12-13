@@ -814,15 +814,25 @@ function ghost(ctx, k, id) {
 // and cargo cans from the Launch Complex docked at the frame while they unload
 const H01 = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 function arkLife(ctx, k, st, order) {
-  const t = st.t || 0, P = v => v * k, px = Math.max(1, P(2.2));
+  const t = st.t || 0, P = v => v * k, px = Math.max(1.4, P(3.2));
   const dot = (x, y, c, a, r = px) => { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(P(x), P(y), r, 0, TAU); ctx.fill(); };
   ctx.save();
   // cargo cans docked under the spine, unloading (drawn larger than life so they read at this distance)
-  for (let i = 0; i < (st.docked || 0); i++) {
-    const x = -24 + i * 34, y = 10;
-    ctx.fillStyle = '#e2e0d8'; ctx.fillRect(P(x - 12), P(y), P(24), P(11));
-    ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(x - 12), P(y + 6), P(24), Math.max(0.6, P(1.2)));
-    ctx.fillStyle = '#2a2d32'; ctx.fillRect(P(x - 3), P(y - 3), P(6), P(3));
+  for (const L of st.lifters || []) {
+    // nose up toward the docking port; the engines (at the planet side) fire on the way up, a short retro on the way out
+    const x = -60 + (L.slot % 4) * 40, y = 10 + L.y, w = 16, h = 34;
+    ctx.save(); ctx.translate(P(x), P(y));
+    if (L.burn && L.y > 4) {
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(0, P(h), 0, P(h + 40)); g.addColorStop(0, 'rgba(255,240,220,0.95)'); g.addColorStop(0.3, 'rgba(255,170,90,0.6)'); g.addColorStop(1, 'rgba(255,120,60,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(-5), P(h)); ctx.lineTo(0, P(h + 40 + Math.sin(t * 40) * 3)); ctx.lineTo(P(5), P(h)); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    const g2 = ctx.createLinearGradient(P(-w / 2), 0, P(w / 2), 0); g2.addColorStop(0, '#f4f2ec'); g2.addColorStop(0.6, '#d8d5cc'); g2.addColorStop(1, '#8f8c85');
+    ctx.fillStyle = g2; ctx.fillRect(P(-w / 2), 0, P(w), P(h));
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(-w / 2), P(h * 0.3), P(w), Math.max(0.8, P(1.6)));
+    ctx.fillStyle = '#26282c'; ctx.fillRect(P(-w / 2), P(h - 5), P(w), P(5)); ctx.fillRect(P(-3), P(-3), P(6), P(3));
+    ctx.restore();
   }
   // the work crew: drones circling the section being built, and sparks along its build front
   const cur = order[st.cur];

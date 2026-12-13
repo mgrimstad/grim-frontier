@@ -519,12 +519,26 @@ function frame(now) {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
-      ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { docked: G.S.complex.routes.filter(r => r.kind === 'ark' && r.t1 && St.runPhase(r).ph === 'station').length }) : null,
+      ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       routes: G.S.complex.routes.filter(r => r.t1).map(r => ({ kind: r.kind, world: r.world, name: r.name, r: St.runPhase(r) })),
     });
   }
 }
 
+// Launch Complex lifters at the Ark: climbing up from below to dock, unloading, then dropping away home
+function arkLifters() {
+  const out = [], ez = u => u * u * (3 - 2 * u);
+  G.S.complex.routes.forEach((r, i) => {
+    if (r.kind !== 'ark' || !r.t1) return;
+    const p = St.runPhase(r), a0 = p.A, a1 = p.D / 2 - p.dock, b0 = p.D / 2 + p.dock, b1 = p.D - p.A;
+    let y = null, burn = 0;
+    if (p.ph === 'station') y = 0;
+    else if (p.ph === 'outbound') { const u = (p.e - a0) / Math.max(1, a1 - a0); if (u > 0.85) { const f = (u - 0.85) / 0.15; y = (1 - ez(f)) * 600; burn = 1; } }
+    else if (p.ph === 'inbound') { const u = (p.e - b0) / Math.max(1, b1 - b0); if (u < 0.15) { y = ez(u / 0.15) * 600; burn = -1; } }
+    if (y != null) out.push({ slot: i, y, burn });
+  });
+  return out;
+}
 // ---------------------------------------------------------------- the Exodus departure
 // The drive lights, the Ark climbs away from Terra on a long blue torch, and the program's story ends.
 let depart = null;

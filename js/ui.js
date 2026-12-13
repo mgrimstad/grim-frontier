@@ -647,7 +647,7 @@ const WAIT_TEXT = {
 };
 function waitCard(v, UT) {
   const card = $('hud-wait'), w = App.warpInfo;
-  const show = !!(w && v && v.id === w.id && v.mission && !v.mission.gate && !v.stageReady && App.cam.mode !== 'none');
+  const show = !!(w && v && v.id === w.id && v.mission && !v.mission.gate && !v.stageReady && (w.end - UT) / Math.max(1, App.rate) > 2.5);
   if (card.hidden === show) card.hidden = !show;
   if (!show) return;
   const m = v.mission, rem = Math.max(0, w.end - UT), real = rem / Math.max(1, App.rate);

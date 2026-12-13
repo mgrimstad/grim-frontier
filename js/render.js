@@ -1246,7 +1246,15 @@ function iconAngle(v, fire, target) {
   }
   v._ia = a; return a;
 }
+// in a far map view, a craft whose whole orbit is a few pixels across is just a dot whirling round its planet: leave it
+// out (the planet stands for it) rather than draw a glyph spinning at time-warp speed
+function tinyOrbit(v, UT) {
+  if (v.body === 'sol' || v.mode === 'flight') return false;
+  const r = v.mode === 'landed' ? BODIES[v.body].R : V.vState(v, UT).r;
+  return r * T.scale < 14;
+}
 function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
+  if (mapMode && tinyOrbit(v, UT)) return;
   const a = V.vAbs(v, UT);
   const [sx, sy] = w2s(a.x, a.y);
   hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });
@@ -1535,7 +1543,9 @@ export function drawScene(ctx, W, H, dpr, sc) {
     if (r < 4 || r > 2e5) continue;
     const fade = r > 3000 ? Math.max(0, 1 - (r - 3000) / 20000) : 1;
     if (fade <= 0) continue;
-    ctx.strokeStyle = `rgba(255,255,255,${0.1 * fade * (sky ? 1 - sky.a : 1)})`; ctx.beginPath(); ctx.arc(px, py, r, 0, O.TAU); ctx.stroke();
+    // waiting for a launch window: the two orbits that matter stand out
+    const hot = sc.sysPair && sc.sysPair.includes(id);
+    ctx.strokeStyle = hot ? 'rgba(240,106,44,0.45)' : `rgba(255,255,255,${0.1 * fade * (sky ? 1 - sky.a : 1)})`; ctx.lineWidth = hot ? 1.4 : 1; ctx.beginPath(); ctx.arc(px, py, r, 0, O.TAU); ctx.stroke(); ctx.lineWidth = 1;
   }
   if (mapMode) for (const id in BODIES) {
     const b = BODIES[id]; if (!b.parent) continue;
@@ -1555,7 +1565,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // orbit lines only in the far (map) view
   if (mapMode) {
     for (const v of vessels) {
-      if (v === active || v.mode !== 'rails' || !v.el) continue;
+      if (v === active || v.mode !== 'rails' || !v.el || tinyOrbit(v, UT)) continue;
       const per = O.period(v.el);
       const P = v.kind === 'ship' && v.pred ? v.pred[0] : { body: v.body, el: v.el, t0: UT, t1: UT + (isFinite(per) ? per : 1e6), end: null };
       drawPatches(ctx, [P], UT, { color: '#8b9099', alpha: v.kind === 'ship' ? 0.35 : 0.16, width: 1, markers: false });
@@ -1776,12 +1786,13 @@ function updateSmoke(v, UT, dt, sky) {
   const push = o => { if (smoke.length < 1400) smoke.push(Object.assign({ body: v.body, born: now, floor }, o)); };
   if (atSite && I > 0) {
     // exhaust forced through the flame trench comes out of the tunnels on both flanks
-    padAcc += dt * 46 * I;
+    padAcc += dt * 70 * I;
     while (padAcc >= 1) {
       padAcc -= 1;
-      const sd = Math.random() < 0.5 ? -1 : 1;
-      push({ ground: true, a: LAUNCH_SITE + sd * (padGeom().tun + 3) / b.R, r: b.R - PAD_DROP + 1.5, life: 7 + Math.random() * 6,
-             s0: 3, s1: 12 + Math.random() * 14, da: sd * (26 + Math.random() * 34) / b.R, dr: 0.5 + Math.random() * 1.6, slow: 0.32 });
+      const sd = Math.random() < 0.5 ? -1 : 1, tall = Math.random() < 0.35;
+      // most of it rolls out low along the ground; some boils up into big towers either side of the pad
+      push({ ground: true, a: LAUNCH_SITE + sd * (padGeom().tun + 3) / b.R, r: b.R - PAD_DROP + 1.5, life: 8 + Math.random() * 7,
+             s0: 4, s1: (tall ? 26 : 16) + Math.random() * 18, da: sd * (34 + Math.random() * (tall ? 30 : 60)) / b.R, dr: tall ? 2.5 + Math.random() * 3.5 : 0.6 + Math.random() * 1.6, slow: 0.3 });
     }
     // steam from the deluge water around the deck
     steamAcc += dt * 14 * I;

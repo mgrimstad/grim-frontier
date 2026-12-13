@@ -1,5 +1,5 @@
 // Grim Frontier — boot, main loop, camera, touch input.
-import { BODIES, HOME, bstats, WORLDS } from './data.js';
+import { BODIES, HOME, bstats, WORLDS, DESTS } from './data.js';
 import { runState } from './runs.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
@@ -90,7 +90,7 @@ $('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = f
 $('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
 $('hud-cam').addEventListener('click', () => {
   const v = St.active();
-  if (App.cam.mode !== 'close' && v && v.kind === 'ship' && v.mode === 'rails' && (App.rate || 1) > 40) { App.cam.warpMap = true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
+  if (App.cam.mode !== 'close' && v && (v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) { App.cam.warpMap = true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
   sfx.click();
 });
@@ -225,8 +225,23 @@ function updateCamera(dt) {
   let cx, cy, scale, rot, key;
   // at high time warp the close view would whip the planet round under the craft: show the calm orbit view instead,
   // and go back to the close-up by itself once time slows down again
-  if (c.mode === 'close' && v && v.kind === 'ship' && v.mode === 'rails' && (App.rate || 1) > 40) { c.warpMap = true; UI.setCamMode('map'); }
-  else if (c.warpMap && ((App.rate || 1) < 6 || !v || v.kind !== 'ship' || v.mode !== 'rails')) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
+  // (any craft in orbit: a ship, the station, a satellite, an orbital base or the Ark)
+  const orbiting = x => x && (x.mode === 'rails' || x.mode === 'docked');
+  // waiting for a launch window to another planet: pull right out to the planets themselves, so you watch them line up
+  const m = v && v.kind === 'ship' && v.mission, tb = m && DESTS[m.dest] && DESTS[m.dest].body;
+  const winWait = !!(m && m.step === 'window' && tb && BODIES[tb] && BODIES[tb].parent === 'sol' && BODIES[v.body].parent === 'sol' && (App.rate || 1) > 40);
+  // framed a little high, so the planets sit above the waiting card at the bottom of the view
+  const sysView = () => { c.mode = 'map'; c.focus = { type: 'body', id: 'sol' }; c.zoom = App.H * 0.42 / (Math.max(BODIES[v.body].a, BODIES[tb].a) * 1.25); c.off = { x: 0, y: -App.H * 0.13 / c.zoom }; };
+  if (winWait) {
+    if (!c.sysWarp) { c.sysWarp = true; c.sysId = v.id; c.sysBack = c.mode === 'close' || c.warpMap; c.warpMap = false; sysView(); }
+    else if (c.mode === 'close') sysView();
+  } else if (c.sysWarp && (!v || v.id !== c.sysId || (App.rate || 1) < 6)) {
+    const back = c.sysBack && v && v.id === c.sysId; c.sysWarp = false;
+    if (back) { UI.setCamMode('close'); c.closeMul = 1; } else if (v && v.id === c.sysId) UI.setCamMode('map');
+  }
+  if (c.sysWarp) { /* the system view holds until the window opens */ }
+  else if (c.mode === 'close' && orbiting(v) && (App.rate || 1) > 40) { c.warpMap = true; UI.setCamMode('map'); }
+  else if (c.warpMap && ((App.rate || 1) < 6 || !orbiting(v))) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
     const s = V.vState(tv, UT), a = V.vAbs(tv, UT), up = Math.atan2(s.y, s.x);
@@ -355,6 +370,9 @@ function autoWarp() {
 function simulate(realDt) {
   autoWarp();
   const S = G.S, v = St.active();
+  // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
+  // waiting in the background and whichever craft you are looking at
+  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { S.warp = 0; App.warpTo = null; } }
   const ships = controlled();
   if (v && v.kind === 'ship' && v.mode !== 'docked' && !ships.includes(v)) ships.push(v);
   for (const x of ships) { V.control(x, S.ut, realDt); if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut); }
@@ -569,6 +587,7 @@ function frame(now) {
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,
+      sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
   }

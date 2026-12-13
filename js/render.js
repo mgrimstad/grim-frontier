@@ -2164,24 +2164,47 @@ function baseJets(ctx, W, gy, time, sun, wx) {
     if (sun.day < 0.6 && (time % 1.2) < 0.12) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - 2.5, yj - 0.5, 1.2, 1.2); }
   }
 }
-// high, thin cirrus: streaks and hooks far above the cumulus, coming and going on their own slow cycle
-function baseCirrus(ctx, W, gy, time, sun, wx) {
-  const amt = Math.max(0, Math.sin(time / 330 + 0.7) * 0.6 + 0.25) * (1 - wx.rain);
-  if (amt < 0.05) return;
-  const lit = mixC(mixC([90, 100, 120], [250, 248, 244], sun.day), [255, 180, 150], sun.dusk * 0.8);
-  for (let i = 0; i < 7; i++) {
-    const sd = i * 19 + 5, w = 90 + hash(sd) * 140, span = W + w * 2;
-    const x = ((hash(sd + 1) * span + time * wx.wind * 0.25) % span + span) % span - w, y = gy * (0.04 + hash(sd + 2) * 0.2);
-    const a = amt * (0.12 + hash(sd + 3) * 0.12);
-    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, rgba(lit, 0)); g.addColorStop(0.3, rgba(lit, a)); g.addColorStop(0.75, rgba(lit, a * 0.7)); g.addColorStop(1, rgba(lit, 0));
-    ctx.strokeStyle = g; ctx.lineCap = 'round';
-    for (let q = 0; q < 4; q++) {
-      const yo = (hash(sd + q * 5) - 0.5) * 8, sk = (hash(sd + q * 7) - 0.3) * 10;
-      ctx.lineWidth = 1 + hash(sd + q) * 2.2;
-      ctx.beginPath(); ctx.moveTo(x + q * 6, y + yo); ctx.quadraticCurveTo(x + w * 0.5, y + yo - 3, x + w - q * 8, y + yo + sk); ctx.stroke();
-    }
+// high, thin cirrus: soft, fibrous veils far above the cumulus, coming and going on their own slow cycle. Each veil is a
+// pre-blurred sprite (a hazy body plus fine combed strands), tinted to the light and stretched along the wind.
+const cirrusCache = new Map();
+function cirrusSprite(variant, col) {
+  const key = variant + '|' + col;
+  let c = cirrusCache.get(key); if (c) return c;
+  if (cirrusCache.size > 40) cirrusCache.clear();
+  const W = 512, H = 110; c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), r = mulberry(400 + variant * 31), C = col.split(',').map(Number);
+  // the hazy body: a few wide, very soft lens shapes
+  g.filter = 'blur(10px)';
+  for (let i = 0; i < 4; i++) {
+    const x = 90 + r() * 330, y = 45 + (r() - 0.5) * 22, rx = 70 + r() * 90, ry = 6 + r() * 8;
+    g.fillStyle = rgba(C, 0.22); g.beginPath(); g.ellipse(x, y, rx, ry, (r() - 0.5) * 0.12, 0, O.TAU); g.fill();
   }
-  ctx.lineCap = 'butt';
+  // fine strands combed out by the wind, each fading at both ends, with a hook curling up at the trailing end
+  g.filter = 'blur(1.6px)'; g.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const x0 = 40 + r() * 200, len = 150 + r() * 230, y0 = 30 + r() * 40, bend = (r() - 0.5) * 14, hook = r() < 0.4 ? -(6 + r() * 10) : 0;
+    const gr = g.createLinearGradient(x0, 0, x0 + len, 0);
+    const a = 0.18 + r() * 0.3;
+    gr.addColorStop(0, rgba(C, 0)); gr.addColorStop(0.2, rgba(C, a)); gr.addColorStop(0.75, rgba(C, a * 0.8)); gr.addColorStop(1, rgba(C, 0));
+    g.strokeStyle = gr; g.lineWidth = 0.8 + r() * 1.8;
+    g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x0 + len * 0.35, y0 + bend, x0 + len * 0.7, y0 - bend * 0.5, x0 + len, y0 + hook); g.stroke();
+  }
+  g.filter = 'none';
+  cirrusCache.set(key, c);
+  return c;
+}
+function baseCirrus(ctx, W, gy, time, sun, wx) {
+  const amt = Math.max(0, Math.sin(time / 330 + 0.7) * 0.6 + 0.25) * (1 - wx.rain) * (1 - Math.max(0, wx.cloud - 0.6) * 2);
+  if (amt < 0.05) return;
+  const q = v => Math.round(v / 16) * 16;
+  const lit = mixC(mixC([96, 106, 128], [255, 253, 250], sun.day), [255, 186, 156], sun.dusk * 0.8).map(q).join(',');
+  for (let i = 0; i < 4; i++) {
+    const sd = i * 19 + 5, w = 260 + hash(sd) * 220, h = w * 0.2, span = W + w * 2;
+    const x = ((hash(sd + 1) * span + time * wx.wind * 0.22) % span + span) % span - w, y = gy * (0.03 + hash(sd + 2) * 0.16);
+    ctx.globalAlpha = amt * (0.55 + hash(sd + 3) * 0.35);
+    ctx.drawImage(cirrusSprite(i % 3, lit), x, y, w, h);
+  }
+  ctx.globalAlpha = 1;
 }
 // rain: slanted streaks in two depths, splashes on the ground, and a grey veil
 function baseRain(ctx, W, H, gy, time, wx, sun) {

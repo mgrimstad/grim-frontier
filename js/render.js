@@ -254,9 +254,10 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
     const sd = Math.atan2(-T.cy + 0, -T.cx + 0);
     const [dx, dy] = sdir(sd);
     const px = sx0 + dx * Math.min(W, H) * 0.42, py = sy0 + dy * Math.min(W, H) * 0.42;
+    skySunAt = { x: px, y: py };
     const sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
-    const warm = mixC([255, 250, 235], [255, 170, 90], dusk);
-    sg.addColorStop(0, rgba(warm, 0.9 * a)); sg.addColorStop(0.08, rgba(warm, 0.55 * a)); sg.addColorStop(1, rgba(warm, 0));
+    const warm = mixC([255, 250, 235], [255, 170, 90], dusk), sa = a * (1 - siteF);
+    sg.addColorStop(0, rgba(warm, 0.9 * sa)); sg.addColorStop(0.08, rgba(warm, 0.55 * sa)); sg.addColorStop(1, rgba(warm, 0));
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
   }
   // Selene, where it really is (seen from the middle of the screen), when it is above the horizon
@@ -265,8 +266,9 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
     if (Math.cos(ma - up) > 0.02) {
       const [dx, dy] = sdir(ma), [sdx, sdy] = sdir(Math.atan2(-T.cy, -T.cx)), R0 = Math.min(W, H) * 0.42;
       const lit = (1 - Math.cos(ma - Math.atan2(-T.cy, -T.cx))) / 2;
-      ctx.globalAlpha = Math.min(1, a * 1.2);
-      skyMoon(ctx, W / 2 + dx * R0, Math.max(118, H / 2 + dy * R0), 9, lit, sdx, sdy, day);     // kept clear of the telemetry
+      ctx.globalAlpha = Math.min(1, a * 1.2) * (1 - siteF);
+      skyMoonAt = { x: W / 2 + dx * R0, y: Math.max(118, H / 2 + dy * R0) };
+      if (siteF < 0.999) skyMoon(ctx, skyMoonAt.x, skyMoonAt.y, 9, lit, sdx, sdy, day);     // kept clear of the telemetry
       ctx.globalAlpha = 1;
     }
   }
@@ -315,7 +317,7 @@ function cloudSprite(variant, lit, shade) {
   return c;
 }
 function drawClouds(ctx, UT, sky, front) {
-  if (!sky || sky.id !== 'terra' || T.scale < 0.0015) return;
+  if (!sky || sky.id !== 'terra' || T.scale < 0.0015 || siteF > 0.98) return;
   const b = BODIES.terra, p = sky.p, ra = O.rotAngle('terra', UT);
   const [wx, wy] = s2w(T.W / 2, T.H / 2);
   const phc = Math.atan2(wy - p.y, wx - p.x);
@@ -515,7 +517,8 @@ function drawGroundLocal(ctx, id, p, UT, sky) {
   const depth = diag * 2;
   const day = sky ? sky.day : (sunElev(id, wx, wy, UT) > 0 ? 1 : 0.15);
   const C = GROUND[id] || [[60, 60, 60], [30, 30, 30]];
-  const top = mixC(mixC(C[0], [0, 0, 0], 0.75), C[0], day), bot = mixC(mixC(C[1], [0, 0, 0], 0.7), C[1], day);
+  let top = mixC(mixC(C[0], [0, 0, 0], 0.75), C[0], day), bot = mixC(mixC(C[1], [0, 0, 0], 0.7), C[1], day);
+  if (id === HOME && siteF > 0) { const bd = sky ? sky.day : day; top = mixC(top, mixC([18, 21, 26], [70, 76, 70], bd), siteF); bot = mixC(bot, mixC([11, 13, 16], [52, 58, 52], bd), siteF); }
   const pts = [];
   const N = 120;
   for (let i = 0; i <= N; i++) {
@@ -549,7 +552,7 @@ function drawGroundLocal(ctx, id, p, UT, sky) {
   // topsoil: a lighter band right at the surface (grass on Terra, dust elsewhere) fading into the ground
   if (T.scale > 0.002 && id !== 'jovus') {
     ctx.save(); ctx.clip(gpath);
-    const tint = id === 'terra' ? mixC([20, 30, 18], [92, 122, 66], day) : mixC(top, [255, 240, 220], 0.12 * day);
+    const tint = id === 'terra' ? mixC(mixC([20, 30, 18], [92, 122, 66], day), mixC([20, 26, 22], [84, 96, 78], day), siteF) : mixC(top, [255, 240, 220], 0.12 * day);
     for (const [wpx, al] of [[Math.min(6, Math.max(2, 1.2 * T.scale)), 0.7], [Math.min(18, Math.max(6, 6 * T.scale)), 0.22], [Math.min(60, Math.max(16, 30 * T.scale)), 0.1]]) {
       ctx.lineWidth = wpx * 2; ctx.strokeStyle = rgba(tint, al);
       ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
@@ -578,6 +581,7 @@ function drawGroundLocal(ctx, id, p, UT, sky) {
 // what stands on the ground in a close view: trees and scrub on Terra, boulders, craters and outcrops elsewhere.
 // Seeded by position on the surface, so everything stays put as the camera moves.
 const FEATURE_SKIP = [];
+let siteF = 0, skySunAt = null, skyMoonAt = null;
 let groundClip = null, groundClipBody = null, sc_active = null, sc_rate = 1, sc_dpr = 1;
 function groundDetail(ctx, id, p, UT, aMid, span, day, top) {
   const b = BODIES[id], ra = O.rotAngle(id, UT);
@@ -1503,7 +1507,25 @@ export function drawScene(ctx, W, H, dpr, sc) {
   const { UT, vessels, active, mapMode } = sc;
   const sky = mapMode ? null : skyState(UT);
   placedLabels = [];
+  // low over the space center, the landscape behind the pad is the base's own: the same sky, sun, weather, hills and
+  // town. It fades out as the camera climbs, handing over to the flight sky.
+  siteF = 0; let siteDraw = null;
+  if (!mapMode && sky && sky.id === HOME && active && sc.site) {
+    const p = O.bodyAbs(HOME, UT), dx = T.cx - p.x, dy = T.cy - p.y, r = Math.hypot(dx, dy), camAlt = r - BODIES[HOME].R;
+    siteF = Math.max(0, Math.min(1, (2600 - camAlt) / 1600));
+    if (siteF > 0) {
+      const [, gy] = w2s(p.x + dx / r * BODIES[HOME].R, p.y + dy / r * BODIES[HOME].R);
+      // sideways movement along the ground scrolls the hills with parallax, the same way the base street does
+      const site = O.rotAngle(HOME, UT) + LAUNCH_SITE, tang = (Math.atan2(dy, dx) - site) * BODIES[HOME].R;
+      siteDraw = { gy: Math.max(40, Math.min(H * 3, gy)), scroll: 700 - tang * T.scale };
+    }
+  }
   drawSky(ctx, W, H, dpr, sky, UT);
+  if (siteDraw) {
+    ctx.save(); ctx.globalAlpha = siteF;
+    siteScenery(ctx, W, H, siteDraw.gy, siteDraw.scroll, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
+    ctx.restore();
+  }
   const hits = [];
   // body orbits
   ctx.lineWidth = 1;
@@ -1993,27 +2015,32 @@ function baseRain(ctx, W, H, gy, time, wx, sun) {
   ctx.fillStyle = `rgba(210,220,232,${0.35 * r})`;
   for (let i = 0; i < 40 * r; i++) { const ph = (time * 3 + hash(i * 11)) % 1; if (ph > 0.25) continue; const x = hash(i * 13 + Math.floor(time * 3 + hash(i * 11))) * W; ctx.fillRect(x - ph * 6, gy + 2 + hash(i) * (H - gy) * 0.6, 1 + ph * 12, 0.8); }
 }
-export function drawBase(ctx, W, H, o) {
-  const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
-  baseScrap = o.scrap || 0; baseCx = o.complex || null;
-  baseK = Math.max(1, Math.min(1.7, H / 330));
-  const K = baseK, SW = BASE_SLOT_W * K;
-  const gy = Math.round(H * 0.74);
-  const sun = o.sun || { day: 0, dusk: 1 };
-  baseDay = sun.day;
-  const wx = baseWx = o.weather || weatherNow();
-  ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
+// The landscape around the space center: sky, sun and Selene, weather, the far ridge and its wind turbines, the town,
+// the near hills with trees and a power line, and the ground. Drawn by the base view, and by the flight view behind the
+// pad, so stepping from one to the other is the same place under the same sky.
+function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
+  if (o.flight) {
+    // the flight view's horizon moves every frame as the camera climbs: draw one cached sky, anchored to the horizon
+    const Hc = Math.round(H), bg = baseBackdrop(W, Hc, dpr || 1, sun, H);
+    if (gy > Hc) { ctx.fillStyle = rgba(terraSkyCols(Math.round(sun.day * 24) / 24, Math.round(sun.dusk * 24) / 24).zen, 1); ctx.fillRect(0, 0, W, gy - Hc + 1); }
+    ctx.drawImage(bg, 0, gy - Hc, W, Hc);
+  } else ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
   // an overcast sky greys over
   if (wx.cloud > 0.45) { ctx.fillStyle = `rgba(${sun.day > 0.5 ? '138,146,158' : '22,26,34'},${(wx.cloud - 0.45) * 0.9})`; ctx.fillRect(0, 0, W, gy); }
   // the sun and Selene where they really are in the sky over the site (the same places the flight view shows them)
   if (sun.elev > -0.12 && sun.h != null) {
-    const px = W * (0.5 + 0.45 * sun.h), py = gy - Math.max(-0.1, sun.elev) * gy * 0.9;
+    const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
+    let px = W * (0.5 + 0.45 * sun.h), py = gS - Math.max(-0.1, sun.elev) * gS * 0.9;
+    // in the flight view, slide toward where the flight sky puts the sun as this landscape fades out
+    if (o.sunTo) { const f = o.blend; px = o.sunTo.x + (px - o.sunTo.x) * f; py = o.sunTo.y + (py - o.sunTo.y) * f; }
     const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
   }
   if (sun.mElev != null && sun.mElev > 0.02) {
-    const mx = W * (0.5 + 0.45 * sun.mH), my = gy - sun.mElev * gy * 0.9;
+    const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
+    let mx = W * (0.5 + 0.45 * sun.mH), my = gS - sun.mElev * gS * 0.9;
+    if (o.moonTo) { const f = o.blend; mx = o.moonTo.x + (mx - o.moonTo.x) * f; my = o.moonTo.y + (my - o.moonTo.y) * f; }
     skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day);
   }
   const ridge = (par, top, bot, amp, base, seed, snow) => {
@@ -2079,6 +2106,18 @@ export function drawBase(ctx, W, H, o) {
   gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36]));
   ctx.fillStyle = gg; ctx.fillRect(0, gy, W, H - gy);
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
+}
+export function drawBase(ctx, W, H, o) {
+  const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
+  baseScrap = o.scrap || 0; baseCx = o.complex || null;
+  baseK = Math.max(1, Math.min(1.7, H / 330));
+  const K = baseK, SW = BASE_SLOT_W * K;
+  const gy = Math.round(H * 0.74);
+  const sun = o.sun || { day: 0, dusk: 1 };
+  baseDay = sun.day;
+  const wx = baseWx = o.weather || weatherNow();
+  siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx);
+  const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
   // ground texture: mown verge, tyre tracks, a drainage ditch, scrub and rocks in the near foreground
   { const near = dc([6, 8, 10], [30, 36, 30]), grass = dc([20, 26, 22], [84, 96, 78]);
     for (let x = -((scroll) % 3); x < W; x += 3) { const wx = Math.floor((x + scroll) / 3); if (hash(wx) < 0.6) { ctx.fillStyle = rgba(grass, 0.35); ctx.fillRect(x, gy + 1, 1, 1 + hash(wx * 3) * 2); } }

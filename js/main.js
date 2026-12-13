@@ -569,6 +569,7 @@ function frame(now) {
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,
+      site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
   }
 }

@@ -3,7 +3,8 @@ import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, S
          ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
-export const SAVE_KEY = 'grimFrontier.save.v3';
+// ?sandbox in the address keeps a separate save, for testing without touching the real game
+export const SAVE_KEY = 'grimFrontier.save.v3' + (typeof location !== 'undefined' && /[?&]sandbox/.test(location.search) ? '-sandbox' : '');
 export const OFFLINE_CAP = 12 * 3600;
 export const WARPS = [1, 2, 4, 10, 50, 100, 1000, 10000, 100000];
 export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while flying under physics

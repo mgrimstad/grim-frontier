@@ -1,6 +1,7 @@
 // Grim Frontier — boot, main loop, camera, touch input.
 import { BODIES, HOME, bstats, WORLDS, DESTS } from './data.js';
 import { runState } from './runs.js';
+import * as D from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -673,5 +674,5 @@ if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }
 requestAnimationFrame(t => { last = t; frame(t); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
-window.__gf = { G, St, V, O, App, UI, BODIES, Rn };
+window.__gf = { G, St, V, O, App, UI, BODIES, Rn, D };
 Rn.prewarmTextures();   // for testing

@@ -97,17 +97,59 @@ function bell(ctx, x, yt, wt, wb, len, vac, fire, k) {
   if (fire) { ctx.fillStyle = 'rgba(255,170,90,0.35)'; ctx.fill(); }
   ctx.fillStyle = 'rgba(190,190,194,0.5)'; ctx.fillRect(x - wb / 2, yb - Math.max(0.4, len * 0.03), wb, Math.max(0.4, len * 0.03));
 }
-// a booster's engine section: a short skirt, the heat shield, and the cluster in two rows (back row higher, in shadow)
-function boosterEngines(ctx, w, y0, n, k, fire) {
-  // short sea-level bells end at y0; the skirt and heat shield sit on top of them
-  const nf = n >= 9 ? 5 : 3, nb = n >= 9 ? 4 : n >= 7 ? 2 : n >= 3 ? 2 : 0;
-  const len = w * 0.36 * k, bw = (w / Math.max(3.2, nf + 0.4)) * k, top = y0 - len, skirt = Math.max(0.3, w * 0.12) * k;
-  for (let i = 0; i < nb; i++) { const x = (-((nb - 1) / 2) + i) * bw * 1.05; bell(ctx, x, top - len * 0.12, bw * 0.45, bw * 0.92, len * 0.95, false, fire, k); ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(x - bw * 0.5, top - len * 0.12, bw, len * 0.95); }
-  for (let i = 0; i < nf; i++) { const x = (-((nf - 1) / 2) + i) * bw * 1.05; bell(ctx, x, top, bw * 0.48, bw * 0.98, len, false, fire, k); }
-  const g = ctx.createLinearGradient(-w * k / 2, 0, w * k / 2, 0); g.addColorStop(0, '#1a1b1e'); g.addColorStop(0.25, '#4a4d52'); g.addColorStop(1, '#141517');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-w * k / 2, top - skirt); ctx.lineTo(w * k / 2, top - skirt); ctx.lineTo(w * k * 0.52, top + LW(k, 0.06)); ctx.lineTo(-w * k * 0.52, top + LW(k, 0.06)); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#0d0e10'; ctx.fillRect(-w * k * 0.52, top, w * k * 1.04, LW(k, 0.08));
-  return top - skirt;
+// one sea-level engine seen from the side: gimbal block and actuators, a bronze throat collar, a bell that flares toward
+// the exit (cooling tubes running down it), a bright lip; charcoal on white/carbon boosters, polished steel on steel ones
+function seaBell(ctx, x, yt, wt, wb, len, fire, steel, k, back) {
+  const yb = yt + len;
+  // gimbal block and two actuator rods above the throat
+  ctx.fillStyle = back ? '#16171a' : '#2a2c30'; ctx.fillRect(x - wt * 0.55, yt - len * 0.16, wt * 1.1, len * 0.16);
+  if (!back) { ctx.strokeStyle = '#5c6066'; ctx.lineWidth = LW(k, 0.04); ctx.beginPath(); ctx.moveTo(x - wt * 0.5, yt - len * 0.14); ctx.lineTo(x - wt * 0.9, yt + len * 0.12); ctx.moveTo(x + wt * 0.5, yt - len * 0.14); ctx.lineTo(x + wt * 0.9, yt + len * 0.12); ctx.stroke(); }
+  // the bell: a quick flare from the throat, then near-straight to the exit
+  const path = () => {
+    ctx.beginPath(); ctx.moveTo(x - wt / 2, yt); ctx.lineTo(x + wt / 2, yt);
+    ctx.bezierCurveTo(x + wt * 0.55, yt + len * 0.28, x + wb * 0.42, yt + len * 0.55, x + wb / 2, yb);
+    ctx.lineTo(x - wb / 2, yb);
+    ctx.bezierCurveTo(x - wb * 0.42, yt + len * 0.55, x - wt * 0.55, yt + len * 0.28, x - wt / 2, yt); ctx.closePath();
+  };
+  const g = ctx.createLinearGradient(x - wb / 2, 0, x + wb / 2, 0);
+  if (steel) { g.addColorStop(0, '#3c4045'); g.addColorStop(0.22, '#d9dde1'); g.addColorStop(0.4, '#9da2a8'); g.addColorStop(0.7, '#5d6268'); g.addColorStop(1, '#2b2e32'); }
+  else { g.addColorStop(0, '#0e0f11'); g.addColorStop(0.25, '#4a4d52'); g.addColorStop(0.42, '#6e7277'); g.addColorStop(0.7, '#2f3135'); g.addColorStop(1, '#0c0d0f'); }
+  path(); ctx.fillStyle = g; ctx.fill();
+  ctx.save(); path(); ctx.clip();
+  if (back) { ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(x - wb, yt, wb * 2, len); }
+  // bronze throat collar and the regeneratively cooled tubes
+  const cg = ctx.createLinearGradient(0, yt, 0, yt + len * 0.3); cg.addColorStop(0, steel ? 'rgba(150,120,90,0.55)' : 'rgba(120,82,52,0.75)'); cg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = cg; ctx.fillRect(x - wb / 2, yt, wb, len * 0.3);
+  ctx.strokeStyle = steel ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.3)'; ctx.lineWidth = Math.max(0.25, wb * 0.012); ctx.beginPath();
+  for (let q = -6; q <= 6; q++) { const f = q / 6.5; ctx.moveTo(x + f * wt / 2, yt); ctx.bezierCurveTo(x + f * wt * 0.55, yt + len * 0.3, x + f * wb * 0.42, yt + len * 0.6, x + f * wb / 2, yb); }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x - wb / 2, yt + len * 0.62, wb, Math.max(0.4, len * 0.03));      // stiffening ring
+  if (fire) { const fg = ctx.createLinearGradient(0, yt, 0, yb); fg.addColorStop(0, 'rgba(255,150,70,0.05)'); fg.addColorStop(1, 'rgba(255,170,90,0.4)'); ctx.fillStyle = fg; ctx.fillRect(x - wb / 2, yt, wb, len); }
+  ctx.restore();
+  // the lip at the exit
+  ctx.fillStyle = steel ? 'rgba(235,238,240,0.8)' : 'rgba(176,178,182,0.7)'; ctx.fillRect(x - wb / 2, yb - Math.max(0.5, len * 0.035), wb, Math.max(0.5, len * 0.035));
+}
+// a booster's engine section: three bells across the front with the rest of the ring peeking between them, set into a
+// quilted heat shield under a flared thrust skirt
+function boosterEngines(ctx, w, y0, n, k, fire, steel) {
+  const W = w * k, nf = n >= 7 ? 3 : n >= 3 ? 2 : 1, nb = n >= 7 ? 2 : n >= 3 ? 1 : 0;
+  const bw = W * (nf === 3 ? 0.31 : nf === 2 ? 0.4 : 0.55), len = W * 0.38, wt = bw * 0.4;
+  const top = y0 - len, pitch = nf > 1 ? (W * 0.92 - bw) / (nf - 1) : 0;
+  // back row, set higher and in shadow, between the front bells
+  for (let i = 0; i < nb; i++) { const x = nb === 1 ? 0 : (i - 0.5) * pitch; seaBell(ctx, x, top - len * 0.08, wt * 0.95, bw * 0.92, len * 0.95, fire, steel, k, true); }
+  for (let i = 0; i < nf; i++) { const x = nf === 1 ? 0 : (i - (nf - 1) / 2) * pitch; seaBell(ctx, x, top, wt, bw, len, fire, steel, k, false); }
+  // heat shield: a dark quilted blanket band the bells come through
+  const hs = Math.max(0.8, W * 0.07);
+  ctx.fillStyle = '#121315'; ctx.fillRect(-W * 0.52, top - len * 0.16 - hs, W * 1.04, hs);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; for (let x = -W * 0.5; x < W * 0.5; x += Math.max(2, W * 0.06)) ctx.fillRect(x, top - len * 0.16 - hs, LW(k, 0.02), hs);
+  // the thrust skirt: flared, with a bolt line
+  const sk = Math.max(0.8, W * 0.14), yS = top - len * 0.16 - hs;
+  const g = ctx.createLinearGradient(-W / 2, 0, W / 2, 0);
+  if (steel) { g.addColorStop(0, '#45494e'); g.addColorStop(0.2, '#b9bec3'); g.addColorStop(0.5, '#8b9096'); g.addColorStop(1, '#3a3d41'); }
+  else { g.addColorStop(0, '#141518'); g.addColorStop(0.22, '#4d5055'); g.addColorStop(0.5, '#2e3034'); g.addColorStop(1, '#101113'); }
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-W / 2, yS - sk); ctx.lineTo(W / 2, yS - sk); ctx.lineTo(W * 0.53, yS); ctx.lineTo(-W * 0.53, yS); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(200,200,205,0.35)'; for (let x = -W * 0.46; x <= W * 0.46; x += Math.max(1.5, W * 0.08)) ctx.fillRect(x, yS - sk * 0.55, LW(k, 0.04), LW(k, 0.04));
+  return yS - sk;
 }
 function upperEngines(ctx, w, y0, n, k, fire, nuclear) {
   const len = (nuclear ? 0.9 : 1.1) * w * k, bw = (n > 1 ? w * 0.46 : w * 0.7) * k;
@@ -163,7 +205,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
   ctx.save();
   // standing on deployed legs: lift the whole vehicle so the feet, not the engines, touch the ground
   if (opts.legs != null) {
-    const S0 = M.stages[bottom], engH = S0.kind === 'booster' ? (W * 0.36 + Math.max(0.3, W * 0.12)) * k : hang;
+    const S0 = M.stages[bottom], engH = S0.kind === 'booster' ? W * k * (0.38 * 1.16) + Math.max(0.8, W * k * 0.07) + Math.max(0.8, W * k * 0.14) : hang;
     const Lp = (S0.kind === 'booster' ? W * 2.6 : W * 2.4) * k, psi = opts.legs * (Math.PI - 0.55);
     const footBelow = -engH - Math.cos(psi) * Lp + (S0.kind === 'booster' ? 0 : 0);
     if (footBelow > 0) ctx.translate(0, -footBelow);
@@ -172,7 +214,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
     const S = M.stages[s], h = S.h * k, isBottom = s === bottom;
     let bodyBottom = y;
     if (isBottom) {
-      if (S.kind === 'booster') bodyBottom = boosterEngines(ctx, W, y, S.n, k, fire);
+      if (S.kind === 'booster') bodyBottom = boosterEngines(ctx, W, y, S.n, k, fire, M.livery === 'steel');
       else { upperEngines(ctx, W, y, S.n, k, fire, S.kind === 'nuclear'); if (S.kind === 'nuclear') bodyBottom = y - W * 0.5 * k; }
     }
     const bh = h - (y - bodyBottom);

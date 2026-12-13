@@ -1,5 +1,5 @@
 // Tiny synthesized sound: engine rumble + UI blips. Starts only after the first tap.
-let ctx = null, noiseGain = null, noiseFilter = null;
+let ctx = null, noiseGain = null, noiseFilter = null, noiseBuf = null, subOsc = null, subGain = null;
 export const audio = { enabled: true };
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -11,12 +11,25 @@ export function initAudio() {
   noiseFilter = ctx.createBiquadFilter(); noiseFilter.type = 'lowpass'; noiseFilter.frequency.value = 400;
   noiseGain = ctx.createGain(); noiseGain.gain.value = 0;
   src.connect(noiseFilter).connect(noiseGain).connect(ctx.destination); src.start();
+  noiseBuf = buf;
+  // a sub-bass layer under the roar gives a big engine its weight
+  subOsc = ctx.createOscillator(); subOsc.type = 'sine'; subOsc.frequency.value = 42;
+  subGain = ctx.createGain(); subGain.gain.value = 0; subOsc.connect(subGain).connect(ctx.destination); subOsc.start();
+}
+// a one-shot burst of filtered noise (hiss, thud, clank)
+function noise(dur, freq, q = 1, vol = 0.1, type = 'bandpass', delay = 0, attack = 0.005) {
+  if (!ctx || !audio.enabled || !noiseBuf) return;
+  const t0 = ctx.currentTime + delay, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(ctx.destination); src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
 }
 export function engine(level, air) {
   if (!ctx || !noiseGain) return;
   const g = audio.enabled ? Math.min(0.5, level * (0.15 + 0.35 * air)) : 0;
   noiseGain.gain.setTargetAtTime(g, ctx.currentTime, 0.08);
   noiseFilter.frequency.setTargetAtTime(200 + 600 * air * level, ctx.currentTime, 0.1);
+  if (subGain) subGain.gain.setTargetAtTime(audio.enabled ? Math.min(0.22, level * 0.25 * (0.3 + 0.7 * air)) : 0, ctx.currentTime, 0.12);
 }
 function tone(f, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   if (!ctx || !audio.enabled) return;
@@ -36,7 +49,16 @@ export const sfx = {
   beep: () => { tone(880, 0.07, 'sine', 0.06); tone(880, 0.07, 'sine', 0.06, 0, 0.14); },
   tick: () => tone(1200, 0.03, 'sine', 0.04),
   no: () => tone(140, 0.15, 'sawtooth', 0.05, -40),
-  boom: () => { tone(120, 0.6, 'sawtooth', 0.12, -90); tone(60, 0.8, 'square', 0.08, -30, 0.05); },
+  boom: () => { tone(120, 0.6, 'sawtooth', 0.12, -90); tone(60, 0.8, 'square', 0.08, -30, 0.05); noise(1.2, 180, 0.7, 0.25, 'lowpass'); },
+  count: () => tone(1000, 0.06, 'sine', 0.05),
+  ignition: () => { noise(2.2, 120, 0.6, 0.18, 'lowpass', 0, 0.6); tone(55, 2.2, 'sine', 0.12, 20); },
+  sep: () => { noise(0.25, 900, 0.8, 0.16, 'bandpass'); tone(110, 0.3, 'square', 0.05, -50); },
+  rcs: () => noise(0.18, 3800, 1.2, 0.035, 'bandpass', 0, 0.01),
+  touchdown: () => { noise(0.4, 140, 0.8, 0.2, 'lowpass'); tone(70, 0.3, 'sine', 0.08, -20); },
+  dock: () => { noise(0.12, 1600, 2, 0.12, 'bandpass'); tone(240, 0.12, 'square', 0.05, -80, 0.02); noise(0.6, 2600, 0.8, 0.04, 'bandpass', 0.15, 0.05); },
+  arrive: () => [784, 988, 1175].forEach((f, i) => tone(f, 0.22, 'triangle', 0.05, 0, i * 0.08)),
+  gate: () => { tone(660, 0.09, 'sine', 0.06); tone(880, 0.14, 'sine', 0.06, 0, 0.11); },
+  section: () => { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.45, 'triangle', 0.06, 0, i * 0.12)); tone(98, 1.6, 'sine', 0.08, 0, 0.1); },
 };
 
 // ---------------------------------------------------------------- ambient music: slow generative pads and distant chimes

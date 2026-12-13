@@ -689,11 +689,12 @@ export function missionSteps(dest, recover) {
   const ret = ['return', recover ? 'Fly the stage home' : 'Deorbit the stage'];
   if (dest === 'leo') return [...BASE_STEPS, ['raise', 'Raise orbit'], ['final', 'Deploy'], ret];
   if (dest === 'station') return [...BASE_STEPS, ['raise', 'Catch up with the station'], ['final', 'Dock'], ret];
+  if (dest === 'ark') return [...BASE_STEPS, ['raise', 'Catch up with the Ark'], ['final', 'Dock and unload'], ret];
   if (dest === 'selene' || dest === 'selene_surface')
     return [...BASE_STEPS, ['xfer', 'Transfer burn'], ['cruise', 'Coast to Selene'], ['capture', 'Capture'], ...(dest === 'selene' ? [['final', 'Deploy'], ret] : [['land', 'Deorbit & land'], ['final', 'Set up at the base']])];
   const body = DEST_BODY[dest] || dest, name = BODIES[body].name;
   const tail = dest.endsWith('_surface') ? [['land', BODIES[body].atm ? 'Entry, descent & landing' : 'Deorbit & land'], ['final', 'Set up at the base']]
-    : dest === 'jovus_base' ? [['final', 'Assemble the refinery'], ret] : [['final', 'Deploy'], ret];
+    : dest.endsWith('_base') ? [['final', dest === 'jovus_base' ? 'Assemble the refinery' : 'Assemble the skyhook'], ret] : [['final', 'Deploy'], ret];
   return [...BASE_STEPS, ['window', 'Wait for launch window'], ['xfer', 'Ejection burn'], ['cruise', `Cruise to ${name}`], ['capture', 'Capture'], ...tail];
 }
 export function startMission(v, dest) { v.mission = { dest, step: 'launch' }; }
@@ -726,7 +727,7 @@ export function missionStep(v, UT) {
 }
 function fail(v, why) { v.mission.step = 'failed'; v.mission.why = why; v.auto = null; v.throttle = 0; v.node = null; hooks.event('mfailed', v, why); }
 const targetBody = m => DEST_BODY[m.dest] || null;
-const DEST_BODY = { selene: 'selene', selene_surface: 'selene', aurelia: 'aurelia', rubra: 'rubra', ignis: 'ignis', jovus: 'jovus', rubra_surface: 'rubra', ignis_surface: 'ignis', jovus_base: 'jovus' };
+const DEST_BODY = { selene: 'selene', selene_surface: 'selene', aurelia: 'aurelia', rubra: 'rubra', ignis: 'ignis', jovus: 'jovus', rubra_surface: 'rubra', ignis_surface: 'ignis', jovus_base: 'jovus', aurelia_base: 'aurelia' };
 const wantPe = tb => BODIES[tb].atm ? BODIES[tb].atm.h + 150e3 : (BODIES[tb].parent === 'sol' ? 150e3 : 80e3);
 const minPe = tb => (BODIES[tb].atm ? BODIES[tb].atm.h + 50e3 : BODIES[tb].parent === 'sol' ? 70e3 : 20e3);
 // encounter with a safe periapsis -> {enc, pe, err}; otherwise how close we pass -> {enc:false, err: big + distance}
@@ -761,8 +762,8 @@ function afterOrbit(v, UT, m, tb, planet) {
   hooks.event('morbit', v);
   if (planet) { m.step = 'window'; m.windowT = launchWindow(UT, tb) - O.period(i.el) * 0.75; if (m.windowT < UT) m.windowT = UT; }
   else if (tb) { m.step = 'transfer_plan'; m.search = null; }
-  else if (m.dest === 'station') {
-    const st = hooks.station && hooks.station(v.body);
+  else if (m.dest === 'station' || m.dest === 'ark') {
+    const st = hooks.station && hooks.station(v.body, v);
     const r1 = vState(v, UT).r;
     if (st && st.mode !== 'landed' && O.periR(st.el) - r1 > 15e3) { m.step = 'phase_wait'; m.windowT = phaseWindow(v, st, UT); m.rStation = O.periR(st.el); m.stId = st.id; }
     else { m.step = 'final'; m.wait = UT + 45; }
@@ -840,7 +841,7 @@ function missionPilot(v, UT) {
     }
     case 'raise_burn2': {
       if (v.auto) return;
-      const st = m.stId != null && hooks.station && hooks.station(v.body);
+      const st = m.stId != null && hooks.station && hooks.station(v.body, v);
       if (st && st.mode === 'rails' && v.mode === 'flight') toRails(v, UT);
       if (st && st.mode === 'rails' && v.mode === 'rails') {
         // final approach (compressed): slot in 60 m behind the station on the same orbit
@@ -848,7 +849,7 @@ function missionPilot(v, UT) {
         setOrbitState(v, { x: s2.x - s2.vx / sp * 40, y: s2.y - s2.vy / sp * 40, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
         v.heading = Math.atan2(s2.vy, s2.vx);
       }
-      m.step = 'final'; m.wait = UT + (m.dest === 'station' ? 20 : 3);
+      m.step = 'final'; m.wait = UT + (m.dest === 'station' || m.dest === 'ark' ? 20 : 3);
       return;
     }
     case 'window':
@@ -997,7 +998,7 @@ function missionPilot(v, UT) {
     case 'final':
       if (m.dockT0 != null && m.stId != null && v.mode === 'rails') {
         // close the last few metres to the docking port
-        const st = hooks.station && hooks.station(v.body);
+        const st = hooks.station && hooks.station(v.body, v);
         if (st && st.mode === 'rails') {
           const f = Math.min(1, (UT - m.dockT0) / Math.max(1, m.wait - m.dockT0)), gap = 40 * (1 - f) + 9;
           const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy);
@@ -1006,9 +1007,9 @@ function missionPilot(v, UT) {
         }
       }
       if (UT < m.wait) return;
-      if (gate(v, m.dest === 'station' ? 'dock' : m.dest === 'jovus_base' ? 'base' : 'deploy')) return;
+      if (gate(v, m.dest === 'station' || m.dest === 'ark' ? 'dock' : m.dest.endsWith('_base') ? 'base' : 'deploy')) return;
       m.step = 'done';
-      hooks.event(m.dest === 'station' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest === 'jovus_base' ? 'mbase' : 'mdeploy', v);
+      hooks.event(m.dest === 'station' || m.dest === 'ark' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest.endsWith('_base') ? 'mbase' : 'mdeploy', v);
       return;
     // ---- after the payload is delivered, the spent stage clears the orbit
     case 'return': {

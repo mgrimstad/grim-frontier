@@ -5,6 +5,7 @@ import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as A from './art.js';
 import * as LA from './launchers.js';
+import { sfx } from './audio.js';
 
 // ---------------------------------------------------------------- view transform
 // World is y-up. The screen is mirrored horizontally so that "east" (the way planets spin) is to the right
@@ -1278,6 +1279,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS;
         const sd = Math.sign(v._rcsRate), str = Math.min(1, Math.abs(v._rcsRate) / 0.4), fl = 0.75 + Math.random() * 0.25;
         for (const [yy, side] of [[-hpx * 0.9, -sd], [-hpx * 0.12, sd]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 1.1) * str * fl);
+        if (isActive && nowR - (v._rcsSnd || 0) > 420) { v._rcsSnd = nowR; sfx.rcs(); }
       }
       ctx.restore();
     } else {
@@ -1285,6 +1287,14 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const st = V.vState(v, UT), fire = v.mode === 'flight' && v.thrusting;
       icon(ctx, sx, sy, screenAngle(iconAngle(v, fire, fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire);
     }
+  } else if (v.kind === 'ark') {
+    const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
+    const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
+    if (ao.slide) ctx.translate(ao.slide * k, 0);
+    if (k * 780 > 46) A.drawArk(ctx, k, ao);
+    else { ctx.strokeStyle = '#d6d0c2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(7, -3, 2, 6); }
+    ctx.restore();
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
     // under heavy time warp an orbiter would whip round its planet several times a second: let it fade into its orbit line
@@ -1370,18 +1380,23 @@ function mapGlyph(ctx, v, x, y, on) {
   ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineWidth = 1.2;
   if (v.kind === 'sat') { ctx.rotate(Math.PI / 4); ctx.fillRect(-2.2, -2.2, 4.4, 4.4); }
   else if (v.kind === 'station') { ctx.strokeRect(-3.5, -3.5, 7, 7); ctx.fillRect(-1.2, -1.2, 2.4, 2.4); }
+  else if (v.kind === 'ark') { ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(4, -3, 2, 6); }
   else if (v.kind === 'outpost') { ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(4, 3); ctx.lineTo(-4, 3); ctx.closePath(); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-1, -0.5, 2, 2); }
   ctx.restore();
   if (on) label(ctx, v.name, x, y + 14, 'rgba(236,231,220,0.9)');
 }
 // freighters between worlds: a faint supply line and a moving glyph (runs are timed, not flown, so this is a schematic)
 function drawFreightMap(ctx, UT) {
-  if (!sc_freight.length) return;
+  if (!sc_freight.length && !sc_routes.length) return;
   const st = sc_vessels.find(v => v.kind === 'station' && v.body === HOME);
-  const home = st ? V.vAbs(st, UT) : O.bodyAbs(HOME, UT);
-  const [hx, hy] = w2s(home.x, home.y);
-  for (const x of sc_freight) {
-    const r = x.r, base = sc_vessels.find(v => v.kind === 'outpost' && v.body === x.world);
+  const stHome = st ? V.vAbs(st, UT) : O.bodyAbs(HOME, UT), padHome = O.bodyAbs(HOME, UT), ark = sc_vessels.find(v => v.kind === 'ark');
+  // freighters run colony ↔ station; Launch Complex lifters run Terra's surface ↔ a colony, or ↔ the Ark
+  const lines = sc_freight.map(x => ({ x, home: stHome }));
+  for (const x of sc_routes) lines.push({ x, home: padHome, far: x.kind === 'ark' ? ark : null });
+  for (const { x, home, far: farV } of lines) {
+    const [hx, hy] = w2s(home.x, home.y);
+    const r = x.r, base = farV || sc_vessels.find(v => v.kind === 'outpost' && v.body === x.world);
+    if (!base && !x.world) continue;
     const far = base ? V.vAbs(base, UT) : O.bodyAbs(x.world, UT), [fx, fy] = w2s(far.x, far.y);
     const L = Math.hypot(fx - hx, fy - hy); if (L < 14) continue;
     const nx = -(fy - hy) / L, ny = (fx - hx) / L, bend = Math.min(L * 0.18, 120);
@@ -1397,7 +1412,7 @@ function drawFreightMap(ctx, UT) {
       ctx.translate(px, py); ctx.fillStyle = '#ece7dc'; ctx.strokeStyle = '#ece7dc';
       ctx.fillRect(-2.5, -2, 5, 4); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-2.5, 0.6, 5, 1.2);
       ctx.restore();
-      if (u > 0.12 && u < 0.88) label(ctx, x.name.replace('Freighter ', ''), px, py + 11, 'rgba(236,231,220,0.6)');
+      if (u > 0.12 && u < 0.88 && x.name) label(ctx, x.name.replace('Freighter ', ''), px, py + 11, 'rgba(236,231,220,0.6)');
       continue;
     }
     ctx.restore();
@@ -1505,7 +1520,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   drawClouds(ctx, UT, sky, false);
   if (sc.closeSpace && !mapMode) { ctx.globalAlpha = sc.closeSpace.fade ?? 1; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
-  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {};
+  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_routes = sc.routes || [];
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
@@ -1567,7 +1582,7 @@ function drawWrecks(ctx, UT, wrecks, sky) {
   }
 }
 
-let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {};
+let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_routes = [];
 // ---------------------------------------------------------------- effects
 // pings: soft rings when a new asset comes online
 const pings = [];
@@ -1853,7 +1868,7 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
 export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
-const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage', salvage: 'Salvage' };
+const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
@@ -1908,7 +1923,7 @@ function baseBackdrop(W, gy, dpr, sun, H) {
 }
 export function drawBase(ctx, W, H, o) {
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
-  baseScrap = o.scrap || 0;
+  baseScrap = o.scrap || 0; baseCx = o.complex || null;
   baseK = Math.max(1, Math.min(1.7, H / 330));
   const K = baseK, SW = BASE_SLOT_W * K;
   const gy = Math.round(H * 0.74);
@@ -1997,6 +2012,7 @@ export function drawBase(ctx, W, H, o) {
   ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, gy + 4, W, 3);
   for (let x = -((scroll * 1) % 60); x < W; x += 60) { ctx.fillStyle = 'rgba(255,200,140,0.5)'; ctx.fillRect(x, gy + 5, 2, 1); }
   const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
+  if (baseCx) slots.push({ b: 'complex', l: baseCx.level });
   const hits = [];
   // lamp posts along the service road, between the buildings
   for (let i = 0; i < slots.length - 1; i++) {
@@ -2086,7 +2102,7 @@ export function drawBase(ctx, W, H, o) {
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(Math.max(rx0 - 2, v0), ry - 5, Math.min(vw, rx1 - rx0), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
-let baseScrap = 0, baseDay = 0;
+let baseScrap = 0, baseDay = 0, baseCx = null;
 // the town that grows up around the space center: more buildings, taller blocks and more lights as the program grows
 function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600);
@@ -2421,6 +2437,55 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       beacon(ctx, 44, -22 - 14, t, 3.1);
       break;
     }
+    case 'complex': {
+      // the automated launch complex: one landing pad per level, each with its reusable lifter, a control blockhouse and
+      // a propellant farm. Lifters climb away and come back down on their own as the routes run.
+      const n = L, pads = n ? [[0], [-30, 30], [-40, 0, 40], [-45, -15, 15, 45]][n - 1] : [];
+      if (!n) {
+        // a cleared site, survey stakes and a sign: build me
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+        for (const x of [-30, 30]) { ctx.beginPath(); ctx.ellipse(x, -2, 18, 3, 0, 0, O.TAU); ctx.stroke(); }
+        ctx.setLineDash([]);
+        for (const x of [-52, -10, 10, 52]) { ctx.fillStyle = '#c9a46a'; ctx.fillRect(x, -9, 1.2, 9); ctx.fillStyle = '#f06a2c'; ctx.fillRect(x, -9, 3, 2); }
+        ctx.fillStyle = '#2a313b'; ctx.fillRect(-14, -26, 28, 12); ctx.fillRect(-1, -14, 2, 14);
+        ctx.fillStyle = '#f06a2c'; ctx.fillRect(-14, -26, 28, 1.5);
+        break;
+      }
+      // propellant farm and the blockhouse behind the pads
+      sphereTank(ctx, -52, -16, 10); sphereTank(ctx, -40, -14, 8);
+      block(ctx, 34, 0, 26, 14, COL.face, 4);
+      ctx.fillStyle = '#14181e'; ctx.fillRect(38, -9, 18, 3);
+      ctx.fillStyle = baseDay < 0.5 ? 'rgba(255,214,160,0.85)' : 'rgba(170,190,210,0.35)'; for (let x = 39; x < 55; x += 4) ctx.fillRect(x, -8.5, 2, 2);
+      ctx.fillStyle = '#f06a2c'; ctx.fillRect(34, -14, 26, 1.2);
+      lattice(ctx, 52, -14, 4, 40, 8); beacon(ctx, 54, -56, t, 2.2);
+      const routes = (baseCx && baseCx.routes) || [];
+      pads.forEach((px, j) => {
+        // pad: a low concrete disc with a painted ring
+        ctx.fillStyle = '#2f3640'; ctx.beginPath(); ctx.ellipse(px, -1.5, 13, 2.6, 0, 0, O.TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(240,106,44,0.55)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(px, -2, 8, 1.5, 0, 0, O.TAU); ctx.stroke();
+        const r = routes[j];
+        // where its lifter is: parked, rising, gone, or on the way back down
+        let alt = 0, show = true, fire = false, legs = 1;
+        if (r && r.ph) {
+          if (r.ph === 'liftoff') { const e = Math.max(0, r.e - 2.5); alt = e * e * 0.9; fire = r.e > 1.2; legs = smooth(6, 1, alt); }
+          else if (r.ph === 'landing') { const u = Math.max(0, r.D - r.e - 1.5); alt = u * u * 0.9; fire = alt > 0.05; legs = smooth(6, 1, alt); }
+          else if (r.ph !== 'parked') show = false;
+        }
+        if (!show || alt > 400) return;
+        const fk = 7.2;
+        if (fire && alt < 30) {
+          if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
+          const s0 = 1 - alt / 30;
+          for (let q = 0; q < 6; q++) { const u = ((t * 0.8 + q / 6) % 1), sd = q % 2 ? 1 : -1, x = px + sd * (3 + u * 16), sz = 3 + u * 6; ctx.globalAlpha = 0.45 * s0 * (1 - u); ctx.drawImage(puffW, x - sz, -sz * 0.7 - 1, sz * 2, sz * 1.4); }
+          ctx.globalAlpha = 1;
+        }
+        ctx.save(); ctx.translate(px, -3 - alt);
+        LA.drawFreighter(ctx, fk, { legs, throttle: fire ? 1 : 0, time: t, night: baseDay < 0.5 });
+        if (fire) { const F = LA.FREIGHTER, psi = legs * (Math.PI - 0.62), lift = Math.max(0, -F.eng * fk - Math.cos(psi) * F.legL * fk); ctx.translate(0, -lift); drawPlume(ctx, F.w * fk * 0.75, 0.8, 0, fk, LA.freighterHeight()); }
+        ctx.restore();
+      });
+      break;
+    }
     case 'salvage': {
       // a fenced yard: scrap heaps (they shrink as the crews work), a crane with a swinging hook
       ctx.strokeStyle = 'rgba(120,135,155,0.35)'; ctx.lineWidth = 0.8;
@@ -2508,6 +2573,7 @@ export function stationLayout(mods) {
 }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
+  if (v.kind === 'ark') return 780;
   if (v.kind === 'sat') return PARTS[v.sat.part].comm ? 13 : PARTS[v.sat.part].sci > 1 ? 10 : 6.5;
   if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55; }
   if (v.kind === 'outpost') {

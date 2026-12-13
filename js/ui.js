@@ -1,12 +1,13 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
 import { G } from './state.js';
 import { App } from './app.js';
 import { drawRocket, partsHeight, fmtDist, ping, padX } from './render.js';
+import { drawArk, ARK_EXTENT } from './art.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -190,11 +191,13 @@ function head(p, title, sub, onClose) {
 // ---- base
 function basePanel() {
   const S = G.S, i = App.baseSel;
-  const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i >= 3 ? S.plots[i - 3] : undefined;
-  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}`, p => {
+  const cxi = 3 + S.plots.length;
+  const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i === cxi && St.complexOpen() ? { b: 'complex', l: S.complex.level } : i >= 3 && i < cxi ? S.plots[i - 3] : undefined;
+  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}|${slot && slot.b === 'complex' ? S.complex.routes.map(r => r.id + (r.t1 ? 1 : 0) + (r.paused ? 1 : 0)).join(',') + St.arkOpen() : ''}`, p => {
     if (i < 0) return overview(p);
     if (i === 2) return observatory(p);
-    if (!slot) return buildMenu(p, i - 3);
+    if (slot && slot.b === 'complex') return complexCard(p);
+    if (!slot) return i < 3 + S.plots.length ? buildMenu(p, i - 3) : overview(p);
     buildingCard(p, i, slot);
   });
 }
@@ -450,14 +453,14 @@ function phText(f, w) {
   if (r.ph === 'inbound') return `Returning to ${BODIES[w].name}`;
   return PH_TEXT[r.ph];
 }
-const cargoText = c => [c.metal >= 1 ? `${fmt(c.metal)} metal` : '', c.he3 >= 0.05 ? `${fmt(c.he3)} He-3` : '', c.fuel >= 0.5 ? `${fmt(c.fuel)} t fuel` : ''].filter(Boolean).join(' · ') || 'empty hold';
+const cargoText = c => [c.metal >= 1 ? `${fmt(c.metal)} metal` : '', c.he3 >= 0.05 ? `${fmt(c.he3)} He-3` : '', c.fuel >= 0.5 ? `${fmt(c.fuel)} t fuel` : '', ...EXO_ORDER.map(e => c[e] >= 0.05 ? `${fmt(c[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean).join(' · ') || 'empty hold';
 function logistics(p, v) {
   const w = v.body, fl = St.freighters(w), y = St.yard(v);
   p.appendChild(el('h4', 'sub', `Cargo yard <span>${FREIGHT.stockHours} h of surplus</span>`));
   const yd = el('div', 'yard'); p.appendChild(yd);
   const rows = {};
-  for (const k of ['metal', 'he3', 'fuel']) {
-    const r = el('div', 'yrow', `<span>${k === 'he3' ? 'He-3' : k[0].toUpperCase() + k.slice(1)}</span><div class="progress"><i class="${k}"></i></div><b></b>`);
+  for (const k of ['metal', 'he3', 'fuel', ...EXO_ORDER]) {
+    const ex = EXO[k], r = el('div', 'yrow', `<span${ex ? ` style="color:${ex.color}"` : ''}>${ex ? ex.name : k === 'he3' ? 'He-3' : k[0].toUpperCase() + k.slice(1)}</span><div class="progress"><i class="${k}"${ex ? ` style="background:${ex.color}"` : ''}></i></div><b></b>`);
     yd.appendChild(r); rows[k] = r;
   }
   if (!fl.length) p.appendChild(el('p', 'tip', `The surplus waits here for a freighter. Launch a Cargo Freighter to ${WORLDS[w].where === 'orbit' ? 'the refinery' : 'this colony'} to haul it up to your station.`));
@@ -479,7 +482,7 @@ function logistics(p, v) {
   });
   updaters.push(() => {
     const c = St.yardCap(v), r = St.exportRate(v);
-    for (const k of ['metal', 'he3', 'fuel']) {
+    for (const k of ['metal', 'he3', 'fuel', ...EXO_ORDER]) {
       const R0 = rows[k], val = y[k] || 0;
       R0.querySelector('i').style.width = `${Math.min(100, val / Math.max(1e-9, c[k]) * 100)}%`;
       R0.querySelector('b').textContent = `${fmt(val)}${k === 'fuel' ? ' t' : ''}${r[k] > 0 ? ` · +${k === 'metal' ? perMin(r[k]) : perHour(r[k])}` : ''}`;
@@ -499,6 +502,7 @@ function logistics(p, v) {
   });
 }
 function assetPanel(v) {
+  if (v.kind === 'ark') return arkPanel(v);
   if (v.kind === 'outpost') v = St.worldBase(v.body) || v;
   const sel = App.selModule && App.selModule.id === v.id ? App.selModule.idx : -1;
   const nMods = v.station ? v.station.modules.length : v.base ? v.base.modules.length : 0;
@@ -595,7 +599,7 @@ export function updateHUD() {
   const m = v && v.mission;
   const left = m && m.step === 'launch' && m.t0 != null ? m.t0 - UT : -1;
   const ctext = left > 0 ? `T−${Math.ceil(left)}` : '';
-  cnt.hidden = !(left > 0); if (cnt.textContent !== ctext) cnt.textContent = ctext;
+  cnt.hidden = !(left > 0); if (cnt.textContent !== ctext) { if (ctext && G.S.settings.sound) sfx.count(); cnt.textContent = ctext; }
   if (!v || v.kind !== 'ship') { if (tel.innerHTML) tel.innerHTML = ''; return; }
   const B = BODIES[v.body], i = V.orbitInfo(v, UT), alt = V.altitude(v, UT), s = V.vState(v, UT);
   const speed = v.mode === 'landed' ? 0 : alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
@@ -633,11 +637,11 @@ export function focusBody(id) {
 export function openVessels() {
   const S = G.S, list = el('div', 'vlist'), fx = G.R.fx || {};
   if (!S.vessels.length) list.appendChild(el('p', 'tip', 'Nothing in space yet.'));
-  const order = { ship: 0, station: 1, outpost: 2, sat: 3 };
+  const order = { ship: 0, ark: 1, station: 2, outpost: 3, sat: 4 };
   for (const v of [...S.vessels].sort((a, b) => order[a.kind] - order[b.kind] || a.id - b.id)) {
     const B = BODIES[v.body];
     const what = v.kind === 'ship' ? (v.mission ? `En route · ${DESTS[v.mission.dest].short}` : 'Rocket')
-      : v.kind === 'sat' ? `${PARTS[v.sat.part].name} · ${B.name}` : v.kind === 'station' ? `${v.station.modules.length} modules · ${B.name}` : `${B.name} surface`;
+      : v.kind === 'sat' ? `${PARTS[v.sat.part].name} · ${B.name}` : v.kind === 'station' ? `${v.station.modules.length} modules · ${B.name}` : v.kind === 'ark' ? `${St.arkBuilt()} of ${ARK.sections.length} sections · Terra orbit` : `${B.name} ${WORLDS[v.body] && WORLDS[v.body].where === 'orbit' ? 'orbit' : 'surface'}`;
     const sci = () => `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}`;
     const inc = v.kind === 'sat' ? (PARTS[v.sat.part].comm ? `+${Math.round(COMM_BONUS * 100)}% base` : sci()) : v.kind === 'station' ? sci() : v.kind === 'outpost' ? `+${perMin(St.baseOutput(v).metal * (1 + (fx.metal || 0)))}` : '';
     const row = el('button', 'vrow' + (v.id === S.active ? ' on' : ''), `<span class="vi ${v.kind}"></span><span class="vt"><b>${v.name}</b><small>${what}</small></span><span class="vinc">${inc}</span>`);
@@ -659,11 +663,11 @@ export function openVessels() {
 export function freightEvent(e, f, got, c) {
   const st = St.homeStation();
   if (e === 'unload') {
-    const parts = [got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.he3 >= 0.05 ? `+${fmt(got.he3)} He-3` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : ''].filter(Boolean);
+    const parts = [got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.he3 >= 0.05 ? `+${fmt(got.he3)} He-3` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : '', ...EXO_ORDER.map(e => got[e] >= 0.05 ? `+${fmt(got[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean);
     const lost = c && c.metal - got.metal > 1 ? ` · storage full: ${fmt(c.metal - got.metal)} metal rides back to the yard` : '';
     const what = parts.length ? ' · ' + parts.join(' · ') : lost ? '' : ' · the yard was empty';
     if (!document.hidden) toast(`${f.name} docked at ${st ? st.name : 'the station'}${what}${lost}`, parts.length ? 'good' : undefined);
-    sfx.done && sfx.done();
+    sfx.arrive && sfx.arrive();
   }
   invalidatePanel();
 }
@@ -690,6 +694,7 @@ const PAYLOAD_TEXT = {
   lhe3: () => 'Helium-3 from the Selene base',
   mdepot: () => `Holds ${PARTS.mdepot.fuelCap} t of propellant at the station`,
   freighter: () => 'Hauls this colony\'s cargo yard up to your station',
+  arkpod: () => `${fmt(PARTS.arkpod.cargo)} metal for the Ark's ${St.arkSection() ? St.arkSection().name.toLowerCase() : 'build'}`,
 };
 const payText = id => (PAYLOAD_TEXT[id] || (() => { const d = PARTS[id]; return d.world ? (d.mod === 'hub' ? `Founds the ${WORLDS[d.world].name}` : MOD_TEXT[d.mod]) : d.desc || ''; }))();
 const baseSub = w => { const b = St.worldBase(w); return b ? `${St.tierName(St.colonyTier(b))} · ${b.base.modules.length} module${b.base.modules.length > 1 ? 's' : ''} · ${Math.floor(St.colonyPop(b))} people` : `Found the ${WORLDS[w].name}`; };
@@ -698,7 +703,8 @@ const DEST_SUB = {
   station: () => { const st = St.stations(HOME)[0]; return st ? `${st.name} · ${st.station.modules.length} module${st.station.modules.length > 1 ? 's' : ''}` : 'Needs a Station Core first'; },
   selene: () => 'Satellites around the moon',
   selene_surface: () => baseSub('selene'),
-  rubra_surface: () => baseSub('rubra'), ignis_surface: () => baseSub('ignis'), jovus_base: () => baseSub('jovus'),
+  rubra_surface: () => baseSub('rubra'), ignis_surface: () => baseSub('ignis'), jovus_base: () => baseSub('jovus'), aurelia_base: () => baseSub('aurelia'),
+  ark: () => St.arkVessel() ? `${St.arkBuilt()} of ${ARK.sections.length} sections · ${Math.round(St.arkProgress() * 100)}%` : 'Research the Exodus Initiative',
   aurelia: () => 'Cloudy inner planet', rubra: () => 'The red planet', ignis: () => 'Scorched, close to the sun', jovus: () => 'The gas giant',
 };
 const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id));
@@ -710,6 +716,7 @@ function payloadBlock(id) {
   if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
   if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
   if ((id === 'mlab' || id === 'mhab' || id === 'mdepot') && !St.stations().length) return 'Needs a Station Core in orbit';
+  if (id === 'arkpod' && !St.arkVessel()) return 'No Ark in orbit yet';
   if (id === 'freighter' && !St.depotCap()) return 'Dock a Fuel Depot to your station first: freighters refuel there';
   return null;
 }
@@ -831,6 +838,9 @@ export function finishMission(v, how) {
   if (how === 'deploy') {
     asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
     if (asset) S.vessels.push(asset);
+  } else if (how === 'dock' && v.mission.dest === 'ark') {
+    const pi = V.payloadIndex(v), ark = St.arkVessel();
+    if (ark && pi >= 0) { const amt = PARTS[v.parts[pi].id].cargo || 0, left = St.arkDeliver('metal', amt); if (left > 0) St.gain('metal', left); asset = ark; S.stats.docks++; toast(`Supply Pod unloaded at the Ark · ${fmt(amt - left)} metal${left > 0 ? ` (${fmt(left)} not needed, sent home)` : ''}`, 'good'); }
   } else if (how === 'dock') {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
@@ -960,10 +970,176 @@ function renderTech(page) {
 }
 
 // ---------------------------------------------------------------- MISSIONS (goals) + program overview
+// ---------------------------------------------------------------- EXODUS: the long goal, shown from the very start
+const RES_NAME = { metal: 'Metal', he3: 'He-3', science: 'Science', fuel: 'Fuel', colonists: 'Colonists', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].name])) };
+const RES_COL = { metal: '#ece7dc', he3: '#9fc7b5', science: '#8fa8d0', fuel: '#d8a44a', colonists: '#f2c27a', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].color])) };
+function arkState() {
+  const N = St.arkNeeds(), prog = N ? N.rows.reduce((a, r) => a + r.got / r.need, 0) / N.rows.length : 1;
+  return { built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0 };
+}
+export { arkState };
+function blueprint(box, mode) {
+  const cv = el('canvas', 'blueprint'); box.appendChild(cv);
+  requestAnimationFrame(() => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // faint drafting grid
+    g.strokeStyle = 'rgba(236,231,220,0.05)'; g.lineWidth = 1;
+    for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
+    for (let y = 0; y < H; y += 16) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
+    const E = ARK_EXTENT, k = Math.min((W - 24) / (E.right - E.left), (H - 16) / (E.bottom - E.top));
+    g.translate(W / 2 - (E.right + E.left) / 2 * k, H / 2);
+    drawArk(g, k, Object.assign(arkState(), { mode: 'blueprint', t: performance.now() / 1000 }, mode || {}));
+  });
+}
+function needRow(box, k, got, need, act) {
+  const r = el('div', 'nrow', `<span style="color:${RES_COL[k] || '#ece7dc'}">${RES_NAME[k] || k}</span><div class="progress"><i style="width:${Math.min(100, got / need * 100)}%;background:${RES_COL[k] || '#ece7dc'}"></i></div><b>${fmt(got)} / ${fmt(need)}</b>`);
+  if (act) r.appendChild(act);
+  box.appendChild(r); return r;
+}
+function exodusCard(page) {
+  const S = G.S, card = el('div', 'exodus'); page.appendChild(card);
+  const pct = Math.round(St.arkProgress() * 100);
+  card.appendChild(el('div', 'xhead', `<span class="k">Exodus</span><b>${S.ark.departed ? 'The Ark has left' : St.arkOpen() ? `${pct}%` : 'The long goal'}</b><small>${S.ark.departed ? 'Your people are on their way to the stars' : 'Build an ark in Terra orbit and leave the solar system'}</small>`));
+  blueprint(card, St.arkOpen() ? null : { cur: -1 });
+  if (S.ark.departed) return;
+  if (!St.arkOpen()) {
+    // what it will take, so the goal is visible from day one
+    const W = (w, label) => `<li class="${St.worldBase(w) ? 'ok' : ''}">${label}</li>`;
+    card.appendChild(el('p', 'tip', 'The Ark is built from metal lifted up from Terra and one exotic material from each outer world. Every world has to be settled, and the materials hauled home.'));
+    card.appendChild(el('ul', 'xreq', W('ignis', 'Ignis Foundry · iridium') + W('rubra', 'Rubra Colony · biomass') + W('jovus', 'Jovus Refinery · metallic hydrogen') + W('aurelia', 'Aurelia Skyhook · aerogel') +
+      `<li class="${S.complex.level ? 'ok' : ''}">Automated Launch Complex · lifts the metal</li><li class="${S.tech.exodus ? 'ok' : ''}">Research the Exodus Initiative</li>`));
+    return;
+  }
+  exodusBuild(card);
+}
+// the current section: what it still needs, the buttons to commit your own He-3 and science, and ASSEMBLE
+function exodusBuild(box) {
+  const S = G.S, N = St.arkNeeds();
+  if (N) {
+    const n = ARK.sections.length;
+    box.appendChild(el('div', 'xsec', `<b>Section ${S.ark.sec + 1} of ${n} · ${N.sec.name}</b><small>${N.sec.text}</small>`));
+    const rows = el('div', 'needs'); box.appendChild(rows);
+    for (const r of N.rows) {
+      let act = null;
+      if ((r.k === 'he3' || r.k === 'science') && r.got < r.need) {
+        act = btn('Commit', 'sm ghost', () => { const put = St.arkCommit(r.k); if (put > 0) { sfx.build(); toast(`${fmt(put)} ${RES_NAME[r.k]} committed to the ${N.sec.name.toLowerCase()}`, 'good'); St.save(); refreshPage(); invalidatePanel(); } else { sfx.no(); toast(`No ${RES_NAME[r.k]} to spare`); } });
+        act.disabled = !(S.res[r.k] > 0);
+      }
+      needRow(rows, r.k, r.got, r.need, act);
+    }
+    if (N.colonists) needRow(rows, 'colonists', Math.min(N.colonists, St.totalColonists()), N.colonists);
+    const tips = [];
+    if (!N.tech) tips.push(`Needs ${TECH.find(t => t.id === N.sec.tech).name} research.`);
+    if (N.sec.need.metal) tips.push('Metal arrives by Supply Pod (Launch tab · The Ark) or Launch Complex supply runs.');
+    if (EXO_ORDER.some(e => N.sec.need[e])) { const e = EXO_ORDER.find(x => N.sec.need[x]); tips.push(`${EXO[e].name} is ${EXO[e].text}: freighters or Launch Complex runs bring it home.`); }
+    box.appendChild(el('p', 'tip', tips.join(' ')));
+    const go = btn('Assemble section', 'big', () => {
+      const sec = St.arkFinishSection(); if (!sec) { sfx.no(); return; }
+      sfx.section(); buzz(60); toast(`The Ark's ${sec.name.toLowerCase()} is complete`, 'good'); St.save(); refreshPage(); invalidatePanel();
+    });
+    go.disabled = !St.arkCanFinish(); box.appendChild(go);
+  } else {
+    // every section done: fuel the drive, gather the colonists, and go
+    const D = ARK.depart, rows = el('div', 'needs'); box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Load the drive with helium-3 and wake the colonists who will make the crossing.</small>')); box.appendChild(rows);
+    const act = btn('Commit', 'sm ghost', () => { const put = St.arkCommitFuel(); if (put > 0) { sfx.build(); St.save(); refreshPage(); invalidatePanel(); } else sfx.no(); });
+    needRow(rows, 'he3', S.ark.fuel || 0, D.he3, (S.ark.fuel || 0) < D.he3 ? act : null);
+    needRow(rows, 'colonists', Math.min(D.colonists, St.totalColonists()), D.colonists);
+    if (S.ark.leaving) { box.appendChild(el('p', 'tip', 'The drive is lit. The Ark is leaving Terra orbit.')); return; }
+    const go = btn('Launch the Exodus', 'big', () => { if (!St.arkCanDepart()) { sfx.no(); return; } closeModal(); startDeparture(); });
+    go.disabled = !St.arkCanDepart(); box.appendChild(go);
+  }
+  // the warehouse: exotic materials waiting at the station for a section that needs them
+  const wh = el('div', 'xwh'); box.appendChild(wh);
+  wh.innerHTML = `<span class="k">Warehouse</span>` + EXO_ORDER.map(e => `<span class="xe"><i style="background:${EXO[e].color}"></i>${EXO[e].name} <b>${fmt(S.exo[e] || 0)}</b></span>`).join('');
+}
+// departure is run by main (camera, the burn, the ending)
+let departHook = null;
+export function onDeparture(fn) { departHook = fn; }
+function startDeparture() { if (departHook) departHook(); }
+export function showEnding() {
+  const S = G.S, pop = Math.floor(St.totalColonists());
+  modal('Exodus', `${brand()}<p>The Ark's fusion torch has burned out past the orbit of Jovus. Four hundred sleepers ride it toward another star, and the program that began with a sounding rocket on Terra goes with them.</p>
+    <div class="stats" style="margin-top:12px">${stat('Launches', S.stats.launches)}${stat('Missions flown', S.stats.missions)}${stat('Colonies', St.bases().length)}${stat('People in the colonies', pop)}${stat('Research', `${TECH.filter(t => S.tech[t.id]).length} / ${TECH.length}`)}${stat('Cargo runs', (S.stats.runs || 0) + (S.stats.lifts || 0))}</div>
+    <p class="tip">Your colonies carry on. Keep playing as long as you like.</p>`, [{ label: 'Keep playing' }]);
+}
+// the Ark in orbit, tapped in the flight view
+function arkPanel(v) {
+  setPanel(`flight|ark|${v.id}|${G.S.ark.sec}|${St.arkCanFinish()}|${Math.floor(Date.now() / 5000)}`, p => {
+    head(p, 'The Ark', `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections`);
+    exodusBuild(p);
+    const row = el('div', 'row2');
+    row.appendChild(btn('Fleet', 'ghost', openVessels));
+    if (St.arkSection() && St.arkSection().need.metal) row.appendChild(btn('Send a Supply Pod', '', () => { G.S.pick = { dest: 'ark', payload: 'arkpod' }; setTab('launch'); }));
+    p.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------- the Automated Launch Complex (base panel)
+const routeLabel = r => r.kind === 'ark' ? 'Ark supply · lifts metal' : `Colony run · ${WORLDS[r.world].name}`;
+function routeCargo(r) { const c = r.cargo || {}; const p = []; if (c.metal >= 1) p.push(`${fmt(c.metal)} metal`); if (c.he3 >= 0.05) p.push(`${fmt(c.he3)} He-3`); for (const e of EXO_ORDER) if (c[e] >= 0.05) p.push(`${fmt(c[e])} ${EXO[e].name.toLowerCase()}`); return p.join(' · '); }
+function routePhase(r) {
+  if (!r.t1) return r.paused ? 'Paused' : r.waiting ? `Waiting · ${r.waiting}` : 'On the pad';
+  const ph = St.runPhase(r), far = r.kind === 'ark' ? 'the Ark' : WORLDS[r.world].name;
+  return ph.ph === 'liftoff' ? 'Lifting off' : ph.ph === 'outbound' ? `Climbing out to ${far}` : ph.ph === 'station' ? (r.kind === 'ark' ? 'Docked at the Ark, unloading' : `Loading at the ${far}`) : ph.ph === 'inbound' ? 'Coming home' : 'Landing';
+}
+function complexCard(p) {
+  const S = G.S, L = S.complex.level;
+  head(p, 'Launch Complex', L ? `Level ${L} · ${L} pad${L > 1 ? 's' : ''}` : 'Not built', () => { App.baseSel = -1; });
+  p.appendChild(el('p', 'tip', 'An automated launch site down the coast. Each pad flies one standing route with a reusable lifter: Ark supply runs lift metal to the Ark; colony runs fly out to a colony and bring its cargo yard home, exotic materials included.'));
+  const up = St.complexUpCost();
+  if (up) {
+    const b = btn(`${L ? 'Add a pad' : 'Build the complex'}<small>${fmtCost(up)}</small>`, L ? 'ghost' : '', () => {
+      if (!St.canAfford(up)) { sfx.no(); toast(why(up)); return; }
+      St.pay(up); S.complex.level++; St.save(); sfx.build(); buzz(15); App.flash = { i: App.baseSel, t: performance.now() }; invalidatePanel();
+    });
+    p.appendChild(b); updaters.push(() => { b.disabled = !St.canAfford(up); });
+  }
+  if (!L) return;
+  p.appendChild(el('h4', 'sub', `Routes <span>${S.complex.routes.length} / ${L} pads in use</span>`));
+  const rows = S.complex.routes.map(r => {
+    const row = el('div', 'run frow', `<div><b>${r.name} · ${routeLabel(r)}</b><small class="ph"></small></div><span class="rt"></span><div class="progress"><i></i></div>`);
+    const tg = btn(r.paused ? 'Resume' : 'Pause', 'sm ghost', () => { r.paused = !r.paused; r.waiting = null; St.save(); sfx.click(); invalidatePanel(); });
+    const rm = btn('Retire', 'sm ghost', () => { if (r.t1) { toast('Wait until it lands'); sfx.no(); return; } S.complex.routes = S.complex.routes.filter(x => x !== r); St.save(); invalidatePanel(); });
+    row.appendChild(tg); row.appendChild(rm); p.appendChild(row);
+    return { r, row };
+  });
+  if (S.complex.routes.length < L) {
+    p.appendChild(el('h4', 'sub', 'New route'));
+    const grid = el('div', 'chips local'); p.appendChild(grid);
+    const opts = [['ark', null, 'Ark supply', St.arkOpen() ? 'lifts metal to the Ark' : 'needs the Exodus Initiative']];
+    for (const w of ['selene', 'rubra', 'ignis', 'jovus', 'aurelia']) if (St.worldBase(w)) opts.push(['fetch', w, `Run to ${BODIES[w].name}`, `${fmtT(FREIGHT.time[w] * COMPLEX.fetchTime * (S.tech.complex2 ? 0.65 : 1))} round trip`]);
+    for (const [kind, w, label, sub] of opts) {
+      const ok = kind !== 'ark' || St.arkOpen();
+      const b = btn(`${label}<small>${sub}</small>`, 'chip' + (ok ? '' : ' ghost'), () => { if (!ok) { sfx.no(); return; } St.addRoute(kind, w); St.tickComplex(); St.save(); sfx.build(); invalidatePanel(); });
+      b.disabled = !ok; grid.appendChild(b);
+    }
+  }
+  updaters.push(() => {
+    const now = Date.now();
+    for (const { r, row } of rows) {
+      const ph = St.runPhase(r, now), c = routeCargo(r);
+      row.querySelector('.ph').textContent = routePhase(r) + (c ? ' · ' + c : r.runs ? ` · ${r.runs} run${r.runs > 1 ? 's' : ''}` : '');
+      row.querySelector('.rt').textContent = r.t1 ? fmtT(Math.max(0, (r.t1 - now) / 1000)) : '';
+      row.querySelector('.progress i').style.width = r.t1 ? `${Math.min(100, ph.e / ph.D * 100)}%` : '0%';
+    }
+  });
+}
+export function complexEvent(e, r, x) {
+  if (document.hidden) return;
+  if (e === 'ark') toast(`${r.name} docked at the Ark · ${fmt(x)} metal for the ${St.arkSection() ? St.arkSection().name.toLowerCase() : 'build'}`, 'good');
+  else if (e === 'home') { const c = routeCargo({ cargo: x }); toast(`${r.name} landed at the complex${c ? ' · ' + c : ' · the yard was empty'}`, 'good'); }
+  sfx.arrive && sfx.arrive();
+  invalidatePanel();
+}
+
 function renderGoals(page) {
   const S = G.S;
   page.innerHTML = '';
   page.appendChild(el('div', 'pg-head', `<h2>Missions</h2><span>${S.goal} / ${St.GOALS.length}</span>`));
+  exodusCard(page);
+  page.appendChild(el('h3', '', 'Next missions'));
   page.appendChild(el('div', 'progress', `<i style="width:${S.goal / St.GOALS.length * 100}%"></i>`));
   St.GOALS.forEach((g, i) => {
     if (i < S.goal - 3 || i > S.goal + 3) return;
@@ -1036,6 +1212,7 @@ export function pageTick() {
     const rk = St.rocketFor(S.pick.payload, S.pick.dest);
     sig += '|' + (rk ? St.canAfford(St.launchCost(rk, S.pick.payload)) : '') + '|' + St.canAfford(St.launchCost('sounding', null)) + '|' + Math.floor(Date.now() / 15000);
   }
+  if (t === 'goals') sig += '|' + S.ark.sec + '|' + St.arkCanFinish() + '|' + Math.floor(Date.now() / 4000);
   if (t === 'tech') sig += '|' + TECH.map(x => St.canAfford(St.techCost(x)) ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);
   if (sig !== lastSig) { lastSig = sig; refreshPage(); }
 }

@@ -645,3 +645,155 @@ export function refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop) {
 function nozzleMini(ctx, x, y, k) {
   ctx.fillStyle = '#3a3c40'; ctx.beginPath(); ctx.moveTo(x, y - 0.5 * k); ctx.lineTo(x + 1.6 * k, y - 1 * k); ctx.lineTo(x + 1.6 * k, y + 1 * k); ctx.lineTo(x, y + 0.5 * k); ctx.closePath(); ctx.fill();
 }
+
+// ---------------------------------------------------------------- the Ark
+// ~750 m long, nose toward +x. Sections in build order: keel, drive, tanks, rings, shield, bridge.
+// st: { built, cur, prog (0..1 of the current section), mode: 'orbit' | 'blueprint', t, burn (0..1) }
+export const ARK_EXTENT = { left: -440, right: 340, top: -120, bottom: 120 };
+const ARK_SPAN = { keel: [-320, 300], drive: [-440, -200], tanks: [-190, -40], rings: [-10, 110], shield: [298, 340], bridge: [150, 296] };
+export function arkSpan(id) { return ARK_SPAN[id]; }
+export function drawArk(ctx, k, st) {
+  const order = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
+  const t = st.t || 0, P = x => x * k;
+  const draw = { keel, drive, tanks, rings, shield, bridge };
+  // a bare docking frame before the keel: the place the build starts from
+  if (st.built === 0 && st.mode !== 'blueprint') frame(ctx, k);
+  order.forEach((id, i) => {
+    const state = i < st.built ? 'done' : i === st.cur ? 'build' : 'ghost';
+    if (state === 'ghost' && st.mode !== 'blueprint') return;
+    const [x0, x1] = ARK_SPAN[id];
+    if (state === 'done') { draw[id](ctx, k, t, st); return; }
+    if (state === 'build') {
+      // scaffold over the whole footprint, and the finished part revealed from the keel outward
+      ctx.save(); ctx.beginPath();
+      const xb = x0 + (x1 - x0) * (st.prog || 0);
+      ctx.rect(P(x0) - 2, P(-140), P(xb - x0) + 2, P(280)); ctx.clip();
+      draw[id](ctx, k, t, st);
+      ctx.restore();
+      scaffold(ctx, k, id, st.prog || 0);
+      return;
+    }
+    ghost(ctx, k, id);
+  });
+  if (st.burn > 0) {
+    const L = 900 * st.burn, g = ctx.createLinearGradient(P(-440), 0, P(-440 - L), 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.08, 'rgba(200,220,255,0.75)'); g.addColorStop(0.5, 'rgba(140,170,255,0.25)'); g.addColorStop(1, 'rgba(120,150,255,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(P(-436), P(-26)); ctx.quadraticCurveTo(P(-440 - L * 0.4), P(-60), P(-440 - L), 0); ctx.quadraticCurveTo(P(-440 - L * 0.4), P(60), P(-436), P(26)); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+}
+const STEEL = [176, 180, 186], BONE = [226, 224, 216], GRAPH = [52, 55, 60];
+function truss(ctx, k, x0, x1, y, h, col) {
+  const P = v => v * k;
+  ctx.strokeStyle = rgba(col); ctx.lineWidth = Math.max(0.6, 0.9 * k);
+  ctx.beginPath(); ctx.moveTo(P(x0), P(y - h / 2)); ctx.lineTo(P(x1), P(y - h / 2)); ctx.moveTo(P(x0), P(y + h / 2)); ctx.lineTo(P(x1), P(y + h / 2)); ctx.stroke();
+  ctx.lineWidth = Math.max(0.4, 0.5 * k); ctx.beginPath();
+  for (let x = x0, f = 0; x < x1; x += h, f ^= 1) { ctx.moveTo(P(x), P(y - h / 2)); ctx.lineTo(P(Math.min(x1, x + h)), P(y + h / 2)); ctx.moveTo(P(x), P(y - h / 2)); ctx.lineTo(P(x), P(y + h / 2)); }
+  ctx.stroke();
+}
+function frame(ctx, k) {
+  const P = v => v * k;
+  truss(ctx, k, -40, 40, 0, 12, GRAPH);
+  hcyl(ctx, P(-14), P(-8), P(28), P(16), BONE);
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(-14), P(-8), P(28), Math.max(0.6, P(0.8)));
+  for (const sd of [-1, 1]) { ctx.fillStyle = '#26324a'; ctx.fillRect(P(-6), sd < 0 ? P(-44) : P(10), P(12), P(34)); }
+}
+function keel(ctx, k) {
+  const P = v => v * k;
+  truss(ctx, k, -320, 300, 0, 14, GRAPH);
+  // a pressurised spine tunnel inside the truss, with the program stripe at intervals
+  ctx.fillStyle = rgba(mixC(BONE, [0, 0, 0], 0.18)); ctx.fillRect(P(-320), P(-3), P(620), P(6));
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = -300; x < 300; x += 40) ctx.fillRect(P(x), P(-3), Math.max(0.5, P(0.6)), P(6));
+  ctx.fillStyle = '#f06a2c'; for (let x = -280; x < 300; x += 160) ctx.fillRect(P(x), P(-3), P(6), Math.max(0.5, P(0.6)));
+}
+function drive(ctx, k, t) {
+  const P = v => v * k;
+  // radiator wings: long pale panels above and below the keel
+  for (const sd of [-1, 1]) for (let j = 0; j < 3; j++) {
+    const x = -290 + j * 30, y0 = sd < 0 ? -112 : 14;
+    const g = ctx.createLinearGradient(0, P(y0), 0, P(y0 + 98)); g.addColorStop(0, '#d8dadc'); g.addColorStop(1, '#a9adb2');
+    ctx.fillStyle = g; ctx.fillRect(P(x), P(y0), P(26), P(98));
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 6; y < 98; y += 8) ctx.fillRect(P(x), P(y0 + y), P(26), Math.max(0.4, P(0.5)));
+  }
+  // shadow shield (iridium) and the reactor spheres behind it
+  ctx.fillStyle = '#5a5866'; ctx.beginPath(); ctx.ellipse(P(-312), 0, P(6), P(40), 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(185,178,204,0.6)'; ctx.fillRect(P(-316), P(-1.5), P(8), P(3));
+  sphere(ctx, P(-345), P(-18), P(17), [150, 146, 140]); sphere(ctx, P(-345), P(18), P(17), [150, 146, 140]);
+  ctx.fillStyle = '#9fc7b5'; ctx.fillRect(P(-362), P(-1), P(34), Math.max(0.6, P(2)));
+  // magnetic nozzle coils and the bell
+  for (let j = 0; j < 3; j++) { ctx.strokeStyle = '#6d7178'; ctx.lineWidth = Math.max(0.6, P(2)); ctx.beginPath(); ctx.ellipse(P(-372 - j * 18), 0, P(4), P(24 + j * 8), 0, 0, TAU); ctx.stroke(); }
+  const g = ctx.createLinearGradient(0, P(-46), 0, P(46)); g.addColorStop(0, '#2a2c30'); g.addColorStop(0.3, '#8a8e94'); g.addColorStop(0.5, '#c2c6cb'); g.addColorStop(1, '#1d1f22');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(-365), P(-14)); ctx.bezierCurveTo(P(-400), P(-20), P(-420), P(-34), P(-440), P(-46)); ctx.lineTo(P(-440), P(46)); ctx.bezierCurveTo(P(-420), P(34), P(-400), P(20), P(-365), P(14)); ctx.closePath(); ctx.fill();
+}
+function tanks(ctx, k) {
+  const P = v => v * k;
+  for (let j = 0; j < 5; j++) for (const sd of [-1, 1]) {
+    const x = -175 + j * 32, y = sd * 26;
+    ctx.fillStyle = '#4a4d52'; ctx.fillRect(P(x - 1), sd < 0 ? P(y) : P(7), P(2), Math.abs(P(y - sd * 7)));
+    sphere(ctx, P(x), P(y), P(15), BONE);
+    ctx.fillStyle = 'rgba(188,214,226,0.9)'; ctx.fillRect(P(x - 15), P(y - 1), P(30), Math.max(0.6, P(2)));
+  }
+}
+function rings(ctx, k, t, st) {
+  const P = v => v * k, night = st.mode === 'blueprint' ? 0 : 1;
+  for (const [cx, dir] of [[20, 1], [80, -1]]) {
+    // spokes to the hub
+    ctx.strokeStyle = '#7d828a'; ctx.lineWidth = Math.max(0.5, P(1.2));
+    ctx.beginPath(); for (const a of [-1, 1]) { ctx.moveTo(P(cx), 0); ctx.lineTo(P(cx), P(a * 104)); } ctx.stroke();
+    // the ring seen nearly edge-on: a tall ellipse with a lit front and shaded back
+    ctx.lineWidth = Math.max(1.2, P(9));
+    ctx.strokeStyle = '#6e6a60'; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(14), P(108), 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke();
+    ctx.strokeStyle = '#d6d0c2'; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(14), P(108), 0, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    // windows sliding round with the spin
+    for (let w = 0; w < 14; w++) {
+      const a = ((w / 14) * TAU + t * 0.25 * dir) % TAU, y = Math.sin(a) * 108, x = cx + Math.cos(a) * 14;
+      if (Math.cos(a) < 0) continue;
+      ctx.fillStyle = 'rgba(242,194,122,0.9)'; ctx.fillRect(P(x) - Math.max(0.5, P(1)), P(y) - Math.max(0.5, P(1.5)), Math.max(1, P(2)), Math.max(1, P(3)));
+    }
+    hcyl(ctx, P(cx - 8), P(-7), P(16), P(14), BONE);
+  }
+  void night;
+}
+function bridge(ctx, k, t) {
+  const P = v => v * k;
+  hcyl(ctx, P(160), P(-16), P(130), P(32), BONE);
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(160), P(-16 + 6), P(130), Math.max(0.6, P(1.2)));
+  ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let x = 172; x < 284; x += 9) ctx.fillRect(P(x), P(-4), Math.max(0.8, P(3)), Math.max(0.8, P(2)));
+  // the long-range dish on its mast
+  ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = Math.max(0.5, P(1.5)); ctx.beginPath(); ctx.moveTo(P(220), P(-16)); ctx.lineTo(P(214), P(-66)); ctx.stroke();
+  ctx.save(); ctx.translate(P(214), P(-70)); ctx.rotate(-0.5 + Math.sin(t * 0.1) * 0.05);
+  ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(0, 0, P(26), P(8), 0, Math.PI, 0); ctx.fill(); ctx.restore();
+}
+function shield(ctx, k) {
+  const P = v => v * k;
+  const g = ctx.createLinearGradient(P(298), 0, P(340), 0); g.addColorStop(0, '#9a9890'); g.addColorStop(0.4, '#e6e3da'); g.addColorStop(1, '#b6b3aa');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(298), P(-78)); ctx.quadraticCurveTo(P(352), 0, P(298), P(78)); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(220,188,164,0.55)'; ctx.beginPath(); ctx.moveTo(P(300), P(-60)); ctx.quadraticCurveTo(P(340), 0, P(300), P(60)); ctx.lineTo(P(304), P(60)); ctx.quadraticCurveTo(P(334), 0, P(304), P(-60)); ctx.fill();
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(318), P(-50), Math.max(0.6, P(1.2)), P(100));
+}
+// a section under construction: orange outline of its footprint and a lattice of scaffolding
+function scaffold(ctx, k, id, prog) {
+  const P = v => v * k, [x0, x1] = ARK_SPAN[id], y0 = id === 'keel' ? -12 : id === 'drive' ? -112 : id === 'tanks' ? -44 : id === 'rings' ? -112 : id === 'shield' ? -80 : -74;
+  const y1 = -y0;
+  ctx.strokeStyle = 'rgba(240,106,44,0.85)'; ctx.lineWidth = Math.max(0.6, P(1)); ctx.setLineDash([Math.max(2, P(6)), Math.max(2, P(5))]);
+  ctx.strokeRect(P(x0), P(y0), P(x1 - x0), P(y1 - y0)); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(236,231,220,0.22)'; ctx.lineWidth = Math.max(0.4, P(0.5)); ctx.beginPath();
+  for (let x = x0; x <= x1; x += 20) { ctx.moveTo(P(x), P(y0)); ctx.lineTo(P(x), P(y1)); }
+  for (let y = y0; y <= y1; y += 20) { ctx.moveTo(P(x0), P(y)); ctx.lineTo(P(x1), P(y)); }
+  ctx.stroke();
+  // the build front
+  const xb = x0 + (x1 - x0) * prog;
+  ctx.fillStyle = 'rgba(240,106,44,0.9)'; ctx.fillRect(P(xb) - 1, P(y0), 2, P(y1 - y0));
+}
+function ghost(ctx, k, id) {
+  const P = v => v * k, [x0, x1] = ARK_SPAN[id];
+  ctx.strokeStyle = 'rgba(236,231,220,0.28)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (id === 'keel') { ctx.rect(P(x0), P(-7), P(x1 - x0), P(14)); }
+  else if (id === 'drive') { ctx.rect(P(-290), P(-112), P(90), P(98)); ctx.rect(P(-290), P(14), P(90), P(98)); ctx.moveTo(P(-365), P(-14)); ctx.lineTo(P(-440), P(-46)); ctx.lineTo(P(-440), P(46)); ctx.lineTo(P(-365), P(14)); ctx.moveTo(P(-328), P(-18)); ctx.arc(P(-345), P(-18), P(17), 0, TAU); ctx.moveTo(P(-328), P(18)); ctx.arc(P(-345), P(18), P(17), 0, TAU); }
+  else if (id === 'tanks') { for (let j = 0; j < 5; j++) for (const sd of [-1, 1]) { const x = -175 + j * 32; ctx.moveTo(P(x + 15), P(sd * 26)); ctx.arc(P(x), P(sd * 26), P(15), 0, TAU); } }
+  else if (id === 'rings') { for (const cx of [20, 80]) { ctx.moveTo(P(cx + 14), 0); ctx.ellipse(P(cx), 0, P(14), P(108), 0, 0, TAU); } }
+  else if (id === 'shield') { ctx.moveTo(P(298), P(-78)); ctx.quadraticCurveTo(P(352), 0, P(298), P(78)); ctx.closePath(); }
+  else if (id === 'bridge') { ctx.rect(P(160), P(-16), P(130), P(32)); ctx.moveTo(P(240), P(-70)); ctx.ellipse(P(214), P(-70), P(26), P(8), -0.5, Math.PI, 0); }
+  ctx.stroke();
+}

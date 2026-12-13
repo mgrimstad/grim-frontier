@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
 export const SAVE_KEY = 'grimFrontier.save.v3';
@@ -21,6 +21,7 @@ export function freshState() {
     goal: 0, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
     freighters: [], fcount: 0, goalVer: 2,
+    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {} }, complex: { level: 0, routes: [] },
   };
 }
 export function resetAll() {
@@ -39,6 +40,8 @@ export function load() {
                                         survey: Object.assign(f.survey, d.survey) });
         V.setNextId(S.nextId || 1);
         if (!d.freighters) S.freighters = [];
+        S.exo = Object.assign({ iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, d.exo || {});
+        S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
         if ((d.goalVer || 1) < 2) { const old = GOALS.filter(g => !g.v2); const g = old[S.goal]; S.goal = g ? GOALS.indexOf(g) : GOALS.length; S.goalVer = 2; }
         // older saves: several separate outposts become one Selene base (hub + mines)
@@ -64,7 +67,7 @@ export function save() {
 
 // ---------------------------------------------------------------- research effects
 export function techFx() {
-  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0 };
+  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0, exo: 0 };
   for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] += t.fx[k];
   for (const p of PROJECTS) if (G.S.survey.done[p.id]) for (const k of ['metal', 'fuel', 'lab']) if (p.fx[k]) fx[k] += p.fx[k];
   return fx;
@@ -125,18 +128,20 @@ export function vesselScience(v) {
 export function baseOutput(v, fx = (G.R && G.R.fx) || {}) {
   const W = WORLDS[v.body]; if (!W) return { metal: 0, fuel: 0, sci: 0, he3: 0 };
   const mods = v.base ? v.base.modules : ['hub'];
-  const out = { metal: 0, fuel: 0, sci: 0, he3: 0 }, seen = {};
+  const out = { metal: 0, fuel: 0, sci: 0, he3: 0, exo: {} }, seen = {};
   let boost = 0;
   for (const m of mods) {
     const d = W.mods[m]; if (!d) continue;
     const n = seen[m] = (seen[m] || 0) + 1, k = Math.pow(LUNAR.falloff, n - 1);      // each extra of a kind adds a bit less
     out.metal += (d.metal || 0) * k; out.fuel += (d.fuel || 0) * k; out.he3 += (d.he3 || 0) * k;
     out.sci += (d.sci || 0) * k * worldSci(v.body);
+    if (d.exo) for (const e in d.exo) out.exo[e] = (out.exo[e] || 0) + d.exo[e] * k;
     boost += d.boost || 0;
   }
   const lunarFx = v.body === 'selene' ? (fx.lunar || 0) : 0;
   const mul = (1 + boost) * (1 + lunarFx) * (1 + colonyPop(v) * COLONY.perPop) * (colonyTier(v) >= 2 ? 1 + COLONY.selfBonus : 1);
-  for (const k in out) out[k] *= mul;
+  for (const k in out) if (k !== 'exo') out[k] *= mul;
+  for (const e in out.exo) out.exo[e] *= mul * (1 + (fx.exo || 0));
   return out;
 }
 // ---- colonisation
@@ -277,7 +282,7 @@ export const rocketMetal = rocket => Math.round(rocketStack(rocket, null).reduce
 export function launchCost(rocket, payload) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {
-    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d + (payload ? payloadPrice(payload) : 0)),
+    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? PARTS[payload].cargo : 0)),   // a Supply Pod's metal comes out of your stores
     fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0),
   };
 }
@@ -288,19 +293,24 @@ export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(b
 export const yardOpen = () => !!G.S.tech.logistics;
 export function exportRate(v) {
   const o = baseOutput(v), fx = (G.R && G.R.fx) || {}, E = FREIGHT.export;
-  return { metal: o.metal * (1 + (fx.metal || 0)) * E.metal, fuel: o.fuel * (1 + (fx.fuel || 0)) * E.fuel, he3: o.he3 * E.he3 };
+  const r = { metal: o.metal * (1 + (fx.metal || 0)) * E.metal, fuel: o.fuel * (1 + (fx.fuel || 0)) * E.fuel, he3: o.he3 * E.he3 };
+  for (const e of EXO_ORDER) r[e] = o.exo[e] || 0;          // exotics only ever leave a colony by freight
+  return r;
 }
+export const YARD_KEYS = ['metal', 'fuel', 'he3', ...EXO_ORDER];
 export function yardCap(v) {
   const r = exportRate(v), h = FREIGHT.stockHours * 3600;
-  return { metal: Math.max(2000, r.metal * h), fuel: Math.max(30, r.fuel * h), he3: Math.max(5, r.he3 * h) };
+  const c = { metal: Math.max(2000, r.metal * h), fuel: Math.max(30, r.fuel * h), he3: Math.max(5, r.he3 * h) };
+  for (const e of EXO_ORDER) c[e] = Math.max(10, r[e] * h);
+  return c;
 }
-export const yard = v => (v.base.stock = v.base.stock || { metal: 0, fuel: 0, he3: 0 });
+export const yard = v => { const y = v.base.stock = v.base.stock || { metal: 0, fuel: 0, he3: 0 }; for (const e of EXO_ORDER) if (y[e] == null) y[e] = 0; return y; };
 function stockTick(dt) {
   if (!yardOpen()) return;
   for (const v of G.S.vessels) {
     if (v.kind !== 'outpost' || !v.base) continue;
     const r = exportRate(v), c = yardCap(v), y = yard(v);
-    for (const k of ['metal', 'fuel', 'he3']) y[k] = Math.min(c[k], (y[k] || 0) + r[k] * dt);
+    for (const k of YARD_KEYS) if (r[k] > 0) y[k] = Math.min(c[k], (y[k] || 0) + r[k] * dt);
   }
 }
 // the station's fuel depot
@@ -322,7 +332,7 @@ export function launchBill(rocket, payload, dest) {
 }
 // freighters: { id, name, world, t0, t1 (ms wall clock, null when parked), auto, cargo, runs, total }
 export const freighters = world => G.S.freighters.filter(f => !world || f.world === world);
-export const freightHold = () => { const k = G.S.tech.bulk ? FREIGHT.bulk : 1; return { metal: FREIGHT.hold.metal * k, he3: FREIGHT.hold.he3 * k, fuel: FREIGHT.hold.fuel * k }; };
+export const freightHold = () => { const k = G.S.tech.bulk ? FREIGHT.bulk : 1; return { metal: FREIGHT.hold.metal * k, he3: FREIGHT.hold.he3 * k, fuel: FREIGHT.hold.fuel * k, exo: FREIGHT.hold.exo * k }; };
 export const runTime = world => FREIGHT.time[world] * (G.S.tech.bulk ? FREIGHT.bulkTime : 1) * (G.S.dev ? 0.1 : 1);
 // what a run burns, and where it comes from: the colony's yard first (it refuels there), then the depot, then Terra
 export function runFuel(f) {
@@ -348,6 +358,7 @@ export function startRun(f, at = Date.now()) {
   const spare = Math.max(0, y.fuel - FREIGHT.fuel[f.world] * FREIGHT.reserve);
   f.cargo = { metal: Math.min(y.metal, hold.metal), he3: Math.min(y.he3, hold.he3), fuel: Math.min(spare, hold.fuel) };
   y.metal -= f.cargo.metal; y.he3 -= f.cargo.he3; y.fuel -= f.cargo.fuel;
+  for (const e of EXO_ORDER) if (y[e] > 0) { f.cargo[e] = Math.min(y[e], hold.exo); y[e] -= f.cargo[e]; }
   f.t0 = at; f.t1 = at + runTime(f.world) * 1000; f.unloaded = false;
   return true;
 }
@@ -373,6 +384,7 @@ export function tickFreight(now = Date.now(), on = () => {}) {
         f.total = f.total || { metal: 0, he3: 0, fuel: 0 };
         f.total.metal += c.metal || 0; f.total.he3 += c.he3 || 0; f.total.fuel += c.fuel || 0;
         G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
+        for (const e of EXO_ORDER) if (c[e]) { G.S.exo[e] = (G.S.exo[e] || 0) + c[e]; got[e] = c[e]; G.S.stats.exo = (G.S.stats.exo || 0) + c[e]; }
         on('unload', f, got, c);
       }
       if (now < f.t1) break;
@@ -392,6 +404,142 @@ export function addFreighter(world) {
   const S = G.S, n = S.fcount = (S.fcount || 0) + 1;
   const f = { id: 'f' + n + '_' + Math.floor(Math.random() * 1e6), name: `Freighter ${FREIGHT.names[(n - 1) % FREIGHT.names.length]}`, world, t0: null, t1: null, auto: !!S.tech.autoroute, runs: 0 };
   S.freighters.push(f); return f;
+}
+
+// ---------------------------------------------------------------- the Ark
+export const arkOpen = () => !!G.S.tech.exodus;
+export const arkVessel = () => G.S.vessels.find(v => v.kind === 'ark') || null;
+export const arkSection = () => ARK.sections[G.S.ark.sec] || null;          // null once every section is built
+export const arkBuilt = () => Math.min(G.S.ark.sec, ARK.sections.length);
+export const totalColonists = () => bases().reduce((n, b) => n + colonyPop(b), 0);
+// what the current section still needs, and whether its research is done
+export function arkNeeds() {
+  const sec = arkSection(); if (!sec) return null;
+  const got = G.S.ark.got, out = [];
+  for (const k in sec.need) out.push({ k, need: sec.need[k], got: Math.min(sec.need[k], got[k] || 0) });
+  return { sec, rows: out, tech: !sec.tech || !!G.S.tech[sec.tech], colonists: sec.colonists || 0 };
+}
+export function arkProgress() {
+  const n = ARK.sections.length, N = arkNeeds();
+  if (!N) return 1;
+  const part = N.rows.reduce((a, r) => a + r.got / r.need, 0) / N.rows.length;
+  return (G.S.ark.sec + part * 0.999) / (n + 1);
+}
+// deliveries: metal lifted up (pods, supply runs) and the exotic materials in the station warehouse feed the current section
+export function arkDeliver(k, amt) {
+  const sec = arkSection(); if (!sec || !sec.need[k]) return amt;
+  const got = G.S.ark.got, room = Math.max(0, sec.need[k] - (got[k] || 0)), put = Math.min(room, amt);
+  got[k] = (got[k] || 0) + put; return amt - put;                        // returns what didn't fit
+}
+export function arkFeed() {
+  const sec = arkSection(); if (!sec) return;
+  for (const e of EXO_ORDER) if (sec.need[e] && G.S.exo[e] > 0) G.S.exo[e] = arkDeliver(e, G.S.exo[e]);
+}
+// He-3 and science are your own currency: you commit them by hand
+export function arkCommit(k) {
+  const sec = arkSection(); if (!sec || !sec.need[k]) return 0;
+  const room = Math.max(0, sec.need[k] - (G.S.ark.got[k] || 0)), put = Math.min(room, G.S.res[k] || 0);
+  if (put <= 0) return 0;
+  G.S.res[k] -= put; G.S.ark.got[k] = (G.S.ark.got[k] || 0) + put; return put;
+}
+// the Ark appears in orbit (a bare docking frame at first) once the Exodus Initiative is researched
+export function ensureArk(UT) {
+  if (!arkOpen() || G.S.ark.departed || arkVessel()) return null;
+  const B = BODIES[HOME], r = B.R + ARK.alt, ph = 2.4;
+  const v = V.newVessel('ark', 'The Ark', HOME);
+  V.setOrbitState(v, { x: r * Math.cos(ph), y: r * Math.sin(ph), vx: -Math.sqrt(B.mu / r) * Math.sin(ph), vy: Math.sqrt(B.mu / r) * Math.cos(ph) }, UT);
+  v.mode = 'rails'; v.heading = ph + Math.PI / 2;
+  G.S.vessels.push(v); return v;
+}
+export function arkCanFinish() {
+  const N = arkNeeds(); if (!N) return false;
+  return N.tech && N.rows.every(r => r.got >= r.need - 1e-6) && totalColonists() >= N.colonists;
+}
+export function arkFinishSection() {
+  if (!arkCanFinish()) return null;
+  const sec = arkSection(); G.S.ark.sec++; G.S.ark.got = {}; G.S.stats.arkSections = G.S.ark.sec;
+  return sec;
+}
+// the crossing itself
+export const arkDepartNeeds = () => ({ he3: ARK.depart.he3, colonists: ARK.depart.colonists, he3Got: G.S.ark.fuel || 0 });
+export function arkCommitFuel() { const room = ARK.depart.he3 - (G.S.ark.fuel || 0), put = Math.min(room, G.S.res.he3 || 0); if (put > 0) { G.S.res.he3 -= put; G.S.ark.fuel = (G.S.ark.fuel || 0) + put; } return put; }
+export const arkCanDepart = () => !arkSection() && (G.S.ark.fuel || 0) >= ARK.depart.he3 - 1e-6 && totalColonists() >= ARK.depart.colonists && !G.S.ark.departed && !G.S.ark.leaving;
+
+// ---------------------------------------------------------------- the Automated Launch Complex
+export const complexOpen = () => !!G.S.tech.complex;
+export const complexSlots = () => G.S.complex.level;
+export const complexUpCost = () => { const L = G.S.complex.level; return L >= COMPLEX.max ? null : { metal: COMPLEX.cost[L], he3: COMPLEX.he3[L] }; };
+const cxSpeed = () => (G.S.tech.complex2 ? 0.65 : 1) * (G.S.dev ? 0.1 : 1);
+export function routeTime(r) { return (r.kind === 'ark' ? COMPLEX.arkTime : FREIGHT.time[r.world] * COMPLEX.fetchTime) * cxSpeed(); }
+export function routeFuel(r) { return r.kind === 'ark' ? COMPLEX.arkFuel : FREIGHT.fuel[r.world] * COMPLEX.fetchFuel; }
+export function routeBlock(r) {
+  if (r.t1) return 'Under way';
+  if (r.paused) return 'Paused';
+  if (r.kind === 'ark') {
+    if (!arkVessel()) return 'No Ark in orbit yet';
+    const sec = arkSection(); if (!sec || !sec.need.metal || (G.S.ark.got.metal || 0) >= sec.need.metal) return 'The Ark needs no metal right now';
+    if (arkLift() < 1000) return 'Waiting for metal above the reserve';
+  } else {
+    const b = worldBase(r.world); if (!b) return 'Its colony is gone';
+    if (!yardOpen()) return 'Needs Lunar Logistics';
+  }
+  if (!G.S.dev && G.S.res.fuel < routeFuel(r)) return `Needs ${Math.ceil(routeFuel(r))} t fuel`;
+  return null;
+}
+// a supply run never takes your metal below half your storage, and only what the section still needs
+export function arkLift() {
+  const sec = arkSection(); if (!sec || !sec.need.metal) return 0;
+  const want = sec.need.metal - (G.S.ark.got.metal || 0) - G.S.complex.routes.reduce((n, r) => n + (r.kind === 'ark' && r.t1 && !r.done ? (r.cargo && r.cargo.metal) || 0 : 0), 0);
+  return Math.max(0, Math.min(COMPLEX.arkLift * (G.S.tech.bulk ? 1.5 : 1), want, (G.S.res.metal || 0) - (G.R.metalCap || 0) * COMPLEX.reserve));
+}
+export function startRoute(r, at = Date.now()) {
+  if (routeBlock(r)) return false;
+  if (!G.S.dev) G.S.res.fuel -= routeFuel(r);
+  r.cargo = {};
+  if (r.kind === 'ark') { r.cargo.metal = arkLift(); G.S.res.metal -= r.cargo.metal; }
+  r.t0 = at; r.t1 = at + routeTime(r) * 1000; r.done = false;
+  return true;
+}
+export function addRoute(kind, world) {
+  const S = G.S; if (S.complex.routes.length >= complexSlots()) return null;
+  const n = S.complex.n = (S.complex.n || 0) + 1;
+  const r = { id: 'r' + n, kind, world: world || null, t0: null, t1: null, runs: 0, name: `Lifter ${n}` };
+  S.complex.routes.push(r); return r;
+}
+// the halfway point: a supply run docks at the Ark; a colony run loads up at the colony. The end: home, unloaded.
+export function tickComplex(now = Date.now(), on = () => {}) {
+  for (const r of G.S.complex.routes) {
+    let guard = 0;
+    while (r.t1 && guard++ < 400) {
+      const half = r.t0 + (r.t1 - r.t0) / 2;
+      if (!r.done && now >= half) {
+        r.done = true;
+        if (r.kind === 'ark') { const left = arkDeliver('metal', r.cargo.metal || 0); if (left > 0) gain('metal', left); on('ark', r, r.cargo.metal - left); r.cargo = {}; }
+        else {
+          const b = worldBase(r.world);
+          if (b) {
+            const y = yard(b), hold = freightHold();
+            r.cargo = { metal: Math.min(y.metal, hold.metal * 1.5), he3: Math.min(y.he3, hold.he3 * 1.5) };
+            y.metal -= r.cargo.metal; y.he3 -= r.cargo.he3;
+            for (const e of EXO_ORDER) if (y[e] > 0) { r.cargo[e] = Math.min(y[e], hold.exo * 1.5); y[e] -= r.cargo[e]; }
+          }
+        }
+      }
+      if (now < r.t1) break;
+      const end = r.t1;
+      if (r.kind !== 'ark' && r.cargo) {
+        const c = r.cargo; gain('metal', c.metal || 0); gain('he3', c.he3 || 0);
+        for (const e of EXO_ORDER) if (c[e]) { G.S.exo[e] = (G.S.exo[e] || 0) + c[e]; G.S.stats.exo = (G.S.stats.exo || 0) + c[e]; }
+        G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
+        on('home', r, c);
+      }
+      r.t0 = null; r.t1 = null; r.cargo = null; r.runs = (r.runs || 0) + 1; G.S.stats.lifts = (G.S.stats.lifts || 0) + 1;
+      if (!startRoute(r, end)) { r.waiting = routeBlock(r); break; }
+      r.waiting = null;
+    }
+    if (!r.t1 && !r.paused && now - (r.tryAt || 0) > 5000) { r.tryAt = now; if (startRoute(r, now)) r.waiting = null; else r.waiting = routeBlock(r); }
+  }
+  arkFeed();
 }
 
 // ---------------------------------------------------------------- observatory
@@ -477,6 +625,15 @@ export const GOALS = [
   { text: 'Haul 500 He-3 home by freighter', v2: true, check: S => (S.stats.cargoHe3 || 0) >= 500, p: () => n(Math.floor(G.S.stats.cargoHe3 || 0), 500), reward: { science: 500000 } },
   { text: 'Grow a base into a City', check: () => bases().some(b => colonyTier(b) >= 3), reward: { science: 600000 } },
   { text: 'Research Asteroid Prospecting', check: S => S.tech.drills3, reward: { science: 20000 } },
+  { text: 'Build the Automated Launch Complex', hint: 'Research it, then tap the site at the far end of the base', check: S => S.complex.level >= 1, reward: { science: 200000 } },
+  { text: 'Found the Aurelia Skyhook', hint: 'Aurelia Skyhook research · a satellite at Aurelia first', check: () => !!worldBase('aurelia'), reward: { science: 600000 } },
+  { text: 'Bring home every exotic material', hint: 'Freighters or Launch Complex colony runs', check: S => EXO_ORDER.every(e => (S.exo[e] || 0) > 0 || (S.ark.sec > 0 && ARK.sections.slice(0, S.ark.sec).some(x => x.need[e]))), p: () => n(EXO_ORDER.filter(e => (G.S.exo[e] || 0) > 0).length, 4), reward: { he3: 400 } },
+  { text: 'Research the Exodus Initiative', check: S => S.tech.exodus, reward: { metal: 500000 } },
+  { text: 'Lay the Ark\'s keel', hint: 'Missions tab: the Exodus card', check: S => S.ark.sec >= 1, reward: { science: 800000 } },
+  { text: 'Light the Ark\'s fusion drive', check: S => S.ark.sec >= 2, reward: { he3: 800 } },
+  { text: 'Spin up the habitat rings', check: S => S.ark.sec >= 4, reward: { science: 2000000 } },
+  { text: 'Complete the Ark', check: S => S.ark.sec >= ARK.sections.length, reward: { he3: 2000 } },
+  { text: 'Launch the Exodus', check: S => !!S.ark.departed, reward: { science: 1 } },
 ];
 export const goalProgress = () => GOALS[G.S.goal] || null;
 export function checkGoals(onDone) {

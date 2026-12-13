@@ -19,7 +19,7 @@ St.recalc();
 
 V.hooks.toast = m => UI.toast(m);
 V.hooks.sound = n => sfx[n] && sfx[n]();
-V.hooks.station = body => St.stations(body)[0];
+V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
 V.hooks.event = (e, v, x) => {
   const S = G.S, isActive = v.id === S.active;
   if (e === 'crash') {
@@ -27,27 +27,28 @@ V.hooks.event = (e, v, x) => {
     UI.toast(`${v.name} crashed into ${BODIES[v.body].name} at ${Math.round(x)} m/s`, 'bad');
     St.removeVessel(v); UI.invalidatePanel(); St.save();
   } else if (e === 'landed') {
-    S.stats.landings++;
+    S.stats.landings++; if (isActive) sfx.touchdown();
     if (isActive) UI.toast(`${v.name} touched down on ${BODIES[v.body].name}`, 'good');
     UI.invalidatePanel();
   } else if (e === 'soi') {
     S.stats.soi[x] = true;
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { /* the timeline shows it */ }
-  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); if (isActive) UI.buzz(20); v.stageReady = false; App.stageWait = 0; }
+  else if (e === 'ignition') { if (isActive) sfx.ignition(); }
+  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
-  else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); UI.stageReturned(v, x); }
+  else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); else if (isActive) sfx.touchdown(); UI.stageReturned(v, x); }
   else if (e === 'meco') {
     if (isActive) { UI.toast(x == null ? 'Engine cutoff · coasting up to the high point' : `Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'flameout') {
     if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
   }
   else if (e === 'gate') {
-    if (isActive) { S.warp = 0; App.warpTo = null; UI.buzz(15); UI.invalidatePanel(); }
+    if (isActive) { S.warp = 0; App.warpTo = null; UI.buzz(15); sfx.gate(); UI.invalidatePanel(); }
     else UI.toast(`${v.name} is waiting for you: ${(V.GATES[x] || [x])[0].toLowerCase()}`);
   }
   else if (e === 'warp') {
@@ -57,8 +58,8 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'mcoast') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mdeploy') UI.finishMission(v, 'deploy');
-  else if (e === 'mdock') UI.finishMission(v, 'dock');
-  else if (e === 'mland') UI.finishMission(v, 'land');
+  else if (e === 'mdock') { if (isActive) sfx.dock(); UI.finishMission(v, 'dock'); }
+  else if (e === 'mland') { if (isActive) sfx.touchdown(); UI.finishMission(v, 'land'); }
   else if (e === 'mbase') UI.finishMission(v, 'orbitbase');
   else if (e === 'msounding') UI.finishMission(v, 'sounding');
   else if (e === 'mrecover') UI.finishMission(v, 'recover');
@@ -151,7 +152,7 @@ function zoomBy(f) {
     c.scale = c.zoom;
   }
 }
-function clampScroll(s) { return Math.max(0, Math.min(Rn.baseSlotX(G.S.plots.length + 2) + 80 * Rn.baseK - App.W, s)); }
+function clampScroll(s) { return Math.max(0, Math.min(Rn.baseSlotX(G.S.plots.length + 2 + (St.complexOpen() ? 1 : 0)) + 80 * Rn.baseK - App.W, s)); }
 function tap(x, y) {
   initAudio();
   const now = performance.now(), dbl = now - lastTap < 300; lastTap = now;
@@ -211,7 +212,7 @@ function updateCamera(dt) {
     // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
     // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
-    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && v.mission.dest === 'station' ? 5 : 2.4) : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : 2.4) : v.kind === 'ark' ? 0.62 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
@@ -411,6 +412,8 @@ function bookkeeping(dt) {
   }
   for (const p of St.tickSurveys()) { sfx.done(); UI.surveyDone(p); St.save(); }
   St.tickFreight(Date.now(), (e, f, got, c) => { UI.freightEvent(e, f, got, c); St.save(); });
+  St.tickComplex(Date.now(), (e, r, x) => { UI.complexEvent(e, r, x); St.save(); });
+  if (St.ensureArk(S.ut)) { UI.toast('The Ark\'s docking frame is in orbit · Missions tab for the build', 'good'); St.save(); }
   for (const ev of (G.events || []).splice(0)) if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
   St.recalc();
   St.checkGoals(g => { sfx.goal(); UI.buzz(30); UI.goalDone(g); St.save(); });
@@ -438,11 +441,11 @@ function catchUp(show) {
   if (away < 2) return;
   const S = G.S, before = { ...S.res };
   St.recalc(); St.econTick(away);
-  let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; });
+  let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
   if (show && away > 60) {
     const d = k => S.res[k] - before[k];
     UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
-      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
+      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
       ${(S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1) ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
       ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
   }
@@ -501,11 +504,12 @@ function frame(now) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
   if (App.tab === 'base') {
-    if (App.baseScrollTo != null) { const d = App.baseScrollTo - App.baseScroll; App.baseScroll += d * Math.min(1, realDt * 7); if (Math.abs(d) < 0.5) App.baseScrollTo = null; }
+    if (App.baseScrollTo != null) { App.baseScrollTo = clampScroll(App.baseScrollTo); const d = App.baseScrollTo - App.baseScroll; App.baseScroll += d * Math.min(1, realDt * 7); if (Math.abs(d) < 0.5) App.baseScrollTo = null; }
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
       survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
       padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
@@ -515,10 +519,37 @@ function frame(now) {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
+      ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now)) : null,
+      routes: G.S.complex.routes.filter(r => r.t1).map(r => ({ kind: r.kind, world: r.world, name: r.name, r: St.runPhase(r) })),
     });
   }
 }
 
+// ---------------------------------------------------------------- the Exodus departure
+// The drive lights, the Ark climbs away from Terra on a long blue torch, and the program's story ends.
+let depart = null;
+function departFx(now) {
+  if (!depart) return { burn: 0, slide: 0 };
+  const e = (now - depart.t0) / 1000, burn = Math.min(1, e / 3), a = Math.max(0, e - 2.5);
+  if (e > 16 && !depart.done) {
+    depart.done = true;
+    const ark = St.arkVessel(); G.S.ark.departed = true; G.S.ark.fuel = 0;
+    if (ark) St.removeVessel(ark);
+    G.S.active = null; St.save(); UI.setCamMode('map'); UI.showEnding(); UI.invalidatePanel(); depart = null;
+    return { burn: 0, slide: 0 };
+  }
+  return { burn, slide: a * a * 30 };
+}
+UI.onDeparture(() => {
+  const ark = St.arkVessel(); if (!ark || !St.arkCanDepart()) return;
+  G.S.active = ark.id; G.S.warp = 0; App.warpTo = null; UI.setTab('flight'); UI.setCamMode('close'); App.cam.closeMul = 0.5;
+  depart = { t0: performance.now() }; G.S.ark.leaving = true; UI.invalidatePanel(); sfx.ignition && sfx.ignition(); engine(1, 0.3);
+  setTimeout(() => sfx.section && sfx.section(), 3000);
+  UI.toast('Exodus drive ignition', 'good');
+});
+
+// an Exodus interrupted by closing the app still happened
+if (G.S.ark.leaving && !G.S.ark.departed) { G.S.ark.departed = true; const ark = St.arkVessel(); if (ark) St.removeVessel(ark); St.save(); setTimeout(() => UI.showEnding(), 800); }
 resize();
 document.body.classList.toggle('dev', !!G.S.dev);
 lastReal = G.S.t || Date.now();

@@ -90,7 +90,12 @@ export const closeModal = () => { $('modal').hidden = true; };
 // ---------------------------------------------------------------- top bar (numbers ease toward their value)
 const shown = { metal: 0, fuel: 0, science: 0, he3: 0 }, lastRate = { metal: 0, fuel: 0, science: 0, he3: 0 };
 let topInit = false;
-function pulse(node, cls = 'pulse') { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
+// a one-shot animation class; 'fadein' is taken off again afterwards, or every later rebuild of the same page
+// (the 10 s research refresh, a panel update) would replay it and flash the whole page
+function pulse(node, cls = 'pulse') {
+  node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls);
+  if (cls === 'fadein') { clearTimeout(node._pulseT); node._pulseT = setTimeout(() => node.classList.remove(cls), 600); }
+}
 export function tickTop(dt) {
   const S = G.S;
   for (const k of ['metal', 'fuel', 'science', 'he3']) {
@@ -151,6 +156,8 @@ export function setTab(t) {
     pulse(page, 'fadein');
   } else page.hidden = true;
   $('hud').hidden = t !== 'flight';
+  $('fleetbtn').hidden = t !== 'flight' && t !== 'base';
+  document.body.classList.toggle('tab-base', t === 'base');
   panelKey = ''; refreshPanel();
 }
 export function refreshPage() {
@@ -354,11 +361,33 @@ function buildingCard(p, i, slot) {
 
 // ---- flight
 function flightPanel() {
+  if (runFollow && App.cam.focus && App.cam.focus.type === 'run') return runPanel(runFollow);
   const v = St.active();
   if (!v) return setPanel('flight|none', fleetPanel);
   if (v.mission && v.mission.step !== 'done') return missionPanel(v);
   if (v.kind === 'ship') return shipPanel(v);
   assetPanel(v);
+}
+// following a freighter or lifter on the map: where it is in its flight plan, what it carries, when it gets there
+function runPanel(f) {
+  const isRoute = G.S.complex.routes.includes(f);
+  setPanel(`flight|run|${f.id || f.name}|${f.t1 ? 1 : 0}`, p => {
+    head(p, f.name, isRoute ? (f.kind === 'ark' ? 'Launch Complex · Ark supply' : `Launch Complex · ${BODIES[f.world].name} run`) : `Freighter · ${WORLDS[f.world].name}`);
+    const box = el('div', 'stats'); p.appendChild(box);
+    const prog = el('div', 'progress'); prog.innerHTML = '<i></i>'; p.appendChild(prog);
+    p.appendChild(el('p', 'tip', 'The camera rides along with it. Pinch to zoom; double-tap your own craft or pick another from Fleet to stop following.'));
+    const row = el('div', 'row2');
+    row.appendChild(btn('Fleet', 'ghost', openVessels));
+    row.appendChild(btn('Stop following', '', () => { runFollow = null; App.cam.focus = null; setCamMode('map'); invalidatePanel(); }));
+    p.appendChild(row);
+    updaters.push(() => {
+      const ph = f.t1 ? St.runPhase(f) : null, rs = App.runStates && App.runStates.find(x => x.run === f);
+      const c = f.cargo ? (isRoute ? routeCargo(f) : cargoText(f.cargo)) : '';
+      box.innerHTML = stat('Now', rs ? rs.st.label : f.t1 ? (isRoute ? routePhase(f) : phText(f, f.world)) : 'On the ground') + stat('Arrives in', f.t1 ? fmtT(Math.max(0, (f.t1 - Date.now()) / 1000)) : '—') +
+        stat('Cargo', c || 'Empty hold') + stat('Runs flown', f.runs || 0);
+      prog.firstChild.style.width = ph ? `${Math.min(100, ph.e / ph.D * 100)}%` : '0%';
+    });
+  });
 }
 function fleetPanel(p) {
   head(p, 'Mission control', '');
@@ -583,7 +612,8 @@ function assetPanel(v) {
 export function updateHUD() {
   if (App.tab !== 'flight') { for (const id of ['hud-count', 'hud-stage']) { const c = $(id); if (c && !c.hidden) c.hidden = true; } return; }
   const v = St.active(), UT = G.S.ut;
-  $('hud-name').textContent = v ? v.name : 'Fleet';
+  $('hud-name').textContent = runFollow && App.cam.focus && App.cam.focus.type === 'run' ? runFollow.name : v ? v.name : '';
+  $('hud-name').hidden = !$('hud-name').textContent;
   $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[G.S.warp] + '×');
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
   $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
@@ -600,11 +630,54 @@ export function updateHUD() {
   const left = m && m.step === 'launch' && m.t0 != null ? m.t0 - UT : -1;
   const ctext = left > 0 ? `T−${Math.ceil(left)}` : '';
   cnt.hidden = !(left > 0); if (cnt.textContent !== ctext) { if (ctext && G.S.settings.sound) sfx.count(); cnt.textContent = ctext; }
+  waitCard(v, UT);
   if (!v || v.kind !== 'ship') { if (tel.innerHTML) tel.innerHTML = ''; return; }
   const B = BODIES[v.body], i = V.orbitInfo(v, UT), alt = V.altitude(v, UT), s = V.vState(v, UT);
   const speed = v.mode === 'landed' ? 0 : alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
   const ap = i.landed ? '—' : i.escape ? 'escape' : fmtDist(i.ap), pe = i.landed ? '—' : fmtDist(i.pe);
   tel.innerHTML = `<span><i>ALT</i>${fmtDist(alt)}</span><span><i>SPEED</i>${fmt(speed)} m/s</span><span><i>AP</i>${ap}</span><span><i>PE</i>${pe}</span><span><i>Δv</i>${fmt(V.totalDv(v.parts))}</span>`;
+}
+
+// the time-warp card
+const WAIT_TEXT = {
+  window: m => `Waiting for the window to ${BODIES[DESTS[m.dest].body].name}`, phase_wait: () => 'Waiting to line up with the target',
+  coast: m => `Cruising to ${BODIES[DESTS[m.dest].body] ? BODIES[DESTS[m.dest].body].name : DESTS[m.dest].short}`, correct_plan: () => 'Cruising · course check ahead',
+  raise_coast: () => 'Coasting up to the higher orbit', land: () => 'Waiting to come round over the landing site', land_coast: () => 'Coasting down toward the surface',
+  return_coast: () => 'Falling back toward Terra', insert: () => 'Coasting up to apoapsis', insert_burn: () => 'Coasting up to apoapsis', raise_burn2: () => 'Coasting up to the higher orbit', transfer_burn: () => 'Coasting to the ejection burn', land_burn: () => 'Coasting to the deorbit burn', correct_burn: () => 'Cruising · course check ahead', transfer_plan: () => 'Coasting to the ejection burn', capture: () => 'Coasting to the capture burn',
+};
+function waitCard(v, UT) {
+  const card = $('hud-wait'), w = App.warpInfo;
+  const show = !!(w && v && v.id === w.id && v.mission && !v.mission.gate && !v.stageReady && App.cam.mode !== 'none');
+  if (card.hidden === show) card.hidden = !show;
+  if (!show) return;
+  const m = v.mission, rem = Math.max(0, w.end - UT), real = rem / Math.max(1, App.rate);
+  const txt = (WAIT_TEXT[m.step] || (() => 'Time warp'))(m);
+  const [b, sm, bar] = [card.querySelector('b'), card.querySelector('small'), card.querySelector('.progress i')];
+  if (b.textContent !== txt) b.textContent = txt;
+  sm.textContent = `${fmtT(rem)} of flight time · about ${real < 1.5 ? '1 s' : fmtT(real)} for you · ${fmt(App.rate)}×`;
+  bar.style.width = `${Math.min(100, (UT - w.from) / Math.max(1, w.end - w.from) * 100)}%`;
+  // mini system: for a launch window, the planets now and (ghosted) where they will be when it opens
+  const cv = card.querySelector('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== 64 * dpr) { cv.width = cv.height = 64 * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 64, 64);
+  const tgt = DESTS[m.dest] && DESTS[m.dest].body, here = v.body;
+  const planet = tgt && BODIES[tgt] && BODIES[tgt].parent === 'sol' && BODIES[here].parent === 'sol' && (m.step === 'window');
+  if (planet) {
+    const aMax = Math.max(BODIES[here].a, BODIES[tgt].a), k = 28 / aMax;
+    g.fillStyle = '#f3e6c8'; g.beginPath(); g.arc(32, 32, 2.6, 0, Math.PI * 2); g.fill();
+    for (const [id, col] of [[here, '#9fc7e8'], [tgt, BODIES[tgt].color || '#d9886a']]) {
+      g.strokeStyle = 'rgba(236,231,220,0.16)'; g.lineWidth = 1; g.beginPath(); g.arc(32, 32, BODIES[id].a * k, 0, Math.PI * 2); g.stroke();
+      const p = O.bodyRel(id, UT), q = O.bodyRel(id, w.end);
+      g.strokeStyle = col; g.globalAlpha = 0.6; g.beginPath(); g.arc(32 - q.x * k, 32 - q.y * k, 3, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      g.fillStyle = col; g.beginPath(); g.arc(32 - p.x * k, 32 - p.y * k, 2.6, 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    // otherwise: the orbit and the craft going round it
+    const i = V.orbitInfo(v, UT), s = V.vState(v, UT), R = BODIES[here].R, rMax = i.escape ? s.r * 1.3 : Math.max(s.r, O.apoR(i.el)), k = 26 / rMax;
+    g.fillStyle = BODIES[here].color || '#7fa0c8'; g.beginPath(); g.arc(32, 32, Math.max(3, R * k), 0, Math.PI * 2); g.fill();
+    if (!i.escape) { g.strokeStyle = 'rgba(240,106,44,0.55)'; g.lineWidth = 1; g.beginPath(); for (let j = 0; j <= 64; j++) { const p = O.stateAt({ ...i.el }, i.el.t0 + O.period(i.el) * j / 64); j ? g.lineTo(32 - p.x * k, 32 - p.y * k) : g.moveTo(32 - p.x * k, 32 - p.y * k); } g.stroke(); }
+    g.fillStyle = '#ece7dc'; g.beginPath(); g.arc(32 - s.x * k, 32 - s.y * k, 2.2, 0, Math.PI * 2); g.fill();
+  }
 }
 
 // ---------------------------------------------------------------- camera helpers
@@ -634,31 +707,88 @@ export function focusBody(id) {
 }
 
 // ---------------------------------------------------------------- fleet list & world cards
-export function openVessels() {
-  const S = G.S, list = el('div', 'vlist'), fx = G.R.fx || {};
-  if (!S.vessels.length) list.appendChild(el('p', 'tip', 'Nothing in space yet.'));
-  const order = { ship: 0, ark: 1, station: 2, outpost: 3, sat: 4 };
-  for (const v of [...S.vessels].sort((a, b) => order[a.kind] - order[b.kind] || a.id - b.id)) {
-    const B = BODIES[v.body];
-    const what = v.kind === 'ship' ? (v.mission ? `En route · ${DESTS[v.mission.dest].short}` : 'Rocket')
-      : v.kind === 'sat' ? `${PARTS[v.sat.part].name} · ${B.name}` : v.kind === 'station' ? `${v.station.modules.length} modules · ${B.name}` : v.kind === 'ark' ? `${St.arkBuilt()} of ${ARK.sections.length} sections · Terra orbit` : `${B.name} ${WORLDS[v.body] && WORLDS[v.body].where === 'orbit' ? 'orbit' : 'surface'}`;
-    const sci = () => `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}`;
-    const inc = v.kind === 'sat' ? (PARTS[v.sat.part].comm ? `+${Math.round(COMM_BONUS * 100)}% base` : sci()) : v.kind === 'station' ? sci() : v.kind === 'outpost' ? `+${perMin(St.baseOutput(v).metal * (1 + (fx.metal || 0)))}` : '';
-    const row = el('button', 'vrow' + (v.id === S.active ? ' on' : ''), `<span class="vi ${v.kind}"></span><span class="vt"><b>${v.name}</b><small>${what}</small></span><span class="vinc">${inc}</span>`);
-    row.addEventListener('click', () => {
-      S.active = v.id; closeModal(); setTab('flight');
-      setCamMode(v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') ? 'close' : 'map'); invalidatePanel();
-    });
-    list.appendChild(row);
-  }
-  for (const f of S.freighters) {
-    const b = St.worldBase(f.world);
-    const row = el('button', 'vrow', `<span class="vi freighter"></span><span class="vt"><b>${f.name}</b><small>${phText(f, f.world)}</small></span><span class="vinc">${f.runs ? `${f.runs} run${f.runs > 1 ? 's' : ''}` : ''}</span>`);
-    row.addEventListener('click', () => { if (!b) return; S.active = b.id; closeModal(); setTab('flight'); setCamMode('close'); invalidatePanel(); });
-    list.appendChild(row);
-  }
-  modal('Fleet', list, [{ label: 'Close', cls: 'ghost' }]);
+// ---------------------------------------------------------------- FLEET: the quick-jump board
+// By default it shows what you manage: the Space Center, ships in flight, the station and the Ark, every colony with
+// a one-glance overview, and the freighters and lifters on their runs. Satellites sit behind the "All" filter.
+let fleetAll = false;
+function jumpTo(v) {
+  const S = G.S; S.active = v.id; closeModal(); setTab('flight');
+  setCamMode(v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') ? 'close' : v.kind === 'sat' ? 'map' : 'close'); invalidatePanel();
 }
+function fleetRow(icon, title, sub, right, fn, on) {
+  const row = el('button', 'vrow' + (on ? ' on' : ''), `<span class="vi ${icon}"></span><span class="vt"><b>${title}</b><small>${sub}</small></span><span class="vinc">${right || ''}</span>`);
+  row.addEventListener('click', fn); return row;
+}
+function colonyTile(v) {
+  const S = G.S, fx = G.R.fx || {}, W = WORLDS[v.body], o = St.baseOutput(v), pop = St.colonyPop(v), cap = St.colonyCap(v);
+  const tile = el('button', 'ctile' + (v.id === S.active ? ' on' : ''));
+  const out = [];
+  if (o.metal > 0) out.push(`<span><i style="background:var(--metal,#ece7dc)"></i>${perMin(o.metal * (1 + (fx.metal || 0)))}</span>`);
+  if (o.sci > 0) out.push(`<span><i style="background:#8fa8d0"></i>${perHour(o.sci * (1 + (fx.space || 0)))}</span>`);
+  if (o.he3 > 0) out.push(`<span><i style="background:#9fc7b5"></i>${perHour(o.he3)}</span>`);
+  if (o.fuel > 0) out.push(`<span><i style="background:#d8a44a"></i>${fmt(o.fuel * 60)} t/min</span>`);
+  for (const e in o.exo) out.push(`<span><i style="background:${EXO[e].color}"></i>${fmt(o.exo[e] * 3600)} ${EXO[e].name.toLowerCase()}/h</span>`);
+  // cargo yard: how full, and what is coming for it
+  let yardTxt = '';
+  if (St.yardOpen()) {
+    const y = St.yard(v), c = St.yardCap(v), fill = Math.min(1, (y.metal || 0) / Math.max(1, c.metal || 1));
+    const fr = S.freighters.find(f => f.world === v.body), rt = S.complex.routes.find(r => r.kind === 'fetch' && r.world === v.body);
+    const who = fr ? `${fr.name}: ${phText(fr, fr.world).toLowerCase()}` : rt ? `${rt.name}: ${rt.t1 ? 'on a run' : 'on the pad'}` : 'no freighter assigned';
+    yardTxt = `<div class="cyard"><span>Yard</span><div class="progress"><i style="width:${fill * 100}%"></i></div><small>${who}</small></div>`;
+  }
+  tile.innerHTML = `<div class="ch"><span class="vi outpost"></span><b>${v.name}</b><small>${BODIES[v.body].name}${W && W.where === 'orbit' ? ' orbit' : ''}</small><em>${pop ? `${Math.floor(pop)} / ${cap} people` : 'automated'}</em></div>
+    <div class="cout">${out.join('') || '<span>Nothing yet</span>'}</div>${yardTxt}`;
+  tile.addEventListener('click', () => jumpTo(v));
+  return tile;
+}
+export function openVessels() {
+  const S = G.S, box = el('div', 'fleet'), fx = G.R.fx || {};
+  const sats = S.vessels.filter(v => v.kind === 'sat');
+  const seg = el('div', 'seg');
+  const draw = () => {
+    box.innerHTML = ''; box.appendChild(seg);
+    seg.innerHTML = '';
+    for (const [k, label] of [[false, 'Overview'], [true, `All · ${S.vessels.length + S.freighters.length}`]]) {
+      const b = btn(label, 'chip' + (fleetAll === k ? ' on' : ''), () => { fleetAll = k; draw(); }); seg.appendChild(b);
+    }
+    const sec = (title, n) => box.appendChild(el('h4', 'fsec', `${title}${n != null ? ` <span>${n}</span>` : ''}`));
+    // home: the Space Center, the station, the Ark
+    sec('Terra');
+    box.appendChild(fleetRow('base', 'Space Center', `Pad ${S.pad} · Assembly ${S.hangar} · ${S.plots.filter(Boolean).length} buildings`, `+${perMin(G.R.metal || 0)}`, () => { closeModal(); setTab('base'); }));
+    for (const v of S.vessels.filter(v => v.kind === 'station' || v.kind === 'ark'))
+      box.appendChild(fleetRow(v.kind, v.name, v.kind === 'ark' ? `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections` : `${v.station.modules.length} modules · ${BODIES[v.body].name} orbit`,
+        v.kind === 'station' ? `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}` : '', () => jumpTo(v), v.id === S.active));
+    const ships = S.vessels.filter(v => v.kind === 'ship');
+    if (ships.length) {
+      sec('In flight', ships.length);
+      for (const v of ships) box.appendChild(fleetRow('ship', v.name, v.mission ? `${DESTS[v.mission.dest].short} · ${(V.GATES && V.GATES[v.mission.step]) || v.mission.step.replace(/_/g, ' ')}` : 'Rocket', '', () => jumpTo(v), v.id === S.active));
+    }
+    const cols = S.vessels.filter(v => v.kind === 'outpost');
+    if (cols.length) { sec('Colonies', cols.length); const g = el('div', 'ctiles'); for (const v of cols) g.appendChild(colonyTile(v)); box.appendChild(g); }
+    const runs = [...S.freighters.map(f => ({ f, name: f.name, sub: `${BODIES[f.world].name} · ${phText(f, f.world)}`, n: f.runs, w: f.world })),
+      ...S.complex.routes.map(r => ({ f: r, name: r.name, sub: `${r.kind === 'ark' ? 'Ark supply' : `Run to ${BODIES[r.world].name}`} · ${r.paused ? 'paused' : r.t1 ? routePhase(r).toLowerCase() : 'on the pad'}`, n: r.runs, w: r.world, cx: true }))];
+    if (runs.length) {
+      sec('Freighters and lifters', runs.length);
+      for (const x of runs) {
+        const row = fleetRow('freighter', x.name, x.sub, x.n ? `${x.n} run${x.n > 1 ? 's' : ''}` : '', () => {
+          // follow the flight on the map
+          closeModal(); setTab('flight'); followRun(x.f); });
+        if (x.f.t1) { const ph = St.runPhase(x.f); row.appendChild(el('div', 'rprog', `<i style="width:${Math.min(100, ph.e / ph.D * 100)}%"></i>`)); }
+        box.appendChild(row);
+      }
+    }
+    if (fleetAll && sats.length) {
+      sec('Satellites', sats.length);
+      for (const v of sats) box.appendChild(fleetRow('sat', v.name, `${PARTS[v.sat.part].name} · ${BODIES[v.body].name}`, PARTS[v.sat.part].comm ? `+${Math.round(COMM_BONUS * 100)}% base` : `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}`, () => jumpTo(v), v.id === S.active));
+    } else if (sats.length) box.appendChild(el('p', 'tip', `${sats.length} satellite${sats.length > 1 ? 's' : ''} hidden · tap All to see them`));
+  };
+  draw();
+  modal('Fleet', box, [{ label: 'Close', cls: 'ghost' }]);
+}
+// watching a freighter or lifter: the map follows it along its flight
+let runFollow = null;
+export function followRun(f) { runFollow = f; App.cam.focus = { type: 'run', run: f }; setCamMode('map'); App.cam.focus = { type: 'run', run: f }; }
+export function followedRun() { return runFollow; }
 // a freighter reached the station, or got home
 export function freightEvent(e, f, got, c) {
   const st = St.homeStation();
@@ -707,7 +837,9 @@ const DEST_SUB = {
   ark: () => St.arkVessel() ? `${St.arkBuilt()} of ${ARK.sections.length} sections · ${Math.round(St.arkProgress() * 100)}%` : 'Research the Exodus Initiative',
   aurelia: () => 'Cloudy inner planet', rubra: () => 'The red planet', ignis: () => 'Scorched, close to the sun', jovus: () => 'The gas giant',
 };
-const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id));
+// a cargo freighter only goes to a colony you have actually founded
+const payFits = (id, dk) => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id) && !(PAYLOADS[id].freighter && !St.worldBase(DESTS[dk].body));
+const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => payFits(id, dk));
 const hasTechOf = P => !P.tech || G.S.tech[P.tech];
 function payloadBlock(id) {
   const P = PAYLOADS[id];
@@ -764,7 +896,7 @@ export function renderLaunch(page) {
   if (teaser) dgrid.appendChild(el('div', 'pcard locked', `<b>More destinations</b><small>Unlock with research</small>`));
   // 2. what to send there
   const dest0 = S.pick.dest;
-  const opts = PAYLOAD_ORDER.filter(id => PAYLOADS[id].dests.includes(dest0) && St.payloadUnlocked(id));
+  const opts = PAYLOAD_ORDER.filter(id => payFits(id, dest0));
   if (!opts.includes(S.pick.payload) || payloadBlock(S.pick.payload)) S.pick.payload = opts.find(id => !payloadBlock(id)) || opts[0];
   page.appendChild(el('h3', '', 'What to send'));
   const grid = el('div', 'pgrid'); page.appendChild(grid);
@@ -980,8 +1112,8 @@ function arkState() {
 export { arkState };
 function blueprint(box, mode) {
   const cv = el('canvas', 'blueprint'); box.appendChild(cv);
-  requestAnimationFrame(() => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  const draw = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return false;
     cv.width = W * dpr; cv.height = H * dpr;
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     // faint drafting grid
@@ -991,7 +1123,10 @@ function blueprint(box, mode) {
     const E = ARK_EXTENT, k = Math.min((W - 24) / (E.right - E.left), (H - 16) / (E.bottom - E.top));
     g.translate(W / 2 - (E.right + E.left) / 2 * k, H / 2);
     drawArk(g, k, Object.assign(arkState(), { mode: 'blueprint', t: performance.now() / 1000 }, mode || {}));
-  });
+    return true;
+  };
+  // drawn straight away when it is already on the page, so a refresh never shows a blank frame
+  if (!draw()) requestAnimationFrame(draw);
 }
 function needRow(box, k, got, need, act) {
   const r = el('div', 'nrow', `<span style="color:${RES_COL[k] || '#ece7dc'}">${RES_NAME[k] || k}</span><div class="progress"><i style="width:${Math.min(100, got / need * 100)}%;background:${RES_COL[k] || '#ece7dc'}"></i></div><b>${fmt(got)} / ${fmt(need)}</b>`);

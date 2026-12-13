@@ -1386,36 +1386,35 @@ function mapGlyph(ctx, v, x, y, on) {
   if (on) label(ctx, v.name, x, y + 14, 'rgba(236,231,220,0.9)');
 }
 // freighters between worlds: a faint supply line and a moving glyph (runs are timed, not flown, so this is a schematic)
+// cargo runs in flight: each one's flight plan for the current leg (faint behind it, dashed orange ahead), and the
+// craft itself with its engine lit on the burns. The one you are following is drawn brighter and labelled.
 function drawFreightMap(ctx, UT) {
-  if (!sc_freight.length && !sc_routes.length) return;
-  const st = sc_vessels.find(v => v.kind === 'station' && v.body === HOME);
-  const stHome = st ? V.vAbs(st, UT) : O.bodyAbs(HOME, UT), padHome = O.bodyAbs(HOME, UT), ark = sc_vessels.find(v => v.kind === 'ark');
-  // freighters run colony ↔ station; Launch Complex lifters run Terra's surface ↔ a colony, or ↔ the Ark
-  const lines = sc_freight.map(x => ({ x, home: stHome }));
-  for (const x of sc_routes) lines.push({ x, home: padHome, far: x.kind === 'ark' ? ark : null });
-  for (const { x, home, far: farV } of lines) {
-    const [hx, hy] = w2s(home.x, home.y);
-    const r = x.r, base = farV || sc_vessels.find(v => v.kind === 'outpost' && v.body === x.world);
-    if (!base && !x.world) continue;
-    const far = base ? V.vAbs(base, UT) : O.bodyAbs(x.world, UT), [fx, fy] = w2s(far.x, far.y);
-    const L = Math.hypot(fx - hx, fy - hy); if (L < 14) continue;
-    const nx = -(fy - hy) / L, ny = (fx - hx) / L, bend = Math.min(L * 0.18, 120);
-    const cx = (hx + fx) / 2 + nx * bend, cy = (hy + fy) / 2 + ny * bend;
-    const on = r.ph === 'outbound' || r.ph === 'inbound';
-    ctx.save();
-    ctx.strokeStyle = on ? 'rgba(240,106,44,0.32)' : 'rgba(236,231,220,0.1)'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
-    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(cx, cy, hx, hy); ctx.stroke(); ctx.setLineDash([]);
-    if (on) {
-      const A0 = r.A, a = r.D / 2 - r.dock, u0 = r.ph === 'outbound' ? (r.e - A0) / Math.max(1, a - A0) : 1 - (r.e - (r.D / 2 + r.dock)) / Math.max(1, r.D - A0 - (r.D / 2 + r.dock));
-      const u = Math.max(0, Math.min(1, u0)), e = u * u * (3 - 2 * u);
-      const px = (1 - e) * (1 - e) * fx + 2 * (1 - e) * e * cx + e * e * hx, py = (1 - e) * (1 - e) * fy + 2 * (1 - e) * e * cy + e * e * hy;
-      ctx.translate(px, py); ctx.fillStyle = '#ece7dc'; ctx.strokeStyle = '#ece7dc';
-      ctx.fillRect(-2.5, -2, 5, 4); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-2.5, 0.6, 5, 1.2);
-      ctx.restore();
-      if (u > 0.12 && u < 0.88 && x.name) label(ctx, x.name.replace('Freighter ', ''), px, py + 11, 'rgba(236,231,220,0.6)');
-      continue;
+  for (const R0 of sc_runs) {
+    const st = R0.st; if (!st) continue;
+    const [px, py] = w2s(st.pos.x, st.pos.y);
+    if (st.path) {
+      const pts = st.path.map(p => w2s(p.x, p.y));
+      // the screen size of the whole leg: skip drawing when it is a speck or far off-screen
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const vis = x1 > -50 && x0 < T.W + 50 && y1 > -50 && y0 < T.H + 50 && (x1 - x0 + y1 - y0) > 6;
+      if (vis) {
+        // split at the craft: what it has flown, and what is still ahead
+        let k = 0, bd = 1e18; for (let i = 0; i < pts.length; i++) { const d = (pts[i][0] - px) ** 2 + (pts[i][1] - py) ** 2; if (d < bd) { bd = d; k = i; } }
+        ctx.save(); ctx.lineWidth = R0.follow ? 1.4 : 1;
+        ctx.strokeStyle = R0.follow ? 'rgba(236,231,220,0.35)' : 'rgba(236,231,220,0.12)';
+        ctx.beginPath(); pts.slice(0, k + 1).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        ctx.strokeStyle = R0.follow ? 'rgba(240,106,44,0.85)' : 'rgba(240,106,44,0.32)'; ctx.setLineDash([4, 5]);
+        ctx.beginPath(); ctx.moveTo(px, py); pts.slice(k + 1).forEach(([x, y]) => ctx.lineTo(x, y)); ctx.stroke();
+        ctx.restore();
+      }
     }
-    ctx.restore();
+    if (px < -40 || px > T.W + 40 || py < -40 || py > T.H + 40) continue;
+    const [hx, hy] = w2s(st.pos.x + Math.cos(st.head || 0), st.pos.y + Math.sin(st.head || 0));
+    const ang = Math.atan2(hy - py, hx - px) + Math.PI / 2;
+    // engines point backwards along the path on a prograde burn, forwards on a braking burn
+    icon(ctx, px, py, st.burn < 0 ? ang + Math.PI : ang, R0.follow ? '#ece7dc' : 'rgba(236,231,220,0.8)', !!st.burn);
+    if (R0.follow) { label(ctx, `${R0.name} · ${st.label}`, px, py + 16, '#f06a2c'); }
+    else if (st.path) label(ctx, R0.name.replace('Freighter ', ''), px, py + 13, 'rgba(236,231,220,0.55)');
   }
 }
 function drawGlyphCounts(ctx) {
@@ -1520,7 +1519,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   drawClouds(ctx, UT, sky, false);
   if (sc.closeSpace && !mapMode) { ctx.globalAlpha = sc.closeSpace.fade ?? 1; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
-  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_routes = sc.routes || [];
+  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
@@ -1552,6 +1551,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
   drawSmoke(ctx, UT, active, mapMode, sky, true);
   drawSparks(ctx, UT, active, mapMode);
   drawClouds(ctx, UT, sky, true);
+  // the same weather as the space center while a rocket is low over Terra (on the pad, and the first few km)
+  if (!mapMode && active && active.body === HOME && active.kind === 'ship') {
+    const alt = V.altitude(active, UT), wx = baseWx = weatherNow();
+    if (alt < 6000 && wx.rain > 0.01) { const f = 1 - alt / 6000, t = performance.now() / 1000; ctx.save(); ctx.globalAlpha = f; baseRain(ctx, W, H, H + 40, t, wx, siteSun(UT)); ctx.restore(); }
+  }
   drawPings(ctx, UT, vessels);
   return hits;
 }
@@ -1582,7 +1586,7 @@ function drawWrecks(ctx, UT, wrecks, sky) {
   }
 }
 
-let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_routes = [];
+let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_runs = [];
 // ---------------------------------------------------------------- effects
 // pings: soft rings when a new asset comes online
 const pings = [];
@@ -1921,6 +1925,70 @@ function baseBackdrop(W, gy, dpr, sun, H) {
   if (sa > 0.02) for (let i = 0; i < 90; i++) { const y = r() * gy * 0.7; g.fillStyle = `rgba(255,255,255,${sa * (0.08 + r() * 0.4) * (1 - y / (gy * 0.7))})`; g.fillRect(r() * W, y, r() < 0.9 ? 1 : 1.5, r() < 0.9 ? 1 : 1.5); }
   return baseBg;
 }
+// ---------------------------------------------------------------- weather over the Terra space center
+// Slow, deterministic weather from the wall clock (the same for everyone on the same minute, and continuous across
+// visits): clear spells, building cloud, and now and then a passing shower. The wind drives clouds, rain and smoke.
+export function weatherNow(tSec = Date.now() / 1000) {
+  if (globalThis.__wx) return globalThis.__wx;          // a test can fix the weather
+  const n = Math.sin(tSec / 419) + Math.sin(tSec / 173 + 1.3) * 0.55 + Math.sin(tSec / 61 + 4.1) * 0.2;
+  const cloud = Math.max(0, Math.min(1, 0.42 + n * 0.42));
+  const rain = Math.max(0, Math.min(1, (cloud - 0.8) / 0.14));
+  const wind = 5 + 7 * (0.5 + 0.5 * Math.sin(tSec / 251 + 2)) + rain * 6;     // px/s at base scale, always to the right
+  return { cloud, rain, wind };
+}
+let wxCache = null;
+function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
+  const n = front ? Math.round(wx.cloud * 4) : Math.round(2 + wx.cloud * 8);
+  // the light on them: white by day, rose at dusk, grey-blue at night, greyer as the sky closes in
+  const q = v => Math.round(v / 12) * 12;
+  const dayL = mixC(mixC([70, 80, 100], [255, 252, 246], sun.day), [255, 176, 140], sun.dusk * 0.7);
+  const L = mixC(dayL, mixC([60, 66, 78], [176, 182, 192], sun.day), wx.cloud * 0.6).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
+  for (let i = 0; i < n; i++) {
+    const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.6 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
+    const w = (front ? 260 : 150 + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6), h = w * 0.58;
+    const span = W + w * 2 + 400, x = ((hash(sd + 2) * span + time * sp - scroll * (front ? 0.08 : 0.03)) % span + span) % span - w;
+    const y = (front ? gy * 0.02 : gy * (0.04 + hash(sd + 3) * 0.32)) - h * 0.55;
+    ctx.globalAlpha = (front ? 0.55 : 0.85) * Math.min(1, 0.35 + wx.cloud);
+    ctx.drawImage(cloudSprite(sd % 7, L.join(','), S.join(',')), x, y, w, h);
+  }
+  ctx.globalAlpha = 1;
+}
+// a flock of birds crossing now and then (not in the rain or at night)
+function baseBirds(ctx, W, gy, time, sun, wx) {
+  if (sun.day < 0.35 || wx.rain > 0.2) return;
+  const P = 70, k = Math.floor(time / P), f = (time % P) / 22;           // a flock every ~70 s, crossing in ~22 s
+  if (f > 1 || hash(k * 5 + 1) < 0.35) return;
+  const dir = hash(k * 5 + 2) < 0.5 ? 1 : -1, n = 3 + Math.floor(hash(k * 5 + 3) * 6), y0 = gy * (0.2 + hash(k * 5 + 4) * 0.25);
+  const col = sun.day > 0.6 ? 'rgba(30,34,40,0.75)' : 'rgba(20,22,28,0.7)';
+  ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    // a loose V that breathes as they fly
+    const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
+    const bx = (dir > 0 ? -40 + f * (W + 80) : W + 40 - f * (W + 80)) - dir * row * 13 + Math.sin(time * 0.7 + i) * 2;
+    const by = y0 + row * 6 * side + Math.sin(time * 1.1 + i * 1.7) * 2;
+    const flap = Math.sin(time * 9 + i * 1.3), s2 = 3.4;
+    ctx.beginPath(); ctx.moveTo(bx - s2, by - flap * 1.6); ctx.quadraticCurveTo(bx - s2 * 0.4, by - 1.2 - flap * 0.6, bx, by); ctx.quadraticCurveTo(bx + s2 * 0.4, by - 1.2 - flap * 0.6, bx + s2, by - flap * 1.6); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
+// rain: slanted streaks in two depths, splashes on the ground, and a grey veil
+function baseRain(ctx, W, H, gy, time, wx, sun) {
+  if (wx.rain <= 0.01) return;
+  const r = wx.rain, slant = 0.18 + wx.wind * 0.012;
+  ctx.fillStyle = `rgba(${sun.day > 0.5 ? '120,128,140' : '30,34,42'},${0.18 * r})`; ctx.fillRect(0, 0, W, H);
+  for (const [n, len, sp, a, wdt] of [[90, 9, 420, 0.22, 0.8], [60, 16, 620, 0.35, 1.1]]) {
+    ctx.strokeStyle = `rgba(200,210,224,${a * r})`; ctx.lineWidth = wdt; ctx.beginPath();
+    for (let i = 0; i < n * r; i++) {
+      const sx = hash(i * 7 + len), ph = (time * sp / H + hash(i * 3 + len)) % 1;
+      const y = ph * (gy + 30) - 20, x = ((sx * (W + 80) + y * slant + time * wx.wind) % (W + 80)) - 40;
+      ctx.moveTo(x, y); ctx.lineTo(x + len * slant, y + len);
+    }
+    ctx.stroke();
+  }
+  // splashes along the ground
+  ctx.fillStyle = `rgba(210,220,232,${0.35 * r})`;
+  for (let i = 0; i < 40 * r; i++) { const ph = (time * 3 + hash(i * 11)) % 1; if (ph > 0.25) continue; const x = hash(i * 13 + Math.floor(time * 3 + hash(i * 11))) * W; ctx.fillRect(x - ph * 6, gy + 2 + hash(i) * (H - gy) * 0.6, 1 + ph * 12, 0.8); }
+}
 export function drawBase(ctx, W, H, o) {
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
   baseScrap = o.scrap || 0; baseCx = o.complex || null;
@@ -1929,7 +1997,10 @@ export function drawBase(ctx, W, H, o) {
   const gy = Math.round(H * 0.74);
   const sun = o.sun || { day: 0, dusk: 1 };
   baseDay = sun.day;
+  const wx = baseWx = o.weather || weatherNow();
   ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
+  // an overcast sky greys over
+  if (wx.cloud > 0.45) { ctx.fillStyle = `rgba(${sun.day > 0.5 ? '138,146,158' : '22,26,34'},${(wx.cloud - 0.45) * 0.9})`; ctx.fillRect(0, 0, W, gy); }
   // the sun and Selene where they really are in the sky over the site (the same places the flight view shows them)
   if (sun.elev > -0.12 && sun.h != null) {
     const px = W * (0.5 + 0.45 * sun.h), py = gy - Math.max(-0.1, sun.elev) * gy * 0.9;
@@ -1954,6 +2025,7 @@ export function drawBase(ctx, W, H, o) {
     ctx.lineTo(W, gy); ctx.closePath(); ctx.fill();
     if (snow) { ctx.strokeStyle = 'rgba(220,200,190,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
   };
+  baseClouds(ctx, W, gy, time, sun, wx, scroll, false);
   // your satellites drift across the sky
   const nS = Math.min(14, o.sats || 0);
   for (let i = 0; i < nS; i++) {
@@ -2093,6 +2165,9 @@ export function drawBase(ctx, W, H, o) {
     ctx.fillStyle = hg; ctx.beginPath(); ctx.moveTo(7, -4); ctx.lineTo(30, -7); ctx.lineTo(30, 0); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
+  baseBirds(ctx, W, gy, time, sun, wx);
+  baseClouds(ctx, W, gy, time, sun, wx, scroll, true);
+  baseRain(ctx, W, H, gy, time, wx, sun);
   // overview rail: where everything is, and where you are looking
   const rx0 = 16, rx1 = W - 16, ry = 14, total = span1 + scroll - (span0 + scroll) || 1;
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(rx0, ry, rx1 - rx0, 1);
@@ -2108,7 +2183,7 @@ export function drawBase(ctx, W, H, o) {
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(Math.max(rx0 - 2, v0), ry - 5, Math.min(vw, rx1 - rx0), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
-let baseScrap = 0, baseDay = 0, baseCx = null;
+let baseScrap = 0, baseDay = 0, baseCx = null, baseWx = { cloud: 0, rain: 0, wind: 8 };
 // the town that grows up around the space center: more buildings, taller blocks and more lights as the program grows
 function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600);
@@ -2204,12 +2279,24 @@ function flare(ctx, x, y, t, s) {
   tongue(w * 0.7, h * 0.72, 'rgba(255,170,70,0.75)');
   tongue(w * 0.38, h * 0.42, 'rgba(255,240,200,0.95)');
   ctx.restore();
-  // heat haze / smoke above
-  for (let i = 0; i < 3; i++) {
-    const ph = ((t * 0.35 + i / 3) % 1);
-    ctx.fillStyle = `rgba(120,120,130,${0.12 * (1 - ph)})`;
-    ctx.beginPath(); ctx.arc(x + lean + ph * 10, y - h - 4 - ph * 26, 3 + ph * 7, 0, O.TAU); ctx.fill();
+  // a thin grey trail of smoke off the top, bent over by the wind
+  billow(ctx, x + lean, y - h - 2, t, { n: 7, rise: 46, grow: 14, r0: 2.5, life: 0.4, alpha: 0.32, dark: true, seed: 3 });
+}
+// rising smoke or steam: soft sprite puffs that rise, swell, bend downwind and fade
+function billow(ctx, x, y, t, o) {
+  if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
+  const spr = o.dark ? puffD : puffW, wind = baseWx.wind * (1 + baseWx.rain * 0.3);
+  const N = o.n * 2;
+  for (let i = 0; i < N; i++) {
+    const h1 = hash(o.seed * 31 + i * 7), h2 = hash(o.seed * 17 + i * 13), h3 = hash(o.seed + i * 3);
+    const ph = (t * o.life + i / N + h1 * 0.04) % 1;
+    // each puff wanders a little on its own and swells at its own rate, so the column reads as one rolling mass
+    const up = o.rise * Math.pow(ph, 0.75), drift = ph * ph * wind * 6 + (h2 - 0.5) * (o.r0 + o.grow * ph) * 0.9 + Math.sin(t * 0.6 + i * 1.7) * 3 * ph;
+    const r = (o.r0 + o.grow * ph) * (0.7 + h3 * 0.6), a = o.alpha * 0.6 * Math.sin(Math.min(1, ph * 5) * Math.PI / 2) * Math.pow(1 - ph, 1.4) * (1 - baseWx.rain * 0.4);
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x + drift, y - up); ctx.rotate(h1 * 6.28 + t * 0.1 * (h2 - 0.5));
+    ctx.drawImage(spr, -r, -r * 0.8, r * 2, r * 1.6); ctx.restore();
   }
+  ctx.globalAlpha = 1;
 }
 // small rooftop plant: HVAC boxes and a vent, so blocks read as real buildings
 function roofKit(ctx, x, y, w, seed) {
@@ -2359,7 +2446,8 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
         // hyperbolic cooling tower with a slow plume
         const cx = -40, ch = 70, g = ctx.createLinearGradient(cx - 18, 0, cx + 18, 0); g.addColorStop(0, '#3a414b'); g.addColorStop(0.3, '#8f97a2'); g.addColorStop(1, '#262c35');
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 20, 0); ctx.quadraticCurveTo(cx - 8, -ch * 0.6, cx - 13, -ch); ctx.lineTo(cx + 13, -ch); ctx.quadraticCurveTo(cx + 8, -ch * 0.6, cx + 20, 0); ctx.closePath(); ctx.fill();
-        for (let q = 0; q < 3; q++) { const ph = ((t * 0.06 + q / 3) % 1); ctx.fillStyle = `rgba(226,230,236,${0.28 * (1 - ph)})`; ctx.beginPath(); ctx.ellipse(cx + ph * 10, -ch - 6 - ph * 40, 10 + ph * 16, 6 + ph * 10, 0, 0, O.TAU); ctx.fill(); }
+        // a thick column of white steam, rolling up and leaning off downwind
+        billow(ctx, cx, -ch + 2, t, { n: 12, rise: 70, grow: 30, r0: 12, life: 0.07, alpha: 0.55, dark: false, seed: 11 });
       }
       const n = Math.min(3, 1 + Math.floor(lv / 3));
       for (let i = 0; i < n; i++) {

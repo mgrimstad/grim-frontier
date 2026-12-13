@@ -666,11 +666,11 @@ export function drawArk(ctx, k, st) {
       draw[id](ctx, k, t, st);
       // the moment a section is finished: a sweep of light along it, fading out
       if (i === st.built - 1 && st.flash < 1 && st.mode !== 'blueprint') {
-        const f = st.flash, sx = x0 + (x1 - x0) * Math.min(1, f * 1.6);
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createLinearGradient(P(sx - 60), 0, P(sx + 10), 0);
-        g.addColorStop(0, 'rgba(240,106,44,0)'); g.addColorStop(0.85, `rgba(255,170,110,${0.55 * (1 - f)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g; ctx.fillRect(P(sx - 60), P(-120), P(70), P(240)); ctx.restore();
+        // a band of light sweeps along the new section: the section drawn again, added on top, inside a moving window
+        const f = st.flash, sx = x0 + (x1 - x0 + 80) * Math.min(1, f * 1.4) - 40;
+        ctx.save(); ctx.beginPath(); ctx.rect(P(sx - 40), P(-140), P(50), P(280)); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.75 * (1 - f);
+        draw[id](ctx, k, t, st); ctx.restore();
       }
       return;
     }
@@ -710,78 +710,141 @@ function frame(ctx, k) {
   ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(-14), P(-8), P(28), Math.max(0.6, P(0.8)));
   for (const sd of [-1, 1]) { ctx.fillStyle = '#26324a'; ctx.fillRect(P(-6), sd < 0 ? P(-44) : P(10), P(12), P(34)); }
 }
-function keel(ctx, k) {
-  const P = v => v * k;
-  truss(ctx, k, -320, 300, 0, 14, GRAPH);
-  // a pressurised spine tunnel inside the truss, with the program stripe at intervals
-  ctx.fillStyle = rgba(mixC(BONE, [0, 0, 0], 0.18)); ctx.fillRect(P(-320), P(-3), P(620), P(6));
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = -300; x < 300; x += 40) ctx.fillRect(P(x), P(-3), Math.max(0.5, P(0.6)), P(6));
-  ctx.fillStyle = '#f06a2c'; for (let x = -280; x < 300; x += 160) ctx.fillRect(P(x), P(-3), P(6), Math.max(0.5, P(0.6)));
+// ---- the Ark's sections. Detail is sized for the scale it is seen at (the whole 780 m ship across a phone):
+// nothing smaller than a few metres, and the big shapes carry the read.
+const LIT = 'rgba(242,194,122,0.9)';
+const P_ = k => v => v * k;
+function seams(ctx, k, x0, x1, y0, y1, step, a = 0.16) {
+  const P = P_(k); ctx.fillStyle = `rgba(0,0,0,${a})`;
+  for (let x = x0 + step; x < x1; x += step) ctx.fillRect(P(x), P(y0), Math.max(0.5, P(0.6)), P(y1 - y0));
 }
-function drive(ctx, k, t) {
-  const P = v => v * k;
-  // radiator wings: long pale panels above and below the keel
-  for (const sd of [-1, 1]) for (let j = 0; j < 3; j++) {
-    const x = -290 + j * 30, y0 = sd < 0 ? -112 : 14;
-    const g = ctx.createLinearGradient(0, P(y0), 0, P(y0 + 98)); g.addColorStop(0, '#d8dadc'); g.addColorStop(1, '#a9adb2');
-    ctx.fillStyle = g; ctx.fillRect(P(x), P(y0), P(26), P(98));
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 6; y < 98; y += 8) ctx.fillRect(P(x), P(y0 + y), P(26), Math.max(0.4, P(0.5)));
+function keel(ctx, k, t) {
+  const P = P_(k);
+  // two long girders braced to each other, with the pressurised spine tunnel running between them
+  truss(ctx, k, -320, 300, -11, 6, GRAPH); truss(ctx, k, -320, 300, 11, 6, GRAPH);
+  ctx.strokeStyle = rgba(mixC(GRAPH, [255, 255, 255], 0.15)); ctx.lineWidth = Math.max(0.5, P(1)); ctx.beginPath();
+  for (let x = -320; x < 300; x += 24) { ctx.moveTo(P(x), P(-8)); ctx.lineTo(P(x + 12), P(8)); ctx.moveTo(P(x + 12), P(8)); ctx.lineTo(P(x + 24), P(-8)); }
+  ctx.stroke();
+  hcyl(ctx, P(-320), P(-5), P(620), P(10), BONE, 0.3);
+  seams(ctx, k, -320, 300, -5, 5, 20);
+  // utility pods and conduits along the spine, alternating sides
+  for (let i = 0; i < 12; i++) {
+    const x = -300 + i * 52, sd = i % 2 ? 1 : -1;
+    if (x > -200 && x < -150) continue;
+    hcyl(ctx, P(x), P(sd < 0 ? -19 : 11), P(26), P(8), mixC(BONE, [0, 0, 0], 0.12));
+    ctx.fillStyle = '#2a2d32'; ctx.fillRect(P(x + 3), P(sd < 0 ? -15 : 14), P(20), Math.max(0.6, P(1)));
   }
-  // shadow shield (iridium) and the reactor spheres behind it
-  ctx.fillStyle = '#5a5866'; ctx.beginPath(); ctx.ellipse(P(-312), 0, P(6), P(40), 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(185,178,204,0.6)'; ctx.fillRect(P(-316), P(-1.5), P(8), P(3));
-  sphere(ctx, P(-345), P(-18), P(17), [150, 146, 140]); sphere(ctx, P(-345), P(18), P(17), [150, 146, 140]);
-  ctx.fillStyle = '#9fc7b5'; ctx.fillRect(P(-362), P(-1), P(34), Math.max(0.6, P(2)));
-  // magnetic nozzle coils and the bell
-  for (let j = 0; j < 3; j++) { ctx.strokeStyle = '#6d7178'; ctx.lineWidth = Math.max(0.6, P(2)); ctx.beginPath(); ctx.ellipse(P(-372 - j * 18), 0, P(4), P(24 + j * 8), 0, 0, TAU); ctx.stroke(); }
-  const g = ctx.createLinearGradient(0, P(-46), 0, P(46)); g.addColorStop(0, '#2a2c30'); g.addColorStop(0.3, '#8a8e94'); g.addColorStop(0.5, '#c2c6cb'); g.addColorStop(1, '#1d1f22');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(-365), P(-14)); ctx.bezierCurveTo(P(-400), P(-20), P(-420), P(-34), P(-440), P(-46)); ctx.lineTo(P(-440), P(46)); ctx.bezierCurveTo(P(-420), P(34), P(-400), P(20), P(-365), P(14)); ctx.closePath(); ctx.fill();
+  // the programme's stripe, and the docking collar amidships with its lights
+  ctx.fillStyle = '#f06a2c'; for (let x = -290; x < 300; x += 120) ctx.fillRect(P(x), P(-5), P(4), P(10));
+  ctx.fillStyle = '#3c4048'; ctx.fillRect(P(-6), P(-12), P(12), P(24));
+  ctx.fillStyle = '#d8dadf'; ctx.fillRect(P(-4), P(-14), P(8), P(3)); ctx.fillRect(P(-4), P(11), P(8), P(3));
+  const blink = 0.5 + 0.5 * Math.sin(t * 3);
+  ctx.fillStyle = `rgba(255,210,150,${0.5 + 0.5 * blink})`; ctx.fillRect(P(-1), P(14), Math.max(1, P(2)), Math.max(1, P(2)));
+}
+function drive(ctx, k, t, st) {
+  const P = P_(k), hot = st && st.burn > 0 ? st.burn : 0;
+  // radiator wings: four long fins each side, splayed slightly, glowing dull red when the reactor runs hot
+  for (const sd of [-1, 1]) for (let j = 0; j < 4; j++) {
+    const x = -296 + j * 24, y0 = sd < 0 ? -128 : 16, h = 112, sp = j * 3;
+    const g = ctx.createLinearGradient(0, P(y0), 0, P(y0 + h));
+    const c0 = sd < 0 ? ['#eceef0', '#b2b6bc'] : ['#c9ccd1', '#8d9197'];
+    g.addColorStop(0, c0[0]); g.addColorStop(1, c0[1]);
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(P(x), P(sd < 0 ? y0 + h : y0)); ctx.lineTo(P(x - sp), P(sd < 0 ? y0 : y0 + h)); ctx.lineTo(P(x + 20 - sp), P(sd < 0 ? y0 : y0 + h)); ctx.lineTo(P(x + 20), P(sd < 0 ? y0 + h : y0)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; for (let y = 8; y < h; y += 9) ctx.fillRect(P(x - sp * y / h), P(y0 + (sd < 0 ? h - y : y)), P(20), Math.max(0.4, P(0.6)));
+    if (hot > 0) { ctx.fillStyle = `rgba(255,90,40,${0.25 * hot})`; ctx.fill(); }
+  }
+  // the reactor: twin containment spheres behind an iridium shadow shield, with the coolant loop between
+  ctx.fillStyle = '#4c4a56'; ctx.beginPath(); ctx.ellipse(P(-312), 0, P(7), P(44), 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(185,178,204,0.7)'; ctx.fillRect(P(-317), P(-40), P(2), P(80));
+  for (const y of [-20, 20]) sphere(ctx, P(-346), P(y), P(18), [168, 164, 158]);
+  ctx.strokeStyle = '#6f747c'; ctx.lineWidth = Math.max(0.6, P(2.5)); ctx.beginPath(); ctx.ellipse(P(-346), 0, P(24), P(36), 0, -1.2, 1.2); ctx.stroke();
+  // magnetic nozzle: superconducting coils, idling with a faint blue glow, around the throat
+  const idle = 0.35 + 0.25 * Math.sin(t * 1.7);
+  for (let j = 0; j < 4; j++) {
+    const x = -370 - j * 16, ry = 22 + j * 8;
+    ctx.strokeStyle = '#5d6168'; ctx.lineWidth = Math.max(0.8, P(3)); ctx.beginPath(); ctx.ellipse(P(x), 0, P(4), P(ry), 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `rgba(140,190,255,${(idle + hot) * 0.5})`; ctx.lineWidth = Math.max(0.5, P(1)); ctx.beginPath(); ctx.ellipse(P(x), 0, P(4), P(ry), 0, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+  }
+  const g = ctx.createLinearGradient(0, P(-50), 0, P(50)); g.addColorStop(0, '#2a2c30'); g.addColorStop(0.28, '#9a9ea4'); g.addColorStop(0.45, '#d4d8dc'); g.addColorStop(1, '#17191c');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(-364), P(-14)); ctx.bezierCurveTo(P(-400), P(-20), P(-420), P(-36), P(-440), P(-50)); ctx.lineTo(P(-440), P(50)); ctx.bezierCurveTo(P(-420), P(36), P(-400), P(20), P(-364), P(14)); ctx.closePath(); ctx.fill();
+  // the inside of the bell, glowing when lit
+  const gi = ctx.createRadialGradient(P(-440), 0, 0, P(-440), 0, P(48));
+  gi.addColorStop(0, `rgba(200,225,255,${0.25 + hot * 0.7})`); gi.addColorStop(1, 'rgba(120,160,255,0)');
+  ctx.fillStyle = gi; ctx.beginPath(); ctx.ellipse(P(-440), 0, P(6), P(48), 0, 0, TAU); ctx.fill();
 }
 function tanks(ctx, k) {
-  const P = v => v * k;
+  const P = P_(k);
+  // ring frames carrying two rows of spheres; the metallic-hydrogen band marks what is inside
+  for (let j = 0; j < 5; j++) { const x = -175 + j * 32; ctx.fillStyle = '#41454c'; ctx.fillRect(P(x - 1.5), P(-44), P(3), P(88)); }
+  ctx.fillStyle = '#4a4e55'; ctx.fillRect(P(-192), P(-44), P(150), P(2.5)); ctx.fillRect(P(-192), P(41.5), P(150), P(2.5));
   for (let j = 0; j < 5; j++) for (const sd of [-1, 1]) {
-    const x = -175 + j * 32, y = sd * 26;
-    ctx.fillStyle = '#4a4d52'; ctx.fillRect(P(x - 1), sd < 0 ? P(y) : P(7), P(2), Math.abs(P(y - sd * 7)));
-    sphere(ctx, P(x), P(y), P(15), BONE);
-    ctx.fillStyle = 'rgba(188,214,226,0.9)'; ctx.fillRect(P(x - 15), P(y - 1), P(30), Math.max(0.6, P(2)));
+    const x = -175 + j * 32, y = sd * 25;
+    sphere(ctx, P(x), P(y), P(15.5), BONE);
+    ctx.fillStyle = 'rgba(188,214,226,0.95)'; ctx.fillRect(P(x - 15.5), P(y - 1.5), P(31), Math.max(0.8, P(3)));
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(P(x - 0.5), P(y - 15), Math.max(0.4, P(1)), P(30));
   }
+  // feed lines into the spine
+  ctx.strokeStyle = '#6a6e75'; ctx.lineWidth = Math.max(0.5, P(1.6)); ctx.beginPath();
+  for (let j = 0; j < 5; j++) { const x = -175 + j * 32; ctx.moveTo(P(x), P(-10)); ctx.lineTo(P(x), P(-5)); ctx.moveTo(P(x), P(10)); ctx.lineTo(P(x), P(5)); }
+  ctx.stroke();
 }
 function rings(ctx, k, t, st) {
-  const P = v => v * k, night = st.mode === 'blueprint' ? 0 : 1;
+  const P = P_(k);
   for (const [cx, dir] of [[20, 1], [80, -1]]) {
-    // spokes to the hub
-    ctx.strokeStyle = '#7d828a'; ctx.lineWidth = Math.max(0.5, P(1.2));
-    ctx.beginPath(); for (const a of [-1, 1]) { ctx.moveTo(P(cx), 0); ctx.lineTo(P(cx), P(a * 104)); } ctx.stroke();
-    // the ring seen nearly edge-on: a tall ellipse with a lit front and shaded back
-    ctx.lineWidth = Math.max(1.2, P(9));
-    ctx.strokeStyle = '#6e6a60'; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(14), P(108), 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke();
-    ctx.strokeStyle = '#d6d0c2'; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(14), P(108), 0, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-    // windows sliding round with the spin
-    for (let w = 0; w < 14; w++) {
-      const a = ((w / 14) * TAU + t * 0.25 * dir) % TAU, y = Math.sin(a) * 108, x = cx + Math.cos(a) * 14;
-      if (Math.cos(a) < 0) continue;
-      ctx.fillStyle = 'rgba(242,194,122,0.9)'; ctx.fillRect(P(x) - Math.max(0.5, P(1)), P(y) - Math.max(0.5, P(1.5)), Math.max(1, P(2)), Math.max(1, P(3)));
+    const RY = 108, RX = 15, sp = t * 0.25 * dir;
+    // spokes, turning with the ring (seen edge-on they swing between the hub and the rim)
+    ctx.strokeStyle = '#7d828a'; ctx.lineWidth = Math.max(0.6, P(2.2));
+    ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = sp + i * Math.PI / 2; ctx.moveTo(P(cx), 0); ctx.lineTo(P(cx + Math.cos(a) * RX), P(Math.sin(a) * RY)); } ctx.stroke();
+    // the far half of the rim, in shadow, then the near half lit
+    ctx.lineWidth = Math.max(1.4, P(11));
+    ctx.strokeStyle = '#5f5b52'; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(RX), P(RY), 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke();
+    const g = ctx.createLinearGradient(0, P(-RY), 0, P(RY)); g.addColorStop(0, '#f0ebde'); g.addColorStop(0.5, '#cfc8b8'); g.addColorStop(1, '#8a8478');
+    ctx.strokeStyle = g; ctx.beginPath(); ctx.ellipse(P(cx), 0, P(RX), P(RY), 0, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    // rim segments and lit windows sliding round with the spin
+    for (let w = 0; w < 24; w++) {
+      const a = (w / 24) * TAU + sp, c = Math.cos(a); if (c < 0.05) continue;
+      const y = Math.sin(a) * RY, x = cx + c * RX;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(P(x) - Math.max(1, P(5)), P(y), Math.max(2, P(10)), Math.max(0.5, P(0.7)));
+      if (w % 2) { ctx.fillStyle = LIT; ctx.fillRect(P(x) - Math.max(0.6, P(1.2)), P(y) - Math.max(0.6, P(2)), Math.max(1.2, P(2.4)), Math.max(1.2, P(4))); }
     }
-    hcyl(ctx, P(cx - 8), P(-7), P(16), P(14), BONE);
+    // hub with its bearing ring
+    hcyl(ctx, P(cx - 10), P(-9), P(20), P(18), BONE, 0.3);
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(cx - 10), P(-1), P(20), Math.max(0.6, P(1.2)));
   }
-  void night;
 }
 function bridge(ctx, k, t) {
-  const P = v => v * k;
-  hcyl(ctx, P(160), P(-16), P(130), P(32), BONE);
-  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(160), P(-16 + 6), P(130), Math.max(0.6, P(1.2)));
-  ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let x = 172; x < 284; x += 9) ctx.fillRect(P(x), P(-4), Math.max(0.8, P(3)), Math.max(0.8, P(2)));
-  // the long-range dish on its mast
-  ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = Math.max(0.5, P(1.5)); ctx.beginPath(); ctx.moveTo(P(220), P(-16)); ctx.lineTo(P(214), P(-66)); ctx.stroke();
-  ctx.save(); ctx.translate(P(214), P(-70)); ctx.rotate(-0.5 + Math.sin(t * 0.1) * 0.05);
-  ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(0, 0, P(26), P(8), 0, Math.PI, 0); ctx.fill(); ctx.restore();
+  const P = P_(k);
+  // the command hull: a long panelled cylinder with a band of lit windows and the ship's name
+  hcyl(ctx, P(160), P(-18), P(134), P(36), BONE, 0.3);
+  seams(ctx, k, 160, 294, -18, 18, 16, 0.12);
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(160), P(-11), P(134), Math.max(0.7, P(1.4)));
+  ctx.fillStyle = LIT; for (let x = 170; x < 286; x += 7) ctx.fillRect(P(x), P(-5), Math.max(0.8, P(3)), Math.max(0.8, P(2.2)));
+  if (P(9) >= 6) {
+    ctx.save(); ctx.fillStyle = 'rgba(30,32,36,0.85)'; ctx.font = `600 ${P(9)}px 'GF Display', sans-serif`; ctx.textBaseline = 'middle';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${P(3)}px`; ctx.fillText('EXODUS', P(176), P(8)); ctx.restore();
+  }
+  // the long-range dish and a whip antenna array on the dorsal mast
+  ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = Math.max(0.5, P(2)); ctx.beginPath(); ctx.moveTo(P(222), P(-18)); ctx.lineTo(P(214), P(-70));
+  for (const x of [244, 252, 260]) { ctx.moveTo(P(x), P(-18)); ctx.lineTo(P(x), P(-40 - (x - 244))); }
+  ctx.stroke();
+  ctx.save(); ctx.translate(P(214), P(-74)); ctx.rotate(-0.5 + Math.sin(t * 0.1) * 0.05);
+  const dg = ctx.createLinearGradient(-P(30), 0, P(30), 0); dg.addColorStop(0, '#f2f3f4'); dg.addColorStop(1, '#a7abb1');
+  ctx.fillStyle = dg; ctx.beginPath(); ctx.ellipse(0, 0, P(30), P(9), 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#5d6168'; ctx.fillRect(-Math.max(0.5, P(1)), -P(14), Math.max(1, P(2)), P(14)); ctx.restore();
+  // a ventral shuttle bay
+  ctx.fillStyle = '#2a2d32'; ctx.fillRect(P(200), P(14), P(40), P(5));
 }
 function shield(ctx, k) {
-  const P = v => v * k;
-  const g = ctx.createLinearGradient(P(298), 0, P(340), 0); g.addColorStop(0, '#9a9890'); g.addColorStop(0.4, '#e6e3da'); g.addColorStop(1, '#b6b3aa');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(298), P(-78)); ctx.quadraticCurveTo(P(352), 0, P(298), P(78)); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(220,188,164,0.55)'; ctx.beginPath(); ctx.moveTo(P(300), P(-60)); ctx.quadraticCurveTo(P(340), 0, P(300), P(60)); ctx.lineTo(P(304), P(60)); ctx.quadraticCurveTo(P(334), 0, P(304), P(-60)); ctx.fill();
-  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(318), P(-50), Math.max(0.6, P(1.2)), P(100));
+  const P = P_(k);
+  const g = ctx.createLinearGradient(P(296), 0, P(344), 0); g.addColorStop(0, '#8f8d86'); g.addColorStop(0.45, '#ebe8df'); g.addColorStop(1, '#a9a69d');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(P(296), P(-82)); ctx.quadraticCurveTo(P(356), 0, P(296), P(82)); ctx.closePath(); ctx.fill();
+  // ablative tiles: aerogel blocks laid in courses over the dome
+  ctx.strokeStyle = 'rgba(0,0,0,0.14)'; ctx.lineWidth = Math.max(0.4, P(0.6)); ctx.beginPath();
+  for (let y = -72; y <= 72; y += 12) { const xe = 296 + 30 * (1 - (y / 82) ** 2); ctx.moveTo(P(298), P(y)); ctx.lineTo(P(xe), P(y)); }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(220,188,164,0.6)'; ctx.beginPath(); ctx.moveTo(P(300), P(-64)); ctx.quadraticCurveTo(P(342), 0, P(300), P(64)); ctx.lineTo(P(305), P(64)); ctx.quadraticCurveTo(P(336), 0, P(305), P(-64)); ctx.fill();
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(318), P(-52), Math.max(0.7, P(1.4)), P(104));
 }
 // a section under construction: orange outline of its footprint and a lattice of scaffolding
 function scaffold(ctx, k, id, prog) {

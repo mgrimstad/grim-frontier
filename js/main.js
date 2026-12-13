@@ -1,5 +1,6 @@
 // Grim Frontier — boot, main loop, camera, touch input.
-import { BODIES, HOME, bstats } from './data.js';
+import { BODIES, HOME, bstats, WORLDS } from './data.js';
+import { runState } from './runs.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -82,13 +83,15 @@ if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { initAudio(); sfx.click(); UI.setTab(b.dataset.tab); });
 $('btn-menu').addEventListener('click', UI.openMenu);
 $('hud-name').addEventListener('click', UI.openVessels);
+$('fleetbtn').addEventListener('click', () => { initAudio(); sfx.click(); UI.openVessels(); });
 $('hud-warp-up').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp < St.WARPS.length - 1) S.warp++; sfx.click(); });
 $('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp > 0) S.warp--; sfx.click(); });
 // tapping the speed readout toggles automatic time warp
 $('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
 $('hud-cam').addEventListener('click', () => {
   const v = St.active();
-  if (App.cam.mode === 'close' || !v) UI.setCamMode('map'); else { UI.setCamMode('close'); App.cam.closeMul = 1; }
+  if (App.cam.mode !== 'close' && v && v.kind === 'ship' && v.mode === 'rails' && (App.rate || 1) > 40) { App.cam.warpMap = true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
+  if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
   sfx.click();
 });
 $('hud-sys').addEventListener('click', () => { UI.focusBody('sol'); sfx.click(); });
@@ -147,6 +150,8 @@ function zoomBy(f) {
   const c = App.cam;
   if (c.mode === 'close') {
     c.closeMul = Math.min(20, Math.max(0.01, c.closeMul * f));      // zooming out stays in the close view: the MAP button switches
+  } else if (c.focus && c.focus.type === 'run') {
+    c.runMul = Math.min(400, Math.max(0.002, (c.runMul || 1) * f));
   } else {
     c.zoom = Math.min(50, Math.max(1e-10, c.zoom * f));
     c.scale = c.zoom;
@@ -196,13 +201,41 @@ function tap(x, y) {
 
 const smooth01 = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 // ---------------------------------------------------------------- camera
+// ---------------------------------------------------------------- cargo runs in flight (computed once a frame)
+let runStates = [];
+function runCtx(UT) {
+  return {
+    UT,
+    base: w => { const b = St.worldBase(w); if (!b) return null; const orbit = WORLDS[w] && WORLDS[w].where === 'orbit'; return { orbit, pos: orbit ? V.vAbs(b, UT) : null }; },
+    station: () => { const st = St.homeStation(); return st ? V.vAbs(st, UT) : null; },
+    ark: () => { const a = St.arkVessel(); return a ? V.vAbs(a, UT) : O.bodyAbs(HOME, UT); },
+  };
+}
+function computeRuns() {
+  const UT = G.S.ut, cx = runCtx(UT), now = Date.now(), out = [], fol = UI.followedRun();
+  for (const r of [...G.S.freighters, ...G.S.complex.routes]) {
+    if (!r.t1) continue;
+    let st = null; try { st = runState(r, St.runPhase(r, now), cx); } catch (e) { st = null; }
+    if (st) out.push({ run: r, name: r.name, st, follow: r === fol });
+  }
+  runStates = out; App.runStates = out;
+}
 function updateCamera(dt) {
   const c = App.cam, v = St.active(), UT = G.S.ut;
   let cx, cy, scale, rot, key;
+  // at high time warp the close view would whip the planet round under the craft: show the calm orbit view instead,
+  // and go back to the close-up by itself once time slows down again
+  if (c.mode === 'close' && v && v.kind === 'ship' && v.mode === 'rails' && (App.rate || 1) > 40) { c.warpMap = true; UI.setCamMode('map'); }
+  else if (c.warpMap && ((App.rate || 1) < 6 || !v || v.kind !== 'ship' || v.mode !== 'rails')) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
     const s = V.vState(tv, UT), a = V.vAbs(tv, UT), up = Math.atan2(s.y, s.x);
+    // a rocket on the pad is positioned by its base, in flight by its centre of mass: frame both by the centre of mass
+    // so there is no jump at the moment the clamps let go
+    const comOff = v.kind === 'ship' && v.mode === 'landed' ? V.comHeight(v.parts) + 0.3 : 0;
+    a.x += Math.cos(up) * comOff; a.y += Math.sin(up) * comOff;
     const B = BODIES[v.body], alt = Math.max(0, s.r - B.R), size = Rn.vesselSize(v);
+    const padAlt = v.kind === 'ship' ? Math.max(0, s.r + comOff - B.R - ((v.comH != null ? v.comH : V.comHeight(v.parts)) + 0.3)) : alt;
     const edge = B.atm ? B.atm.h : 30e3;
     // in the air, pull back with height so the ground falls away; in space, a real close-up of the craft
     // between "in the air" (pulled back, the ground falling away) and "in space" (a close-up of the craft) the framing
@@ -217,7 +250,7 @@ function updateCamera(dt) {
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
-    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - alt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
+    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul; cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
@@ -238,9 +271,17 @@ function updateCamera(dt) {
     if (!c.focus) c.focus = v ? { type: 'vessel', id: v.id } : { type: 'body', id: HOME };
     let f = null;
     if (c.focus.type === 'vessel') { const fv = St.byId(c.focus.id); if (fv) f = V.vAbs(fv, UT); else c.focus = { type: 'body', id: HOME }; }
+    let runView = null;
+    if (c.focus.type === 'run') {
+      // following a cargo run: the camera rides along and frames each part of the flight (planet close-ups for the
+      // lift-off and the capture, the whole transfer between them)
+      const rs = runStates.find(x => x.run === c.focus.run);
+      if (rs) { f = rs.st.pos; runView = rs.st.view; }
+      else { const fr = c.focus.run; const far = fr && (fr.world || HOME); c.focus = { type: 'body', id: far && BODIES[far] ? (fr.t1 ? far : HOME) : HOME }; c.zoom = App.H * 0.42 / (BODIES[c.focus.id].R * 3); }
+    }
     if (!f) f = O.bodyAbs(c.focus.id, UT);
-    cx = f.x + c.off.x; cy = f.y + c.off.y; scale = c.zoom; rot = 0;
-    key = c.focus.type + c.focus.id;
+    cx = f.x + c.off.x; cy = f.y + c.off.y; scale = runView ? App.H * 0.42 / runView * (c.runMul || 1) : c.zoom; rot = 0;
+    key = c.focus.type + (c.focus.id || (c.focus.run && c.focus.run.name));
   }
   c.lastBody = v ? v.body : null;
   if (c.lastKey !== key && c.lastCx != null) { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
@@ -494,6 +535,12 @@ function frame(now) {
   UI.tickTop(realDt);
   stageTimer(realDt);
   simulate(realDt);
+  // what the warp is waiting for, for the HUD card shown while time flies by
+  { const S = G.S, v = St.active(), end = App.warpTo != null ? App.warpTo : nextEvent();
+    if (v && v.kind === 'ship' && v.mission && v.mode === 'rails' && isFinite(end) && App.rate > 25) {
+      const w = App.warpInfo && App.warpInfo.id === v.id && App.warpInfo.step === v.mission.step ? App.warpInfo : { id: v.id, step: v.mission.step, from: S.ut };
+      w.end = end; App.warpInfo = w;
+    } else if (App.rate < 8) App.warpInfo = null; }
   bookkeeping(realDt);
   saveT += realDt; if (saveT > 5) { saveT = 0; St.save(); }
   const v = St.active();
@@ -514,13 +561,14 @@ function frame(now) {
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
   } else if (App.tab === 'flight') {
+    computeRuns();
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
-      routes: G.S.complex.routes.filter(r => r.t1).map(r => ({ kind: r.kind, world: r.world, name: r.name, r: St.runPhase(r) })),
+      runs: runStates,
     });
   }
 }

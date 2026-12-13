@@ -11,16 +11,17 @@ import { sfx } from './audio.js';
 // World is y-up. The screen is mirrored horizontally so that "east" (the way planets spin) is to the right
 // when the local "up" points up the screen.
 const T = { cx: 0, cy: 0, c: 1, s: 0, scale: 1, rot: 0, W: 1, H: 1 };
-export function setView(cx, cy, scale, rot, W, H) {
-  T.cx = cx; T.cy = cy; T.scale = scale; T.rot = rot; T.c = Math.cos(rot); T.s = Math.sin(rot); T.W = W; T.H = H;
+// oy: the map is centred a little lower than the canvas middle, so orbits clear the readouts along the top
+export function setView(cx, cy, scale, rot, W, H, oy = 0) {
+  T.cx = cx; T.cy = cy; T.scale = scale; T.rot = rot; T.c = Math.cos(rot); T.s = Math.sin(rot); T.W = W; T.H = H; T.oy = oy;
 }
 export function w2s(x, y) {
   const dx = x - T.cx, dy = y - T.cy;
   const rx = dx * T.c - dy * T.s, ry = dx * T.s + dy * T.c;
-  return [T.W / 2 - rx * T.scale, T.H / 2 - ry * T.scale];
+  return [T.W / 2 - rx * T.scale, T.H / 2 + T.oy - ry * T.scale];
 }
 export function s2w(sx, sy) {
-  const rx = (T.W / 2 - sx) / T.scale, ry = (T.H / 2 - sy) / T.scale;
+  const rx = (T.W / 2 - sx) / T.scale, ry = (T.H / 2 + T.oy - sy) / T.scale;
   return [T.cx + rx * T.c + ry * T.s, T.cy - rx * T.s + ry * T.c];
 }
 // canvas rotation that turns "up the screen" into world angle a
@@ -1221,7 +1222,8 @@ function heatOf(v, UT) {
   // only on the way down: climbing out there's no plasma, and the glow belongs on the leading (engine-first) end
   const vr = (s.x * s.vx + s.y * s.vy) / s.r;
   if (vr >= 0 || v.thrusting && !v.landing) return 0;
-  return Math.min(1, -vr / Math.max(1, sp) * 4) * Math.min(1.2, Math.max(0, (rho * sp * sp * sp) / 1.5e7 - 0.05));
+  // (a shallow entry from orbit still glows: it is the speed through the air that heats it, not the angle)
+  return Math.min(1, 0.45 + -vr / Math.max(1, sp) * 4) * Math.min(1.2, Math.max(0, (rho * sp * sp * sp) / 1.5e7 - 0.05));
 }
 // what the eye sees turns smoothly: autopilot attitude flips, staging kicks and warp steps are eased out
 function easeAng(v, key, target) {
@@ -1254,6 +1256,7 @@ function tinyOrbit(v, UT) {
   return r * T.scale < 14;
 }
 function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
+  if (v.gone) return;      // broken up: only its pieces are drawn now
   if (mapMode && tinyOrbit(v, UT)) return;
   const a = V.vAbs(v, UT);
   const [sx, sy] = w2s(a.x, a.y);
@@ -1340,7 +1343,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       }
     } else if (v.kind === 'sat') {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
-      if (k * 9 > 22) drawSat(ctx, v.sat.part, k, t);
+      if (k * 9 > 22) { A.setUnfold(v._born ? (performance.now() - v._born - 600) / 2600 : 1); drawSat(ctx, v.sat.part, k, t); A.setUnfold(1); }
       else {
         const s = 4, comm = PARTS[v.sat.part].comm;
         ctx.fillStyle = 'rgba(70,96,170,0.9)'; ctx.fillRect(-s * 2.3, -s * 0.18, s * 1.7, s * 0.36); ctx.fillRect(s * 0.6, -s * 0.18, s * 1.7, s * 0.36);
@@ -1725,7 +1728,7 @@ function stepBody(d, UT) {
     const h = dt / steps, r = Math.hypot(d.x, d.y), alt = r - b.R;
     let ax = -b.mu * d.x / (r * r * r), ay = -b.mu * d.y / (r * r * r);
     const P = V.pressure(d.body, Math.max(0, alt));
-    if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = (d.kind === 'fairing' ? 0.02 : 0.004) * P * sv; ax -= kk * avx; ay -= kk * avy; }
+    if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = (d.kind === 'fairing' ? 0.02 : d.hot ? 0.0012 : 0.004) * P * sv; ax -= kk * avx; ay -= kk * avy; }
     d.vx += ax * h; d.vy += ay * h; d.x += d.vx * h; d.y += d.vy * h;
     if (d.heading != null) d.heading += (d.spin || 0) * h;
   }
@@ -2340,6 +2343,58 @@ function sphereTank(ctx, x, y, r) {
   g.addColorStop(0, '#eef0f2'); g.addColorStop(0.5, '#a9b0b9'); g.addColorStop(1, '#3a414b');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.fill();
 }
+// a Horton sphere, the way real propellant spheres stand: a ring of columns meeting it at the equator with cross
+// bracing between them, welded plate seams, an equator girder, a stair winding up to a railed top platform.
+// (x, ground at y 0)
+function hortonSphere(ctx, x, r, t) {
+  const cy = -r * 1.8, lw = Math.max(0.8, r * 0.09);
+  const leg = (lx, dark) => {
+    const g = ctx.createLinearGradient(lx - lw, 0, lx + lw, 0);
+    g.addColorStop(0, dark ? '#2c333c' : '#4c5561'); g.addColorStop(0.45, dark ? '#4a525d' : '#a6aeb8'); g.addColorStop(1, dark ? '#20262d' : '#3a424d');
+    ctx.fillStyle = g; ctx.fillRect(lx - lw, cy, lw * 2, -cy);
+    ctx.fillStyle = dark ? '#262c33' : '#59626d'; ctx.fillRect(lx - lw * 1.6, -lw * 0.9, lw * 3.2, lw * 0.9);     // footing
+  };
+  const brace = (a, b, dark) => {
+    const y0 = cy + r * 0.62, y1 = -lw * 2;
+    ctx.strokeStyle = dark ? 'rgba(40,46,54,0.9)' : 'rgba(120,128,138,0.95)'; ctx.lineWidth = Math.max(0.5, r * 0.035);
+    ctx.beginPath(); ctx.moveTo(a, y0); ctx.lineTo(b, y1); ctx.moveTo(b, y0); ctx.lineTo(a, y1); ctx.stroke();
+  };
+  // the columns round the back, seen between the front ones
+  for (const f of [-0.62, 0, 0.62]) leg(x + f * r, true);
+  brace(x - 0.62 * r, x, true); brace(x, x + 0.62 * r, true);
+  // a pipe down from the bottom to the manifold on the ground
+  ctx.fillStyle = '#3c4552'; ctx.fillRect(x - r * 0.07, cy + r * 0.9, r * 0.14, -cy - r * 0.9);
+  ctx.fillStyle = '#59626d'; ctx.fillRect(x - r * 0.16, cy + r * 0.98, r * 0.32, r * 0.08);
+  // the shell: lit from the upper left, a cool sky-reflection band along the bottom
+  const g = ctx.createRadialGradient(x - r * 0.38, cy - r * 0.42, r * 0.05, x - r * 0.1, cy - r * 0.1, r * 1.15);
+  g.addColorStop(0, '#f7f8f9'); g.addColorStop(0.35, '#dde1e5'); g.addColorStop(0.75, '#9aa2ac'); g.addColorStop(1, '#4f5761');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, cy, r, 0, O.TAU); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, cy, r, 0, O.TAU); ctx.clip();
+  const bg = ctx.createLinearGradient(0, cy + r * 0.4, 0, cy + r); bg.addColorStop(0, 'rgba(120,140,170,0)'); bg.addColorStop(1, 'rgba(120,140,170,0.22)');
+  ctx.fillStyle = bg; ctx.fillRect(x - r, cy, r * 2, r);
+  // welded plate seams: rings of latitude and a few meridians
+  ctx.strokeStyle = 'rgba(60,68,78,0.32)'; ctx.lineWidth = Math.max(0.4, r * 0.025);
+  for (const la of [-0.68, -0.34, 0.34, 0.68]) { const yy = cy + la * r, hw = Math.sqrt(1 - la * la) * r; ctx.beginPath(); ctx.ellipse(x, yy, hw, hw * 0.12, 0, 0, Math.PI); ctx.stroke(); }
+  for (const m of [0.38, 0.75]) { ctx.beginPath(); ctx.ellipse(x, cy, r * m, r, 0, -Math.PI / 2, Math.PI / 2); ctx.stroke(); ctx.beginPath(); ctx.ellipse(x, cy, r * m, r, 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(x, cy - r); ctx.lineTo(x, cy + r); ctx.stroke();
+  // the propellant band round the middle
+  ctx.fillStyle = 'rgba(216,164,74,0.85)'; ctx.beginPath(); ctx.ellipse(x, cy, r, r * 0.12, 0, 0, Math.PI); ctx.lineTo(x - r, cy - r * 0.07); ctx.ellipse(x, cy - r * 0.07, r, r * 0.12, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // equator girder where the columns meet the shell
+  ctx.strokeStyle = '#4a535f'; ctx.lineWidth = Math.max(0.6, r * 0.05); ctx.beginPath(); ctx.ellipse(x, cy + r * 0.04, r * 1.01, r * 0.13, 0, 0, Math.PI); ctx.stroke();
+  // the front columns and their bracing
+  for (const f of [-0.97, -0.34, 0.34, 0.97]) leg(x + f * r, false);
+  brace(x - 0.97 * r, x - 0.34 * r, false); brace(x - 0.34 * r, x + 0.34 * r, false); brace(x + 0.34 * r, x + 0.97 * r, false);
+  // the stair winding up the right side to the top
+  ctx.strokeStyle = 'rgba(70,78,88,0.9)'; ctx.lineWidth = Math.max(0.5, r * 0.04);
+  ctx.beginPath(); ctx.moveTo(x + r * 1.0, cy); ctx.bezierCurveTo(x + r * 1.08, cy - r * 0.5, x + r * 0.7, cy - r * 0.95, x + r * 0.12, cy - r * 1.02); ctx.stroke();
+  ctx.lineWidth = Math.max(0.4, r * 0.025); ctx.beginPath(); ctx.moveTo(x + r * 1.06, cy); ctx.bezierCurveTo(x + r * 1.14, cy - r * 0.55, x + r * 0.74, cy - r * 1.03, x + r * 0.12, cy - r * 1.1); ctx.stroke();
+  // top platform with a railing, relief valves
+  ctx.fillStyle = '#4a535f'; ctx.fillRect(x - r * 0.26, cy - r * 1.04, r * 0.52, r * 0.06);
+  ctx.strokeStyle = 'rgba(160,170,184,0.6)'; ctx.lineWidth = Math.max(0.4, r * 0.02); ctx.strokeRect(x - r * 0.26, cy - r * 1.2, r * 0.52, r * 0.16);
+  ctx.fillStyle = '#5d6672'; ctx.fillRect(x - r * 0.12, cy - r * 1.14, r * 0.06, r * 0.1); ctx.fillRect(x + r * 0.05, cy - r * 1.14, r * 0.06, r * 0.1);
+  if (baseDay < 0.6 && Math.sin(t * 2.2 + x) > 0) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - r * 0.03, cy - r * 1.28, Math.max(1.2, r * 0.07), Math.max(1.2, r * 0.07)); }
+}
 function silo(ctx, x, y, w, h) {
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
   g.addColorStop(0, '#6c747f'); g.addColorStop(0.3, '#c7ccd3'); g.addColorStop(1, '#3b424c');
@@ -2364,8 +2419,8 @@ function flare(ctx, x, y, t, s) {
   tongue(w * 0.7, h * 0.72, 'rgba(255,170,70,0.75)');
   tongue(w * 0.38, h * 0.42, 'rgba(255,240,200,0.95)');
   ctx.restore();
-  // a thin grey trail of smoke off the top, bent over by the wind
-  billow(ctx, x + lean, y - h - 2, t, { n: 7, rise: 46, grow: 14, r0: 2.5, life: 0.4, alpha: 0.32, dark: true, seed: 3 });
+  // a thin grey trail of smoke off the top, bent over by the wind (from a steady point: the flame flickers, the smoke doesn't jump with it)
+  billow(ctx, x + 3, y - 15 * s - 2, t, { n: 7, rise: 46, grow: 14, r0: 2.5, life: 0.4, alpha: 0.32, dark: true, seed: 3 });
 }
 // rising smoke or steam: soft sprite puffs that rise, swell, bend downwind and fade
 function billow(ctx, x, y, t, o) {
@@ -2538,8 +2593,7 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       for (let i = 0; i < n; i++) {
         const x = -38 + i * 26 + (st >= 3 ? 30 : 0), r = 11 + Math.min(lv, 6);
         if (st >= 3 && i > 1) continue;
-        ctx.fillStyle = '#3c4552'; ctx.fillRect(x - r * 0.6, -r, 2, r); ctx.fillRect(x + r * 0.6 - 2, -r, 2, r);
-        sphereTank(ctx, x, -r - r * 0.9, r);
+        hortonSphere(ctx, x, r * 0.8, t + i);
       }
       if (st >= 1) { for (const y of [-6, -16]) { const g = ctx.createLinearGradient(0, y - 8, 0, y); g.addColorStop(0, '#dfe2e6'); g.addColorStop(1, '#5d6570'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-60, y - 8, 30, 8, 4) : ctx.rect(-60, y - 8, 30, 8); ctx.fill(); } }
       if (st >= 2) {
@@ -3142,10 +3196,10 @@ export function baseAnchor(v, vessels) {
 function drawBackdrop(ctx, cs, UT, hitsIgnored) {
   const saved = { ...T };
   const sB = T.H * 0.3 / Math.max(cs.alt, 15e3);
-  setView(T.cx, T.cy, sB, T.rot, T.W, T.H);
+  setView(T.cx, T.cy, sB, T.rot, T.W, T.H, T.oy);
   drawBody(ctx, cs.body, UT, hitsIgnored, false, null);
   const b = BODIES[cs.body];
   if (b.parent && b.parent !== 'sol') drawBody(ctx, b.parent, UT, hitsIgnored, false, null);
   for (const k of b.children || []) drawBody(ctx, k, UT, hitsIgnored, false, null);
-  setView(saved.cx, saved.cy, saved.scale, saved.rot, saved.W, saved.H);
+  setView(saved.cx, saved.cy, saved.scale, saved.rot, saved.W, saved.H, saved.oy);
 }

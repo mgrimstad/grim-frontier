@@ -430,7 +430,8 @@ function missionPanel(v) {
     let againSig = '';
     updaters.push(() => {
       const vv = St.byId(v.id), mm = vv && vv.mission, pay = vv && vv.cargo;
-      let show = !!(mm && pay && !['launch', 'ascent', 'failed', 'done'].includes(mm.step) && !St.flying() && !payloadBlock(pay) && !destBlock(pay, mm.dest));
+      // (not on the very first flights: those are about learning the steps)
+      let show = !!((G.S.stats.missions || 0) >= 2 && mm && pay && !['launch', 'ascent', 'failed', 'done'].includes(mm.step) && !St.flying() && !payloadBlock(pay) && !destBlock(pay, mm.dest));
       // one-of-a-kind payloads (a station core, a base's hub) and full networks: none extra, counting ones still on their way
       if (show && PAYLOADS[pay].max && St.owned(pay) + G.S.vessels.filter(x => x.cargo === pay && x.mission && !['done', 'failed'].includes(x.mission.step)).length >= PAYLOADS[pay].max) show = false;
       const rk = show ? St.rocketFor(pay, mm.dest) : null;
@@ -662,7 +663,7 @@ const WAIT_TEXT = {
   window: m => `Waiting for the window to ${BODIES[DESTS[m.dest].body].name}`, phase_wait: () => 'Waiting to line up with the target',
   coast: m => `Cruising to ${BODIES[DESTS[m.dest].body] ? BODIES[DESTS[m.dest].body].name : DESTS[m.dest].short}`, correct_plan: () => 'Cruising · course check ahead',
   raise_coast: () => 'Coasting up to the higher orbit', land: () => 'Waiting to come round over the landing site', land_coast: () => 'Coasting down toward the surface',
-  return_coast: () => 'Falling back toward Terra', insert: () => 'Coasting up to apoapsis', insert_burn: () => 'Coasting up to apoapsis', raise_burn2: () => 'Coasting up to the higher orbit', transfer_burn: () => 'Coasting to the ejection burn', land_burn: () => 'Coasting to the deorbit burn', correct_burn: () => 'Cruising · course check ahead', transfer_plan: () => 'Coasting to the ejection burn', capture: () => 'Coasting to the capture burn',
+  return_coast: () => 'Falling back toward Terra', return_burn: () => 'Coming round to the deorbit burn', reentry: () => 'Falling back into the air', return: () => 'Clearing the orbit', insert: () => 'Coasting up to apoapsis', insert_burn: () => 'Coasting up to apoapsis', raise_burn2: () => 'Coasting up to the higher orbit', transfer_burn: () => 'Coasting to the ejection burn', land_burn: () => 'Coasting to the deorbit burn', correct_burn: () => 'Cruising · course check ahead', transfer_plan: () => 'Coasting to the ejection burn', capture: () => 'Coasting to the capture burn',
 };
 function waitCard(v, UT) {
   const card = $('hud-wait'), w = App.warpInfo;
@@ -700,6 +701,8 @@ function waitCard(v, UT) {
 }
 
 // ---------------------------------------------------------------- camera helpers
+// height of the readouts over the top of the flight view (the map fits below them)
+const mapTop = () => { const t = $('hud-tel'), cv = $('cv'); return t && cv && !$('hud').hidden ? Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top) : 0; };
 export function setCamMode(mode) {
   const c = App.cam, v = St.active();
   if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
@@ -710,7 +713,7 @@ export function setCamMode(mode) {
     let r = 1e6, body = v ? v.body : HOME;
     if (v && v.mode !== 'landed') { const i = V.orbitInfo(v, UT); r = Math.max(V.vState(v, UT).r, i.escape ? BODIES[body].soi * 0.3 : O.apoR(i.el)); }
     r = Math.max(r, BODIES[body].R * (v && v.kind === 'outpost' ? 2.2 : 1.6));
-    c.zoom = App.H * 0.42 / r;
+    c.zoom = (App.H - mapTop()) * 0.44 / r;
     c.focus = { type: 'body', id: body };
     c.off = { x: 0, y: 0 };
   }
@@ -988,7 +991,7 @@ export function finishMission(v, how) {
   let asset = null, freighter = null;
   if (how === 'deploy') {
     asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
-    if (asset) S.vessels.push(asset);
+    if (asset) { S.vessels.push(asset); asset._born = performance.now(); }
   } else if (how === 'dock' && v.mission.dest === 'ark') {
     const pi = V.payloadIndex(v), ark = St.arkVessel();
     if (ark && pi >= 0) { const amt = PARTS[v.parts[pi].id].cargo || 0, left = St.arkDeliver('metal', amt); if (left > 0) St.gain('metal', left); asset = ark; S.stats.docks++; toast(`Supply Pod unloaded at the Ark · ${fmt(amt - left)} metal${left > 0 ? ` (${fmt(left)} not needed, sent home)` : ''}`, 'good'); }
@@ -1082,11 +1085,18 @@ export function stageReturned(v, how) {
   const finish = () => {
     if (!St.byId(v.id)) return;
     St.removeVessel(v);
-    if (wasActive && G.S.active == null && next) { G.S.active = next; setCamMode('map'); }
+    if (wasActive && G.S.active == null && next) {
+      G.S.active = next;
+      // the payoff: a close look at the new satellite (or station) in its orbit
+      const nv = St.byId(next); setCamMode(nv && (nv.kind === 'sat' || nv.kind === 'station') && nv.mode === 'rails' ? 'close' : 'map'); App.cam.closeMul = 1; App.cam.snap = true;
+    }
     St.recalc(); St.save(); invalidatePanel();
   };
   // let a landed stage stand on the ground for a moment
-  if (how === 'recovered' && wasActive && v.mode === 'landed') setTimeout(finish, 2600); else finish();
+  if (how === 'recovered' && wasActive && v.mode === 'landed') setTimeout(finish, 2600);
+  // a stage breaking up in the air you are watching: stay on the falling, glowing pieces for a moment before moving on
+  else if (wasActive && v.mode === 'flight') { v.gone = true; setTimeout(finish, 2300); }
+  else finish();
 }
 
 // ---------------------------------------------------------------- RESEARCH

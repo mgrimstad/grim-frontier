@@ -50,7 +50,9 @@ V.hooks.event = (e, v, x) => {
     if (isActive) UI.toast(`Out of fuel · accuracy ${x}%`, 'bad');
   }
   else if (e === 'gate') {
-    if (isActive) { S.warp = 0; App.warpTo = null; UI.buzz(15); sfx.gate(); UI.invalidatePanel(); }
+    if (isActive) { S.warp = 0; App.warpTo = null; UI.buzz(15); sfx.gate(); UI.invalidatePanel();
+      // the moment of release is worth seeing up close: the payload, the opened fairing, the stage it rode on
+      if (x === 'deploy') { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } }
     else UI.toast(`${v.name} is waiting for you: ${(V.GATES[x] || [x])[0].toLowerCase()}`);
   }
   else if (e === 'warp') {
@@ -59,7 +61,7 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'morbit') {
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'mcoast') { if (isActive) UI.setCamMode('map'); }
-  else if (e === 'mdeploy') UI.finishMission(v, 'deploy');
+  else if (e === 'mdeploy') { if (isActive && !App.cam.warpMap) { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } UI.finishMission(v, 'deploy'); }
   else if (e === 'mdock') { if (isActive) sfx.dock(); UI.finishMission(v, 'dock'); }
   else if (e === 'mland') { if (isActive) sfx.touchdown(); UI.finishMission(v, 'land'); }
   else if (e === 'mbase') UI.finishMission(v, 'orbitbase');
@@ -271,7 +273,7 @@ function updateCamera(dt) {
     // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
     // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
-    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
@@ -331,12 +333,17 @@ function updateCamera(dt) {
   c.scale = Math.exp(Math.log(c.scale) + (Math.log(scale) - Math.log(c.scale)) * k);
   c.rot = c.rot + O.wrapPi(rot - c.rot) * k;
   c.lastCx = cx + c.lagX; c.lastCy = cy + c.lagY;
-  Rn.setView(c.lastCx, c.lastCy, c.scale, c.rot, App.W, App.H);
+  // in the map, centre below the readouts at the top (name, time warp, altitude...) so orbit markers never sit under them
+  if (!(App.hudBT > 0)) App.hudBT = 0;
+  if ((App.hudBT -= dt) <= 0) { App.hudBT = 0.5; App.hudB = (() => { const t = document.getElementById('hud-tel'), cv = document.getElementById('cv'); if (!t || !cv || document.getElementById('hud').hidden) return 0; return Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top); })(); }
+  const oyT = c.mode === 'map' ? (App.hudB || 0) / 2 : 0;
+  c.oy = c.oy == null || c.snap ? oyT : c.oy + (oyT - c.oy) * k;
+  Rn.setView(c.lastCx, c.lastCy, c.scale, c.rot, App.W, App.H, c.oy);
 }
 
 // ---------------------------------------------------------------- simulation step
 // Every rocket with a mission flies itself, watched or not: several missions can be under way at once.
-const controlled = () => G.S.vessels.filter(x => x.kind === 'ship' && x.mode !== 'docked' && x.mission &&
+const controlled = () => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mode !== 'docked' && x.mission &&
   ((x.mission.step !== 'done' && x.mission.step !== 'failed') || (x.mode === 'flight')) && !(x !== St.active() && St.returning(x)));
 function nextEvent() {
   const S = G.S, v = St.active();
@@ -365,6 +372,7 @@ function autoRate() {
 function autoWarp() {
   const S = G.S, v = St.active();
   if (!S.autoWarp) return;
+  if (v && v.gone) { S.warp = 0; App.warpTo = null; return; }      // watching a stage break up: real time
   const flying = controlled();
   if (!v || v.kind !== 'ship' || !v.mission) {
     // watching something else: keep real time unless a mission is under way in the background
@@ -400,6 +408,11 @@ function autoWarp() {
 function simulate(realDt) {
   autoWarp();
   const S = G.S, v = St.active();
+  // (not while it is in the close-up next to what you are watching: it would visibly jump)
+  for (const x of S.vessels) if (x.spread && S.ut >= x.spreadAt) {
+    const near = App.cam.mode === 'close' && v && v.body === x.body && v.mode === 'rails' && (() => { const a = V.vAbs(v, S.ut), b = V.vAbs(x, S.ut); return Math.hypot(a.x - b.x, a.y - b.y) < 5e3; })();
+    if (!near) V.spreadSat(x, S.ut);
+  }
   // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
   // waiting in the background and whichever craft you are looking at
   { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { S.warp = 0; App.warpTo = null; } }

@@ -653,14 +653,24 @@ export function deployPayload(v, UT, ctx) {
   n.el = Object.assign({}, v.el); n.mode = 'rails';
   // give it a tiny separation so it drifts apart visually
   const s = O.stateAt(v.el, UT), sp = Math.hypot(s.vx, s.vy);
-  const kick = kind === 'sat' ? 1 + 0.3 / sp + Math.random() * 0.012 : 1 + 0.3 / sp;     // a little variety in each satellite's orbit
-  n.el = O.toElements(BODIES[v.body].mu, s.x, s.y, s.vx * kick, s.vy * kick, UT);
-  if (kind === 'sat') n.sat = { part: v.parts[i].id, sci: d.sci };
+  // a gentle push apart you can watch; the bit of variety that spreads satellites out comes a little later (spreadSat)
+  const kick = 1 + 0.3 / sp;
+  // it leaves from the nose of the stage, clear of it (the drawings are twice the simulated size, hence the 2)
+  const rest = v.parts.filter((p, j) => j !== i).reduce((h, p) => h + PARTS[p.id].h, 0), off = kind === 'sat' ? rest * 0.5 + 1.4 : 0;
+  n.el = O.toElements(BODIES[v.body].mu, s.x + Math.cos(v.heading) * off, s.y + Math.sin(v.heading) * off, s.vx * kick, s.vy * kick, UT);
+  if (kind === 'sat') { n.sat = { part: v.parts[i].id, sci: d.sci }; n.spread = Math.random() * 0.012; n.spreadAt = UT + 240; }
   else n.station = { modules: ['core'], fuel: 0 };
   n.heading = v.heading;
   v.parts.splice(i, 1); v.ver++;
   hooks.sound('deploy');
   return n;
+}
+// a few minutes after release, a satellite trims into its own slightly different orbit (so they don't all share one)
+export function spreadSat(n, UT) {
+  if (!n.spread || UT < n.spreadAt || n.mode !== 'rails') return;
+  const s = O.stateAt(n.el, UT), k = 1 + n.spread;
+  n.el = O.toElements(BODIES[n.body].mu, s.x, s.y, s.vx * k, s.vy * k, UT);
+  delete n.spread; delete n.spreadAt;
 }
 export function stationFuelCap(st) { return st.station.modules.filter(m => m === 'depot').length * PARTS.mdepot.fuelCap; }
 export function vesselFuel(v) { return v.parts.reduce((s, p) => s + (p.fuel || 0), 0); }

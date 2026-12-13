@@ -61,7 +61,7 @@ export function load() {
   } catch (e) { console.warn('load failed', e); }
   return freshState();
 }
-const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search']);
+const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone']);
 export function save() {
   if (G.noSave) return;                  // a reset is under way: never write the old game back
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();

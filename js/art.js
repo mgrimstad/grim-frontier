@@ -205,12 +205,17 @@ function osr(ctx, x, y, w, h, k) {
   }
 }
 // a solar wing: yoke, hinges, and panels drawn in slight perspective with cell strings and a sweep of reflected sun
+// how far a satellite's wings are open (a freshly released one unfolds them over a couple of seconds)
+let unfold = 1;
+export function setUnfold(f) { unfold = Math.max(0, Math.min(1, f)); }
 function wing(ctx, x0, y0, dir, panels, pw, ph, k, t, seed) {
-  const gap = 0.12 * k, yoke = 0.9 * k;
+  const gap = 0.12 * k, yoke = 0.9 * k * (0.35 + 0.65 * unfold);
+  // folded, the panels lie stacked against the bus; they fan out one after another as the wing opens
+  const open = i => Math.max(0, Math.min(1, unfold * panels - i * 0.6));
   ctx.strokeStyle = '#8b9097'; ctx.lineWidth = Math.max(0.6, 0.09 * k);
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dir * yoke, y0 - ph * 0.32 * k); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dir * yoke, y0 + ph * 0.32 * k); ctx.stroke();
   for (let i = 0; i < panels; i++) {
-    const px = x0 + dir * (yoke + i * (pw * k + gap)), x = dir > 0 ? px : px - pw * k, y = y0 - ph * k / 2, skew = 0.12 * ph * k;
+    const px = x0 + dir * (yoke + i * (pw * k + gap) * open(i)), x = dir > 0 ? px : px - pw * k, y = y0 - ph * k / 2, skew = 0.12 * ph * k;
     ctx.save(); ctx.beginPath(); ctx.moveTo(x, y + skew); ctx.lineTo(x + pw * k, y); ctx.lineTo(x + pw * k, y + ph * k); ctx.lineTo(x, y + ph * k + skew); ctx.closePath(); ctx.clip();
     const g = ctx.createLinearGradient(x, y, x + pw * k, y + ph * k); g.addColorStop(0, '#1c2a46'); g.addColorStop(1, '#0d1322'); ctx.fillStyle = g; ctx.fillRect(x, y, pw * k, ph * k + skew);
     // cell strings

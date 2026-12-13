@@ -151,15 +151,29 @@ function boosterEngines(ctx, w, y0, n, k, fire, steel) {
   ctx.fillStyle = 'rgba(200,200,205,0.35)'; for (let x = -W * 0.46; x <= W * 0.46; x += Math.max(1.5, W * 0.08)) ctx.fillRect(x, yS - sk * 0.55, LW(k, 0.04), LW(k, 0.04));
   return yS - sk;
 }
+// bell length and exit width of an upper stage's engines (kept in one place: the drawing, the plume and how far the
+// engines hang below the stage all use it)
+const UPPER = { len: { nuclear: 0.6, upper: 0.72 }, bw: n => n > 1 ? 0.44 : 0.66 };
+export function upperBells(w, n, nuclear) {
+  const bw = UPPER.bw(n) * w, len = (nuclear ? UPPER.len.nuclear : UPPER.len.upper) * w;
+  const xs = []; for (let i = 0; i < n; i++) xs.push(n > 1 ? (i - (n - 1) / 2) * bw * 1.08 : 0);
+  return { bw, len, xs };
+}
 function upperEngines(ctx, w, y0, n, k, fire, nuclear) {
-  const len = (nuclear ? 0.9 : 1.1) * w * k, bw = (n > 1 ? w * 0.46 : w * 0.7) * k;
+  const B = upperBells(w, n, nuclear), len = B.len * k, bw = B.bw * k;
   if (nuclear) {
     // reactor section with fold-out radiator panels
     const rh = w * 0.5 * k;
     ctx.fillStyle = '#3c3f44'; ctx.fillRect(-w * k * 0.38, y0 - rh, w * k * 0.76, rh);
     ctx.fillStyle = '#9fc7b5'; ctx.fillRect(-w * k * 0.38, y0 - rh * 0.6, w * k * 0.76, LW(k, 0.1));
   }
-  for (let i = 0; i < n; i++) { const x = n > 1 ? (i - (n - 1) / 2) * bw * 1.05 : 0; bell(ctx, x, y0, bw * 0.3, bw, len, true, fire, k); }
+  // a thrust frame across the top, then each engine: gimbal block, throat, and a bell of believable proportions
+  ctx.fillStyle = '#2a2c30'; ctx.fillRect(-w * k * 0.42, y0 - LW(k, 0.25), w * k * 0.84, LW(k, 0.25));
+  for (const x0 of B.xs) {
+    const x = x0 * k;
+    ctx.fillStyle = '#3a3d42'; ctx.fillRect(x - bw * 0.2, y0 - LW(k, 0.02), bw * 0.4, len * 0.12);
+    bell(ctx, x, y0 + len * 0.1, bw * 0.34, bw, len * 0.9, true, fire, k);
+  }
 }
 function gridFins(ctx, w, y, k, out) {
   const fw = w * 0.38 * k, fh = w * 0.3 * k;
@@ -264,7 +278,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
 // how far below y = 0 the engines of an upper stage hang when it is the bottom stage (so it can stand on them / legs)
 export function engineHang(info, k) {
   const S = info.M.stages[info.bottom];
-  return S.kind === 'booster' ? 0 : (S.kind === 'nuclear' ? 0.9 : 1.1) * info.M.w * k;
+  return S.kind === 'booster' ? 0 : (S.kind === 'nuclear' ? UPPER.len.nuclear : UPPER.len.upper) * info.M.w * k;
 }
 
 // ---------------------------------------------------------------- the Cargo Freighter
@@ -345,4 +359,12 @@ function legsWide(ctx, w, y0, k, f, L) {
     if (!inner) { ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = Math.max(0.3, lw * 0.15); ctx.beginPath(); ctx.moveTo(hx - sd * lw * 0.25, y0); ctx.lineTo(fx - sd * lw * 0.12, fy); ctx.stroke(); }
     if (f > 0.85) { ctx.fillStyle = inner ? '#1a1b1e' : '#2b2d31'; ctx.beginPath(); ctx.ellipse(fx, fy, lw * 0.95, lw * 0.3, 0, 0, TAU); ctx.fill(); }
   }
+}
+
+// where the flames come out of the bottom stage: one per bell for an upper stage, one wide flame for a booster cluster
+export function plumeSources(info, k) {
+  const S = info.M.stages[info.bottom], W = info.M.w;
+  if (S.kind === 'booster') return [{ x: 0, w: W * k * 0.9 }];
+  const B = upperBells(W, S.n, S.kind === 'nuclear');
+  return B.xs.map(x => ({ x: x * k, w: B.bw * k * 0.92 }));
 }

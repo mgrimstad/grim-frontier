@@ -974,7 +974,11 @@ export function drawRocket(ctx, parts, k, opts = {}) {
     const pay = ids0.filter(id => PARTS[id].cat === 'payload');
     const hpx = LA.drawLauncher(ctx, info, k, opts, g => pay.length ? drawRocket(g, pay, k, { raw: true }) : 0);
     const bw = info.M.w * k * 0.9;
-    if (opts.throttle > 0) drawPlume(ctx, bw, opts.throttle, opts.P ?? 1, k, opts.hM || hpx / k);
+    if (opts.throttle > 0) {
+      const src = LA.plumeSources(info, k), hM = opts.hM || hpx / k;
+      // several bells: a flame from each, a little shorter, so they read as separate engines that merge further down
+      for (const p of src) { ctx.save(); ctx.translate(p.x, 0); drawPlume(ctx, p.w, opts.throttle, opts.P ?? 1, k, src.length > 1 ? hM * 0.8 : hM); ctx.restore(); }
+    }
     if (opts.heat > 0.02) drawHeat(ctx, bw, hpx, opts.heat);
     return hpx;
   }

@@ -5,6 +5,11 @@ import * as A from '../js/art.js';
 import * as LA from '../js/launchers.js';
 import * as K from './kit.js';
 import { drawArk2, ARK_BOX } from './designs/ark.js';
+import { drawArk3 } from './designs/ark3.js';
+import { drawJovus3, jovusExtent3, drawSkyhook3, skyhookExtent3 } from './designs/orbital3.js';
+import { drawStation3, stationExtent3 } from './designs/station3.js';
+import { drawBuilding3, V3_TYPES } from './designs/buildings3.js';
+import { drawColony3, colonyLayout3 } from './designs/colony3.js';
 import { drawSat2, drawModule2, MOD2, drawStation2, stationExtent2, drawPayload2, drawFreighter2 } from './designs/craft.js';
 import { drawBuilding2 } from './designs/buildings.js';
 import { drawColony2, colonyLayout2, WORLD2 } from './designs/colony.js';
@@ -33,12 +38,21 @@ function card(grid, name, info, W, H, draw, tag) {
   const cap = document.createElement('div'); cap.className = 'cap';
   cap.innerHTML = `<b>${tag ? `<i class="tag ${tag}">${tag}</i> ` : ''}${name}</b><span>${info || ''}</span>`;
   c.appendChild(cap); grid.appendChild(c);
+  const ver = tag || 'v2'; c.dataset.key = name + '|' + (info || ''); c.dataset.ver = ver;
   cards.push({ el: c, cv, H, W, draw });
 }
 // a current/proposed pair, same size
-function pair(grid, name, W, H, cur, prop, info = '') {
+function pair(grid, name, W, H, cur, prop, info = '', v3) {
   if (cur) card(grid, name, info, W, H, cur, 'now');
   card(grid, name, info, W, H, prop, 'v2');
+  if (v3) card(grid, name, info, W, H, v3, 'v3');
+}
+// "latest only": in each group of versions of the same thing, keep only the newest
+const RANK = { now: 0, v2: 2, v3: 3 };
+function applyLatest() {
+  const on = $('latest') && $('latest').checked, best = {};
+  for (const c of cards) { const k = c.el.dataset.key, r = RANK[c.el.dataset.ver] ?? 1; best[k] = Math.max(best[k] ?? -1, r); }
+  for (const c of cards) c.el.style.display = on && (RANK[c.el.dataset.ver] ?? 1) < best[c.el.dataset.key] ? 'none' : '';
 }
 function scaleBar(ctx, x, y, k) {
   const opts = [1, 2, 5, 10, 20, 50, 100], m = opts.find(v => v * k > 50) || 100;
@@ -85,6 +99,8 @@ export { scaleBar };
       const k = fit(W, H); ctx.save(); ctx.translate(W / 2 - (-440 + 340) / 2 * k, H / 2); A.drawArk(ctx, k, { built, cur: cur < 0 ? -1 : cur, t, prog: 0.5 }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
     }, (ctx, W, H, t, o) => {
       const k = fit(W, H) * o.zoom; ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2); drawArk2(ctx, k, { built, cur, prog: 0.5, t }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+    }, '', (ctx, W, H, t, o) => {
+      const k = fit(W, H) * o.zoom; ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2); drawArk3(ctx, k, { built, cur, prog: 0.5, t }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
     });
   }
   // close-ups at hero distance
@@ -92,6 +108,9 @@ export { scaleBar };
     card(g, 'Ark close-up · ' + nm, '', 520, 300, (ctx, W, H, t, o) => {
       const k = W / span * o.zoom; ctx.save(); ctx.translate(W / 2 - cx * k, H / 2); drawArk2(ctx, k, { built: 6, cur: -1, t }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
     }, 'v2');
+    card(g, 'Ark close-up · ' + nm, '', 520, 300, (ctx, W, H, t, o) => {
+      const k = W / span * o.zoom; ctx.save(); ctx.translate(W / 2 - cx * k, H / 2); drawArk3(ctx, k, { built: 6, cur: -1, t }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+    }, 'v3');
   }
 }
 
@@ -104,7 +123,10 @@ export { scaleBar };
     }, (ctx, W, H, t, o) => {
       const E = jovusExtent(mods), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.9 * o.zoom;
       ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2 - (E.top + E.bottom) / 2 * k); drawJovus2(ctx, mods, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
-    }, mods.join(' '));
+    }, mods.join(' '), (ctx, W, H, t, o) => {
+      const E = jovusExtent3(mods), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.92 * o.zoom;
+      ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2 - (E.top + E.bottom) / 2 * k); drawJovus3(ctx, mods, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+    });
   }
   const am = ['hub', 'skimmer', 'hab', 'lab', 'depot'];
   pair(g, 'Aurelia skyhook · 5 modules', 420, 560, (ctx, W, H, t) => {
@@ -112,10 +134,16 @@ export { scaleBar };
   }, (ctx, W, H, t, o) => {
     const E = skyhookExtent(am), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.92 * o.zoom;
     ctx.save(); ctx.translate(W / 2, H / 2 - (E.top + E.bottom) / 2 * k); drawSkyhook2(ctx, am, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
-  }, am.join(' '));
+  }, am.join(' '), (ctx, W, H, t, o) => {
+    const E = skyhookExtent3(am, 120), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.92 * o.zoom;
+    ctx.save(); ctx.translate(W / 2, H / 2 - (E.top + E.bottom) / 2 * k); drawSkyhook3(ctx, am, k, t, { tether: 120 }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+  });
   card(g, 'Aurelia skyhook · hub close-up', '', 420, 560, (ctx, W, H, t, o) => {
     const k = W / 70 * o.zoom; ctx.save(); ctx.translate(W / 2, H / 2); drawSkyhook2(ctx, am, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
   }, 'v2');
+  card(g, 'Aurelia skyhook · hub close-up', '', 420, 560, (ctx, W, H, t, o) => {
+    const k = W / 50 * o.zoom; ctx.save(); ctx.translate(W / 2, H * 0.35); drawSkyhook3(ctx, am, k, t, { tether: 40 }); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+  }, 'v3');
 }
 
 // ---------------------------------------------------------------- satellites
@@ -141,6 +169,9 @@ export { scaleBar };
   }, (ctx, W, H, t, o) => {
     const E = stationExtent2(mods), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.9 * o.zoom;
     ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2 - (E.top + E.bottom) / 2 * k); drawStation2(ctx, mods, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
+  }, '', (ctx, W, H, t, o) => {
+    const E = stationExtent3(mods), k = Math.min(W / (E.right - E.left), H / (E.bottom - E.top)) * 0.9 * o.zoom;
+    ctx.save(); ctx.translate(W / 2 - (E.left + E.right) / 2 * k, H / 2 - (E.top + E.bottom) / 2 * k); drawStation3(ctx, mods, k, t); ctx.restore(); scaleBar(ctx, 10, H - 12, k);
   }));
 }
 
@@ -177,7 +208,12 @@ export { scaleBar };
       ctx.save(); ctx.translate(W / 2, gy); drawBuilding2(ctx, type, L, k, t, { rocketH: rh, drawRocket: (c, kk) => Rn.drawRocket(c, st, kk * Rn.VIS, { rocket: rk }) }); ctx.restore();
       K.setDetailBias(1);
       scaleBar(ctx, 10, 14, k);
-    }, 'level ' + L);
+    }, 'level ' + L, V3_TYPES.includes(type) ? (ctx, W, H, t, o) => {
+      const gy = H - 30; ctx.fillStyle = o.night ? '#0b0d10' : '#2a2f34'; ctx.fillRect(0, gy, W, H - gy);
+      const k = Math.min(W / 66, (gy - 12) / 50) * o.zoom;
+      K.setDetailBias(1.8); ctx.save(); ctx.translate(W / 2, gy); drawBuilding3(ctx, type, L, k, t); ctx.restore(); K.setDetailBias(1);
+      scaleBar(ctx, 10, 14, k);
+    } : null);
   }
 }
 
@@ -211,12 +247,21 @@ export { scaleBar };
       const L = colonyLayout2(mods), k = W / (L.width + 20) * o.zoom, gy = H - 40;
       if (WORLD2[w].sky) { const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2[w].sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy); }
       ctx.save(); ctx.translate(W / 2, gy); drawColony2(ctx, mods, k, t, w); ctx.restore(); scaleBar(ctx, 10, 16, k);
-    }, mods.join(' '));
+    }, mods.join(' '), (ctx, W, H, t, o) => {
+      const L = colonyLayout3(mods), k = W / (L.width + 10) * o.zoom, gy = H - 40;
+      if (WORLD2[w].sky) { const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2[w].sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy); }
+      ctx.save(); ctx.translate(W / 2, gy); drawColony3(ctx, mods, k, t, w); ctx.restore(); scaleBar(ctx, 10, 16, k);
+    });
   }
   card(g, 'Rubra · close-up', 'hub, habitat, greenhouse', 680, 300, (ctx, W, H, t, o) => {
     const mods = ['hub', 'hab', 'farm', 'lab']; const L = colonyLayout2(mods), k = W / (L.width + 6) * o.zoom, gy = H - 30;
     ctx.save(); ctx.translate(W / 2, gy); drawColony2(ctx, mods, k, t, 'rubra'); ctx.restore(); scaleBar(ctx, 10, 16, k);
   }, 'v2');
+  card(g, 'Rubra · close-up', 'hub, habitat, greenhouse', 680, 300, (ctx, W, H, t, o) => {
+    const mods = ['hub', 'hab', 'farm', 'lab']; const L = colonyLayout3(mods), k = W / (L.width - 8) * o.zoom, gy = H - 30;
+    const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2.rubra.sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy);
+    ctx.save(); ctx.translate(W / 2 + 8 * k, gy); drawColony3(ctx, mods, k, t, 'rubra'); ctx.restore(); scaleBar(ctx, 10, 16, k);
+  }, 'v3');
 }
 
 // ---------------------------------------------------------------- drawing loop
@@ -226,6 +271,7 @@ function render() {
   document.body.classList.toggle('light', o.light);
   Rn.setBaseLight(o.night ? 0.05 : 1); K.setNight(o.night ? 1 : 0);
   for (const c of cards) {
+    if (c.el.style.display === 'none') continue;
     const W = c.W || c.el.clientWidth, H = c.H;
     if (c.cv.width !== Math.round(W * dpr)) { c.cv.width = Math.round(W * dpr); c.cv.height = Math.round(H * dpr); }
     const ctx = c.cv.getContext('2d');
@@ -237,6 +283,7 @@ function render() {
 let raf = 0;
 function loop() { render(); if ($('anim').checked) raf = requestAnimationFrame(loop); }
 for (const id of ['anim', 'light', 'night', 'fair', 'scale']) $(id).addEventListener('input', () => { cancelAnimationFrame(raf); loop(); });
+$('latest').addEventListener('input', () => { applyLatest(); render(); });
 window.addEventListener('resize', render);
-export function start() { document.fonts && document.fonts.ready.then(render); render(); }
+export function start() { applyLatest(); document.fonts && document.fonts.ready.then(render); render(); }
 setTimeout(start, 0);

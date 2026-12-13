@@ -252,3 +252,24 @@ export function hazard(ctx, x, y, w, h, k) {
   for (let s = -h; s < w; s += h * 1.4) { ctx.beginPath(); ctx.moveTo((x + s) * k, (y + h) * k); ctx.lineTo((x + s + h * 0.7) * k, (y + h) * k); ctx.lineTo((x + s + h * 1.4) * k, y * k); ctx.lineTo((x + s + h * 0.7) * k, y * k); ctx.fill(); }
   ctx.restore();
 }
+// the station's classic solar array (the look we keep): a mast with a cell blanket on each side, a pale frame, a tip
+// bar. Vertical by default (dir ±1 = down/up from y0); horiz = along x.
+export function solarArray(ctx, x, y0, len, w, k, dir = 1, horiz = false) {
+  ctx.save();
+  if (horiz) { ctx.translate(x * k, y0 * k); ctx.rotate(-Math.PI / 2 * dir); ctx.translate(-x * k, -y0 * k); dir = 1; }
+  const X = x * k, Y = y0 * k, L = len * k, Wd = w * k;
+  ctx.fillStyle = '#8a8f96'; ctx.fillRect(X - k * 0.12, Y, k * 0.24, dir * L);
+  for (const sd of [-1, 1]) {
+    const x0 = sd < 0 ? X - Wd - 0.15 * k : X + 0.15 * k, ya = dir > 0 ? Y + 0.8 * k : Y - L, h = L - 0.8 * k;
+    const g = ctx.createLinearGradient(x0, ya, x0 + Wd, ya + h);
+    g.addColorStop(0, '#1a2338'); g.addColorStop(0.45, '#25324d'); g.addColorStop(0.55, '#2f3e5c'); g.addColorStop(1, '#141b2c');
+    ctx.fillStyle = g; ctx.fillRect(x0, ya, Wd, h);
+    ctx.fillStyle = 'rgba(160,180,215,0.14)';
+    const cw = Math.max(2, 0.5 * k);
+    for (let xx = x0 + cw; xx < x0 + Wd; xx += cw) ctx.fillRect(xx, ya, Math.max(0.3, k * 0.02), h);
+    for (let yy = ya + cw; yy < ya + h; yy += cw) ctx.fillRect(x0, yy, Wd, Math.max(0.3, k * 0.02));
+    ctx.strokeStyle = 'rgba(200,196,186,0.7)'; ctx.lineWidth = lw(k, 0.06); ctx.strokeRect(x0, ya, Wd, h);
+  }
+  ctx.fillStyle = '#b9b3a2'; ctx.fillRect(X - Wd - 0.15 * k, Y + dir * L - (dir > 0 ? Math.max(0.5, k * 0.25) : 0), 2 * Wd + 0.3 * k, Math.max(0.5, k * 0.25));
+  ctx.restore();
+}

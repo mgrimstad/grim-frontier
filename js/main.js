@@ -353,6 +353,12 @@ function autoRate() {
     const far = V.altitude(x, G.S.ut) > BODIES[x.body].R * 4;      // cruising between worlds can go faster than orbiting close in
     cap = Math.min(cap, x.mission.dest === 'sub' ? 15 : x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : x.manual ? 120 : 600);
   }
+  // a long wait (a slow approach inside a big planet's reach can be days) never takes more than several seconds of yours:
+  // the warp slows down by itself as the event comes near, so the close-in part still plays out gently
+  if (v && v.mission && v.mode === 'rails' && !v.mission.gate && !v.stageReady && cap > 15 && !controlled().some(x => x.mode === 'flight')) {
+    const rem = Math.min(nextEvent(), V.nextEventTime(v, G.S.ut)) - G.S.ut;
+    if (isFinite(rem) && rem > 0) cap = Math.max(cap, Math.min(2.5e5, rem / 6));
+  }
   return cap;
 }
 // AUTO time warp: pick the speed from what the flight is doing

@@ -6,7 +6,7 @@ import * as V from './vessel.js';
 import * as St from './state.js';
 import { G } from './state.js';
 import { App } from './app.js';
-import { drawRocket, partsHeight, fmtDist, ping } from './render.js';
+import { drawRocket, partsHeight, fmtDist, ping, padX } from './render.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -598,7 +598,7 @@ export function updateHUD() {
   cnt.hidden = !(left > 0); if (cnt.textContent !== ctext) cnt.textContent = ctext;
   if (!v || v.kind !== 'ship') { if (tel.innerHTML) tel.innerHTML = ''; return; }
   const B = BODIES[v.body], i = V.orbitInfo(v, UT), alt = V.altitude(v, UT), s = V.vState(v, UT);
-  const speed = alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
+  const speed = v.mode === 'landed' ? 0 : alt < (B.atm ? B.atm.h : 0) ? V.surfaceSpeed(v, UT) : Math.hypot(s.vx, s.vy);
   const ap = i.landed ? '—' : i.escape ? 'escape' : fmtDist(i.ap), pe = i.landed ? '—' : fmtDist(i.pe);
   tel.innerHTML = `<span><i>ALT</i>${fmtDist(alt)}</span><span><i>SPEED</i>${fmt(speed)} m/s</span><span><i>AP</i>${ap}</span><span><i>PE</i>${pe}</span><span><i>Δv</i>${fmt(V.totalDv(v.parts))}</span>`;
 }
@@ -814,6 +814,9 @@ function doLaunch(rk, pay, dest) {
   if (dest === 'leo' && BAND[pay]) v.mission.orbitAlt = BAND[pay][0] + Math.random() * (BAND[pay][1] - BAND[pay][0]);
   v.recover = St.hasTech('reuse1') && DESTS[dest].body === HOME;
   v.bill = cost;
+  // landing at a base that already exists: come down on its pad (a freighter on its own pad), not just anywhere
+  const tb = DESTS[dest] && DESTS[dest].body, base = tb && dest.endsWith('_surface') ? St.worldBase(tb) : null;
+  if (base && base.mode === 'landed') v.mission.site = base.surf + padX(base, pay === 'freighter' ? St.freighters(tb).length : 0, St.yardOpen()) / BODIES[tb].R;
   v.rocketCost = St.rocketMetal(rk);
   S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
@@ -869,6 +872,10 @@ export function finishMission(v, how) {
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
     v.mission.step = 'return'; v.mission.wait = UT + 3;
     if (asset) ping(asset.id);
+  } else if (how === 'land' && S.active === v.id && asset) {
+    // let the lander stand on the pad for a moment before the base takes it in
+    const id = asset.id;
+    setTimeout(() => { if (St.byId(v.id)) St.removeVessel(v); if (G.S.active === v.id || G.S.active == null) G.S.active = id; ping(id); invalidatePanel(); St.save(); }, 2600);
   } else {
     const was = S.active === v.id;
     St.removeVessel(v);

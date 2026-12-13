@@ -145,8 +145,7 @@ function zoomBy(f) {
   if (App.tab !== 'flight') return;
   const c = App.cam;
   if (c.mode === 'close') {
-    c.closeMul = Math.min(20, Math.max(0.02, c.closeMul * f));
-    if (c.closeMul < 0.03) { UI.setCamMode('map'); }
+    c.closeMul = Math.min(20, Math.max(0.01, c.closeMul * f));      // zooming out stays in the close view: the MAP button switches
   } else {
     c.zoom = Math.min(50, Math.max(1e-10, c.zoom * f));
     c.scale = c.zoom;

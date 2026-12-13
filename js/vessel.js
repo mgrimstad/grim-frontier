@@ -270,11 +270,24 @@ export function physStep(v, h, UT) {
     const w = O.omega(v.body), svx = vx + w * y, svy = vy - w * x;
     const ux = x / r, uy = y / r, vr = svx * ux + svy * uy, hx = svx - vr * ux, hy = svy - vr * uy, vh = Math.hypot(hx, hy);
     const g = b.mu / (r * r), hAlt = alt - (v.comH || 0);
-    const aH = vh > 0.3 ? Math.min(18, vh * 0.35 + 1.5) : 0;
     let vdDes = Math.max(2.5, Math.min(hAlt > 2000 ? 90 : 45, (hAlt - 5) / 6));
     if (vh > 40) vdDes = Math.min(vdDes, 12);
+    let axH, ayH;
+    if (v.landSite != null) {
+      // fly to the pad: along the ground, the speed we want falls off as the pad gets close; hold some height until we are nearly over it
+      const tx = -uy, ty = ux, vt = svx * tx + svy * ty;
+      const d = O.wrapPi(v.landSite - (Math.atan2(y, x) - O.rotAngle(v.body, UT))) * b.R;
+      v.landErr = d;
+      const vtDes = Math.sign(d) * Math.min(Math.sqrt(2 * 5 * Math.abs(d)), Math.abs(d) * 0.35 + 0.5 * Math.sqrt(Math.abs(d)));
+      const aT = Math.max(-18, Math.min(18, (vtDes - vt) * 0.7));
+      axH = tx * aT; ayH = ty * aT;
+      if (Math.abs(d) > 120) vdDes = Math.min(vdDes, hAlt > 600 ? vdDes : (hAlt - 120) / 5);   // can be negative: climb back up a little
+    } else {
+      const aH = vh > 0.3 ? Math.min(18, vh * 0.35 + 1.5) : 0;
+      axH = -hx / (vh || 1) * aH; ayH = -hy / (vh || 1) * aH;
+    }
     const aV = Math.max(0, Math.min(30, g + (-vr - vdDes) * 0.9));
-    const axL = -hx / (vh || 1) * aH + ux * aV, ayL = -hy / (vh || 1) * aH + uy * aV;
+    const axL = axH + ux * aV, ayL = ayH + uy * aV;
     ax += axL; ay += ayL;
     v.cmdHeading = Math.atan2(ayL, axL); v.thrusting = true; v.throttle = Math.min(1, Math.hypot(axL, ayL) / 20);
   } else if (v.landing) {
@@ -373,6 +386,8 @@ function autopilot(v, UT) {
   const b = BODIES[v.body];
   if (v.auto === 'node') {
     if (!v.node) { v.auto = null; v.throttle = 0; return; }
+    // a burn planned around one body is meaningless after crossing into another's sphere of influence
+    if (v.node.body && v.node.body !== v.body) { v.throttle = 0; v.node = null; v.auto = null; v.burnPlan = null; v.burning = false; v.sas = 'pro'; return; }
     if (!v.burnPlan) { startNodeBurn(v, UT); return; }
     v.sas = 'node';
     const rem = burnRemaining(v);
@@ -442,8 +457,8 @@ function ascentPilot(v, UT) {
   // closed-loop insertion: arrive at the target height with zero climb rate and circular speed
   const vc = Math.sqrt(b.mu / r), need = vc - vh;
   const el = currentElements(v, UT), pe = O.periR(el) - b.R;
-  // flown by hand: cut the engine once the high point is set and leave the insertion burn to the player
-  if (v.manual && el.e < 1 && alt > edge * 0.85 && O.apoR(el) - b.R >= target * 0.97 && pe < edge) {
+  // cut the engine once the high point is set, coast up to it and circularize there (by hand before the Flight Computer)
+  if (b.atm && el.e < 1 && alt > edge * 0.6 && O.apoR(el) - b.R >= target * 0.98 && pe < edge) {
     v.throttle = 0; v.auto = null; v.sas = 'pro'; v.cmdHeading = null; v.meco = true; hooks.sound('done');
     return;
   }
@@ -467,7 +482,8 @@ function ascentPilot(v, UT) {
   let vrDes = Math.max(-120, Math.min(350, (target - alt) / tgo));
   if (alt < edge + 3e3 && vr < 0) vrDes = Math.max(vrDes, 40);     // never sag back into the air
   const aUp = gEff + (vrDes - vr) / 6;
-  const lo = b.atm && alt < edge ? -0.5 : -0.95;
+  // never pitch the nose down toward the planet with the engine lit: a few degrees below the horizon at most
+  const lo = -0.1;
   let g = Math.asin(Math.max(lo, Math.min(0.9, aUp / accE)));
   if (b.atm && alt < edge) {                                   // still some air: don't stray far from the airflow
     const lim = 0.15 + 0.6 * Math.max(0, (alt - edge * 0.55) / (edge * 0.45));
@@ -512,6 +528,7 @@ function capturePilot(v, UT) {
 export function startCirc(v, UT, where) {
   const el = currentElements(v, UT), b = BODIES[v.body];
   let t = where === 'ap' ? O.timeToAp(el, UT) : O.timeToPe(el, UT);
+  if (!isFinite(t) && where === 'pe' && el.e >= 1) t = UT;          // already past the closest point on the way out: brake now
   if (!isFinite(t)) { hooks.toast('No apoapsis to circularize at'); v.auto = null; return false; }
   if (where === 'ap' && O.apoR(el) > b.soi) { hooks.toast('Apoapsis is outside this sphere of influence'); v.auto = null; return false; }
   const s = O.stateAt(el, t), vc = Math.sqrt(b.mu / s.r);
@@ -752,6 +769,8 @@ function afterOrbit(v, UT, m, tb, planet) {
   } else if (m.orbitAlt && BODIES[v.body].R + m.orbitAlt - vState(v, UT).r > 12e3) { m.step = 'raise'; m.wait = UT + 6; }
   else { m.step = 'final'; m.wait = UT + 3; }
 }
+// how far past the orbital entry point a lander travels before touching down (radians), where air carries it on
+const LAND_LEAD = { rubra: -0.26, aurelia: -0.12 };
 function missionPilot(v, UT) {
   const m = v.mission; if (!m || m.step === 'done' || m.step === 'failed') return;
   if (m.dest === 'sub') return soundingPilot(v, UT);
@@ -878,13 +897,14 @@ function missionPilot(v, UT) {
         if (!correcting && planet && !m.retried) { m.retried = true; m.step = 'window'; m.windowT = UT + O.period(currentElements(v, UT)) * 0.5; m.search = null; return; }
         return fail(v, correcting ? `Could not line up the approach to ${BODIES[tb].name}` : `No transfer to ${BODIES[tb].name} found`);
       }
-      v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad }; m.search = null;
+      v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad, body: v.body }; m.search = null;
       startNodeBurn(v, UT);
       m.step = correcting ? 'correct_burn' : 'transfer_burn';
       return;
     }
     case 'transfer_burn': case 'correct_burn': {
       if (v.auto) return;
+      if (v.body === tb) { m.step = 'coast'; return; }               // already arrived: capture next
       if (vesselFuel(v) <= 1e-6) return fail(v, 'Out of fuel');
       const sc = scorePath(ensurePred(v, UT), tb);
       if (okPe(sc, tb) || (sc && sc.enc && (m.corrections || 0) >= 2)) { m.step = 'coast'; hooks.event('mcoast', v); return; }
@@ -925,7 +945,24 @@ function missionPilot(v, UT) {
       if (gate(v, 'land')) return;
       const b = BODIES[v.body], s = vState(v, UT), sp = Math.hypot(s.vx, s.vy);
       const rp = b.R * 0.75, want = Math.sqrt(2 * b.mu * rp / (s.r * (s.r + rp)));
-      v.node = { t: UT + 3, pro: -(sp - want), rad: 0 }; startNodeBurn(v, UT); m.step = 'land_burn';
+      if (m.site == null) { v.node = { t: UT + 3, pro: -(sp - want), rad: 0 }; startNodeBurn(v, UT); m.step = 'land_burn'; return; }
+      // a base to come down at: search one orbit for the deorbit time that puts the touchdown on its pad
+      if (!m.lsearch) m.lsearch = { i: 0, n: 160, per: O.period(v.el), best: null };
+      const L = m.lsearch, lead = LAND_LEAD[v.body] || 0;
+      for (let k = 0; k < 16 && L.i < L.n; k++, L.i++) {
+        const t = UT + 20 + L.per * L.i / L.n;
+        v.node = { t, pro: -(sp - want), rad: 0 };
+        const np = nodePred(v, UT), P = np && np[0];
+        if (!P || P.end !== 'hit') continue;
+        const s1 = O.stateAt(P.el, P.t1), ang = Math.atan2(s1.y, s1.x) - O.rotAngle(v.body, P.t1) + lead;
+        const err = Math.abs(O.wrapPi(ang - m.site));
+        if (!L.best || err < L.best.err) L.best = { t, err };
+      }
+      v.node = null;
+      if (L.i < L.n) return;
+      v.node = { t: L.best ? L.best.t : UT + 3, pro: -(sp - want), rad: 0 }; m.lsearch = null;
+      v.landSite = m.site;
+      startNodeBurn(v, UT); m.step = 'land_burn';
       return;
     }
     case 'land_burn':

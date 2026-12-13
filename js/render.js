@@ -272,6 +272,47 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
 }
 
 // ---------------------------------------------------------------- clouds (body-fixed, so you fly through them)
+// cumulus sprites: soft lumpy tops lit from above, a flat greyer base, feathered edges; one per shape and light key
+const cloudCache = new Map();
+function cloudSprite(variant, lit, shade) {
+  const key = `${variant}|${lit}|${shade}`;
+  let c = cloudCache.get(key);
+  if (c) return c;
+  if (cloudCache.size > 120) cloudCache.clear();
+  const W = 256, H = 150, base = 118;
+  c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), r = mulberry(1000 + variant * 77);
+  const puffs = [];
+  const n = 16 + (variant % 3) * 4;
+  for (let k = 0; k < n; k++) {
+    const u = 0.08 + r() * 0.84, x = u * W, env = Math.sin(u * Math.PI);            // a dome envelope: big in the middle
+    const rad = (16 + r() * 22) * (0.45 + env * 0.75), y = base - rad * (0.35 + r() * 0.5) - env * 26 * r();
+    puffs.push({ x, y, rad });
+  }
+  const L = lit.split(',').map(Number), S = shade.split(',').map(Number);
+  // the shaded body
+  for (const p of puffs) {
+    const gr = g.createRadialGradient(p.x, p.y + p.rad * 0.15, p.rad * 0.2, p.x, p.y, p.rad);
+    gr.addColorStop(0, rgba(S, 0.95)); gr.addColorStop(0.65, rgba(S, 0.8)); gr.addColorStop(1, rgba(S, 0));
+    g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, p.rad, 0, O.TAU); g.fill();
+  }
+  // sunlit tops, offset up toward the light
+  for (const p of puffs) {
+    const cx = p.x - p.rad * 0.12, cy = p.y - p.rad * 0.22, rr = p.rad * 0.82;
+    const gr = g.createRadialGradient(cx - rr * 0.2, cy - rr * 0.3, rr * 0.05, cx, cy, rr);
+    gr.addColorStop(0, rgba(L, 0.95)); gr.addColorStop(0.55, rgba(L, 0.55)); gr.addColorStop(1, rgba(L, 0));
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, O.TAU); g.fill();
+  }
+  // a flat, slightly darker base
+  g.globalCompositeOperation = 'source-atop';
+  const bg = g.createLinearGradient(0, base - 22, 0, base + 6); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, rgba(S.map(v => v * 0.8), 0.6));
+  g.fillStyle = bg; g.fillRect(0, base - 22, W, 30);
+  g.globalCompositeOperation = 'destination-out';
+  const cut = g.createLinearGradient(0, base - 2, 0, base + 10); cut.addColorStop(0, 'rgba(0,0,0,0)'); cut.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = cut; g.fillRect(0, base - 2, W, H - base + 2);
+  cloudCache.set(key, c);
+  return c;
+}
 function drawClouds(ctx, UT, sky, front) {
   if (!sky || sky.id !== 'terra' || T.scale < 0.0015) return;
   const b = BODIES.terra, p = sky.p, ra = O.rotAngle('terra', UT);
@@ -283,8 +324,10 @@ function drawClouds(ctx, UT, sky, front) {
   const i0 = Math.floor((phc - ra - span) / step), i1 = Math.ceil((phc - ra + span) / step);
   if (i1 - i0 > 400) return;
   const { day, dusk } = sky;
-  const lit = mixC(mixC([60, 70, 92], [250, 252, 255], day), [255, 196, 150], dusk * 0.6);
-  const shade = mixC(mixC([30, 36, 52], [176, 188, 206], day), [150, 110, 120], dusk * 0.5);
+  const q = v => Math.round(v * 8) / 8;                                   // quantised light, so the sprites cache
+  const dq = q(day), kq = q(dusk);
+  const lit = mixC(mixC([70, 80, 104], [252, 252, 255], dq), [255, 200, 156], kq * 0.6).join(',');
+  const shade = mixC(mixC([34, 40, 56], [178, 190, 208], dq), [156, 116, 124], kq * 0.5).join(',');
   const fadeAlt = 1 - smooth(18e3, 40e3, sky.alt);
   if (fadeAlt <= 0) return;
   for (let i = i0; i <= i1; i++) {
@@ -293,19 +336,44 @@ function drawClouds(ctx, UT, sky, front) {
     const layerFront = hash(i * 13 + 7) < 0.3;
     if (layerFront !== !!front) continue;
     const ang = (i + hash(i * 5 + 2)) * step + ra;
-    const alt = 1800 + hash(i * 7 + 3) * 5200, wid = 1400 + hash(i * 11 + 5) * 4200, ht = 260 + hash(i * 17 + 9) * 700;
+    const alt = 1800 + hash(i * 7 + 3) * 5200, wid = 1400 + hash(i * 11 + 5) * 4200, ht = 500 + hash(i * 17 + 9) * 900;
     const rr = b.R + alt, cx = p.x + rr * Math.cos(ang), cy = p.y + rr * Math.sin(ang);
-    const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale;
-    if (sx < -wpx || sx > T.W + wpx || sy < -wpx || sy > T.H + wpx) continue;
+    const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale, hpx = Math.max(ht * T.scale, wpx * 0.32);
+    if (sx < -wpx || sx > T.W + wpx || sy < -hpx * 2 || sy > T.H + hpx) continue;
+    // a cloud that fills the view thins to a veil; up close its inside is drawn as wisps that stream past
+    const close = Math.min(1, (Math.max(T.W, T.H) * 1.6) / wpx);
+    const alpha = (front ? 0.6 : 0.92) * fadeAlt * (0.25 + 0.75 * close);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
-    const hp = ht * T.scale, alpha = (front ? 0.55 : 0.85) * fadeAlt;
-    const n = 5 + ((hash(i * 23) * 4) | 0);
-    for (let k = 0; k < n; k++) {
-      const fx = (hash(i * 31 + k) - 0.5) * wpx, fy = -hash(i * 37 + k) * hp * 0.8, fr = (0.25 + hash(i * 41 + k) * 0.35) * wpx * 0.5;
-      ctx.fillStyle = rgba(shade, alpha * 0.9); ctx.beginPath(); ctx.ellipse(fx, fy + fr * 0.12, fr, fr * 0.42, 0, 0, O.TAU); ctx.fill();
-      ctx.fillStyle = rgba(lit, alpha * 0.85); ctx.beginPath(); ctx.ellipse(fx - fr * 0.05, fy - fr * 0.06, fr * 0.9, fr * 0.36, 0, 0, O.TAU); ctx.fill();
-    }
+    ctx.globalAlpha = alpha;
+    const spr = cloudSprite(i % 6, lit, shade);
+    ctx.drawImage(spr, -wpx / 2, -hpx * (118 / 150) * 1.0 - hpx * 0.05, wpx, hpx * 1.18);
     ctx.restore();
+    if (close < 0.6) cloudWisps(ctx, i, b, p, ang, alt, wid, ht, wx, wy, fadeAlt * (front ? 0.7 : 1), dq);
+  }
+  ctx.globalAlpha = 1;
+}
+// inside or right next to a cloud: puffs on a grid in the cloud's own frame, denser toward its middle
+function cloudWisps(ctx, i, b, p, ang, alt, wid, ht, wx, wy, fade, day) {
+  if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
+  const rc = Math.hypot(wx - p.x, wy - p.y), ac = Math.atan2(wy - p.y, wx - p.x);
+  const uC = O.wrapPi(ac - ang) * (b.R + alt), hC = rc - (b.R + alt);
+  const e = Math.max(T.W, T.H) / T.scale * 0.75, G = Math.max(45, e / 6);
+  const hMid = ht * 0.25, hR = ht * 0.62, uR = wid / 2;
+  const ux = Math.cos(ang), uy = Math.sin(ang), tx = -uy, ty = ux;
+  const gu0 = Math.floor((uC - e) / G), gu1 = Math.ceil((uC + e) / G), gh0 = Math.floor((hC - e) / G), gh1 = Math.ceil((hC + e) / G);
+  if ((gu1 - gu0) * (gh1 - gh0) > 900) return;
+  for (let gu = gu0; gu <= gu1; gu++) for (let gh = gh0; gh <= gh1; gh++) {
+    const hs = hash(i * 7919 + gu * 131 + gh * 977);
+    const u = (gu + hash(gu * 17 + gh * 3 + i)) * G, h = (gh + hash(gh * 29 + gu * 7 + i)) * G;
+    const q = (u / uR) * (u / uR) + ((h - hMid) / hR) * ((h - hMid) / hR);
+    if (q > 1 || hs > 0.75 * (1 - q * 0.6)) continue;
+    const rad = G * (0.7 + hash(gu * 5 + gh * 11 + i * 3) * 0.9) * (1 - q * 0.35);
+    const wxp = p.x + ux * (b.R + alt + h) + tx * u, wyp = p.y + uy * (b.R + alt + h) + ty * u;
+    const [x, y] = w2s(wxp, wyp), rp = rad * T.scale;
+    if (x < -rp || x > T.W + rp || y < -rp || y > T.H + rp) continue;
+    const a = fade * (0.32 + 0.28 * (1 - q));
+    ctx.globalAlpha = a * (0.4 + 0.6 * day); ctx.drawImage(puffW, x - rp, y - rp * 0.8, rp * 2, rp * 1.6);
+    if (day < 0.9) { ctx.globalAlpha = a * (1 - day) * 0.7; ctx.drawImage(puffD, x - rp, y - rp * 0.8, rp * 2, rp * 1.6); }
   }
 }
 
@@ -636,12 +704,59 @@ function drawLaunchSite(ctx, UT, sky) {
       ctx.restore();
     });
   }
-  // water tower that feeds the deluge system: a sphere on a braced frame, out past the pad
-  { const wx = -padGeom().foot - 26, st2 = rgba(mixC([22, 24, 28], [84, 88, 94], C.day), 1);
-    ctx.fillStyle = st2; ctx.fillRect(wx - 6, -24, 0.8, 24 + PAD_DROP); ctx.fillRect(wx + 5.2, -24, 0.8, 24 + PAD_DROP);
-    ctx.strokeStyle = st2; ctx.lineWidth = 0.3; ctx.beginPath(); for (let y = -22; y < PAD_DROP - 4; y += 8) { ctx.moveTo(wx - 5.6, y); ctx.lineTo(wx + 5.6, y + 8); ctx.moveTo(wx + 5.6, y); ctx.lineTo(wx - 5.6, y + 8); } ctx.stroke();
-    const tg = ctx.createLinearGradient(wx - 8, 0, wx + 8, 0); tg.addColorStop(0, rgba(mixC([30, 32, 36], [120, 124, 128], C.day), 1)); tg.addColorStop(0.35, rgba(mixC([46, 48, 52], [200, 200, 196], C.day), 1)); tg.addColorStop(1, rgba(mixC([18, 20, 24], [90, 94, 98], C.day), 1));
-    ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(wx, -31, 8, 0, O.TAU); ctx.fill(); }
+  // the deluge water tower: an off-white sphere on four tubular legs with X-bracing, a ring girder and catwalk at the
+  // equator, a central riser and the feed line running along the ground to the pad. Same palette as the rest of the site.
+  { const wx = -padGeom().foot - 30, R = 8.5, cy = -36, top = cy - R, legY = cy + R * 0.55;
+    const dk = (a, b) => rgba(mixC(a, b, C.day), 1);
+    const steel = dk([26, 28, 32], [92, 98, 106]), steelLt = dk([40, 42, 46], [150, 156, 162]), steelDk = dk([16, 18, 21], [58, 62, 68]);
+    // feed line to the pad, on low supports
+    ctx.fillStyle = steelDk; ctx.fillRect(wx, PAD_DROP - 1.6, -wx - padGeom().D + 2, 1.1);
+    for (let x = wx + 6; x < -padGeom().D - 2; x += 7) ctx.fillRect(x, PAD_DROP - 1.6, 0.5, 1.6);
+    // back legs (in shadow), then the riser, then the front legs
+    const legs = [[-R * 0.55, R * 0.42], [R * 0.55, R * 0.42]], foot = PAD_DROP;
+    ctx.fillStyle = steelDk;
+    for (const [a] of [[-R * 0.32], [R * 0.32]]) ctx.fillRect(wx + a - 0.35, legY, 0.7, foot - legY);
+    ctx.fillStyle = steel; ctx.fillRect(wx - 0.6, legY, 1.2, foot - legY);                               // riser
+    // X-bracing between the front legs, in three bays
+    ctx.strokeStyle = steel; ctx.lineWidth = 0.28; ctx.beginPath();
+    const bays = 3, span = foot - legY;
+    for (let k = 0; k < bays; k++) {
+      const y0 = legY + span * k / bays, y1 = legY + span * (k + 1) / bays;
+      const xl0 = wx + legs[0][0] - (legs[0][1] * k / bays), xr0 = wx + legs[1][0] + (legs[1][1] * k / bays);
+      const xl1 = wx + legs[0][0] - (legs[0][1] * (k + 1) / bays), xr1 = wx + legs[1][0] + (legs[1][1] * (k + 1) / bays);
+      ctx.moveTo(xl0, y0); ctx.lineTo(xr1, y1); ctx.moveTo(xr0, y0); ctx.lineTo(xl1, y1);
+      ctx.moveTo(xl1, y1); ctx.lineTo(xr1, y1);
+    }
+    ctx.stroke();
+    // front legs: splayed tubes, lit on the left
+    for (const [a, spl] of legs) {
+      const g = ctx.createLinearGradient(wx + a - 0.6, 0, wx + a + 0.6, 0); g.addColorStop(0, steelLt); g.addColorStop(1, steelDk);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(wx + a - 0.55, legY); ctx.lineTo(wx + a + 0.55, legY);
+      ctx.lineTo(wx + a + Math.sign(a) * spl + 0.6, foot); ctx.lineTo(wx + a + Math.sign(a) * spl - 0.6, foot); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = steelDk; ctx.fillRect(wx + a + Math.sign(a) * spl - 1.1, foot - 0.6, 2.2, 0.6);               // footing
+    }
+    // the sphere: off-white, shaded away from the light, darker at night
+    const sg = ctx.createRadialGradient(wx - R * 0.38, cy - R * 0.42, R * 0.08, wx, cy, R);
+    const body = mixC([40, 42, 46], [226, 224, 216], C.day);
+    sg.addColorStop(0, rgba(mixC(body, [255, 255, 255], 0.35), 1)); sg.addColorStop(0.5, rgba(body, 1));
+    sg.addColorStop(0.88, rgba(mixC(body, [0, 0, 0], 0.45), 1)); sg.addColorStop(1, rgba(mixC(body, [0, 0, 0], 0.62), 1));
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(wx, cy, R, 0, O.TAU); ctx.fill();
+    // weld seams and the program stripe
+    ctx.save(); ctx.beginPath(); ctx.arc(wx, cy, R, 0, O.TAU); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.15;
+    for (const f of [-0.55, 0.55]) { ctx.beginPath(); ctx.ellipse(wx, cy + f * R, R * Math.sqrt(1 - f * f), R * 0.12, 0, 0, O.TAU); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(wx, cy, R * 0.25, R, 0, 0, O.TAU); ctx.stroke();
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(wx - R, cy - R * 0.36, 2 * R, 0.42);
+    ctx.restore();
+    // equator ring girder with a catwalk rail
+    ctx.fillStyle = steel; ctx.fillRect(wx - R - 0.8, cy - 0.35, 2 * R + 1.6, 0.7);
+    ctx.strokeStyle = steelLt; ctx.lineWidth = 0.14; ctx.beginPath(); ctx.moveTo(wx - R - 0.8, cy - 1.3); ctx.lineTo(wx + R + 0.8, cy - 1.3);
+    for (let x = wx - R - 0.8; x <= wx + R + 0.9; x += 1.4) { ctx.moveTo(x, cy - 1.3); ctx.lineTo(x, cy - 0.35); } ctx.stroke();
+    // access ladder up one leg, vent and aviation light on top
+    ctx.strokeStyle = steelLt; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(wx - R * 0.55 - 0.9, legY); ctx.lineTo(wx - R * 0.55 - 0.9 - R * 0.42, foot); ctx.stroke();
+    ctx.fillStyle = steel; ctx.fillRect(wx - 0.4, top - 1.2, 0.8, 1.3);
+    ctx.fillStyle = (Math.floor(UT * 0.9) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(wx - 0.35, top - 1.8, 0.7, 0.6);
+  }
   // fixed service tower sized to the rocket on the pad; its umbilical arms reach the vehicle and swing clear at T-3
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null;
   const rh = pv ? partsHeight(pv.parts, pv.rocket) * VIS : 30, th = Math.min(160, Math.max(24, rh + 8));
@@ -1053,6 +1168,14 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   }
   ctx.restore();
 }
+// a cold-gas jet: a short white plume blowing sideways from the hull, quick to fade
+function rcsJet(ctx, x, y, side, L) {
+  ctx.save();
+  const g = ctx.createLinearGradient(x, y, x + side * L, y);
+  g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.35, 'rgba(230,236,245,0.45)'); g.addColorStop(1, 'rgba(220,228,240,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y - L * 0.06); ctx.lineTo(x + side * L, y - L * 0.28); ctx.lineTo(x + side * L, y + L * 0.28); ctx.lineTo(x, y + L * 0.06); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
 // re-entry plasma around the leading (engine) end, streaming back past the body
 function drawHeat(ctx, bw, hpx, heat) {
   const t = performance.now() / 1000;
@@ -1142,8 +1265,20 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const wantLegs = (v.landing && V.altitude(v, UT) < 3000) || (v.mode === 'landed' && v._legs > 0);
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
-      drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
+      const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
+      // attitude thrusters: turning in space with the main engine off fires a nose jet and a tail jet on opposite sides
+      const nowR = performance.now(), dtR = Math.max(1e-3, (nowR - (v._rcsAt || nowR)) / 1000) || 0.016;
+      // measured against the local horizon, so simply following the orbit round (or time warp) doesn't fire them
+      const sv0 = V.vState(v, UT), rel = O.wrapPi(hd - Math.atan2(sv0.y, sv0.x));
+      const rate = v._rcsPrev == null || sc_rate > 4 ? 0 : O.wrapPi(rel - v._rcsPrev) / Math.min(0.1, dtR);
+      v._rcsPrev = rel; v._rcsAt = nowR;
+      v._rcsRate = (v._rcsRate || 0) * 0.7 + rate * 0.3;
+      if (!burning && v.mode !== 'landed' && P < 0.01 && Math.abs(v._rcsRate) > 0.04 && hpx > 6) {
+        const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS;
+        const sd = Math.sign(v._rcsRate), str = Math.min(1, Math.abs(v._rcsRate) / 0.4), fl = 0.75 + Math.random() * 0.25;
+        for (const [yy, side] of [[-hpx * 0.9, -sd], [-hpx * 0.12, sd]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 1.1) * str * fl);
+      }
       ctx.restore();
     } else {
       // on the map the arrow shows where the craft is going (its heading only while the engine burns)
@@ -2730,6 +2865,8 @@ export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 
     ctx.restore();
   });
 }
+// where landing pad i sits along the ground from a base's hub (local metres; + is toward increasing surface angle)
+export function padX(base, i, yard) { const L = baseLayout(base.base ? base.base.modules : ['hub']); return L.right + (yard ? 34 : 16) + i * 24; }
 // the stretch of ground a surface base covers, cargo yard and freighter pads included (local metres along the surface)
 export function baseExtent(v) {
   const L = baseLayout(v.base ? v.base.modules : ['hub']);

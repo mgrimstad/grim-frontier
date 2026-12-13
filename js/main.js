@@ -212,7 +212,7 @@ function updateCamera(dt) {
     // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
     // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
-    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : 2.4) : v.kind === 'ark' ? 0.62 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
@@ -508,7 +508,7 @@ function frame(now) {
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
-      survey: G.S.survey.runs, dpr: App.dpr, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
       padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
@@ -519,7 +519,7 @@ function frame(now) {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
       nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
-      ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now)) : null,
+      ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { docked: G.S.complex.routes.filter(r => r.kind === 'ark' && r.t1 && St.runPhase(r).ph === 'station').length }) : null,
       routes: G.S.complex.routes.filter(r => r.t1).map(r => ({ kind: r.kind, world: r.world, name: r.name, r: St.runPhase(r) })),
     });
   }
@@ -538,6 +538,8 @@ function departFx(now) {
     G.S.active = null; St.save(); UI.setCamMode('map'); UI.showEnding(); UI.invalidatePanel(); depart = null;
     return { burn: 0, slide: 0 };
   }
+  // the camera pulls back as it goes, so the Ark shrinks away on its torch with Terra turning below
+  App.cam.closeMul = 0.5 * Math.pow(0.8, a);
   return { burn, slide: a * a * 30 };
 }
 UI.onDeparture(() => {

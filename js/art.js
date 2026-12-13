@@ -662,7 +662,18 @@ export function drawArk(ctx, k, st) {
     const state = i < st.built ? 'done' : i === st.cur ? 'build' : 'ghost';
     if (state === 'ghost' && st.mode !== 'blueprint') return;
     const [x0, x1] = ARK_SPAN[id];
-    if (state === 'done') { draw[id](ctx, k, t, st); return; }
+    if (state === 'done') {
+      draw[id](ctx, k, t, st);
+      // the moment a section is finished: a sweep of light along it, fading out
+      if (i === st.built - 1 && st.flash < 1 && st.mode !== 'blueprint') {
+        const f = st.flash, sx = x0 + (x1 - x0) * Math.min(1, f * 1.6);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(P(sx - 60), 0, P(sx + 10), 0);
+        g.addColorStop(0, 'rgba(240,106,44,0)'); g.addColorStop(0.85, `rgba(255,170,110,${0.55 * (1 - f)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(P(sx - 60), P(-120), P(70), P(240)); ctx.restore();
+      }
+      return;
+    }
     if (state === 'build') {
       // scaffold over the whole footprint, and the finished part revealed from the keel outward
       ctx.save(); ctx.beginPath();
@@ -675,8 +686,9 @@ export function drawArk(ctx, k, st) {
     }
     ghost(ctx, k, id);
   });
+  if (st.mode !== 'blueprint') arkLife(ctx, k, st, order);
   if (st.burn > 0) {
-    const L = 900 * st.burn, g = ctx.createLinearGradient(P(-440), 0, P(-440 - L), 0);
+    const L = (900 + (st.slide || 0) * 0.6) * st.burn, g = ctx.createLinearGradient(P(-440), 0, P(-440 - L), 0);
     g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.08, 'rgba(200,220,255,0.75)'); g.addColorStop(0.5, 'rgba(140,170,255,0.25)'); g.addColorStop(1, 'rgba(120,150,255,0)');
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(P(-436), P(-26)); ctx.quadraticCurveTo(P(-440 - L * 0.4), P(-60), P(-440 - L), 0); ctx.quadraticCurveTo(P(-440 - L * 0.4), P(60), P(-436), P(26)); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -796,4 +808,46 @@ function ghost(ctx, k, id) {
   else if (id === 'shield') { ctx.moveTo(P(298), P(-78)); ctx.quadraticCurveTo(P(352), 0, P(298), P(78)); ctx.closePath(); }
   else if (id === 'bridge') { ctx.rect(P(160), P(-16), P(130), P(32)); ctx.moveTo(P(240), P(-70)); ctx.ellipse(P(214), P(-70), P(26), P(8), -0.5, Math.PI, 0); }
   ctx.stroke();
+}
+
+// signs of life on the Ark: navigation lights, the work crews (drones and welding sparks at the build front),
+// and cargo cans from the Launch Complex docked at the frame while they unload
+const H01 = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function arkLife(ctx, k, st, order) {
+  const t = st.t || 0, P = v => v * k, px = Math.max(1, P(2.2));
+  const dot = (x, y, c, a, r = px) => { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(P(x), P(y), r, 0, TAU); ctx.fill(); };
+  ctx.save();
+  // cargo cans docked under the spine, unloading (drawn larger than life so they read at this distance)
+  for (let i = 0; i < (st.docked || 0); i++) {
+    const x = -24 + i * 34, y = 10;
+    ctx.fillStyle = '#e2e0d8'; ctx.fillRect(P(x - 12), P(y), P(24), P(11));
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(P(x - 12), P(y + 6), P(24), Math.max(0.6, P(1.2)));
+    ctx.fillStyle = '#2a2d32'; ctx.fillRect(P(x - 3), P(y - 3), P(6), P(3));
+  }
+  // the work crew: drones circling the section being built, and sparks along its build front
+  const cur = order[st.cur];
+  if (cur && st.burn <= 0) {
+    const [x0, x1] = arkSpan(cur), xb = x0 + (x1 - x0) * (st.prog || 0);
+    for (let i = 0; i < 7; i++) {
+      const ph = t * (0.12 + H01(i) * 0.1) + H01(i + 9) * TAU, cx = (x0 + x1) / 2, rx = (x1 - x0) / 2 + 20, ry = 50 + H01(i + 3) * 70;
+      const x = cx + Math.cos(ph) * rx, y = Math.sin(ph * (i % 2 ? 1 : -1)) * ry;
+      dot(x, y, '#ece7dc', 0.75);
+      if (Math.sin(t * 3 + i * 2.1) > 0.7) dot(x, y, '#f06a2c', 0.9, px * 1.6);
+    }
+    if ((st.prog || 0) > 0.01) for (let i = 0; i < 6; i++) {
+      const f = Math.sin(t * (9 + i * 3.7) + i * 4.1); if (f < 0.35) continue;
+      const y = (H01(i + Math.floor(t * 2)) - 0.5) * (cur === 'keel' ? 12 : 120);
+      ctx.globalCompositeOperation = 'lighter';
+      dot(xb, y, '#cfe4ff', f, px * (1 + f));
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+  // navigation lights: red to port, green to starboard, white strobes fore and aft
+  if (st.built > 0) {
+    const ends = st.built >= order.length ? [-440, 340] : [-320, 300];
+    dot(0, -9, '#ff4a3a', 0.55 + 0.45 * Math.sin(t * 2)); dot(0, 9, '#5ee08a', 0.55 + 0.45 * Math.sin(t * 2));
+    const fl = (t % 1.6) < 0.08 ? 1 : 0;
+    if (fl) { for (const x of ends) dot(x, 0, '#ffffff', 1, px * 2.2); }
+  }
+  ctx.globalAlpha = 1; ctx.restore();
 }

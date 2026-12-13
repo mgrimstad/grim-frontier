@@ -1291,7 +1291,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
-    if (ao.slide) ctx.translate(ao.slide * k, 0);
+    ctx.translate(((ao.slide || 0) + 50) * k, 0);        // centre the hull on the screen (the drive makes it long at the stern)
     if (k * 780 > 46) A.drawArk(ctx, k, ao);
     else { ctx.strokeStyle = '#d6d0c2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(7, -3, 2, 6); }
     ctx.restore();
@@ -1960,6 +1960,12 @@ export function drawBase(ctx, W, H, o) {
     const sp = 0.012 + hash(i * 7) * 0.02, f = (time * sp + hash(i * 3)) % 1;
     const x = -20 + f * (W + 40), y = gy * (0.12 + hash(i * 11) * 0.4) - Math.sin(f * Math.PI) * 18;
     ctx.fillStyle = `rgba(255,255,255,${0.55 * Math.sin(f * Math.PI)})`; ctx.fillRect(x, y, 1.5, 1.5);
+  }
+  // the Ark: a bright, slightly long point crossing the sky every couple of minutes, brighter as it grows
+  if (o.arkSky) {
+    const f = (time / 140) % 1, x = -30 + f * (W + 60), y = gy * 0.2 - Math.sin(f * Math.PI) * gy * 0.12, a = Math.sin(f * Math.PI) * (0.35 + 0.1 * o.arkSky) * (1 - sun.day * 0.6);
+    ctx.fillStyle = `rgba(255,248,232,${a})`; ctx.fillRect(x - 1.5 - o.arkSky * 0.3, y - 0.8, 3 + o.arkSky * 0.6, 1.6);
+    if ((time % 1.6) < 0.08) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(x + 2, y - 1, 2, 2); }
   }
   const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
   const ridgeY = (x, par, amp, base, seed) => { const wx = x + scroll * par; return gy - base - (Math.sin(wx * 0.006 + seed) * amp + Math.sin(wx * 0.017 + seed * 2) * amp * 0.45 + Math.sin(wx * 0.041 + seed * 3) * amp * 0.12); };

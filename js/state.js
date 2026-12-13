@@ -457,7 +457,7 @@ export function arkCanFinish() {
 }
 export function arkFinishSection() {
   if (!arkCanFinish()) return null;
-  const sec = arkSection(); G.S.ark.sec++; G.S.ark.got = {}; G.S.stats.arkSections = G.S.ark.sec;
+  const sec = arkSection(); G.S.ark.sec++; G.S.ark.got = {}; G.S.ark.doneAt = Date.now(); G.S.stats.arkSections = G.S.ark.sec;
   return sec;
 }
 // the crossing itself

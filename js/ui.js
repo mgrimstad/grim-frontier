@@ -975,7 +975,7 @@ const RES_NAME = { metal: 'Metal', he3: 'He-3', science: 'Science', fuel: 'Fuel'
 const RES_COL = { metal: '#ece7dc', he3: '#9fc7b5', science: '#8fa8d0', fuel: '#d8a44a', colonists: '#f2c27a', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].color])) };
 function arkState() {
   const N = St.arkNeeds(), prog = N ? N.rows.reduce((a, r) => a + r.got / r.need, 0) / N.rows.length : 1;
-  return { built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0 };
+  return { built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9 };
 }
 export { arkState };
 function blueprint(box, mode) {
@@ -1037,7 +1037,10 @@ function exodusBuild(box) {
     box.appendChild(el('p', 'tip', tips.join(' ')));
     const go = btn('Assemble section', 'big', () => {
       const sec = St.arkFinishSection(); if (!sec) { sfx.no(); return; }
-      sfx.section(); buzz(60); toast(`The Ark's ${sec.name.toLowerCase()} is complete`, 'good'); St.save(); refreshPage(); invalidatePanel();
+      sfx.section(); buzz(60); toast(`The Ark's ${sec.name.toLowerCase()} is complete`, 'good'); St.save();
+      // go and look at it
+      const ark = St.arkVessel(); if (ark) { G.S.active = ark.id; if (App.tab !== 'flight') setTab('flight'); setCamMode('close'); App.cam.closeMul = 1; }
+      refreshPage(); invalidatePanel();
     });
     go.disabled = !St.arkCanFinish(); box.appendChild(go);
   } else {

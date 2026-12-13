@@ -580,9 +580,9 @@ function circPilot(v, UT) {
   v.circHeading = Math.atan2(ny, nx);
   v.throttle = Math.min(1, Math.max(0.05, Math.abs(need) / (acc * 1.5)));
 }
-function finishNode(v, UT, ok) {
+function finishNode(v, UT, ok, quiet) {
   v.throttle = 0; v.node = null; v.auto = null; v.burnPlan = null; v.burning = false; v.sas = 'pro';
-  if (ok) hooks.toast('Burn complete');
+  if (ok && !quiet) hooks.toast('Burn complete');
   hooks.sound('done');
 }
 
@@ -1091,4 +1091,45 @@ function soundingPilot(v, UT) {
   if (st.fuel <= 1e-6) { autoStage(v); v.throttle = 0; } else v.throttle = acc > 0 ? Math.min(1, 2.7 * G0 / acc) : 1;
   if (!m.space && alt > 70e3) { m.space = true; hooks.event('msounding', v); }
   if (vr < 0 && alt < 25e3 && (m.space || st.fuel <= 1e-6)) { m.step = 'done'; hooks.event('mrecover', v); }
+}
+
+// ---------------------------------------------------------------- background burns
+// A ship you are not watching does its planned burns as one instant kick at the burn's moment, on rails, using the
+// propellant that burn would use (staging as needed). The flight you ARE watching never has to drop out of time warp
+// or stutter because something elsewhere needs to fire its engines.
+function spendDvAmt(v, dv) {
+  let left = dv, guard = 0;
+  while (left > 1e-3 && guard++ < 8) {
+    const st = activeStage(v, 0); if (!(st.isp > 0) || st.fuel <= 1e-6) { if (!st.last && stage(v)) continue; break; }
+    const m = massOf(v.parts), ve = st.isp * G0, need = m * (1 - Math.exp(-left / ve));
+    if (need <= st.fuel) { drainStage(v, need); left = 0; break; }
+    left -= ve * Math.log(m / (m - st.fuel)); drainStage(v, st.fuel);
+    if (st.last || !stage(v)) break;
+  }
+  return dv - Math.max(0, left);                 // what was actually delivered
+}
+export function impulseBurn(v, UT) {
+  if (v.mode !== 'rails' || !v.el) return false;
+  const b = BODIES[v.body];
+  if (v.auto === 'node' && v.node) {
+    if (v.node.body && v.node.body !== v.body) { finishNode(v, UT, false, true); return true; }
+    const t = Math.max(UT, v.node.t), s = O.stateAt(v.el, t), sp = Math.hypot(s.vx, s.vy), r = Math.hypot(s.x, s.y);
+    const want = Math.hypot(v.node.pro, v.node.rad), got = spendDvAmt(v, want), f = want > 0 ? got / want : 0;
+    const pro = v.node.pro * f, rad = v.node.rad * f;
+    const st = { x: s.x, y: s.y, vx: s.vx + s.vx / sp * pro + s.x / r * rad, vy: s.vy + s.vy / sp * pro + s.y / r * rad };
+    v.el = O.toElements(b.mu, st.x, st.y, st.vx, st.vy, t); v.pred = null; v.ver++;
+    finishNode(v, t, f > 0.98, true);
+    if (f <= 0.98) hooks.toast(`${v.name} ran out of fuel during its burn`);
+    return true;
+  }
+  if (v.auto === 'circ' && v.circ && !v.circ.capture) {
+    const t = Math.max(UT, v.circ.t), s = O.stateAt(v.el, t), r = Math.hypot(s.x, s.y);
+    const dir = (s.x * s.vy - s.y * s.vx) >= 0 ? 1 : -1, hx = -s.y / r * dir, hy = s.x / r * dir, vc = Math.sqrt(b.mu / r);
+    const nvx = hx * vc, nvy = hy * vc, want = Math.hypot(nvx - s.vx, nvy - s.vy), got = spendDvAmt(v, want), f = want > 0 ? got / want : 1;
+    const st = { x: s.x, y: s.y, vx: s.vx + (nvx - s.vx) * f, vy: s.vy + (nvy - s.vy) * f };
+    v.el = O.toElements(b.mu, st.x, st.y, st.vx, st.vy, t); v.pred = null; v.ver++;
+    v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; v.sas = 'pro'; v.circHeading = null;
+    return true;
+  }
+  return false;
 }

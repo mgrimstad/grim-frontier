@@ -321,7 +321,8 @@ const controlled = () => G.S.vessels.filter(x => x.kind === 'ship' && x.mode !==
 function nextEvent() {
   const S = G.S, v = St.active();
   let t = v ? V.nextEventTime(v, S.ut) : Infinity;
-  for (const x of controlled()) t = Math.min(t, V.nextEventTime(x, S.ut));
+  // ships in the background: a gate (waiting for your go) holds that ship, not the clock
+  for (const x of controlled()) if (x === v || !((x.mission && x.mission.gate) || x.stageReady)) t = Math.min(t, V.nextEventTime(x, S.ut));
   return t;
 }
 // how fast automatic warp may run (game seconds per real second): gentle near a planet, fast between them
@@ -375,7 +376,12 @@ function simulate(realDt) {
   { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { S.warp = 0; App.warpTo = null; } }
   const ships = controlled();
   if (v && v.kind === 'ship' && v.mode !== 'docked' && !ships.includes(v)) ships.push(v);
-  for (const x of ships) { V.control(x, S.ut, realDt); if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut); }
+  for (const x of ships) {
+    V.control(x, S.ut, realDt);
+    // a ship you are not watching makes its burns as instant kicks on rails, so your own flight keeps its time warp
+    if (x.mode === 'rails' && x.throttle > 0 && x !== v && V.impulseBurn(x, S.ut)) continue;
+    if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut);
+  }
   const isPowered = x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0);
   const powered = ships.filter(isPowered);
   let gameDt = null;

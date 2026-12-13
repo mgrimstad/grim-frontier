@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.14.8';
+export const VERSION = '0.14.9';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -178,7 +178,7 @@ export const TECH = [
   { id: 'science', g: 'program', name: 'Advanced Sensors', cost: 800, req: ['comms'], unlocks: 'Science Satellite: 3x the science of a survey satellite.' },
   { id: 'lunar',   g: 'program', name: 'Lunar Mining', cost: 5000, req: ['heavy'], unlocks: 'Lunar Outpost: mines metal and ice on Selene.' },
   { id: 'interplanetary', g: 'program', name: 'Interplanetary Flight', cost: 25000, req: ['lunar', 'science'], unlocks: 'Workhorse missions to Aurelia and Rubra.' },
-  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, he3: 20, req: ['interplanetary'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus. Fuelled by helium-3 from Selene.' },
+  { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, he3: 20, req: ['interplanetary', 'lunarhe3'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus. Fuelled by helium-3 from Selene.' },
   { id: 'lunarhe3', g: 'program', name: 'Helium-3 Mining', cost: 15000, req: ['lunar'], needBase: true, unlocks: 'He-3 Extractors for the Selene base. Helium-3 is what the outer system runs on.' },
   { id: 'colonial', g: 'program', name: 'Colonial Program', cost: 150000, he3: 60, req: ['interplanetary', 'lunarhe3'], unlocks: 'The Colossus launcher (Pad Lv 4) and a permanent colony on Rubra. Needs a satellite there first.' },
   { id: 'foundry', g: 'program', name: 'Ignis Foundry', cost: 600000, he3: 300, req: ['colonial', 'nuclear'], unlocks: 'A metal foundry on scorching Ignis. Needs a satellite there first.' },

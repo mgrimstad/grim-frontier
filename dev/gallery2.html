@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Grim Frontier · design gallery v2 · proposed (dev)</title>
+<style>
+@font-face { font-family: 'GF Display'; src: url(../fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; }
+@font-face { font-family: 'GF Display'; src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; }
+@font-face { font-family: 'GF Text'; src: url(../fonts/barlow-latin-400-normal.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: 'GF Mono'; src: url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2'); font-weight: 400; }
+:root { --bg: #0d0e10; --s1: #131518; --s2: #1b1e22; --txt: #ece7dc; --dim: #8e9298; --faint: #5b5f65; --acc: #f06a2c; --line: #24272c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--txt); font: 14px/1.45 'GF Text', system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(13,14,16,0.96); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+h1 { font: 600 18px 'GF Display', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
+h1 span { color: var(--acc); }
+header label { font: 12px 'GF Mono', monospace; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+header nav { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 12px 'GF Mono', monospace; }
+header nav a { color: var(--dim); text-decoration: none; } header nav a:hover { color: var(--txt); }
+main { padding: 8px 16px 60px; }
+section { margin-top: 26px; }
+h2 { font: 600 15px 'GF Display', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 4px; border-left: 3px solid var(--acc); padding-left: 8px; }
+section > p { color: var(--dim); margin: 0 0 10px; max-width: 900px; font-size: 13px; }
+.grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.card { background: var(--s1); border: 1px solid var(--line); }
+.card canvas { display: block; }
+.card .cap { flex-wrap: wrap; padding: 6px 8px; font: 12px 'GF Mono', monospace; color: var(--dim); display: flex; justify-content: space-between; gap: 10px; }
+.card .cap b { color: var(--txt); font-weight: 400; }
+.card.err .cap b { color: #ff6b5b; }
+body.light .card { background: #7c8794; }
+body.light .card .cap { background: var(--s1); }
+.wide canvas { width: 100%; }
+.tag { font-style: normal; font: 10px 'GF Mono', monospace; padding: 1px 5px; margin-right: 4px; border: 1px solid var(--faint); color: var(--dim); }
+.tag.v2 { border-color: var(--acc); color: var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Grim Frontier <span>·</span> v2 proposals</h1>
+  <label><input type="checkbox" id="anim"> animate</label>
+  <label><input type="checkbox" id="light"> grey backdrop</label>
+  <label><input type="checkbox" id="night"> night (base)</label>
+  <label><input type="checkbox" id="fair"> fairings on</label>
+  <label>zoom <input type="range" id="scale" min="0.5" max="3" step="0.25" value="1"> <span id="scaleV"></span></label>
+  <nav id="nav"><a href="gallery.html" style="color:#f06a2c">← current designs</a></nav>
+</header>
+<main id="main"></main>
+<script type="module" src="gallery2.js"></script>
+</body>
+</html>

@@ -785,19 +785,59 @@ function drawLaunchSite(ctx, UT, sky) {
   ctx.fillStyle = steel; ctx.fillRect(X0 - 2, -th - 1.2, X1 - X0 + 9, 1.2); ctx.fillRect(X0 + 3.5, -th - 5, 0.8, 5);
   ctx.strokeStyle = steel; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X1 + 6.5, -th - 1.2); ctx.moveTo(X0 + 3.9, -th - 5); ctx.lineTo(X0 - 2, -th - 1.2); ctx.stroke();
   ctx.fillStyle = (Math.floor(UT * 1.2) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(X0 + 3.6, -th - 6, 0.7, 0.7);
-  // umbilical arms: one to the upper stage, one to the booster, the crew-access arm near the top
+  // umbilical arms: one to the booster, one to the upper stage, the crew-access arm near the top. They let go one after
+  // another: the crew arm swings clear first, the upper-stage arm at T-2, the booster's "T-0" arm as the rocket lifts.
+  // Each one's carrier plate pops off the vehicle with a burst of vapor, then the truss swings back (side-on it
+  // foreshortens toward the tower) and settles against its stop with a little bounce.
   const pinfo = pv ? LA.modelFor(pv.parts.map(p => p.id), pv.rocket) : null;
   const halfW = hgt => pinfo ? (pinfo.M.fairing && hgt > rh - pinfo.M.fairing.h * VIS ? pinfo.M.fairing.w : pinfo.M.w) * VIS / 2 : 1.2;
   const arms = [0.3, 0.66, 0.9].map(f => Math.min(th - 4, rh * f));
+  const left = pv && pv.mission && pv.mission.t0 != null ? pv.mission.t0 - UT : 99;
+  const WIN = [[-0.1, -1.5], [2.6, 1.1], [5.2, 3.6]];          // [starts, done] in seconds before ignition, per arm
+  const tNow = performance.now() / 1000;
   arms.forEach((ay, j) => {
-    // the arms swing sideways, away from the vehicle: seen side-on they fold back toward the tower
-    const reach = Math.max(0.8, (-halfW(ay) - X1 - 0.2) * Math.cos(retract * Math.PI / 2 * 0.94));
+    const [t1, t2] = WIN[j], f = pv ? Math.max(0, Math.min(1, (t1 - left) / (t1 - t2))) : 1;
+    const plate = Math.min(1, f / 0.18), swing = Math.max(0, (f - 0.18) / 0.82);
+    const since = t2 - left;                                   // seconds since this arm reached its stop
+    const settle = f >= 1 && since < 3 ? Math.exp(-since * 2.2) * Math.sin(since * 9) * 0.07 : 0;
+    const ang = Math.min(1, swing * swing * (3 - 2 * swing) + settle) * Math.PI / 2 * 0.94;
+    const full = -halfW(ay) - X1 - 0.2, reach = Math.max(0.8, (full - plate * 0.5) * Math.cos(ang));
+    const crew = j === 2, H0 = crew ? 1.8 : 1.1, shade = 1 - 0.35 * Math.sin(ang);     // turning away, it falls into shadow
     ctx.save(); ctx.translate(X1, -ay);
-    ctx.fillStyle = j === 2 ? rgba(mixC([50, 50, 50], [150, 148, 142], C.day), 1) : steel;
-    ctx.fillRect(0, -0.7, reach, j === 2 ? 1.6 : 1.0);
-    ctx.strokeStyle = steelD; ctx.lineWidth = 0.18; ctx.beginPath(); for (let x = 0; x < reach - 1; x += 1.6) { ctx.moveTo(x, -0.7); ctx.lineTo(x + 0.8, j === 2 ? 0.9 : 0.3); } ctx.stroke();
-    if (j < 2) { ctx.strokeStyle = 'rgba(20,20,22,0.9)'; ctx.lineWidth = 0.25; ctx.beginPath(); ctx.moveTo(reach * 0.2, 0.3); ctx.quadraticCurveTo(reach * 0.6, 2.4, reach, 0.4); ctx.stroke(); }   // hoses
+    // the truss: top and bottom chords with a zig-zag web, a walkway grating along the top
+    const col = crew ? mixC([50, 50, 50], [150, 148, 142], C.day) : mixC([30, 34, 40], [66, 72, 80], C.day);
+    ctx.fillStyle = rgba(col.map(c => c * shade), 1);
+    ctx.fillRect(0, -H0 / 2 - 0.2, reach, 0.32); ctx.fillRect(0, H0 / 2 - 0.12, reach, 0.28);
+    ctx.strokeStyle = rgba(col.map(c => c * shade * 0.8), 1); ctx.lineWidth = 0.16;
+    ctx.beginPath(); for (let x = 0, up = true; x < reach - 0.2; x += 0.9, up = !up) { ctx.moveTo(x, up ? -H0 / 2 : H0 / 2); ctx.lineTo(Math.min(reach, x + 0.9), up ? H0 / 2 : -H0 / 2); } ctx.stroke();
+    ctx.fillStyle = rgba(col.map(c => c * shade), 1); ctx.fillRect(0, -H0 / 2 - 0.2, 0.5, H0 + 0.4);          // hinge post
+    if (crew) {
+      // covered walkway with a lit strip, and the white room at the end where the crew boards
+      ctx.fillStyle = rgba(mixC([40, 40, 42], [200, 198, 190], C.day).map(c => c * shade), 1); ctx.fillRect(0, -H0 / 2 - 1.1, reach, 0.9);
+      if (C.day < 0.6) { ctx.fillStyle = 'rgba(255,220,170,0.7)'; ctx.fillRect(0.4, -H0 / 2 - 0.8, reach - 0.8, 0.2); }
+      if (reach > 2) { ctx.fillStyle = rgba(mixC([60, 60, 62], [236, 234, 228], C.day).map(c => c * shade), 1); ctx.fillRect(reach - 1.6, -H0 / 2 - 1.4, 1.6, H0 + 1.5); }
+    } else {
+      // the bundle of hoses and cables, sagging under the arm and swaying a little in the wind, down to the plate
+      ctx.strokeStyle = 'rgba(18,18,20,0.92)'; ctx.lineWidth = 0.22;
+      for (let q = 0; q < 3; q++) {
+        const sway = Math.sin(tNow * 1.3 + q + j) * 0.12 * (1 + swing * 2), sag = 0.5 + q * 0.22 + swing * 0.9;
+        ctx.beginPath(); ctx.moveTo(0.6 + q * 0.4, H0 / 2); ctx.quadraticCurveTo(reach * 0.55 + sway, H0 / 2 + sag, reach - 0.3, 0.2 + q * 0.12); ctx.stroke();
+      }
+      // the carrier plate: snug against the stage, then popped off
+      ctx.fillStyle = rgba(mixC([46, 48, 52], [120, 124, 128], C.day), 1); ctx.fillRect(reach - 0.35, -0.9, 0.35, 1.8);
+    }
     ctx.restore();
+    // vapor: the upper-stage arm vents boil-off while it is connected; every plate lets go in a burst
+    const px0 = X1 + full, py0 = -ay, burst = !crew && f > 0 && f < 0.5 ? 1 - f / 0.5 : 0, vent = j === 1 && f === 0 && pv ? 0.55 : 0;
+    if (burst > 0 || vent > 0) {
+      for (let q = 0; q < 9; q++) {
+        const ph2 = (tNow * 0.55 + q / 9) % 1, a = (vent * (1 - ph2) * 0.5 + burst * 0.7 * (1 - ph2)) ;
+        const r = 0.4 + ph2 * (burst > 0 ? 3.2 : 2.2), dx = -ph2 * 2.5 + Math.sin(q * 2.1) * 0.8 + (burst > 0 ? -ph2 * 3 : 0), dy = ph2 * (burst > 0 ? 1.5 : 3.2);
+        const g = ctx.createRadialGradient(px0 + dx, py0 + dy, 0, px0 + dx, py0 + dy, r);
+        g.addColorStop(0, `rgba(240,244,250,${a})`); g.addColorStop(1, 'rgba(240,244,250,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px0 + dx, py0 + dy, r, 0, O.TAU); ctx.fill();
+      }
+    }
   });
   // lightning masts with catenary wire
   // (no free-standing lightning masts: at this scale they read as stray lines)
@@ -831,6 +871,24 @@ function drawPadFront(ctx, UT, sky, v) {
   ctx.fillStyle = steel; ctx.fillRect(-3.6, -1.1, 7.2, 0.7); ctx.fillRect(-3.4, -0.4, 0.8, 3.2); ctx.fillRect(2.6, -0.4, 0.8, 3.2);
   ctx.fillRect(-2.7, -1.8, 0.5, 0.7); ctx.fillRect(2.2, -1.8, 0.5, 0.7);
   if (firing) { ctx.fillStyle = `rgba(255,160,80,${0.4 + Math.random() * 0.2})`; ctx.fillRect(-2.6, 1.2, 5.2, 1.4); }
+  // sound-suppression deluge: from T-4 the deck floods, water fans up from the rainbirds on both sides of the mount
+  { const m = v && v.mission, left = m && m.t0 != null ? m.t0 - UT : 99, on = v && v.body === HOME && left < 4 && left > -12 && V.altitude(v, UT) < 400;
+    if (on) {
+      const fade = Math.min(1, (4 - left) / 1.2) * Math.min(1, (left + 12) / 3), tN = performance.now() / 1000;
+      // each rainbird throws a fan of water: droplets streaming out along arcs, with mist where they land
+      for (const sd of [-1, 1]) for (let q = 0; q < 4; q++) {
+        const x0 = sd * (4.4 + q * 1.1), hgt = 2.6 + q * 0.5 + Math.sin(tN * 3 + q) * 0.3, run = 4 + q * 0.8;
+        for (let n = 0; n < 26; n++) {
+          const u = (tN * 1.4 + n / 26 + q * 0.13) % 1, spread = (hash(n * 7 + q) - 0.5) * 0.5;
+          const x = x0 + sd * run * u * (1 + spread * 0.3), y = -1 - hgt * 4 * u * (1 - u) * (1 + spread);
+          ctx.fillStyle = `rgba(230,238,248,${0.55 * fade * (1 - u * 0.5)})`; ctx.fillRect(x - 0.09, y - 0.09, 0.18, 0.18);
+        }
+        const mx = x0 + sd * run, mg = ctx.createRadialGradient(mx, -0.8, 0, mx, -0.8, 2.2);
+        mg.addColorStop(0, `rgba(235,242,250,${0.28 * fade})`); mg.addColorStop(1, 'rgba(235,242,250,0)');
+        ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, -0.8, 2.2, 0, O.TAU); ctx.fill();
+      }
+      ctx.fillStyle = `rgba(200,215,230,${0.22 * fade})`; ctx.fillRect(-D, -0.25, 2 * D, 0.3);          // water sheeting across the deck
+    } }
   // exhaust tunnels open on both slopes
   for (const sd of [-1, 1]) {
     // a low flame-duct outlet in the slope

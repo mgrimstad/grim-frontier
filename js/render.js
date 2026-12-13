@@ -1327,6 +1327,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         ctx.save(); ctx.translate(sx, sy); const sa = screenAngle(up); ctx.rotate(sa);
         if (k * (40 + mods.length * 8) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0);
         else { ctx.strokeStyle = '#c7ccd3'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, O.TAU); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-4, -1, 8, 2); }
+        // the Aurelia Skyhook trails its scoop on a long tether down toward the cloud tops (what makes it a skyhook)
+        if (v.body === 'aurelia' && v.base && v.base.modules.includes('skimmer') && k * 700 > 30 && !(isActive && !mapMode)) skyhookTether(ctx, k, t);
         ctx.restore();
       } else if (anc === v) {      // other outposts are part of the same base
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
@@ -1581,6 +1583,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
   if (mapMode) { drawFreightMap(ctx, UT); drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
     const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
+    if (inSpace && active.kind === 'outpost' && active.body === 'aurelia' && active.base && active.base.modules.includes('skimmer')) {
+      // the skyhook's tether reaches far outside the lit close-up of the base, so it is drawn straight onto the scene
+      const s0 = V.vState(active, UT), a0 = V.vAbs(active, UT), [tx, ty] = w2s(a0.x, a0.y);
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(screenAngle(Math.atan2(s0.y, s0.x))); skyhookTether(ctx, T.scale, performance.now() / 1000); ctx.restore();
+    }
     if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
   }
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
@@ -3065,6 +3072,22 @@ function lunarModule(ctx, m, k, t, i, world = 'selene') {
 }
 // the Jovus refinery: a truss spine with modules hung along it, a turning habitat ring, a reactor on a long boom
 // (sunlight is weak out here) with big radiators, and skimmer booms trailing down toward the clouds
+function skyhookTether(ctx, k, t) {
+  const L = 900, sw = Math.sin(t * 0.35) * 0.04;                 // a slow pendulum swing
+  ctx.save(); ctx.rotate(sw);
+  ctx.strokeStyle = 'rgba(220,214,200,0.75)'; ctx.lineWidth = Math.max(0.8, 1.2 * k);
+  ctx.beginPath(); ctx.moveTo(0, 12 * k); ctx.lineTo(0, L * k); ctx.stroke();
+  // marker beads along the tether
+  ctx.fillStyle = '#f06a2c'; for (let y = 120; y < L; y += 160) ctx.fillRect(-Math.max(1, 2 * k), y * k, Math.max(2, 4 * k), Math.max(1, 2 * k));
+  // the scoop: a funnel with its mouth facing along the orbit, glowing faintly where it bites into the haze
+  ctx.translate(0, L * k);
+  const S = Math.max(4, 22 * k);
+  ctx.fillStyle = '#c9c4b8'; ctx.beginPath(); ctx.moveTo(-S * 0.3, -S * 0.3); ctx.lineTo(S * 0.9, -S * 0.7); ctx.lineTo(S * 0.9, S * 0.7); ctx.lineTo(-S * 0.3, S * 0.3); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(220,188,164,0.9)'; ctx.fillRect(S * 0.82, -S * 0.7, S * 0.12, S * 1.4);
+  const g = ctx.createRadialGradient(S, 0, 0, S, 0, S * 2.2); g.addColorStop(0, `rgba(255,190,140,${0.35 + 0.1 * Math.sin(t * 3)})`); g.addColorStop(1, 'rgba(255,190,140,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(S, 0, S * 2.2, 0, O.TAU); ctx.fill();
+  ctx.restore();
+}
 export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0) {
   A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
   // tankers berthed below the spine; they drift out on departure and in on arrival

@@ -40,6 +40,8 @@ export function load() {
                                         survey: Object.assign(f.survey, d.survey) });
         V.setNextId(S.nextId || 1);
         if (!d.freighters) S.freighters = [];
+        // a resource that ever went NaN would stay NaN forever: put it back to zero
+        for (const k in S.res) if (!Number.isFinite(S.res[k])) S.res[k] = 0;
         S.exo = Object.assign({ iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, d.exo || {});
         S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
@@ -114,7 +116,7 @@ export function recalc() {
 export function vesselScience(v) {
   if (v.mode === 'flight') return 0;
   const mult = BODIES[v.body].sci || 0;
-  if (v.kind === 'sat' && v.sat) return SAT_SCI * v.sat.sci * worldSci(v.body) * (v.share ?? 1);
+  if (v.kind === 'sat' && v.sat) return SAT_SCI * (v.sat.sci || (PARTS[v.sat.part] && PARTS[v.sat.part].sci) || 0) * worldSci(v.body) * (v.share ?? 1);
   if (v.kind === 'station' && v.station) {
     const m = v.station.modules;
     const labs = m.filter(x => x === 'lab').length, habs = m.filter(x => x === 'hab').length;

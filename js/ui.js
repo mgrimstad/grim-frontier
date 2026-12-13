@@ -158,6 +158,7 @@ export function setTab(t) {
   $('hud').hidden = t !== 'flight';
   $('fleetbtn').hidden = t !== 'flight' && t !== 'base';
   document.body.classList.toggle('tab-base', t === 'base');
+  document.body.classList.toggle('tab-page', t === 'launch' || t === 'tech' || t === 'goals');
   panelKey = ''; refreshPanel();
 }
 export function refreshPage() {
@@ -492,7 +493,7 @@ function logistics(p, v) {
     const ex = EXO[k], r = el('div', 'yrow', `<span${ex ? ` style="color:${ex.color}"` : ''}>${ex ? ex.name : k === 'he3' ? 'He-3' : k[0].toUpperCase() + k.slice(1)}</span><div class="progress"><i class="${k}"${ex ? ` style="background:${ex.color}"` : ''}></i></div><b></b>`);
     yd.appendChild(r); rows[k] = r;
   }
-  if (!fl.length) p.appendChild(el('p', 'tip', `The surplus waits here for a freighter. Launch a Cargo Freighter to ${WORLDS[w].where === 'orbit' ? 'the refinery' : 'this colony'} to haul it up to your station.`));
+  if (!fl.length) p.appendChild(el('p', 'tip', `The surplus waits here for a freighter. Launch a Cargo Freighter to ${WORLDS[w].where === 'orbit' ? 'the ' + WORLDS[w].name.replace(/^\S+ /, '').toLowerCase() : 'this colony'} to haul it up to your station.`));
   const fr = fl.map(f => {
     const row = el('div', 'run frow', `<div><b>${f.name}</b><small class="ph"></small></div><span class="rt"></span><div class="progress"><i></i></div>`);
     const go = btn('Start a run<small></small>', 'sm', () => {
@@ -1079,7 +1080,10 @@ function renderTech(page) {
     page.appendChild(el('h3', '', title));
     const all = TECH.filter(t => t.g === g), list = all.filter(St.techVisible).sort((a, b) => (St.techState(a) === 'done') - (St.techState(b) === 'done') || a.cost - b.cost);
     const hidden = all.length - list.length;
-    for (const t of list) {
+    // finished research folds away at the end of its group, so what you can still buy stays at the top
+    const done = list.filter(t => St.techState(t) === 'done'), todo = list.filter(t => St.techState(t) !== 'done');
+    const shown = techShowDone[g] ? list : todo;
+    for (const t of shown) {
       const st = St.techState(t);
       const c = el('div', 'tech ' + st, `<div><b>${t.name}</b><small>${t.unlocks}</small>${st === 'locked' ? `<small class="req">After ${t.req.filter(r => !S.tech[r]).map(r => TECH.find(x => x.id === r).name).join(' and ')}</small>` : ''}</div>`);
       if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
@@ -1098,8 +1102,10 @@ function renderTech(page) {
       page.appendChild(c);
     }
     if (hidden) page.appendChild(el('p', 'tip hidden-n', `${hidden} more ${g === 'program' ? 'program' : 'upgrade'}${hidden > 1 ? 's' : ''} to discover as your program grows.`));
+    if (done.length) page.appendChild(btn(techShowDone[g] ? `Hide completed` : `Completed · ${done.length}`, 'ghost sm donefold', () => { techShowDone[g] = !techShowDone[g]; sfx.click(); refreshPage(); }));
   }
 }
+const techShowDone = { program: false, upgrade: false };
 
 // ---------------------------------------------------------------- MISSIONS (goals) + program overview
 // ---------------------------------------------------------------- EXODUS: the long goal, shown from the very start
@@ -1276,7 +1282,9 @@ function renderGoals(page) {
   const S = G.S;
   page.innerHTML = '';
   page.appendChild(el('div', 'pg-head', `<h2>Missions</h2><span>${S.goal} / ${St.GOALS.length}</span>`));
-  exodusCard(page);
+  // the next thing to do comes first; the long goal sits under it until the Ark is being built, then it leads
+  const arkFirst = St.arkOpen() && !S.ark.departed;
+  if (arkFirst) exodusCard(page);
   page.appendChild(el('h3', '', 'Next missions'));
   page.appendChild(el('div', 'progress', `<i style="width:${S.goal / St.GOALS.length * 100}%"></i>`));
   St.GOALS.forEach((g, i) => {
@@ -1286,6 +1294,7 @@ function renderGoals(page) {
     page.appendChild(el('div', 'goal ' + st, `<span class="gi">${st === 'done' ? '✓' : String(i + 1).padStart(2, '0')}</span><div><b>${g.text}</b>
       <small>${st === 'cur' && g.hint ? g.hint + ' · ' : ''}${fmtCost(g.reward)}</small>${p ? `<div class="mini"><i style="width:${p[0] / p[1] * 100}%"></i></div>` : ''}</div>`));
   });
+  if (!arkFirst) exodusCard(page);
   page.appendChild(el('h3', '', 'Program'));
   const vs = S.vessels;
   page.appendChild(el('div', 'stats', stat('Launches', S.stats.launches) + stat('Missions flown', S.stats.missions) +

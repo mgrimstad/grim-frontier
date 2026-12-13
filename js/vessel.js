@@ -856,7 +856,9 @@ function missionPilot(v, UT) {
       if (st && st.mode === 'rails' && v.mode === 'rails') {
         // final approach (compressed): slot in 60 m behind the station on the same orbit
         const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy);
-        setOrbitState(v, { x: s2.x - s2.vx / sp * 40, y: s2.y - s2.vy / sp * 40, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
+        // (a little behind and below it, clear of its truss and wings, so the module can be seen flying up to its port)
+        const r2 = Math.hypot(s2.x, s2.y), ux = s2.x / r2, uy = s2.y / r2;
+        setOrbitState(v, { x: s2.x - s2.vx / sp * 14 - ux * 34, y: s2.y - s2.vy / sp * 14 - uy * 34, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
         v.heading = Math.atan2(s2.vy, s2.vx);
       }
       m.step = 'final'; m.wait = UT + (m.dest === 'station' || m.dest === 'ark' ? 20 : 3);
@@ -1010,9 +1012,10 @@ function missionPilot(v, UT) {
         // close the last few metres to the docking port
         const st = hooks.station && hooks.station(v.body, v);
         if (st && st.mode === 'rails') {
-          const f = Math.min(1, (UT - m.dockT0) / Math.max(1, m.wait - m.dockT0)), gap = 40 * (1 - f) + 9;
-          const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy);
-          setOrbitState(v, { x: s2.x - s2.vx / sp * gap, y: s2.y - s2.vy / sp * gap, vx: s2.vx, vy: s2.vy }, UT);
+          // station-keeping a little behind and below it (the module flies itself the rest of the way)
+          const f = Math.min(1, (UT - m.dockT0) / Math.max(1, m.wait - m.dockT0)), back = 14 - 4 * f, down = 34 - 6 * f;
+          const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy), r2 = Math.hypot(s2.x, s2.y);
+          setOrbitState(v, { x: s2.x - s2.vx / sp * back - s2.x / r2 * down, y: s2.y - s2.vy / sp * back - s2.y / r2 * down, vx: s2.vx, vy: s2.vy }, UT);
           v.heading = Math.atan2(s2.vy, s2.vx);
         }
       }

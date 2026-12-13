@@ -7,6 +7,7 @@ import * as St from './state.js';
 import { G } from './state.js';
 import { App } from './app.js';
 import { drawRocket, partsHeight, fmtDist, ping, padX } from './render.js';
+import * as Rn from './render.js';
 import { drawArk, ARK_EXTENT } from './art.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 
@@ -219,8 +220,8 @@ function overview(p) {
     box.innerHTML =
       row('Metal', perMin(R.metal), 'tot') + row('Base mines', perMin(src.metal.base)) + (src.metal.outposts ? row('Off-world bases', perMin(src.metal.outposts)) : '') +
       row('Fuel', `${fmt(R.fuel * 60)} t/min`, 'tot') +
-      row('Science', perHour(R.science), 'tot') + row('Research labs', perHour(src.science.labs)) +
-      (src.science.satellites ? row('Satellites', perHour(src.science.satellites)) : '') + (src.science.station ? row('Station', perHour(src.science.station)) : '') +
+      row('Science', perHour(R.science), 'tot') + row('Satellites', perHour(src.science.satellites)) +
+      (R.track ? row('Tracking stations', `×${(1 + R.track * R.eff).toFixed(2)}`) : '') + (src.science.station ? row('Station', perHour(src.science.station)) : '') +
       (R.comms ? row('Comm network bonus', `+${Math.round((R.bonus - 1) * 100)}%`, 'tot') : '') +
       (G.S.wrecks.length ? row('Wreck scrap', R.haulCap > 0 ? `${fmt(R.scrap)} · hauling ${perMin(R.haulCap)}` : `${fmt(R.scrap)} · needs a Salvage Yard`, 'tot') : '');
   });
@@ -230,7 +231,7 @@ function effLine(type, L) {
   if (type === 'mine') return `+${perMin(s.metal * G.R.bonus * (1 + fx.metal))} metal`;
   if (type === 'fuel') return `+${fmt(s.fuel * 60 * G.R.bonus * (1 + fx.fuel))} t fuel/min`;
   if (type === 'solar') return `+${fmt(s.power)} power`;
-  if (type === 'lab') return `+${perHour(s.science * G.R.bonus * (1 + fx.lab))} science`;
+  if (type === 'track') return `+${Math.round(s.track * 100)}% satellite science`;
   if (type === 'store') return `${fmt(s.metalCap * (1 + fx.store))} metal · ${fmt(s.fuelCap * (1 + fx.store))} t fuel`;
   if (type === 'salvage') return `hauls ${perMin(s.haul * G.R.eff)} scrap`;
   return '';
@@ -998,7 +999,12 @@ export function finishMission(v, how) {
   } else if (how === 'dock') {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
-    if (st && d) { st.station.modules.push(d.mod); S.stats.docks++; asset = st; }
+    if (st && d) {
+      st.station.modules.push(d.mod); S.stats.docks++; asset = st;
+      // the module flies itself over from the rocket's nose to its berth (seen in the close-up)
+      const a = V.vAbs(v, UT), b = V.vAbs(st, UT), nose = v.parts.reduce((h, p) => h + PARTS[p.id].h, 0) * Rn.VIS * 0.45;
+      Rn.moduleArrival(st, st.station.modules.length - 1, a.x - b.x + Math.cos(v.heading) * nose, a.y - b.y + Math.sin(v.heading) * nose, v.heading);
+    }
   } else if (how === 'orbitbase' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'freighter') {
     const pi = V.payloadIndex(v); asset = St.worldBase(v.body); freighter = St.addFreighter(v.body);
     v.parts.splice(pi, 1); v.ver++;
@@ -1034,7 +1040,7 @@ export function finishMission(v, how) {
   if (stays) {
     const pi = V.payloadIndex(v); if (pi >= 0 && how === 'dock') v.parts.splice(pi, 1);
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
-    v.mission.step = 'return'; v.mission.wait = UT + 3;
+    v.mission.step = 'return'; v.mission.wait = UT + (how === 'dock' && v.mission.dest === 'station' ? 11 : 3);     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
   } else if (how === 'land' && S.active === v.id && asset) {
     // let the lander stand on the pad for a moment before the base takes it in
@@ -1359,7 +1365,7 @@ export function openMenu() {
 }
 export function showHelp() {
   modal('How it works', `<ol class="help">
-    <li><b>Base.</b> Mines, fuel plants and labs produce resources, even while you're away. Each plot is zoned for one kind of building.</li>
+    <li><b>Base.</b> Mines and fuel plants produce resources, even while you're away. Science comes from your satellites; Tracking Stations multiply it. Each plot is zoned for one kind of building.</li>
     <li><b>Observatory.</b> Start a survey and come back later: new plots, production boosts and finds on other worlds.</li>
     <li><b>Launch.</b> Pick a payload and a destination. The right rocket is chosen for you.</li>
     <li><b>Flight.</b> Roll a rocket out from the Launch tab, then press LAUNCH on the pad. Until you research the Flight Computer you give the go for every big step with the orange button: STAGE, orbit insertion, raising the orbit, the transfer burn, deploying and deorbiting the spent stage. Once a rocket reaches orbit the pad is free for the next launch.</li>

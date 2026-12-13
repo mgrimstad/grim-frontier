@@ -1208,7 +1208,9 @@ export const BASE_DIR = -1;     // which way local +x runs along the ground (for
 // rocket draw scale (px per simulated metre): true scale, but never smaller than readable in the close flight view
 function rocketK(v, isActive, mapMode) {
   const hM = partsHeight(v.parts) || 1;
-  return (isActive && !mapMode) ? Math.max(T.scale, 56 / (hM * VIS)) : T.scale;
+  // (true scale beside a station or the Ark, so the rocket, the module it brought and the station all match)
+  const besideBig = v.mission && (v.mission.dest === 'station' || v.mission.dest === 'ark') && (v.mission.step === 'final' || v.mission.step === 'return');
+  return (isActive && !mapMode && !besideBig) ? Math.max(T.scale, 56 / (hM * VIS)) : T.scale;
 }
 // how far the drawing's centre of mass sits above the simulated one: none on the ground (the base stays on the pad), full in the air
 const comLift = (v, UT) => v.mode === 'landed' ? 0 : smooth(0, 150, V.altitude(v, UT) - (v.comH || 0));
@@ -1343,7 +1345,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       }
     } else if (v.kind === 'sat') {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
-      if (k * 9 > 22) { A.setUnfold(v._born ? (performance.now() - v._born - 600) / 2600 : 1); drawSat(ctx, v.sat.part, k, t); A.setUnfold(1); }
+      if (k * 9 > 22) { A.setUnfold(v._born ? (performance.now() - v._born - 900) / 7000 : 1); drawSat(ctx, v.sat.part, k, t); A.setUnfold(1); }
       else {
         const s = 4, comm = PARTS[v.sat.part].comm;
         ctx.fillStyle = 'rgba(70,96,170,0.9)'; ctx.fillRect(-s * 2.3, -s * 0.18, s * 1.7, s * 0.36); ctx.fillRect(s * 0.6, -s * 0.18, s * 1.7, s * 0.36);
@@ -1551,7 +1553,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     if (siteF > 0) {
       const [, gy] = w2s(p.x + dx / r * BODIES[HOME].R, p.y + dy / r * BODIES[HOME].R);
       // sideways movement along the ground scrolls the hills with parallax, the same way the base street does
-      const site = O.rotAngle(HOME, UT) + LAUNCH_SITE, tang = (Math.atan2(dy, dx) - site) * BODIES[HOME].R;
+      const site = O.rotAngle(HOME, UT) + LAUNCH_SITE, tang = O.wrapPi(Math.atan2(dy, dx) - site) * BODIES[HOME].R;     // (wrapped: the planet's turn angle keeps growing)
       siteDraw = { gy: Math.max(40, Math.min(H * 3, gy)), scroll: 700 - tang * T.scale };
     }
   }
@@ -1943,7 +1945,7 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
 export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
-const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', lab: 'Lab', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
+const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
@@ -2016,7 +2018,9 @@ function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
   const L = mixC(dayL, mixC([60, 66, 78], [176, 182, 192], sun.day), wx.cloud * 0.6).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
   for (let i = 0; i < n; i++) {
     const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.6 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
-    const w = (front ? 260 : 150 + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6), h = w * 0.58;
+    // three shapes: flat banks, ordinary heaps, and now and then a tall towering one
+    const shp = hash(sd + 9), asp = front ? 0.58 : shp < 0.35 ? 0.3 : shp > 0.88 ? 0.95 : 0.58;
+    const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6), h = w * asp;
     const span = W + w * 2 + 400, x = ((hash(sd + 2) * span + time * sp - scroll * (front ? 0.08 : 0.03)) % span + span) % span - w;
     const y = (front ? gy * 0.02 : gy * (0.04 + hash(sd + 3) * 0.32)) - h * 0.55;
     ctx.globalAlpha = (front ? 0.55 : 0.85) * Math.min(1, 0.35 + wx.cloud);
@@ -2024,21 +2028,100 @@ function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
   }
   ctx.globalAlpha = 1;
 }
-// a flock of birds crossing now and then (not in the rain or at night)
+// birds now and then (not in the rain or at night), of a few kinds: a V of geese, a loose flock of small birds that
+// bound along, a pair of gulls, a hawk circling on a thermal. Far ones are smaller and paler.
+function bird(ctx, x, y, s, flap, glide) {
+  const up = glide ? 0.35 : flap;
+  ctx.beginPath(); ctx.moveTo(x - s, y - up * s * 0.5); ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.35 - up * s * 0.18, x, y);
+  ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.35 - up * s * 0.18, x + s, y - up * s * 0.5); ctx.stroke();
+}
 function baseBirds(ctx, W, gy, time, sun, wx) {
   if (sun.day < 0.35 || wx.rain > 0.2) return;
-  const P = 70, k = Math.floor(time / P), f = (time % P) / 22;           // a flock every ~70 s, crossing in ~22 s
-  if (f > 1 || hash(k * 5 + 1) < 0.35) return;
-  const dir = hash(k * 5 + 2) < 0.5 ? 1 : -1, n = 3 + Math.floor(hash(k * 5 + 3) * 6), y0 = gy * (0.2 + hash(k * 5 + 4) * 0.25);
-  const col = sun.day > 0.6 ? 'rgba(30,34,40,0.75)' : 'rgba(20,22,28,0.7)';
-  ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-  for (let i = 0; i < n; i++) {
-    // a loose V that breathes as they fly
-    const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
-    const bx = (dir > 0 ? -40 + f * (W + 80) : W + 40 - f * (W + 80)) - dir * row * 13 + Math.sin(time * 0.7 + i) * 2;
-    const by = y0 + row * 6 * side + Math.sin(time * 1.1 + i * 1.7) * 2;
-    const flap = Math.sin(time * 9 + i * 1.3), s2 = 3.4;
-    ctx.beginPath(); ctx.moveTo(bx - s2, by - flap * 1.6); ctx.quadraticCurveTo(bx - s2 * 0.4, by - 1.2 - flap * 0.6, bx, by); ctx.quadraticCurveTo(bx + s2 * 0.4, by - 1.2 - flap * 0.6, bx + s2, by - flap * 1.6); ctx.stroke();
+  const P = 55, k = Math.floor(time / P), h = q => hash(k * 11 + q);
+  if (h(1) < 0.3) return;
+  const kind = h(2) < 0.3 ? 'geese' : h(2) < 0.6 ? 'small' : h(2) < 0.82 ? 'gulls' : 'hawk';
+  const far = 0.55 + h(3) * 0.45;                            // 1 near, ~0.55 far
+  const dir = h(4) < 0.5 ? 1 : -1, y0 = gy * (0.14 + h(5) * 0.3);
+  const shade = sun.day > 0.6 ? 34 : 22;
+  ctx.strokeStyle = `rgba(${shade},${shade + 4},${shade + 10},${0.45 + far * 0.35})`; ctx.lineCap = 'round';
+  const dur = { geese: 30, small: 16, gulls: 24, hawk: 48 }[kind], f = (time % P) / dur;
+  if (f > 1) { ctx.lineCap = 'butt'; return; }
+  const cross = x0 => dir > 0 ? -40 + f * (W + 80) - x0 : W + 40 - f * (W + 80) + x0;
+  if (kind === 'geese') {
+    const n = 5 + Math.floor(h(6) * 8); ctx.lineWidth = 1.2 * far;
+    for (let i = 0; i < n; i++) {
+      const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
+      const bx = cross(row * 14 * far) + Math.sin(time * 0.5 + i) * 1.5, by = y0 + row * 6.5 * far * side + Math.sin(time * 0.8 + i * 1.7) * 1.5;
+      bird(ctx, bx, by, 4.6 * far, Math.sin(time * 5 + i * 0.9), false);
+    }
+  } else if (kind === 'small') {
+    const n = 6 + Math.floor(h(6) * 10); ctx.lineWidth = 0.9 * far;
+    for (let i = 0; i < n; i++) {
+      // each one bounds: a few quick flaps up, a dip with wings folded
+      const hb = hash(k * 31 + i), bnd = (time * 1.6 + hb * 7) % 1;
+      const bx = cross(hb * 60 * far) + Math.sin(time * 1.3 + i * 2) * 6, by = y0 + (hash(k * 37 + i) - 0.5) * 26 * far + Math.sin(bnd * O.TAU) * 3;
+      bird(ctx, bx, by, 2.2 * far, bnd < 0.55 ? Math.sin(time * 22 + i) : -0.6, false);
+    }
+  } else if (kind === 'gulls') {
+    ctx.lineWidth = 1.2 * far;
+    for (let i = 0; i < 2; i++) {
+      const bx = cross(i * 26 * far) + Math.sin(time * 0.4 + i * 3) * 8, by = y0 + i * 9 + Math.sin(time * 0.6 + i) * 6;
+      const cyc = (time * 0.45 + i * 0.37) % 1;             // a few slow beats, then a long glide
+      bird(ctx, bx, by, 5.4 * far, cyc < 0.3 ? Math.sin(time * 6 + i) : 0, cyc >= 0.3);
+    }
+  } else {
+    // a hawk riding a thermal: slow wide circles drifting with the wind, hardly a wingbeat
+    ctx.lineWidth = 1.3 * far;
+    const cx = W * (0.2 + h(7) * 0.6) + f * wx.wind * 18 * dir, a = time * 0.5 * dir, rr = 26 * far;
+    const bx = cx + Math.cos(a) * rr, by = y0 - f * 20 + Math.sin(a) * rr * 0.35;
+    ctx.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 3);
+    bird(ctx, bx, by, 6.2 * far, Math.sin(time * 4) * (Math.sin(time * 0.3) > 0.9 ? 1 : 0), true);
+    ctx.globalAlpha = 1;
+  }
+  ctx.lineCap = 'butt';
+}
+// a jet crossing high up every so often, leaving a contrail that lingers, spreads and drifts with the wind
+function baseJets(ctx, W, gy, time, sun, wx) {
+  const P = 95, k = Math.floor(time / P), dur = 45, f = (time % P) / dur;
+  if (hash(k * 7 + 1) < 0.25 || wx.cloud > 0.85) return;
+  const dir = hash(k * 7 + 2) < 0.5 ? 1 : -1, y = gy * (0.08 + hash(k * 7 + 3) * 0.22), climb = (hash(k * 7 + 4) - 0.5) * 30;
+  const span = W + 160, fx = Math.min(f, 1), x = dir > 0 ? -80 + fx * span : W + 80 - fx * span, yj = y + climb * fx;
+  const lit = mixC([150, 156, 170], [250, 250, 252], sun.day), trail = Math.min(span, (time % P) / dur * span);
+  // contrail: a thin bright line near the jet, wider and fainter with age, gone after a while
+  const age = Math.max(0, (time % P) - dur), fadeAll = Math.max(0, 1 - age / 40);
+  if (fadeAll <= 0) return;
+  // one continuous trail: bright and thin at the jet, wider, softer and fainter toward its old end, bent by the wind
+  const tx = x - dir * trail, drift = wx.wind * 2, tA = 0.5 * fadeAll * (0.6 + sun.day * 0.4);
+  const path = () => { ctx.beginPath(); ctx.moveTo(x, yj); ctx.quadraticCurveTo(x - dir * trail * 0.5 + drift * 0.5, yj - climb * (trail / span) * 0.5 + 1, tx + drift, yj - climb * (trail / span) + 2); };
+  ctx.lineCap = 'round';
+  for (const [wdt, al] of [[5, 0.25], [2.2, 0.55], [0.9, 1]]) {
+    const g = ctx.createLinearGradient(x, 0, tx, 0);
+    g.addColorStop(0, rgba(lit, 0)); g.addColorStop(0.015, rgba(lit, tA * al)); g.addColorStop(0.5, rgba(lit, tA * al * 0.55)); g.addColorStop(1, rgba(lit, 0));
+    ctx.strokeStyle = g; ctx.lineWidth = wdt * (1 + age / 30); path(); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  if (f <= 1) {
+    ctx.fillStyle = rgba(sun.day > 0.4 ? [70, 76, 86] : [30, 32, 38], 0.9); ctx.fillRect(x - 2, yj - 0.5, 4, 1); ctx.fillRect(x - 0.5 * dir, yj - 1.5, 1, 3);
+    if (sun.day > 0.4 && Math.sin(time * 0.8 + k) > 0.7) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x, yj - 0.5, 1, 1); }     // a glint of sun
+    if (sun.day < 0.6 && (time % 1.2) < 0.12) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - 2.5, yj - 0.5, 1.2, 1.2); }
+  }
+}
+// high, thin cirrus: streaks and hooks far above the cumulus, coming and going on their own slow cycle
+function baseCirrus(ctx, W, gy, time, sun, wx) {
+  const amt = Math.max(0, Math.sin(time / 330 + 0.7) * 0.6 + 0.25) * (1 - wx.rain);
+  if (amt < 0.05) return;
+  const lit = mixC(mixC([90, 100, 120], [250, 248, 244], sun.day), [255, 180, 150], sun.dusk * 0.8);
+  for (let i = 0; i < 7; i++) {
+    const sd = i * 19 + 5, w = 90 + hash(sd) * 140, span = W + w * 2;
+    const x = ((hash(sd + 1) * span + time * wx.wind * 0.25) % span + span) % span - w, y = gy * (0.04 + hash(sd + 2) * 0.2);
+    const a = amt * (0.12 + hash(sd + 3) * 0.12);
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, rgba(lit, 0)); g.addColorStop(0.3, rgba(lit, a)); g.addColorStop(0.75, rgba(lit, a * 0.7)); g.addColorStop(1, rgba(lit, 0));
+    ctx.strokeStyle = g; ctx.lineCap = 'round';
+    for (let q = 0; q < 4; q++) {
+      const yo = (hash(sd + q * 5) - 0.5) * 8, sk = (hash(sd + q * 7) - 0.3) * 10;
+      ctx.lineWidth = 1 + hash(sd + q) * 2.2;
+      ctx.beginPath(); ctx.moveTo(x + q * 6, y + yo); ctx.quadraticCurveTo(x + w * 0.5, y + yo - 3, x + w - q * 8, y + yo + sk); ctx.stroke();
+    }
   }
   ctx.lineCap = 'butt';
 }
@@ -2101,7 +2184,20 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     ctx.lineTo(W, gy); ctx.closePath(); ctx.fill();
     if (snow) { ctx.strokeStyle = 'rgba(220,200,190,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
   };
+  baseCirrus(ctx, W, gy, time, sun, wx);
+  // far mountains, faded almost into the sky by the haze, with a little snow on the highest peaks
+  { const hz = mixC(terraSkyCols(sun.day, sun.dusk).hor, [70, 84, 104], 0.35 + 0.25 * sun.day), top = rgba(mixC(hz, [255, 255, 255], 0.04), 0.55 + 0.2 * (1 - sun.day));
+    const peakY = x => { const wx2 = x + scroll * 0.05; const t1 = Math.abs(((wx2 * 0.0042 + 0.3) % 1 + 1) % 1 - 0.5) * 2, t2 = Math.abs(((wx2 * 0.0109 + 0.7) % 1 + 1) % 1 - 0.5) * 2;
+      return gy - 96 - (1 - t1) * 46 - (1 - t2) * 16 - Math.sin(wx2 * 0.05) * 2; };
+    ctx.fillStyle = top; ctx.beginPath(); ctx.moveTo(0, gy);
+    for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, peakY(x));
+    ctx.lineTo(W, gy); ctx.closePath(); ctx.fill();
+    // snow above the snow line: the same outline, clipped, fading out downward
+    ctx.save(); ctx.beginPath(); ctx.moveTo(0, gy); for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, peakY(x)); ctx.lineTo(W, gy); ctx.closePath(); ctx.clip();
+    const sg = ctx.createLinearGradient(0, gy - 160, 0, gy - 128); sg.addColorStop(0, rgba(mixC(hz, [255, 252, 248], 0.6), 0.32 * (0.4 + sun.day * 0.6))); sg.addColorStop(1, rgba(hz, 0));
+    ctx.fillStyle = sg; ctx.fillRect(0, gy - 165, W, 40); ctx.restore(); }
   baseClouds(ctx, W, gy, time, sun, wx, scroll, false);
+  baseJets(ctx, W, gy, time, sun, wx);
   // your satellites drift across the sky
   const nS = Math.min(14, o.sats || 0);
   for (let i = 0; i < nS; i++) {
@@ -2637,12 +2733,12 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       block(ctx, 46, 0, 12, 9, COL.face, 3); ctx.fillStyle = '#f06a2c'; ctx.fillRect(49, -6, 1.5, 1.5);
       break;
     }
-    case 'lab': {
-      // research building: a glazed two-storey block, a cleanroom annex, and a radio telescope on an az-el mount
+    case 'track': {
+      // tracking station: a low operations block and big dishes on az-el mounts, slewing to follow satellites across the sky
       block(ctx, -58, 0, 40, 20, COL.face, 5);                                        // cleanroom annex
       ctx.fillStyle = '#1a1f26'; ctx.fillRect(-52, -14, 14, 14); ctx.fillStyle = 'rgba(255,255,255,0.05)'; for (let y = -13; y < 0; y += 2) ctx.fillRect(-52, y, 14, 0.5);
       ctx.fillStyle = '#8fa8d0'; ctx.fillRect(-58, -20, 40, 1.4);
-      const bh = 44 + lv * 2.5;
+      const bh = 26 + lv * 1.2;
       block(ctx, -20, 0, 50, bh, COL.face, 7);
       // curtain wall: dark glass with mullions, lit floors behind it
       const gw = ctx.createLinearGradient(0, -bh + 2, 0, -4); gw.addColorStop(0, '#2b3a4c'); gw.addColorStop(1, '#151c25');
@@ -2654,10 +2750,11 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
       // radio telescope(s): one dish per few levels
       const nd = Math.min(3, 1 + Math.floor(lv / 4));
       for (let j = 0; j < nd; j++) {
-        const dx = 44 + j * 22, R = 11 + lv * 0.6 - j * 1.5, el = -0.55 + Math.sin(t * 0.07 + j * 1.3) * 0.25;
-        ctx.fillStyle = '#323a45'; ctx.fillRect(dx - 3, -18, 6, 18); ctx.fillRect(dx - 5, -3, 10, 3);          // pedestal
-        ctx.fillStyle = '#3c4552'; ctx.fillRect(dx - 4, -22, 8, 4);                                           // yoke
-        ctx.save(); ctx.translate(dx, -22); ctx.rotate(el);
+        // dishes track in step, the way a station hands a satellite from one antenna to the next
+        const dx = 44 + j * 26, R = 15 + lv * 0.7 - j * 2, ph = 30 + j * 4, el = -0.65 + Math.sin(t * 0.09 + j * 0.25) * 0.35;
+        ctx.fillStyle = '#323a45'; ctx.fillRect(dx - 3.5, -ph + 4, 7, ph - 4); ctx.fillRect(dx - 7, -3, 14, 3);  // pedestal
+        ctx.fillStyle = '#3c4552'; ctx.fillRect(dx - 5, -ph, 10, 5);                                             // yoke
+        ctx.save(); ctx.translate(dx, -ph); ctx.rotate(el);
         // the dish in three-quarter view: we see its concave face as a tilted ellipse, with a quadripod to the feed
         const dg = ctx.createLinearGradient(-R * 0.3, -R, R * 0.3, R); dg.addColorStop(0, '#eef0f2'); dg.addColorStop(0.55, '#b9c0c8'); dg.addColorStop(1, '#6d7681');
         ctx.fillStyle = '#4a5260'; ctx.beginPath(); ctx.ellipse(R * 0.06, 0, R * 0.34, R, 0, 0, O.TAU); ctx.fill();          // rim / back
@@ -2667,7 +2764,7 @@ function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
         ctx.fillStyle = '#c7ccd3'; ctx.fillRect(-R * 1.02, -R * 0.08, R * 0.12, R * 0.16);
         ctx.restore();
       }
-      beacon(ctx, 44, -22 - 14, t, 3.1);
+      beacon(ctx, 44, -30 - 18 - lv * 0.7, t, 3.1);
       break;
     }
     case 'complex': {
@@ -2807,8 +2904,8 @@ export function stationLayout(mods) {
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
   if (v.kind === 'ark') return 780;
-  if (v.kind === 'sat') return PARTS[v.sat.part].comm ? 13 : PARTS[v.sat.part].sci > 1 ? 10 : 6.5;
-  if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55; }
+  if (v.kind === 'sat') return PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5;
+  if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {
     if (v.mode === 'rails') return 30 + (v.base ? v.base.modules.length : 1) * 5;
     const E = baseExtent(v), pop = (v.base && v.base.pop) || 0;
@@ -2827,7 +2924,14 @@ function solarWing(ctx, x, y0, len, w, k, dir) {
   }
   ctx.fillStyle = '#b9b3a2'; ctx.fillRect(x - (w + 0.15) * k, y0 + dir * len * k - (dir > 0 ? Math.max(0.5, k * 0.25) : 0), (2 * w + 0.3) * k, Math.max(0.5, k * 0.25));
 }
+// stations are drawn at 0.62 of their nominal size, so a module matches the rocket payload that brought it up
+export const STATION_VIS = 0.62;
+// a module that has just been docked: it slides out of the rocket and thrusts its way over to its berth
+const arrivals = new Map();
+export function moduleArrival(st, idx, ox, oy, heading) { arrivals.set(st.id, { idx, born: performance.now(), ox, oy, heading }); }
+const ARRIVE_S = 10;
 export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
+  k *= STATION_VIS;
   drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang);
   // freighters berthed at the aft end while they unload and refuel
   if (v.body !== HOME) return;
@@ -2889,7 +2993,35 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     const x1 = x0 + Math.cos(a1) * l1, y1 = y0 - Math.sin(a1) * l1, x2 = x1 + Math.cos(a1 + a2) * l2, y2 = y1 - Math.sin(a1 + a2) * l2;
     ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
+  const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
+  if (arr && arrU >= 1) arrivals.delete(v.id);
   L.mods.forEach((p, i) => {
+    if (arr && arrU < 1 && i === arr.idx) {
+      // where it set off from (the rocket's nose, as it was at docking) in this station's own drawing frame
+      const [ax, ay] = w2s(T.cx, T.cy), [bx, by] = w2s(T.cx + arr.ox, T.cy + arr.oy), [hx, hy] = w2s(T.cx + Math.cos(arr.heading), T.cy + Math.sin(arr.heading));
+      const c0 = Math.cos(-ang), s0 = Math.sin(-ang), dx = bx - ax, dy = by - ay;
+      const fx = dx * c0 - dy * s0, fy = dx * s0 + dy * c0, hr = Math.atan2(hy - ay, hx - ax) - ang;
+      const tx = p.x * k, ty2 = -p.y * k, tr = -p.rot;
+      // ease out of the rocket, coast across, brake and creep the last metre in
+      const xx = Math.min(1, Math.max(0, (arrU - 0.12) / 0.8)), ee = arrU < 0.12 ? 0.04 * (arrU / 0.12) : 0.04 + 0.96 * xx * xx * (3 - 2 * xx);
+      const mx = fx + (tx - fx) * 0.5, my = Math.min(fy, ty2) - 6 * k;          // swing a little wide of the station on the way
+      const qx = (1 - ee) * (1 - ee) * fx + 2 * (1 - ee) * ee * mx + ee * ee * tx, qy = (1 - ee) * (1 - ee) * fy + 2 * (1 - ee) * ee * my + ee * ee * ty2;
+      let rr = hr + Math.PI / 2; const dr = O.wrapPi(tr - rr); rr += dr * Math.min(1, Math.max(0, (arrU - 0.15) / 0.6));
+      ctx.save(); ctx.translate(qx, qy); ctx.rotate(rr);
+      drawModule(ctx, p.m, k, false, t, i + 1);
+      // RCS: short white puffs from the corners while it accelerates, turns and brakes
+      const d = MOD[p.m] || MOD.lab, burn = (arrU > 0.12 && arrU < 0.3) || (arrU > 0.7 && arrU < 0.95);
+      if (burn) {
+        ctx.fillStyle = 'rgba(235,240,250,0.8)';
+        for (const [cx2, cy2, dx2, dy2] of [[-d.L / 2, -d.D / 2, -1, -1], [-d.L / 2, d.D / 2, -1, 1], [d.L / 2, -d.D / 2, 1, -1], [d.L / 2, d.D / 2, 1, 1]]) {
+          if (Math.sin(t * 30 + cx2 * 3 + cy2) < 0) continue;
+          ctx.beginPath(); ctx.arc((cx2 + dx2 * 0.5) * k, (cy2 + dy2 * 0.5) * k, Math.max(0.8, 0.35 * k), 0, O.TAU); ctx.fill();
+          ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc((cx2 + dx2 * 1.2) * k, (cy2 + dy2 * 1.2) * k, Math.max(1, 0.6 * k), 0, O.TAU); ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
+      ctx.restore();
+      return;
+    }
     ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot);
     drawModule(ctx, p.m, k, selIdx === i, t, i + 1);
     ctx.restore();
@@ -2914,7 +3046,8 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
 }
-export function drawSat(ctx, part, k, t) { A.satellite(ctx, part, PARTS[part], k, t); }
+// drawn at 0.8: a satellite has to have fitted inside the fairing of the rocket it rode up on
+export function drawSat(ctx, part, k, t) { A.satellite(ctx, part, PARTS[part], k * 0.8, t); }
 // the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
 const LMOD_W = A.COLONY_W;
 export function baseLayout(mods) {

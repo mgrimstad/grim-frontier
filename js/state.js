@@ -43,6 +43,8 @@ export function load() {
         if (!d.freighters) S.freighters = [];
         // a resource that ever went NaN would stay NaN forever: put it back to zero
         for (const k in S.res) if (!Number.isFinite(S.res[k])) S.res[k] = 0;
+        // research labs became tracking stations (science comes from satellites now): same plot, same level
+        for (const p of S.plots) if (p && p.b === 'lab') p.b = 'track';
         S.exo = Object.assign({ iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, d.exo || {});
         S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
@@ -72,20 +74,20 @@ export function save() {
 export function techFx() {
   const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0, exo: 0 };
   for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] += t.fx[k];
-  for (const p of PROJECTS) if (G.S.survey.done[p.id]) for (const k of ['metal', 'fuel', 'lab']) if (p.fx[k]) fx[k] += p.fx[k];
+  for (const p of PROJECTS) if (G.S.survey.done[p.id]) for (const k of ['metal', 'fuel', 'space']) if (p.fx[k]) fx[k] += p.fx[k];
   return fx;
 }
 
 // ---------------------------------------------------------------- economy
 export function recalc() {
   const S = G.S, fx = techFx();
-  let supply = 0, demand = 0, metal = 0, fuel = 0, sci = 0, metalCap = 0, fuelCap = 0, haul = 0;
+  let supply = 0, demand = 0, metal = 0, fuel = 0, track = 0, metalCap = 0, fuelCap = 0, haul = 0;
   for (const p of S.plots) {
     if (!p) continue;
     const s = bstats(p.b, p.l);
     haul += s.haul || 0;
     if (s.power > 0) supply += s.power; else if (s.power < 0) demand -= s.power;
-    metal += s.metal || 0; fuel += s.fuel || 0; sci += s.science || 0;
+    metal += s.metal || 0; fuel += s.fuel || 0; track += s.track || 0;
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
@@ -106,11 +108,12 @@ export function recalc() {
   const src = {
     metal: { base: metal * eff * bonus * (1 + fx.metal), outposts: lunarM * (1 + fx.metal) },
     fuel: { base: fuel * eff * bonus * (1 + fx.fuel), outposts: lunarF * (1 + fx.fuel) },
-    science: { labs: sci * eff * bonus * (1 + fx.lab), satellites: sats * sm, station: station * sm, outposts: lunarS * sm },
+    // all science starts in space: tracking stations on the ground multiply what the satellites send down
+    science: { satellites: sats * sm * (1 + track * eff), station: station * sm, outposts: lunarS * sm },
   };
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const scrap = S.wrecks.reduce((n, w) => n + w.scrap, 0);
-  G.R = { supply, demand, eff, bonus, comms, outposts, fx, src, haul: scrap > 0 ? haul * eff : 0, haulCap: haul * eff, scrap,
+  G.R = { supply, demand, eff, bonus, comms, track, outposts, fx, src, haul: scrap > 0 ? haul * eff : 0, haulCap: haul * eff, scrap,
           metal: sum(src.metal), fuel: sum(src.fuel), science: sum(src.science), he3,
           metalCap: (BASE_CAP.metal + metalCap) * store, fuelCap: (BASE_CAP.fuel + fuelCap) * store };
 }
@@ -213,7 +216,7 @@ export const techCost = t => t.he3 ? { science: t.cost, he3: t.he3 } : { science
 // ---------------------------------------------------------------- buildings
 export const count = type => G.S.plots.reduce((n, p) => n + (p && p.b === type ? 1 : 0), 0);
 export const maxBuildingLevel = type => G.S.plots.reduce((m, p) => p && p.b === type ? Math.max(m, p.l) : m, 0);
-export const plotType = i => PLOT_PLAN[i] || 'lab';
+export const plotType = i => PLOT_PLAN[i] || 'track';
 export function buildCost(type) { const b = BUILDINGS[type]; return { metal: Math.round(b.cost * Math.pow(b.grow, count(type))) }; }
 export function upgradeCost(type, L) {
   if (type === 'pad') return PAD.he3[L] ? { metal: PAD.cost[L], he3: PAD.he3[L] } : { metal: PAD.cost[L] };
@@ -289,7 +292,7 @@ export function launchCost(rocket, payload) {
     fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0),
   };
 }
-export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(body) * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0));
+export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(body) * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0)) * (1 + (G.R.track || 0) * (G.R.eff ?? 1));
 
 // ---------------------------------------------------------------- logistics
 // cargo yards: what a base stockpiles for export (per second), and how much the yard holds
@@ -587,7 +590,7 @@ const n = (cur, target) => [Math.min(cur, target), target];
 export const GOALS = [
   { text: 'Fly a sounding rocket', hint: 'Launch tab', check: S => S.stats.sounding >= 1, reward: { metal: 40 } },
   { text: 'Put a Survey Satellite into Terra orbit', hint: 'Launch tab', check: () => satsAt('terra', 'sat1') >= 1, reward: { science: 10 } },
-  { text: 'Build a Research Lab', hint: 'Base tab: tap an empty plot', check: () => count('lab') >= 1, reward: { metal: 60 } },
+  { text: 'Build a Tracking Station', hint: 'Base tab: tap an empty plot. It boosts your satellites', check: () => count('track') >= 1, reward: { metal: 60 } },
   { text: 'Finish an observatory survey', hint: 'Base tab: tap the Observatory', check: S => Object.keys(S.survey.done).length >= 1, reward: { metal: 60 } },
   { text: 'Research Automated Drills', hint: 'Research tab', check: S => S.tech.drills1, reward: { metal: 80 } },
   { text: 'Research Communications', check: S => S.tech.comms, reward: { metal: 80 } },

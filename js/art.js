@@ -209,6 +209,7 @@ function osr(ctx, x, y, w, h, k) {
 let unfold = 1;
 export function setUnfold(f) { unfold = Math.max(0, Math.min(1, f)); }
 function wing(ctx, x0, y0, dir, panels, pw, ph, k, t, seed) {
+  pw *= 0.75;                       // panels kept in proportion with the rockets that carry them
   const gap = 0.12 * k, yoke = 0.9 * k * (0.35 + 0.65 * unfold);
   // folded, the panels lie stacked against the bus; they fan out one after another as the wing opens
   const open = i => Math.max(0, Math.min(1, unfold * panels - i * 0.6));

@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.14.12';
+export const VERSION = '0.14.13';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -115,19 +115,19 @@ export const SOUNDING_SCI = 8;
 // ---------------------------------------------------------------- base buildings (on Terra)
 export const PAD = { cost: [0, 150, 3000, 200000, 1500000], he3: [0, 0, 0, 200, 800], max: 5 };
 export const HANGAR = { cost: [0, 300, 3000, 30000, 300000], max: 5, disc: 0.08 };
-export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, lab: 1.8, solar: 1.7, store: 1.6, salvage: 1.7 };
+export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, track: 1.8, solar: 1.7, store: 1.6, salvage: 1.7 };
 export const BUILDINGS = {
   mine:  { name: 'Metal Mine', cost: 30, grow: 1.55, desc: 'Digs metal for rockets and buildings.' },
   fuel:  { name: 'Fuel Plant', cost: 40, grow: 1.55, desc: 'Produces rocket fuel. Uses power.' },
   solar: { name: 'Solar Farm', cost: 25, grow: 1.5, desc: 'Generates power for the base.' },
-  lab:   { name: 'Research Lab', cost: 80, grow: 1.6, desc: 'Generates science. Uses power.' },
+  track: { name: 'Tracking Station', cost: 80, grow: 1.6, desc: 'Dishes that download data from your satellites: more science from every satellite you fly. Makes none by itself. Uses power.' },
   store: { name: 'Storage Yard', cost: 50, grow: 1.5, desc: 'Raises how much metal and fuel you can hold.' },
   salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from crashed rocket stages and turn it into metal.' },
 };
 // each plot takes one specific building (plots 9-12 are found by observatory surveys)
-export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'lab', 'store', 'mine', 'fuel', 'salvage', 'lab', 'mine', 'solar', 'lab'];
+export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'fuel', 'salvage', 'track', 'mine', 'solar', 'track'];
 export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
-export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'lab', 'store'];
+export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'track', 'store'];
 // output doubles at levels 10, 25 and 50
 const mult = L => L * (L >= 10 ? 2 : 1) * (L >= 25 ? 2 : 1) * (L >= 50 ? 2 : 1);
 export function bstats(type, L) {
@@ -136,7 +136,8 @@ export function bstats(type, L) {
     case 'mine':  return { metal: 0.4 * m, power: -1 * L };
     case 'fuel':  return { fuel: 0.03 * m, power: -2 * L };
     case 'solar': return { power: 4 * m };
-    case 'lab':   return { science: 0.02 * m, power: -2 * L };
+    // a tracking station multiplies satellite science: +7% per level, more from level 10
+    case 'track': return { track: 0.07 * L * (L >= 10 ? 1.5 : 1), power: -2 * L };
     case 'salvage': return { haul: 0.15 * m, power: -1 * L };
     case 'store': { const k = (Math.pow(1.45, L) - 1) / 0.45; return { metalCap: 400 * k, fuelCap: 40 * k }; }
   }
@@ -157,7 +158,7 @@ export const PROJECTS = [
   { id: 'selene',  name: 'Map Selene', time: 0.5 * H, cost: { science: 60 }, fx: { world: 'selene' }, text: 'Finds a lunar anomaly: +50% satellite science at Selene.' },
   { id: 'aquifer', name: 'Find an aquifer', time: 1 * H, cost: { science: 150 }, fx: { fuel: 0.15 }, text: '+15% fuel. Water makes propellant.' },
   { id: 'valley',  name: 'Survey the north valley', time: 1.5 * H, cost: { metal: 600 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
-  { id: 'sky1',    name: 'Catalogue the night sky', time: 2 * H, cost: { science: 500 }, fx: { lab: 0.15 }, text: '+15% science from research labs.' },
+  { id: 'sky1',    name: 'Catalogue the night sky', time: 2 * H, cost: { science: 500 }, fx: { space: 0.15 }, text: '+15% science from satellites.' },
   { id: 'rubra',   name: 'Map Rubra', time: 3 * H, cost: { science: 2000 }, fx: { world: 'rubra' }, text: 'Finds ancient riverbeds: +50% satellite science at Rubra.' },
   { id: 'aurelia', name: 'Radar-map Aurelia', time: 3 * H, cost: { science: 2500 }, fx: { world: 'aurelia' }, text: 'Sees through the clouds: +50% satellite science at Aurelia.' },
   { id: 'deep',    name: 'Deep crust scan', time: 4 * H, cost: { science: 6000 }, fx: { metal: 0.2 }, text: '+20% metal from mines and outposts.' },
@@ -185,7 +186,7 @@ export const TECH = [
   { id: 'refinery', g: 'program', name: 'Jovus Refinery', cost: 1200000, he3: 800, req: ['foundry'], unlocks: 'An orbital refinery skimming helium-3 from Jovus. Needs a satellite there first.' },
   { id: 'drills1', g: 'upgrade', name: 'Automated Drills', cost: 40, req: [], fx: { metal: 0.25 }, unlocks: '+25% metal from mines.' },
   { id: 'refine1', g: 'upgrade', name: 'Cryogenic Refining', cost: 80, req: [], fx: { fuel: 0.25 }, unlocks: '+25% fuel from fuel plants.' },
-  { id: 'labs1',   g: 'upgrade', name: 'Lab Automation', cost: 100, req: [], fx: { lab: 0.25 }, unlocks: '+25% science from labs.' },
+  { id: 'labs1',   g: 'upgrade', name: 'Signal Processing', cost: 100, req: [], fx: { space: 0.25 }, unlocks: '+25% science from satellites.' },
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 2000, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
   { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
@@ -209,14 +210,14 @@ export const TECH = [
   { id: 'drills2', g: 'upgrade', name: 'Deep Core Drilling', cost: 15000, req: ['drills1', 'lunar'], fx: { metal: 0.5 }, unlocks: '+50% metal from mines and outposts.' },
   { id: 'refine2', g: 'upgrade', name: 'Catalytic Cracking', cost: 30000, req: ['refine1'], fx: { fuel: 0.5 }, unlocks: '+50% fuel.' },
   { id: 'store2',  g: 'upgrade', name: 'Orbital Warehousing', cost: 40000, req: ['store1', 'orbital'], fx: { store: 2 }, unlocks: 'Triples storage.' },
-  { id: 'labs2',   g: 'upgrade', name: 'Quantum Computing', cost: 60000, req: ['labs1'], fx: { lab: 0.5 }, unlocks: '+50% science from labs.' },
+  { id: 'labs2',   g: 'upgrade', name: 'Quantum Computing', cost: 60000, req: ['labs1'], fx: { space: 0.5 }, unlocks: '+50% science from satellites.' },
   { id: 'data2',   g: 'upgrade', name: 'Laser Relays', cost: 300000, req: ['data1', 'interplanetary'], fx: { space: 0.5 }, unlocks: '+50% science from satellites and stations.' },
   { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 400000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the rocket\'s metal.' },
   { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 1500000, he3: 1500, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
 ];
 
 // ---------------------------------------------------------------- space income
-export const SAT_SCI = 0.01;                       // per second, x payload sci x body multiplier
+export const SAT_SCI = 0.03;                       // per second, x payload sci x body multiplier
 export const STATION_SCI = { core: 0.01, lab: 0.05 };
 export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
 // ---------------------------------------------------------------- world bases (one per world, grown module by module)
@@ -301,5 +302,5 @@ export const FREIGHT = {
   names: ['Kestrel', 'Heron', 'Osprey', 'Petrel', 'Tern', 'Albatross', 'Gannet', 'Shrike', 'Swift', 'Plover', 'Curlew', 'Skua'],
 };
 export const COMM_BONUS = 0.04, COMM_MAX = 10;
-export const SAT_FALLOFF = 0.7;                   // each extra satellite at the same world earns 70% of the previous
+export const SAT_FALLOFF = 0.8;                   // each extra satellite at the same world earns 80% of the previous
 export const LAB_FALLOFF = 0.85;                   // same for station labs

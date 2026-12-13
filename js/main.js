@@ -273,13 +273,18 @@ function updateCamera(dt) {
     // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
     // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
-    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && v.mission.step === 'final' && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? 5 : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && (v.mission.step === 'final' || v.mission.step === 'return') && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? (v.mission.dest === 'station' ? 1.5 : 5) : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
     const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
+    // berthing at the station: frame the rocket and the station together (the module flies between them)
+    if (v.kind === 'ship' && v.mission && v.mission.dest === 'station' && (v.mission.step === 'final' || v.mission.step === 'return')) {
+      const st = St.stations(v.body)[0];
+      if (st) { const b2 = V.vAbs(st, UT); if (Math.hypot(b2.x - a.x, b2.y - a.y) < 400) { cx = (cx + b2.x) / 2; cy = (cy + b2.y) / 2; } }
+    }
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     // (a long base opens a little closer in: drag sideways to look along it)
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
@@ -576,7 +581,6 @@ function baseYields() {
     const s = bstats(p.b, p.l);
     if (p.b === 'mine') out.push({ v: s.metal, t: UI.fmt(s.metal * k * (1 + fx.metal)), c: '232,236,242' });
     else if (p.b === 'fuel') out.push({ v: s.fuel, t: UI.fmt(s.fuel * k * (1 + fx.fuel)) + ' t', c: '216,164,74' });
-    else if (p.b === 'lab') out.push({ v: s.science, t: UI.fmt(s.science * k * (1 + fx.lab)), c: '143,168,208' });
     else if (p.b === 'salvage' && R.haul > 0) out.push({ v: 1, t: UI.fmt(R.haul * 5), c: '232,236,242' });
     else out.push(null);
   }
@@ -594,6 +598,7 @@ function yardFills() {
 let last = performance.now(), saveT = 0;
 function frame(now) {
   requestAnimationFrame(frame);           // keep the loop alive even if a frame throws
+  if (globalThis.__toff) now += globalThis.__toff;      // tests shift the scenery clock
   const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   if (Date.now() - lastReal > 4000) catchUp(true);
   lastReal = Date.now();

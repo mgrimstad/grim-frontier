@@ -126,6 +126,14 @@ cv.addEventListener('pointermove', e => {
   if (Math.hypot(cur.x - down.x, cur.y - down.y) > 8) down.moved = true;
   if (!down.moved) return;
   if (App.tab === 'base') { App.baseScrollTo = null; App.baseScroll = clampScroll(down.scroll - (cur.x - down.x)); }
+  else if (App.tab === 'flight' && App.cam.mode === 'close' && St.active() && St.active().kind !== 'ship') {
+    // stations, bases and the Ark: drag sideways to look along them
+    const r = cv.getBoundingClientRect(), v = St.active();
+    const [x1, y1] = Rn.s2w(prev.x - r.left, prev.y - r.top), [x2, y2] = Rn.s2w(cur.x - r.left, cur.y - r.top);
+    const s0 = V.vState(v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v, G.S.ut), up = Math.atan2(s0.y, s0.x), hx = Math.cos(up - Math.PI / 2), hy = Math.sin(up - Math.PI / 2);
+    const c = App.cam; if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }
+    c.pan += (x1 - x2) * hx + (y1 - y2) * hy;
+  }
   else if (App.tab === 'flight' && App.cam.mode === 'map') {
     const r = cv.getBoundingClientRect();
     const [x1, y1] = Rn.s2w(prev.x - r.left, prev.y - r.top), [x2, y2] = Rn.s2w(cur.x - r.left, cur.y - r.top);
@@ -240,7 +248,9 @@ function updateCamera(dt) {
     if (back) { UI.setCamMode('close'); c.closeMul = 1; } else if (v && v.id === c.sysId) UI.setCamMode('map');
   }
   if (c.sysWarp) { /* the system view holds until the window opens */ }
-  else if (c.mode === 'close' && orbiting(v) && (App.rate || 1) > 40) { c.warpMap = true; UI.setCamMode('map'); }
+  // only for a real stretch of fast time (a few seconds or more ahead), never for a brief spike such as the jump
+  // to the atmosphere edge before a reentry, which would flick the view to the map and straight back
+  else if (c.mode === 'close' && orbiting(v) && !(v.mission && v.mission.step === 'reentry') && (App.rate || 1) > 40 && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = true; UI.setCamMode('map'); }
   else if (c.warpMap && ((App.rate || 1) < 6 || !orbiting(v))) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
@@ -268,7 +278,16 @@ function updateCamera(dt) {
     const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
-    if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul; cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
+    // (a long base opens a little closer in: drag sideways to look along it)
+    if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
+    // a sideways look along a station, base or the Ark (dragged with a finger), kept within the thing itself
+    if (v.kind !== 'ship') {
+      if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }
+      const half = v.kind === 'outpost' && tv.mode === 'landed' ? (() => { const E = Rn.baseExtent(tv); return (E.right - E.left) / 2; })() : size * 0.6;
+      const lim = Math.max(half * 0.5, half - App.W / 2 / scale * 0.6);
+      c.pan = Math.max(-lim, Math.min(lim, c.pan || 0));
+      cx += Math.cos(up - Math.PI / 2) * c.pan; cy += Math.sin(up - Math.PI / 2) * c.pan;
+    }
     key = 'close' + v.id;
     App.closeSpace = alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
@@ -361,6 +380,9 @@ function autoWarp() {
     if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : v.manual ? 2 : 3;
     else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
     else w = 3;                                         // burns in space
+  } else if (m.step === 'reentry') {
+    // falling into the air: a steady 10x, watched in the close view, rather than a jump to the atmosphere edge
+    App.warpTo = null; w = alt > edge ? 4 : 3;
   } else {
     w = 0;
     if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }

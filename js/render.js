@@ -1415,6 +1415,7 @@ function drawFreightMap(ctx, UT) {
       // the screen size of the whole leg: skip drawing when it is a speck or far off-screen
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       const vis = x1 > -50 && x0 < T.W + 50 && y1 > -50 && y0 < T.H + 50 && (x1 - x0 + y1 - y0) > 6;
+      R0.span = x1 - x0 + y1 - y0;
       if (vis) {
         // split at the craft: what it has flown, and what is still ahead
         let k = 0, bd = 1e18; for (let i = 0; i < pts.length; i++) { const d = (pts[i][0] - px) ** 2 + (pts[i][1] - py) ** 2; if (d < bd) { bd = d; k = i; } }
@@ -1432,7 +1433,7 @@ function drawFreightMap(ctx, UT) {
     // engines point backwards along the path on a prograde burn, forwards on a braking burn
     icon(ctx, px, py, st.burn < 0 ? ang + Math.PI : ang, R0.follow ? '#ece7dc' : 'rgba(236,231,220,0.8)', !!st.burn);
     if (R0.follow) { label(ctx, `${R0.name} · ${st.label}`, px, py + 16, '#f06a2c'); }
-    else if (st.path) label(ctx, R0.name.replace('Freighter ', ''), px, py + 13, 'rgba(236,231,220,0.55)');
+    else if (st.path && R0.span > 160) label(ctx, R0.name.replace('Freighter ', ''), px, py + 13, 'rgba(236,231,220,0.5)');
   }
 }
 function drawGlyphCounts(ctx) {
@@ -1580,7 +1581,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   drawDebris(ctx, UT, active, mapMode);
   mapGlyphs = [];
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
-  if (mapMode) { drawFreightMap(ctx, UT); drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
+  if (mapMode) { drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
     const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
     if (inSpace && active.kind === 'outpost' && active.body === 'aurelia' && active.base && active.base.modules.includes('skimmer')) {
@@ -1590,6 +1591,8 @@ export function drawScene(ctx, W, H, dpr, sc) {
     }
     if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
   }
+  // cargo runs last on the map, so their labels only take the space the craft you are flying left free
+  if (mapMode) drawFreightMap(ctx, UT);
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
   drawSmoke(ctx, UT, active, mapMode, sky, true);
   drawSparks(ctx, UT, active, mapMode);

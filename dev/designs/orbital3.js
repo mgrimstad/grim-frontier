@@ -1,6 +1,6 @@
 // v3: the two orbital colonies, rebuilt on the station's own language so they read as space stations first and as a
 // refinery / skyhook second. Same modules, same truss, the classic solar arrays; each adds its own signature pieces.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
 // ---------------------------------------------------------------- Jovus refinery
@@ -68,7 +68,7 @@ export function drawJovus3(ctx, mods, k, t) {
   // berthing collars between modules along the spine
   for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], w = JW[p.m] || 6, x = p.x > 0 ? p.x - w / 2 - 0.3 : p.x + w / 2 + 0.3; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.3) * k, -0.9 * k, 0.6 * k, 1.8 * k); }
   navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
-  stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.75, 'center');
+  mark(ctx, (L.left + L.right) / 2 - 6.2, -3.6, 0.9, k); stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.8, 'center');
 }
 
 // ---------------------------------------------------------------- Aurelia skyhook
@@ -108,6 +108,6 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
   cylV(ctx, 0, 3.4, 6.8, 6.8, C.bone, k, { seg: 1.7 });
   for (const y of [-3.9, 3.4]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.6 * k, y * k, 7.2 * k, 0.6 * k); }
   stripe(ctx, -3.4, 1.8, 6.8, 0.18, k); windows(ctx, -2.4, -1.4, 4, 1.3, k, 0.5, 0.4, 5);
-  stencil(ctx, 'AURELIA SKYHOOK', 0, 0.6, k, 0.55, [70, 66, 60], 0.8, 'center');
+  mark(ctx, 0, -2.6, 0.9, k); stencil(ctx, 'AURELIA SKYHOOK', 0, 0.6, k, 0.55, [70, 66, 60], 0.8, 'center');
   navLight(ctx, -18.4, ty, k, 'red', t, 0); navLight(ctx, 18.4, ty, k, 'green', t, 1);
 }

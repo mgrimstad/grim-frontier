@@ -273,3 +273,36 @@ export function solarArray(ctx, x, y0, len, w, k, dir = 1, horiz = false) {
   ctx.fillStyle = '#b9b3a2'; ctx.fillRect(X - Wd - 0.15 * k, Y + dir * L - (dir > 0 ? Math.max(0.5, k * 0.25) : 0), 2 * Wd + 0.3 * k, Math.max(0.5, k * 0.25));
   ctx.restore();
 }
+// a habitat ring with depth (inner and outer edges, deck joints, windows on the near side); the far half first
+// (front=false), the near half after whatever sits inside it (front=true). spin turns the joints and windows.
+export function ringBand(ctx, x, y, rx, ry, th, k, spin, front, col = C.bone) {
+  const a0 = front ? -Math.PI / 2 : Math.PI / 2, a1 = front ? Math.PI / 2 : Math.PI * 1.5;
+  const c = front ? col : shade(col, 0.5);
+  ctx.strokeStyle = rgba(c); ctx.lineWidth = lw(k, th);
+  ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * k, ry * k, 0, a0, a1); ctx.stroke();
+  ctx.strokeStyle = rgba(shade(c, 0.62)); ctx.lineWidth = lw(k, th * 0.35);
+  ctx.beginPath(); ctx.ellipse(x * k, y * k, (rx + th * 0.32) * k, (ry + th * 0.32) * k, 0, a0, a1); ctx.stroke();
+  if (!front) return;
+  ctx.strokeStyle = rgba(shade(col, 1.12), 0.8); ctx.lineWidth = lw(k, th * 0.12);
+  ctx.beginPath(); ctx.ellipse(x * k, y * k, (rx - th * 0.4) * k, (ry - th * 0.4) * k, 0, a0, a1); ctx.stroke();
+  for (let j = 0; j < 36; j++) {
+    const a = spin + j / 36 * Math.PI * 2, cc = Math.cos(a); if (cc <= 0.08) continue;
+    const px = x + cc * rx, py = y + Math.sin(a) * ry;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(px * k - lw(k, th * 0.5), py * k - lw(k, 0.15 * th / 8), lw(k, th), lw(k, 0.3 * th / 8));
+    ctx.fillStyle = NIGHT > 0.3 ? rgba(C.warm, 0.9 * cc) : rgba(C.glass, 0.85);
+    ctx.fillRect(px * k - lw(k, th * 0.18), py * k + lw(k, 0.6 * th / 8), lw(k, th * 0.36), lw(k, 1.2 * th / 8));
+  }
+}
+// THE PROGRAM MARK: an orange chevron (an ascending arrow), centred at (x, y), s metres wide. Used once per hero object.
+export function mark(ctx, x, y, s, k, col = C.orange) {
+  if (s * k < 3) return;
+  const h = s * 0.42, t = s * 0.2;
+  ctx.fillStyle = rgba(col); ctx.beginPath();
+  ctx.moveTo((x - s / 2) * k, (y + h / 2) * k); ctx.lineTo(x * k, (y - h / 2) * k); ctx.lineTo((x + s / 2) * k, (y + h / 2) * k);
+  ctx.lineTo((x + s / 2 - t) * k, (y + h / 2) * k); ctx.lineTo(x * k, (y - h / 2 + t * 0.85) * k); ctx.lineTo((x - s / 2 + t) * k, (y + h / 2) * k); ctx.closePath(); ctx.fill();
+}
+// the mark with the program name beside it (for buildings, hulls big enough to carry lettering)
+export function badge(ctx, x, y, s, k, text = 'GRIM FRONTIER', col = [60, 62, 66]) {
+  mark(ctx, x, y, s, k);
+  stencil(ctx, text, x + s * 0.75, y + s * 0.02, k, s * 0.42, col, 0.85, 'left');
+}

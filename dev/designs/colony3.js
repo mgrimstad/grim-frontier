@@ -1,7 +1,7 @@
 // v3 colonies: flat again (modules standing on the surface, like the game's own), with the v2 module shapes refined.
 // Modules sit on short legs or skids, joined by ground-level pressurised tunnels; a landing pad with a lander beside;
 // the world shows in the ground, a low far ridge and (on Rubra) a dusty sky glow.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, hash, night, bell } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, hash, night, bell, mark } from '../kit.js';
 import { WORLD2 } from './colony.js';
 
 const W = { hub: 15, hab: 12, mine: 13, ice: 11, lab: 10, he3: 13, farm: 15, solar: 14 };
@@ -37,7 +37,7 @@ const CM3 = {
     block(ctx, w * 0.36, -3.4, 2.4, 2.4, shade(C.bone, 0.9), k); ctx.fillStyle = rgba(C.glass); ctx.fillRect((w * 0.36 + 0.6) * k, -3 * k, 1.1 * k, 1.5 * k);
     truss(ctx, -w * 0.28, -7.4, -w * 0.28, -15.5, 0.55, k, C.steelD); dish(ctx, -w * 0.28 + 0.4, -14.5, 1.5, k, -0.7);
     navLight(ctx, -w * 0.28, -16, k, 'red', t, i);
-    stencil(ctx, { selene: 'SELENE BASE', rubra: 'RUBRA COLONY', ignis: 'IGNIS FOUNDRY' }[world] || 'BASE', 0, -2.6, k, 0.65, [70, 70, 70], 0.8, 'center');
+    mark(ctx, -w * 0.3, -2.6, 0.9, k); stencil(ctx, { selene: 'SELENE BASE', rubra: 'RUBRA COLONY', ignis: 'IGNIS FOUNDRY' }[world] || 'BASE', 0.4, -2.6, k, 0.65, [70, 70, 70], 0.8, 'center');
   },
   hab(ctx, w, k, t, Wd, i) {
     // a horizontal pressure hull on cradles, end domes, a band of windows, a radiator on the roof

@@ -3,7 +3,7 @@
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
 // asleep in two counter-rotating rings, and a layered dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +340, y centred on the spine.
-import { solarArray, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night } from '../kit.js';
+import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night } from '../kit.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
 const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [304, 348], bridge: [150, 296] };
@@ -130,7 +130,7 @@ function rings(ctx, k, t, f) {
       truss(ctx, x, 0, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel); }
     ringBand(ctx, x, rx, ry, 11, k, spin, true);
   });
-  stencil(ctx, 'EXODUS', 45, 5.4, k, 4, [60, 62, 66], 0.8, 'center');
+  mark(ctx, 36, 5.4, 4, k); stencil(ctx, 'EXODUS', 47, 5.4, k, 4, [60, 62, 66], 0.8, 'center');
 }
 // a habitat ring as a band with depth: inner and outer edges, deck segments, cryo-bay windows on the near side
 function ringBand(ctx, x, rx, ry, th, k, spin, front) {
@@ -170,6 +170,7 @@ function bridge(ctx, k, t, f) {
   ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(294 * k, -9 * k); ctx.quadraticCurveTo(306 * k, -7 * k, 306 * k, 0); ctx.quadraticCurveTo(306 * k, 7 * k, 294 * k, 9 * k); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.moveTo(294 * k, 3 * k); ctx.quadraticCurveTo(306 * k, 4 * k, 306 * k, 0); ctx.lineTo(306 * k, 0); ctx.quadraticCurveTo(306 * k, 7 * k, 294 * k, 9 * k); ctx.fill();
   stripe(ctx, 238, 4.5, 56, 0.7, k);
+  mark(ctx, 248, -1, 4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 252, -1, k, 1.8, [70, 70, 70], 0.8, 'left');
   windows(ctx, 280, -3.5, 4, 3, k, 2, 1.2, 3);
   ctx.fillStyle = rgba(C.glass); ctx.fillRect(298 * k, -4 * k, 5 * k, 3 * k);                       // the bridge windows
   // the comms mast: a big high-gain dish on a boom (for talking home across light years), and whips

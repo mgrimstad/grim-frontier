@@ -42,13 +42,13 @@ function card(grid, name, info, W, H, draw, tag) {
   cards.push({ el: c, cv, H, W, draw });
 }
 // a current/proposed pair, same size
-function pair(grid, name, W, H, cur, prop, info = '', v3) {
+function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
   if (cur) card(grid, name, info, W, H, cur, 'now');
   card(grid, name, info, W, H, prop, 'v2');
-  if (v3) card(grid, name, info, W, H, v3, 'v3');
+  if (v3) card(grid, name, info, W, H, v3, v3tag);
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
-const RANK = { now: 0, v2: 2, v3: 3 };
+const RANK = { now: 0, v2: 2, v3: 3, v4: 4 };
 function applyLatest() {
   const on = $('latest') && $('latest').checked, best = {};
   for (const c of cards) { const k = c.el.dataset.key, r = RANK[c.el.dataset.ver] ?? 1; best[k] = Math.max(best[k] ?? -1, r); }
@@ -64,6 +64,19 @@ export { scaleBar };
 // ---------------------------------------------------------------- design language
 {
   const g = section('language', 'Design language', 'One vocabulary for everything the program builds. ONE SUN upper left: every cylinder has a lit band, a terminator and a cool rim bounce. THREE MATERIALS do most of the work: bone composite (pressurised and hero hardware), graphite/carbon (structure, interstages, engine sections), steel (machinery). Gold and silver foil only on things that live in vacuum. ONE ORANGE STRIPE per object, the program chevron on hero buildings and boosters. RESOURCE BANDS only where they mean the resource (amber fuel, sage He-3, science blue). THREE TIERS OF DETAIL: silhouette, primary forms, and fine detail (seams, handrails, stencils, lights) that appears only when there are pixels for it. SHARED PARTS: the same docking ring, RCS quad, truss, radiator, solar wing, dish and nav lights everywhere, so a satellite, the station, the refinery and the Ark obviously come from the same program. LIGHTS: red port, green starboard, white strobe, warm windows; nothing else glows except real heat.');
+  card(g, 'Branding', 'the mark · the name · the stripe · serials', 0, 190, (ctx, W, H, t, o) => {
+    const k = 22; ctx.save(); ctx.translate(20, 0);
+    K.mark(ctx, 2, 3.2, 3, k);
+    K.stencil(ctx, 'GRIM FRONTIER', 4.4, 3.2, k, 1.6, [236, 231, 220], 0.95, 'left');
+    ctx.fillStyle = 'rgba(236,231,220,0.55)'; ctx.font = "11px 'GF Mono', monospace";
+    ctx.fillText('THE MARK: an ascending chevron in signal orange. Once per hero object (booster, station core, colony hub, refinery, skyhook, Ark, hero buildings).', 0, 6.2 * k);
+    ctx.fillText('THE NAME: Barlow Condensed caps, letter-spaced, graphite on light hulls, bone on dark. Beside the mark or alone, never inside it.', 0, 6.95 * k);
+    ctx.fillText('THE STRIPE: one thin orange band per object, under the interstage, along a hull or a roofline. Never two, never wide.', 0, 7.7 * k);
+    ctx.fillText('SERIALS: GF-xx stencils for craft and facilities (GF-04 Jovus, GF-LC1 Launch Complex). Resource colours only for resources.', 0, 8.45 * k);
+    K.cylH(ctx, 32, 2.8, 14, 2.6, K.C.bone, k, { seg: 3.5 }); K.stripe(ctx, 32, 3.6, 14, 0.12, k); K.mark(ctx, 34, 2.4, 0.9, k); K.stencil(ctx, 'GF STATION', 35, 2.4, k, 0.5, [70, 70, 70], 0.85);
+    K.block(ctx, 48, 0.9, 9, 4, K.C.graphite, k); ctx.fillStyle = K.rgba(K.C.orange); ctx.fillRect(48 * k, 0.9 * k, 9 * k, 0.25 * k); K.mark(ctx, 49.4, 3.4, 1.1, k); K.stencil(ctx, 'GF-LC1', 50.4, 3.4, k, 0.6, [190, 186, 176], 0.85);
+    ctx.restore();
+  });
   card(g, 'Palette', 'materials and signal colours', 0, 150, (ctx, W, H) => {
     const sw = [['bone', K.C.bone], ['graphite', K.C.graphite], ['carbon', K.C.carbon], ['steel', K.C.steel], ['steel dark', K.C.steelD], ['gold foil', K.C.gold], ['silver foil', K.C.silver], ['solar cell', K.C.cell], ['radiator', K.C.radiator], ['concrete', K.C.concrete], ['orange · ours', K.C.orange], ['fuel', K.C.fuel], ['He-3', K.C.he3], ['science', K.C.sci], ['window', K.C.warm], ['hazard', K.C.hazard]];
     const w = Math.min(110, (W - 20) / sw.length);
@@ -213,7 +226,7 @@ export { scaleBar };
       const k = Math.min(W / 66, (gy - 12) / 50) * o.zoom;
       K.setDetailBias(1.8); ctx.save(); ctx.translate(W / 2, gy); drawBuilding3(ctx, type, L, k, t); ctx.restore(); K.setDetailBias(1);
       scaleBar(ctx, 10, 14, k);
-    } : null);
+    } : null, type === 'complex' ? 'v4' : 'v3');
   }
 }
 

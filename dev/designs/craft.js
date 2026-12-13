@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -140,7 +140,7 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     stripe(ctx, -L / 2 + 0.3, D * 0.3, L - 0.6, 0.12, k);
     port(ctx, 0, -D / 2, k, -Math.PI / 2, 1.2); port(ctx, 0, D / 2, k, Math.PI / 2, 1.2);    // radial ports (zenith/nadir)
     windows(ctx, -L / 2 + 0.8, -0.35, 3, 0.6, k, 0.3, 0.25, seed);
-    stencil(ctx, 'GF STATION', 0.6, 0.35, k, 0.35, [70, 70, 70], 0.75, 'left');
+    mark(ctx, 0.95, 0.42, 0.5, k); stencil(ctx, 'GF STATION', 1.35, 0.42, k, 0.32, [70, 70, 70], 0.8, 'left');
   } else if (m === 'lab') {
     hull(ctx, L, D, k, seed);
     ctx.fillStyle = rgba(C.sci, 0.9); ctx.fillRect((-L / 2 + 0.3) * k, D * 0.28 * k, (L - 0.6) * k, Math.max(1, 0.1 * k));

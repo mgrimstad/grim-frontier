@@ -2,6 +2,8 @@
 // worked in the game's own versions but with the v2 detail language. Everything else keeps its v2 design.
 import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, hazard } from '../kit.js';
 import { drawBuilding2, horton } from './buildings.js';
+import * as LA from '../../js/launchers.js';
+import { mark } from '../kit.js';
 
 function apron(ctx, x0, x1, k) { const g = ctx.createLinearGradient(0, 0, 0, 1.6 * k); g.addColorStop(0, rgba(mix(C.concrete, [255, 255, 255], 0.08))); g.addColorStop(1, rgba(shade(C.concrete, 0.55))); ctx.fillStyle = g; ctx.fillRect(x0 * k, 0, (x1 - x0) * k, 1.6 * k); }
 function lamp(ctx, x, h, k) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.12) * k, -h * k, 0.24 * k, h * k); ctx.fillRect((x - 0.9) * k, -h * k, 1.1 * k, 0.25 * k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm) : rgba([200, 200, 196]); ctx.fillRect((x - 0.8) * k, (-h + 0.25) * k, 0.7 * k, 0.15 * k); }
@@ -55,22 +57,37 @@ V3.store = (ctx, L, k, t) => {
 
 // ---------------------------------------------------------------- Launch Complex: stubby reusable lifters on scorched pads, a blockhouse
 V3.complex = (ctx, L, k, t) => {
+  // the original lifters (the program's freighter, the ships you loved) on scorched pads, the original blockhouse with
+  // its window band, stripe and lattice mast, the propellant spheres; v3 apron and pads underneath
   apron(ctx, -32, 32, k);
-  const pads = L ? [[2], [-10, 14], [-14, 2, 18], [-18, -4, 10, 24]][Math.min(4, L) - 1] : [];
-  // propellant spheres on the left
-  horton(ctx, -27, 2.8, k, t);
-  if (!L) { ctx.strokeStyle = rgba(C.orange, 0.5); ctx.setLineDash([lw(k, 1), lw(k, 1)]); ctx.lineWidth = lw(k, 0.2); for (const x of [-6, 14]) { ctx.beginPath(); ctx.ellipse(x * k, -0.3 * k, 6 * k, 0.8 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.setLineDash([]); stencil(ctx, 'RESERVED', 4, -4, k, 1.6, [200, 196, 186], 0.7, 'center'); return; }
-  for (const x of pads) {
-    // the pad: a concrete disc scorched dark at the centre, a painted ring and the program X
-    ctx.fillStyle = rgba(shade(C.concrete, 1.08)); ctx.beginPath(); ctx.ellipse(x * k, -0.25 * k, 6 * k, 0.95 * k, 0, 0, Math.PI * 2); ctx.fill();
-    const sg = ctx.createRadialGradient(x * k, -0.25 * k, 0, x * k, -0.25 * k, 4 * k); sg.addColorStop(0, 'rgba(20,18,16,0.6)'); sg.addColorStop(1, 'rgba(20,18,16,0)');
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(x * k, -0.25 * k, 4.5 * k, 0.75 * k, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(240,240,236,0.55)'; ctx.lineWidth = lw(k, 0.12); ctx.beginPath(); ctx.ellipse(x * k, -0.25 * k, 5 * k, 0.78 * k, 0, 0, Math.PI * 2); ctx.stroke();
-    lifter3(ctx, x, k, t);
+  const pads = L ? [[0], [-14, 14], [-19, 0, 19], [-21, -7, 7, 21]][Math.min(4, L) - 1] : [];
+  if (!L) {
+    ctx.strokeStyle = rgba(C.orange, 0.5); ctx.setLineDash([lw(k, 1), lw(k, 1)]); ctx.lineWidth = lw(k, 0.2); for (const x of [-14, 14]) { ctx.beginPath(); ctx.ellipse(x * k, -0.3 * k, 6 * k, 0.8 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.setLineDash([]);
+    for (const x of [-24, -5, 5, 24]) { ctx.fillStyle = rgba(C.fuel); ctx.fillRect(x * k, -4 * k, 0.5 * k, 4 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect(x * k, -4 * k, 1.3 * k, 0.9 * k); }
+    block(ctx, -6.5, -11.5, 13, 5.5, C.graphite, k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-0.4 * k, -6 * k, 0.8 * k, 6 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect(-6.5 * k, -11.5 * k, 13 * k, 0.6 * k);
+    mark(ctx, -3.5, -8.7, 2, k); stencil(ctx, 'LAUNCH COMPLEX', 1.2, -8.7, k, 0.9, [200, 196, 186], 0.85, 'center');
+    return;
   }
-  // blockhouse with its comms mast, behind the last pad
-  block(ctx, 26, -5.5, 6, 5.5, mix(C.graphite, C.concrete, 0.3), k); windows(ctx, 26.8, -4.4, 3, 1.6, k, 0.9, 0.5, 2);
-  truss(ctx, 31, -5.5, 31, -13, 0.6, k, C.steelD); navLight(ctx, 31, -13.5, k, 'red', t, 0.4);
+  // propellant spheres behind the pads on the left
+  horton(ctx, -28, 2.6, k, t);
+  // the blockhouse on the right: a low concrete bunker, dark window slot with lit panes, the stripe along its roof,
+  // the program mark, a lattice mast with a beacon
+  const bx = 22.5, bw = 9.5, bh = 5.6;
+  block(ctx, bx, -bh, bw, bh, mix(C.graphite, C.concrete, 0.25), k);
+  ctx.fillStyle = '#14181e'; ctx.fillRect((bx + 1.4) * k, -3.9 * k, (bw - 2.8) * k, 1.3 * k);
+  for (let x = bx + 1.8; x < bx + bw - 1.6; x += 1.6) { ctx.fillStyle = night() > 0.3 ? 'rgba(255,214,160,0.85)' : 'rgba(170,190,210,0.35)'; ctx.fillRect(x * k, -3.7 * k, 0.9 * k, 0.9 * k); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(bx * k, -bh * k, bw * k, Math.max(1, 0.5 * k));
+  mark(ctx, bx + 1.6, -1.6, 1.4, k); stencil(ctx, 'GF-LC1', bx + 2.8, -1.6, k, 0.75, [190, 186, 176], 0.85, 'left');
+  truss(ctx, bx + bw - 1.4, -bh, bx + bw - 1.4, -bh - 17, 1.6, k, C.steelD); navLight(ctx, bx + bw - 1.4, -bh - 17.6, k, 'red', t, 0.4);
+  // the pads and their lifters
+  const fk = 15.5 / LA.freighterHeight() * k;
+  for (const x of pads) {
+    ctx.fillStyle = rgba(shade(C.concrete, 1.06)); ctx.beginPath(); ctx.ellipse(x * k, -0.25 * k, 6 * k, 1 * k, 0, 0, Math.PI * 2); ctx.fill();
+    const sg = ctx.createRadialGradient(x * k, -0.25 * k, 0, x * k, -0.25 * k, 4 * k); sg.addColorStop(0, 'rgba(20,18,16,0.55)'); sg.addColorStop(1, 'rgba(20,18,16,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(x * k, -0.25 * k, 4.5 * k, 0.75 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,106,44,0.6)'; ctx.lineWidth = lw(k, 0.14); ctx.beginPath(); ctx.ellipse(x * k, -0.3 * k, 3.6 * k, 0.6 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.save(); ctx.translate(x * k, -0.5 * k); LA.drawFreighter(ctx, fk, { legs: 1, throttle: 0, time: t, night: night() > 0.3 }); ctx.restore();
+  }
 };
 // a squat reusable lifter: a fat bone body with the stripe, a carbon top with grid fins, a ring of engines, four
 // splayed carbon legs with pads

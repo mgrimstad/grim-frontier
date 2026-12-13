@@ -2449,6 +2449,8 @@ export function drawBase(ctx, W, H, o) {
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
 let baseScrap = 0, baseDay = 0, baseCx = null, baseWx = { cloud: 0, rain: 0, wind: 8 };
+// (the developer gallery sets the light directly)
+export function setBaseLight(day) { baseDay = day; }
 // the town that grows up around the space center: more buildings, taller blocks and more lights as the program grows
 function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600);
@@ -2622,7 +2624,7 @@ function roofKit(ctx, x, y, w, seed) {
   ctx.fillStyle = '#3c4552'; ctx.fillRect(x + w - 8, y - 9, 1.5, 9);
   ctx.strokeStyle = 'rgba(160,170,184,0.35)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x, y - 3); ctx.lineTo(x + w, y - 3); ctx.stroke();   // railing
 }
-function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
+export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   const lv = Math.min(L, 10);
   // contact shadow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, 1, 62, 3.2, 0, 0, O.TAU); ctx.fill();

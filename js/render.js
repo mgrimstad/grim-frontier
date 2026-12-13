@@ -1406,6 +1406,27 @@ function mapGlyph(ctx, v, x, y, on) {
 // freighters between worlds: a faint supply line and a moving glyph (runs are timed, not flown, so this is a schematic)
 // cargo runs in flight: each one's flight plan for the current leg (faint behind it, dashed orange ahead), and the
 // craft itself with its engine lit on the burns. The one you are following is drawn brighter and labelled.
+// a polyline cut to the screen (plus a margin): segments far off-screen are left out and long ones are trimmed, so the
+// canvas never strokes (or dashes) paths millions of pixels long, which made the map crawl at a few frames a second
+function clippedPath(ctx, pts) {
+  const m = 60, x0 = -m, y0 = -m, x1 = T.W + m, y1 = T.H + m;
+  ctx.beginPath();
+  let open = false;
+  for (let i = 1; i < pts.length; i++) {
+    let [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    // Liang-Barsky clip of the segment to the rectangle
+    const dx = bx - ax, dy = by - ay; let t0 = 0, t1 = 1, ok = true;
+    for (const [pp, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (pp === 0) { if (q < 0) { ok = false; break; } continue; }
+      const r = q / pp;
+      if (pp < 0) { if (r > t1) { ok = false; break; } if (r > t0) t0 = r; } else { if (r < t0) { ok = false; break; } if (r < t1) t1 = r; }
+    }
+    if (!ok) { open = false; continue; }
+    const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1;
+    if (!open || t0 > 0) ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey); open = t1 >= 1;
+  }
+}
 function drawFreightMap(ctx, UT) {
   for (const R0 of sc_runs) {
     const st = R0.st; if (!st) continue;
@@ -1421,9 +1442,9 @@ function drawFreightMap(ctx, UT) {
         let k = 0, bd = 1e18; for (let i = 0; i < pts.length; i++) { const d = (pts[i][0] - px) ** 2 + (pts[i][1] - py) ** 2; if (d < bd) { bd = d; k = i; } }
         ctx.save(); ctx.lineWidth = R0.follow ? 1.4 : 1;
         ctx.strokeStyle = R0.follow ? 'rgba(236,231,220,0.35)' : 'rgba(236,231,220,0.12)';
-        ctx.beginPath(); pts.slice(0, k + 1).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        clippedPath(ctx, pts.slice(0, k + 1)); ctx.stroke();
         ctx.strokeStyle = R0.follow ? 'rgba(240,106,44,0.85)' : 'rgba(240,106,44,0.32)'; ctx.setLineDash([4, 5]);
-        ctx.beginPath(); ctx.moveTo(px, py); pts.slice(k + 1).forEach(([x, y]) => ctx.lineTo(x, y)); ctx.stroke();
+        clippedPath(ctx, [[px, py], ...pts.slice(k + 1)]); ctx.stroke();
         ctx.restore();
       }
     }

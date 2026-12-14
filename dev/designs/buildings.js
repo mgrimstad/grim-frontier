@@ -362,6 +362,24 @@ B.track = (ctx, L, k, t) => {
   if (L >= 10) dishOn(27, big * 0.22, 0.08);
   avlight(ctx, 4, -big * 1.1, k, t, 0);
   lamp(ctx, -12, 7, k);
+  if (style() >= 9) {
+    const T = time();
+    // ops building: a rooftop antenna farm (yagis, two small dishes), a lit entrance canopy, the site's name; a cable
+    // trench running out to the pedestals; a weather mast whose cups turn with the wind; a radome from level 10
+    ctx.fillStyle = rgba(C.steelD); for (const x of [-27, -24.5]) { ctx.fillRect(x * k, -9 * k, 0.12 * k, 3 * k); for (let i = 0; i < 4; i++) ctx.fillRect((x - 0.5) * k, (-8.8 + i * 0.5) * k, 1 * k, lw(k, 0.06)); }
+    dish(ctx, -21.5, -7, 0.8, k, -0.9); dish(ctx, -19.6, -6.9, 0.6, k, -0.4);
+    ctx.fillStyle = rgba(shade(C.bone, 0.9)); ctx.fillRect(-15.5 * k, -3.2 * k, 2.6 * k, 0.25 * k); ctx.fillStyle = night() > 0.3 ? 'rgba(255,236,200,0.9)' : rgba(C.glass); ctx.fillRect(-15 * k, -2.9 * k, 1.6 * k, 2.9 * k);
+    mark(ctx, -27.6, -3.3, 0.7, k); stencil(ctx, 'GF TRACKING', -26.8, -3.3, k, 0.55, [200, 196, 186], 0.85);
+    ctx.fillStyle = rgba(shade(C.concrete, 0.7)); ctx.fillRect(-14 * k, 0.25 * k, 41 * k, 0.3 * k);
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-11 * k, -10 * k, 0.15 * k, 10 * k); ctx.save(); ctx.translate(-10.93 * k, -10.2 * k);
+    for (let i = 0; i < 3; i++) { const a = T * 4 + i * 2.094; ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.arc(Math.cos(a) * 0.5 * k, Math.sin(a) * 0.12 * k, 0.14 * k, 0, Math.PI * 2); ctx.fill(); } ctx.restore();
+    ctx.save(); ctx.translate(-10.4 * k, -8 * k); ctx.rotate(Math.sin(T * 0.3) * 0.3); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(0, -0.06 * k, 1 * k, 0.12 * k); ctx.fillRect(0.9 * k, -0.3 * k, 0.12 * k, 0.6 * k); ctx.restore();   // wind vane
+    if (L >= 10) { ctx.fillStyle = rgba(shade(C.concrete, 0.85)); ctx.fillRect(12.5 * k, -3 * k, 4 * k, 3 * k); const rg = ctx.createRadialGradient(13.8 * k, -6.4 * k, 0, 14.5 * k, -5.8 * k, 3.2 * k); rg.addColorStop(0, '#fbfaf6'); rg.addColorStop(1, '#a8aaa8');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(14.5 * k, -5.6 * k, 2.8 * k, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = lw(k, 0.04); for (const a of [-0.6, 0, 0.6]) { ctx.beginPath(); ctx.ellipse(14.5 * k, -5.6 * k, Math.abs(Math.sin(a + 1.57)) * 2.8 * k, 2.8 * k, 0, Math.PI, Math.PI * 2); ctx.stroke(); } }
+    // the big dish's feed cone and panel rings, and a counterweight on its elevation wheel
+    const big = 9 + Math.min(L, 15) * 0.55, r = big * 0.5, ph2 = r * 1.1;
+    ctx.strokeStyle = 'rgba(70,74,80,0.6)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let y = -0.4; y > -ph2 + 1; y -= 1.2) { ctx.moveTo((4 + r * 0.55) * k, y * k); ctx.lineTo((4 + r * 0.66) * k, (y - 1.2) * k); } ctx.stroke();   // stair up the alidade
+  }
 };
 
 // ---------------------------------------------------------------- Storage Yard: tank farm in a bund, warehouse, container stacks
@@ -378,6 +396,22 @@ B.store = (ctx, L, k, t) => {
   if (L >= 5) for (let i = 0; i < Math.min(6, L - 4); i++) { const c = i % 3, r = Math.floor(i / 3); block(ctx, 17 + c * 4.6, -2.6 - r * 2.6, 4.4, 2.6, [[110, 80, 60], [70, 90, 110], [150, 140, 120]][(i * 2) % 3], k); }
   if (L >= 20) sphere(ctx, 26, -9, 6.5, C.bone, k);
   fence(ctx, -12, 14, k);
+  if (style() >= 9) {
+    // tank farm: spiral stairs wrapping each tank, top platforms with railings, level gauges, a pipe rack with valves,
+    // red fire monitors on the bund; warehouse: roller doors, a dock with a lit header, its sign
+    const nt = Math.min(4, 1 + Math.floor(L / 3)), th = 8 + Math.min(10, L * 0.6);
+    for (let i = 0; i < nt; i++) { const x = -8 + i * 6.5, top = -1.4 - th;
+      ctx.strokeStyle = 'rgba(70,74,80,0.55)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let y = -1.4; y > top + 1; y -= 2.2) { ctx.moveTo((x - 2.5) * k, y * k); ctx.lineTo((x + 2.5) * k, (y - 1.1) * k); } ctx.stroke();
+      ctx.beginPath(); ctx.moveTo((x - 2) * k, (top - 0.9) * k); ctx.lineTo((x + 2) * k, (top - 0.9) * k); for (let xx = -2; xx <= 2.01; xx += 1) { ctx.moveTo((x + xx) * k, (top - 0.1) * k); ctx.lineTo((x + xx) * k, (top - 0.9) * k); } ctx.stroke();
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x + 1.6) * k, (top + 1) * k, 0.18 * k, th * 0.8 * k); const lv = 0.4 + 0.3 * Math.sin(i * 1.7 + 1); ctx.fillStyle = rgba(i % 2 ? C.fuel : C.steel); ctx.fillRect((x + 1.6) * k, (top + 1 + th * 0.8 * (1 - lv)) * k, 0.18 * k, th * 0.8 * lv * k);
+      stencil(ctx, `T-${i + 1}`, x - 0.6, top + 3, k, 0.6, [80, 80, 80], 0.8, 'center'); }
+    for (const y of [-2.2, -3]) pipe(ctx, -11.6, y, -8 + (nt - 1) * 6.5 + 2.5, y, k, 0.16, C.steel);
+    ctx.fillStyle = rgba(C.orange); for (let i = 0; i < nt; i++) ctx.fillRect((-8.4 + i * 6.5) * k, -3.2 * k, 0.5 * k, 0.4 * k);
+    for (const x of [-11.5, 13.5]) { ctx.fillStyle = '#b23a2e'; ctx.fillRect((x - 0.12) * k, -2.6 * k, 0.24 * k, 1.2 * k); ctx.fillRect((x - 0.12) * k, -2.6 * k, 0.8 * k, 0.2 * k); }
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : 'rgba(255,214,160,0.35)'; ctx.fillRect(-30 * k, -5.7 * k, 16 * k, lw(k, 0.2));
+    mark(ctx, -28.8, -7, 0.8, k); stencil(ctx, 'STORES', -27.8, -7, k, 0.6, [210, 206, 196], 0.85);
+    ctx.fillStyle = rgba(shade(C.concrete, 0.85)); ctx.fillRect(-30.4 * k, -1 * k, 16.8 * k, 1 * k);                          // loading dock apron
+  }
 };
 
 // ---------------------------------------------------------------- Salvage Yard: recovered stage sections, a magnet crane, a baler
@@ -399,6 +433,22 @@ B.salvage = (ctx, L, k, t) => {
   block(ctx, 14, -6, 8, 6, mix(C.graphite, C.hazard, 0.15), k); hazard(ctx, 14, -6, 8, 0.6, k);
   for (let i = 0; i < Math.min(5, 1 + Math.floor(L / 4)); i++) block(ctx, 23 + (i % 3) * 2.2, -2 - Math.floor(i / 3) * 2, 2, 2, [92, 86, 80], k);
   fence(ctx, -32, 32, k);
+  if (style() >= 9) {
+    // the gantry crane works the yard: the trolley runs out, lowers its magnet, lifts a section and stacks it
+    const T = time(), r = route(T, [{ x: 8, wait: 4 }, { x: 24, wait: 4 }], 2), lift = r.at >= 0 ? Math.sin(Math.min(1, r.u) * Math.PI) : 0, carry = r.leg === 0 && r.at !== 0 || r.at === 1 && r.u < 0.5;
+    const by = -13, hy = by + 1.5 + lift * 8;
+    ctx.fillStyle = rgba(C.hazard); ctx.fillRect((r.x - 1) * k, (by - 0.2) * k, 2 * k, 1 * k); ctx.fillStyle = rgba(C.glass); ctx.fillRect((r.x + 0.2) * k, by * k, 0.6 * k, 0.5 * k);
+    ctx.strokeStyle = 'rgba(40,42,46,0.9)'; ctx.lineWidth = Math.max(1, 0.06 * k); ctx.beginPath(); ctx.moveTo((r.x - 0.2) * k, (by + 0.8) * k); ctx.lineTo((r.x - 0.2) * k, hy * k); ctx.moveTo((r.x + 0.2) * k, (by + 0.8) * k); ctx.lineTo((r.x + 0.2) * k, hy * k); ctx.stroke();
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((r.x - 0.8) * k, hy * k, 1.6 * k, 0.4 * k);
+    if (carry) cylH(ctx, r.x - 2.4, hy + 1.6, 4.8, 2.4, mix(C.bone, C.rust, 0.25), k, { seg: 1.6 });
+    // cutting crew: a torch throwing sparks into a stage section, bales of baled scrap stacked by the shear
+    const sx = -14, sp = (T * 7) % 1; person(ctx, sx - 1.2, k, false, 1, true);
+    for (let i = 0; i < 8; i++) { const a = -0.3 - hash(i + Math.floor(T * 7)) * 2.2, d2 = sp * (0.6 + hash(i) * 1.6); ctx.fillStyle = `rgba(255,${180 + i * 8},90,${1 - sp})`; ctx.fillRect((sx + Math.cos(a) * d2) * k, (-1.3 - Math.sin(a) * d2 + sp * sp * 0.8) * k, Math.max(1, 0.08 * k), Math.max(1, 0.08 * k)); }
+    for (let i = 0; i < 6; i++) { const c2 = i % 3, r2 = Math.floor(i / 3); block(ctx, 26 + c2 * 1.4 - r2 * 0.7, -1.3 - r2 * 1.3, 1.3, 1.3, mix(C.steel, C.rust, 0.25 + hash(i) * 0.3), k); }
+    // sorted engine bells in a row, grid fins in a rack
+    for (let i = 0; i < 3; i++) bell(ctx, 1 + i * 2.6, -2.4, 0.5, 1.8, 2.4, k);
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.05); for (let i = 0; i < 3; i++) { const gx = 14 + i * 1.1; ctx.strokeRect(gx * k, -1.6 * k, 0.9 * k, 1.2 * k); ctx.beginPath(); ctx.moveTo(gx * k, -1 * k); ctx.lineTo((gx + 0.9) * k, -1 * k); ctx.moveTo((gx + 0.45) * k, -1.6 * k); ctx.lineTo((gx + 0.45) * k, -0.4 * k); ctx.stroke(); }
+  }
 };
 
 // ---------------------------------------------------------------- Launch Complex: landing pads with reusable lifters, a blockhouse, tanks

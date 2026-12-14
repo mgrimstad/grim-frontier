@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -166,6 +166,49 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     pipe(ctx, -L / 2, 0.6, L / 2, 0.6, k, 0.08, C.steelD);
     for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? L / 2 - 0.3 : -L / 2) * k, -D * 0.38 * k, 0.3 * k, D * 0.76 * k); }
   }
+  if (style() >= 9) moduleDetail(ctx, m, L, D, k, t, seed);
+}
+// v9+: the hardware a real module carries on its skin (ISS references): blanket tiles with stitching, a cable harness and
+// ammonia coolant lines along the hull, berthing-mechanism latches on the end rings, EVA floodlights, payload sockets,
+// an S-band patch antenna. The inflatable gets its restraint webbing; the depot its couplings, valve panels and labels.
+function moduleDetail(ctx, m, L, D, k, t, seed) {
+  const d = detail(k); if (d < 0.2) return;
+  const T = time(), thin = Math.max(0.7, 0.035 * k);
+  if (m === 'hab') {
+    // restraint webbing: longitudinal straps and hoop straps where they cross, stitch rows on the outer layer
+    ctx.strokeStyle = 'rgba(120,110,90,0.45)'; ctx.lineWidth = Math.max(1, 0.06 * k);
+    for (const f of [-0.3, 0, 0.3]) { ctx.beginPath(); ctx.moveTo(-L * 0.42 * k, f * D * k); ctx.lineTo(L * 0.42 * k, f * D * k); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = -L * 0.38; x < L * 0.4; x += 0.35) for (const f of [-0.15, 0.15]) ctx.fillRect(x * k, f * D * k, thin, thin);
+    // a debris bumper ring at each collar, EVA lights, a camera on a short boom
+    for (const s2 of [-1, 1]) { ctx.fillStyle = 'rgba(255,248,230,0.9)'; ctx.fillRect((s2 * L * 0.4 - 0.08) * k, (-D * 0.42) * k, 0.16 * k, 0.1 * k); }
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(L * 0.18 * k, -D / 2 * k - 0.4 * k, 0.05 * k, 0.4 * k); ctx.fillRect((L * 0.18 - 0.12) * k, (-D / 2 - 0.55) * k, 0.3 * k, 0.16 * k);
+    return;
+  }
+  if (m === 'depot') {
+    for (const [x, lab] of [[-L / 4, 'LOX'], [L / 4, 'CH4']]) stencil(ctx, lab, x, -D * 0.18, k, 0.22, [80, 80, 80], 0.85, 'center');
+    for (const s2 of [-1, 1]) { const x = s2 * (L / 2 - 0.55); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((x - 0.18) * k, (D * 0.12) * k, 0.36 * k, 0.36 * k); ctx.fillStyle = '#111'; ctx.fillRect((x - 0.08) * k, (D * 0.12 + 0.1) * k, 0.16 * k, 0.16 * k); }   // refuel couplings
+    block(ctx, -0.35, -D * 0.38, 0.7, 0.5, shade(C.graphite, 1.2), k); ctx.fillStyle = rgba(C.fuel); for (let i = 0; i < 3; i++) ctx.fillRect((-0.25 + i * 0.22) * k, (-D * 0.3) * k, 0.1 * k, 0.1 * k);   // valve panel
+    ctx.strokeStyle = 'rgba(200,204,210,0.8)'; ctx.lineWidth = thin; ctx.beginPath(); ctx.moveTo(-L / 4 * k, -D * 0.42 * k); ctx.quadraticCurveTo(0, -D * 0.5 * k, L / 4 * k, -D * 0.42 * k); ctx.stroke();
+    return;
+  }
+  const cone = Math.min(0.9, L * 0.14), body = L - 2 * cone, top = -D / 2, bot = D / 2;
+  // blanket tiles: staggered rectangles with seams and a stitch dot at each corner
+  ctx.strokeStyle = 'rgba(0,0,0,0.07)'; ctx.lineWidth = thin;
+  for (let r = 0; r < 4; r++) { const y0 = top + (r + 0.5) * D / 4.6, off = (r % 2) * 0.45; for (let x = -body / 2 + off; x < body / 2 - 0.3; x += 0.9) { ctx.strokeRect(x * k, y0 * k, 0.9 * k, D / 4.6 * k); } }
+  if (d > 0.5) { ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (let r = 0; r < 4; r++) { const y0 = top + (r + 0.5) * D / 4.6, off = (r % 2) * 0.45; for (let x = -body / 2 + off; x < body / 2 - 0.3; x += 0.9) ctx.fillRect(x * k, y0 * k, thin, thin); } }
+  // the cable harness along the upper hull, clamped every half-metre; two ammonia lines along the belly
+  ctx.strokeStyle = 'rgba(30,32,36,0.65)'; ctx.lineWidth = Math.max(1, 0.05 * k); ctx.beginPath(); ctx.moveTo(-body / 2 * k, (top + D * 0.14) * k); ctx.lineTo(body / 2 * k, (top + D * 0.14) * k); ctx.stroke();
+  ctx.fillStyle = 'rgba(30,32,36,0.8)'; for (let x = -body / 2 + 0.3; x < body / 2; x += 0.5) ctx.fillRect(x * k, (top + D * 0.14 - 0.04) * k, Math.max(1, 0.05 * k), 0.1 * k);
+  ctx.strokeStyle = 'rgba(214,218,224,0.85)'; ctx.lineWidth = thin; ctx.beginPath(); for (const f of [0.84, 0.88]) { ctx.moveTo((-body / 2 - cone * 0.5) * k, (top + D * f) * k); ctx.lineTo((body / 2 + cone * 0.5) * k, (top + D * f) * k); } ctx.stroke();
+  // berthing latches on the end rings: little petals
+  const ring = D * 0.62; ctx.fillStyle = rgba(shade(C.steel, 0.8));
+  for (const s2 of [-1, 1]) for (let i = -2; i <= 2; i++) { const x = s2 * L / 2, y = i * ring * 0.2; ctx.fillRect((x - (s2 > 0 ? 0.28 : -0.1)) * k, (y - 0.05) * k, 0.18 * k, 0.1 * k); }
+  // EVA floodlights at the cone shoulders, payload sockets, an S-band patch on a mast
+  for (const s2 of [-1, 1]) { const x = s2 * (body / 2 - 0.15); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.1) * k, (top - 0.14) * k, 0.2 * k, 0.14 * k); ctx.fillStyle = night() > 0.3 ? 'rgba(255,248,230,0.95)' : 'rgba(210,214,220,0.9)'; ctx.fillRect((x - 0.07) * k, (top - 0.12) * k, 0.14 * k, 0.05 * k); }
+  ctx.fillStyle = 'rgba(30,32,36,0.6)'; for (const f of [-0.25, 0.1]) ctx.fillRect((f * body) * k, (bot - 0.12) * k, 0.3 * k, 0.12 * k);
+  if (m !== 'core') { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((-body * 0.3) * k, (top - 0.5) * k, Math.max(1, 0.04 * k), 0.5 * k); ctx.fillStyle = rgba(C.bone); ctx.fillRect((-body * 0.3 - 0.15) * k, (top - 0.6) * k, 0.3 * k, 0.12 * k); }
+  // a blinking status light by the hatch
+  if ((T + seed) % 2 < 0.15) { ctx.fillStyle = 'rgba(120,255,160,0.95)'; ctx.fillRect((body / 2 - 0.4) * k, (bot - 0.35) * k, Math.max(1, 0.08 * k), Math.max(1, 0.08 * k)); }
 }
 // the station: spine of modules out from the core, habitats on radial ports, a truss above with wings and radiators,
 // a spinning ring once there are two habitats, a capsule docked at the forward port, Canadarm on the truss

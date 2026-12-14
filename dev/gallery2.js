@@ -10,6 +10,7 @@ import { drawJovus3, jovusExtent3, drawSkyhook3, skyhookExtent3 } from './design
 import { drawStation3, stationExtent3 } from './designs/station3.js';
 import { drawBuilding3, V3_TYPES } from './designs/buildings3.js';
 import { drawColony3, colonyLayout3 } from './designs/colony3.js';
+import { drawColony7, colonyLayout7, COLONY7 } from './designs/colony7.js';
 import { drawSat2, drawModule2, MOD2, drawStation2, stationExtent2, drawPayload2, drawFreighter2 } from './designs/craft.js';
 import { drawBuilding2 } from './designs/buildings.js';
 import { drawColony2, colonyLayout2, WORLD2 } from './designs/colony.js';
@@ -49,7 +50,7 @@ function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
   if (v3) card(grid, name, info, W, H, v3, v3tag);
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
-const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6 };
+const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7 };
 // version filter: latest / all / v1 (now) / v2 / v3 / v4
 function applyLatest() {
   const mode = $('show') ? $('show').value : 'latest', best = {};
@@ -301,6 +302,30 @@ export { scaleBar };
     const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2.rubra.sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy);
     ctx.save(); ctx.translate(W / 2 + 8 * k, gy); drawColony3(ctx, mods, k, t, 'rubra'); ctx.restore(); scaleBar(ctx, 10, 16, k);
   }, 'v3');
+  // v7: a fuller, planned outpost per world, drawn clean (v6 finish); replaces each world's earlier card
+  const clean = (draw, cache) => (ctx, W, H, t, o) => { const ps = K.style(); K.setStyle(6); K.setDetailBias(0.8);
+    try { K.finish(ctx, c2 => draw(c2, W, H, t, o), { clean: true, cache }); } finally { K.setStyle(ps); K.setDetailBias(1); } };
+  const sky = (ctx, w, W, gy) => { if (WORLD2[w].sky) { const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2[w].sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy); } };
+  const grid = g.querySelector('.grid');
+  for (const w of ['selene', 'rubra', 'ignis']) {
+    const S = COLONY7[w], mods = full[w], oldKey = `${w[0].toUpperCase() + w.slice(1)} · ${mods.length} modules|${mods.join(' ')}`;
+    const n0 = cards.length;
+    card(g, `${w[0].toUpperCase() + w.slice(1)} · outpost`, [S.power, ...S.core, ...S.yard, 'pad'].join(' '), 0, 300, clean((ctx, W, H, t, o) => {
+      const L = colonyLayout7(w), k = W / (L.width + 8) * o.zoom, gy = H - 34;
+      sky(ctx, w, W, gy); ctx.save(); ctx.translate(W / 2, gy); drawColony7(ctx, w, k, t); ctx.restore(); scaleBar(ctx, 10, 16, k);
+    }, {}), 'v7');
+    cards[n0].el.dataset.key = oldKey;
+    const old = cards.find(c => c.el.dataset.key === oldKey && c !== cards[n0]); if (old) old.el.after(cards[n0].el);
+  }
+  // close-ups at a readable scale
+  for (const [w, nm, info, f0, f1] of [['selene', 'Selene · close-up', 'reactor, solar masts, garage, habs', 0, 0.42], ['rubra', 'Rubra · close-up', 'hub, habitat, greenhouse', 0.12, 0.5], ['rubra', 'Rubra · landing pad', 'the Cargo Freighter, same ship as the launch complex', 0.84, 1], ['ignis', 'Ignis · close-up', 'foundry, mine, He-3', 0.5, 0.82]]) {
+    const n0 = cards.length;
+    card(g, nm, info, 680, 320, clean((ctx, W, H, t, o) => {
+      const L = colonyLayout7(w), x0 = -L.width / 2, a = x0 + L.width * f0, b = x0 + L.width * f1, k = W / (b - a) * o.zoom, gy = H - 34;
+      sky(ctx, w, W, gy); ctx.save(); ctx.translate(W / 2 - (a + b) / 2 * k, gy); drawColony7(ctx, w, k, t); ctx.restore(); scaleBar(ctx, 10, 16, k);
+    }, {}), 'v7');
+    if (nm === 'Rubra · close-up') { const old = cards.filter(c => c.el.dataset.key === cards[n0].el.dataset.key && c !== cards[n0]).pop(); if (old) old.el.after(cards[n0].el); }
+  }
 }
 
 // ---------------------------------------------------------------- drawing loop
@@ -313,6 +338,7 @@ const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', 
   for (const c of cards) { if (c.tag === 'all') continue; const k = c.el.dataset.key, r = RANK[c.tag] ?? 1; if (!best[k] || r > best[k].r) best[k] = { c, r }; }
   let seed = 1;
   for (const k in best) {
+    if (best[k].r >= 7) continue;                     // drawn clean already
     const b = best[k].c, sec = b.el.closest('section').id, mode = MODE[sec] || 'space', cache = {}, sd = seed++;
     const n0 = cards.length;
     card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {

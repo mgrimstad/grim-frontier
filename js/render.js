@@ -182,8 +182,11 @@ const PATCH = {};
 function surfacePatch(id, layer, u0, v0, u1, v1, res) {
   const key = id + layer, P = PATCH[key], now = performance.now();
   const span = Math.max(u1 - u0, v1 - v0);
-  if (P && P.u0 <= u0 && P.v0 <= v0 && P.u1 >= u1 && P.v1 >= v1 && P.span < span * 2.2) return P;
-  if (P && now - P.at < 400) return P.u1 > P.u0 ? P : null;          // do not resample more than a few times a second
+  const covers = P && P.u0 <= u0 && P.v0 <= v0 && P.u1 >= u1 && P.v1 >= v1;
+  if (covers && P.span < span * 2.2) return P;
+  // a patch that still covers the view but is a little coarse can wait a moment; one that does not cover the view,
+  // or is far too coarse (left over from another zoom level, like the map), is never drawn: resample now
+  if (covers && P.span < span * 8 && now - P.at < 250) return P;
   // pad the region so small moves stay inside it
   const pad = span * 0.35; u0 -= pad; v0 -= pad; u1 += pad; v1 += pad;
   const W = Math.max(8, Math.min(320, Math.round(res * (u1 - u0) / Math.max(u1 - u0, v1 - v0)))), H = Math.max(8, Math.min(320, Math.round(res * (v1 - v0) / Math.max(u1 - u0, v1 - v0))));
@@ -438,7 +441,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip();
     const place = (img, extra = 0, layer = null) => {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(T.rot + ra + extra + Math.PI); ctx.scale(rpx / half, -rpx / half);
-      ctx.drawImage(img, -half, -half, tex.N, tex.N);
+      let P = null;
       // magnified: sharpen the part of the disc that is on screen
       if (layer && rpx / half > 1.3) {
         const inv = ctx.getTransform().inverse(), dpr = sc_dpr;
@@ -448,12 +451,13 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
           u0 = Math.min(u0, pt.x / half); u1 = Math.max(u1, pt.x / half); v0 = Math.min(v0, pt.y / half); v1 = Math.max(v1, pt.y / half);
         }
         u0 = Math.max(-1.02, u0); v0 = Math.max(-1.02, v0); u1 = Math.min(1.02, u1); v1 = Math.min(1.02, v1);
-        if (u1 > u0 && v1 > v0) {
-          const P = surfacePatch(id, layer, u0, v0, u1, v1, 200);
-          if (P) ctx.drawImage(P.cv, P.u0 * half, P.v0 * half, (P.u1 - P.u0) * half, (P.v1 - P.v0) * half);
-        }
+        if (u1 > u0 && v1 > v0 && Math.max(u1 - u0, v1 - v0) * half < 200) P = surfacePatch(id, layer, u0, v0, u1, v1, 200);   // only when sharper than the texture
         void dpr;
       }
+      // the whole-planet texture is only drawn where the sharp patch does not cover the screen: magnified, one texel of
+      // it fills the view (a cloud texel turns the whole planet white)
+      if (!P) ctx.drawImage(img, -half, -half, tex.N, tex.N);
+      else ctx.drawImage(P.cv, P.u0 * half, P.v0 * half, (P.u1 - P.u0) * half, (P.v1 - P.v0) * half);
       ctx.restore();
     };
     place(tex.cv, 0, 'base');
@@ -3364,14 +3368,17 @@ function colonyLayer(ctx, L, k, t, pop, world, night) {
 }
 // a freighter on its colony pad: parked, lifting off (engines lit, dust thrown out) or settling back down
 const FR_VIS = VIS * 0.95;
-function freighterAlt(r) {
-  if (r.ph === 'liftoff') { const e = Math.max(0, r.e - 2.5); return e * e * 1.6; }
-  if (r.ph === 'landing') { const u = Math.max(0, r.D - r.e - 1.5); return u * u * 1.6; }
+// the climb is paced to the whole lift-off phase: it clears the top of the view just as the phase ends (before, it shot
+// out of frame in a few seconds and the pad stood empty for the rest of the lift-off)
+function freighterAlt(r, top) {
+  const A = Math.max(4, r.A || 24), span = A - 3.5;
+  if (r.ph === 'liftoff') { const u = Math.min(1, Math.max(0, (r.e - 2.5) / span)); return top * 1.15 * u * u; }
+  if (r.ph === 'landing') { const u = Math.min(1, Math.max(0, (r.D - r.e - 1.5) / span)); return top * 1.15 * u * u; }
   return 0;
 }
 function padFreighter(ctx, px, k, r, t, night) {
   if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;
-  const alt = freighterAlt(r), firing = (r.ph === 'liftoff' && r.e > 1.2) || (r.ph === 'landing' && alt > 0.05);
+  const top = Math.max(40, Math.min(240, (T.H > 10 ? T.H * 0.45 : 300) / Math.max(0.1, k))), alt = freighterAlt(r, top), firing = (r.ph === 'liftoff' && r.e > 1.2) || (r.ph === 'landing' && alt > 0.05);
   const legs = r.ph === 'parked' ? 1 : smooth(9, 2, alt);
   // dust thrown off the pad
   if (firing && alt < 60) {

@@ -212,6 +212,9 @@ function fairingShape(ctx, w, h, y0, k, L) {
 }
 
 // draw a launcher (or what is left of one) upward from y = 0; returns the height in px
+// an optional skin drawn over each stage body (the program's markings), set by the renderer
+let SKIN = null;
+export function setSkin(fn) { SKIN = fn; }
 export function drawLauncher(ctx, info, k, opts, drawPayload) {
   const { M, bottom, top } = info, L = LIVERY[M.livery], W = M.w, wk = W * k;
   const fire = opts.throttle > 0, hang = engineHang(info, k);
@@ -236,6 +239,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
     const t0 = bodyBottom - bh;
     rings(ctx, wk, bodyBottom, bh, k, S.kind === 'booster' ? 2.6 : 2.2, M.livery === 'steel' ? 0.16 : 0.08);
     raceway(ctx, wk, bodyBottom, bh, k);
+    if (SKIN) { try { SKIN(ctx, { kind: S.kind, wk, bottom: bodyBottom, h: bh, k, livery: M.livery, opts }); } catch (e) { SKIN = null; } }
     if (S.kind === 'booster') {
       // livery: a dark band near the top of the booster and the program stripe
       if (M.livery !== 'carbon') { ctx.fillStyle = rgba(L.band, 0.9); ctx.fillRect(-wk / 2, t0 + h * 0.06, wk, Math.max(1, h * 0.012)); }

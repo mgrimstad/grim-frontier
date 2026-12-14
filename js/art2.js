@@ -7,9 +7,10 @@ import * as K from '../dev/kit.js';
 import { drawBuilding3 } from '../dev/designs/buildings3.js';
 import { drawBuilding2 } from '../dev/designs/buildings.js';
 import { drawSolarTower, drawWindFarm } from '../dev/designs/power9.js';
-import { drawModule2, MOD2, berth, drawSat2 } from '../dev/designs/craft.js';
+import { drawModule2, MOD2, berth, drawSat2, drawPayload2 } from '../dev/designs/craft.js';
 import { drawArk3, ARK_BOX } from '../dev/designs/ark3.js';
 import { colonyModule10 } from '../dev/designs/colony7.js';
+import { drawJovus3, jovusLayout3, drawSkyhook3 } from '../dev/designs/orbital3.js';
 
 export { ARK_BOX };
 let failed = new Set();                 // anything that threw once is not tried again this session
@@ -117,4 +118,69 @@ export function colonyFront(ctx, L, k, t, world, night) {
       ctx.fillStyle = `rgba(110,150,220,${0.1 * night})`; ctx.fillRect(x0 * k, -60 * k, (x1 - x0) * k, 64 * k);
     }
   });
+}
+
+// ---------------------------------------------------------------- the orbital colonies: Jovus refinery, Aurelia skyhook
+// each returns the module tap targets in the base's own drawing frame (metres along x, y down), indexed like the
+// game's module list, so selecting a module works exactly as before
+function jovusPts(mods) {
+  const L = jovusLayout3(mods), out = []; let j = 0;
+  for (const p of L.mods) { if (p.m === 'column') continue; out[j] = { x: p.x, y: 0, r: (p.m === 'hub' ? 4 : 3.4) }; j++; }
+  return out;
+}
+const SKY_TIP = 60;
+function skyPts(mods) {
+  const out = [], side = []; mods.forEach((m, j) => { if (m === 'hab' || m === 'lab') side.push(j); });
+  const nSide = side.length;
+  mods.forEach((m, j) => {
+    if (m === 'hub') out[j] = { x: 0, y: 0, r: 3.5 };
+    else if (m === 'skimmer') out[j] = { x: 0, y: SKY_TIP, r: 6 };
+    else if (m === 'depot') out[j] = { x: -(4.2 + Math.ceil(nSide / 2) * 6.6 + 3), y: 0, r: 3 };
+    else if (m === 'hab' || m === 'lab') { const i = side.indexOf(j), sd = i % 2 ? -1 : 1, n = Math.floor(i / 2); out[j] = { x: sd * (4.2 + n * 6.6 + (MOD2[m] || MOD2.lab).L / 2), y: 0, r: 3 }; }
+    else out[j] = { x: 0, y: 0, r: 3 };
+  });
+  return out;
+}
+export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night) {
+  const sky = body === 'aurelia';
+  const ok = run('ob:' + (sky ? 'sky' : 'jov'), ctx, t, night, 1, () => {
+    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP }); else drawJovus3(ctx, mods, k, t);
+  });
+  if (!ok) return false;
+  const pts = sky ? skyPts(mods) : jovusPts(mods);
+  pts.forEach((p, i) => {
+    if (!p) return;
+    if (i === selIdx) { ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x * k, p.y * k, p.r * k + 3, 0, Math.PI * 2); ctx.stroke(); }
+    if (hits) { const c = Math.cos(ang), sn = Math.sin(ang), lx = p.x * k, ly = p.y * k; hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, p.r * k) }); }
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------- rockets: the program's markings on every stage
+// (the vertical GRIM FRONTIER on the booster with the chevron below it, a small mark on upper stages), and the LOX
+// boil-off venting from the booster while it stands fuelled on the pad
+export function rocketSkin(ctx, s) {
+  const { kind, wk, bottom, h, k } = s; if (wk < 5 || h < 12) return;
+  ctx.save();
+  const ink = s.livery === 'carbon' ? 'rgba(236,231,220,0.8)' : 'rgba(46,48,54,0.82)';
+  if (kind === 'booster') {
+    const fs = Math.min(wk * 0.36, h * 0.05); if (fs >= 4) {
+      ctx.translate(-wk * 0.12, bottom - h * 0.42); ctx.rotate(-Math.PI / 2);
+      ctx.font = `600 ${fs}px 'GF Display', 'Barlow Condensed', sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${fs * 0.12}px`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText('GRIM FRONTIER', 0, 0);
+    }
+    ctx.restore(); ctx.save();
+    const my = bottom - h * 0.1, mw = wk * 0.22; ctx.fillStyle = '#f06a2c';
+    ctx.beginPath(); ctx.moveTo(-mw, my); ctx.lineTo(0, my - mw * 0.85); ctx.lineTo(mw, my); ctx.lineTo(mw * 0.62, my); ctx.lineTo(0, my - mw * 0.48); ctx.lineTo(-mw * 0.62, my); ctx.closePath(); ctx.fill();
+  } else {
+    const my = bottom - h * 0.35, mw = wk * 0.15; ctx.fillStyle = '#f06a2c';
+    ctx.beginPath(); ctx.moveTo(-mw, my); ctx.lineTo(0, my - mw * 0.85); ctx.lineTo(mw, my); ctx.lineTo(mw * 0.62, my); ctx.lineTo(0, my - mw * 0.48); ctx.lineTo(-mw * 0.62, my); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+// payloads riding in the stack (shown when the fairing is off): the new stowed payloads, scaled into the game's part size
+const DESIGN_H = { sat1: 3.4, sat2: 7.6, comm1: 4.6, stcore: 6.5, mlab: 6.1, mhab: 5.7, mdepot: 5.5, arkpod: 4.7, freighter: 3.9 };
+export function payload(ctx, id, hGame, k, t) {
+  const dh = DESIGN_H[id] || 4.6, s = hGame / dh;
+  return run('p:' + id, ctx, t, 0, 1, () => drawPayload2(ctx, id, k * s, t));
 }

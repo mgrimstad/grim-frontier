@@ -1048,9 +1048,17 @@ function powerhead(ctx, w, yt, yb, k) {
 }
 export function drawRocket(ctx, parts, k, opts = {}) {
   const ids0 = parts.map(p => p.id || p), info = opts.raw ? null : LA.modelFor(ids0, opts.rocket);
+  // a payload on its own (separated from its rocket): the new stowed payload art
+  if (!info && !legacyArt && !opts.raw && ids0.length && ids0.every(id => PARTS[id].cat === 'payload')) {
+    let y = 0, ok = true;
+    for (let i = ids0.length - 1; i >= 0; i--) { ctx.save(); ctx.translate(0, -y); ok = A2.payload(ctx, ids0[i], ph(ids0[i]), k, performance.now() / 1000); ctx.restore(); if (!ok) break; y += ph(ids0[i]) * k; }
+    if (ok) return y;
+  }
   if (info) {
     const pay = ids0.filter(id => PARTS[id].cat === 'payload');
-    const hpx = LA.drawLauncher(ctx, info, k, opts, g => pay.length ? drawRocket(g, pay, k, { raw: true }) : 0);
+    LA.setSkin(legacyArt ? null : A2.rocketSkin);
+    const newPay = g => { let y = 0; for (const id of pay) { const h = ph(id) * k; g.save(); g.translate(0, -y); const ok = A2.payload(g, id, ph(id), k, performance.now() / 1000); g.restore(); if (!ok) return -1; y += h; } return y; };
+    const hpx = LA.drawLauncher(ctx, info, k, opts, g => { if (!pay.length) return 0; if (!legacyArt) { const h = newPay(g); if (h >= 0) return h; } return drawRocket(g, pay, k, { raw: true }); });
     const bw = info.M.w * k * 0.9;
     if (opts.throttle > 0) {
       const src = LA.plumeSources(info, k), hM = opts.hM || hpx / k;
@@ -1405,10 +1413,10 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (anc === v && v.mode === 'rails') {
         const mods = v.base ? v.base.modules : ['hub'];
         ctx.save(); ctx.translate(sx, sy); const sa = screenAngle(up); ctx.rotate(sa);
-        if (k * (40 + mods.length * 8) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0);
+        if (k * (40 + mods.length * 8) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0, v.body);
         else { ctx.strokeStyle = '#c7ccd3'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, O.TAU); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-4, -1, 8, 2); }
         // the Aurelia Skyhook trails its scoop on a long tether down toward the cloud tops (what makes it a skyhook)
-        if (v.body === 'aurelia' && v.base && v.base.modules.includes('skimmer') && k * 700 > 30 && !(isActive && !mapMode)) skyhookTether(ctx, k, t);
+        if (legacyArt && v.body === 'aurelia' && v.base && v.base.modules.includes('skimmer') && k * 700 > 30 && !(isActive && !mapMode)) skyhookTether(ctx, k, t);
         ctx.restore();
       } else if (anc === v) {      // other outposts are part of the same base
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
@@ -2431,7 +2439,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   // the town sits on the plain behind the near hills, so the hills cut off its base and it stays in the distance
   townSkyline(ctx, W, gy, scroll, time, sun, o.town || { levels: 0, pop: 0 });
   ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
-  // on the near hills: stands of trees, a power line, a few fields
+  // on the near hills: stands of trees
   { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]), gust = wx.wind / 12;
     for (let x = -((scroll * 0.3) % 9); x < W + 9; x += 9) {
       const wx = Math.floor((x + scroll * 0.3) / 9), r = hash(wx * 3 + 11);
@@ -2439,13 +2447,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
       const yb = ridgeY(x, 0.3, 20, 34, 3), h = 5 + hash(wx * 7) * 7;
       const sway = (Math.sin(time * 1.7 + wx * 0.9) * 0.6 + 0.6) * gust * h * 0.07;
       ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h * 0.32, yb + 2); ctx.lineTo(x + sway, yb - h); ctx.lineTo(x + h * 0.32, yb + 2); ctx.fill();
-    }
-    const pyl = []; for (let i = 0; i < 12; i++) { const x = ((i * 240 - scroll * 0.3) % 2880 + 2880) % 2880 - 200; pyl.push([x, ridgeY(x, 0.3, 20, 34, 3)]); }
-    pyl.sort((a, b) => a[0] - b[0]);
-    ctx.strokeStyle = pc; ctx.lineWidth = 0.8;
-    for (const [x, yb] of pyl) { if (x < -40 || x > W + 40) continue; ctx.beginPath(); ctx.moveTo(x - 3, yb + 2); ctx.lineTo(x, yb - 20); ctx.lineTo(x + 3, yb + 2); ctx.moveTo(x - 5, yb - 16); ctx.lineTo(x + 5, yb - 16); ctx.stroke(); }
-    ctx.strokeStyle = rgba(mixC([40, 46, 54], [110, 120, 128], sun.day), 0.4); ctx.lineWidth = 0.5;
-    for (let i = 1; i < pyl.length; i++) { const [x0, y0] = pyl[i - 1], [x1, y1] = pyl[i]; if (x1 - x0 > 300) continue; ctx.beginPath(); ctx.moveTo(x0 - 5, y0 - 16); ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) - 8, x1 - 5, y1 - 16); ctx.stroke(); } }
+    } }
   baseFog(ctx, W, gy, time, sun, wx);
   // ground with a faint reflection of the sky glow
   const gg = ctx.createLinearGradient(0, gy, 0, H);
@@ -2509,13 +2511,7 @@ export function drawBase(ctx, W, H, o) {
     ctx.fillStyle = '#ffd9a0'; ctx.fillRect(x - 5 * K, top + 2 * K, 3 * K, 1.2 * K);
   }
 
-  // pipes and power lines tie the base together
   const span0 = baseSlotX(0) - scroll, span1 = baseSlotX(slots.length - 1) - scroll;
-  ctx.strokeStyle = 'rgba(120,135,155,0.22)'; ctx.lineWidth = 1;
-  for (let x = Math.max(-40, span0 - 60 * K); x < Math.min(W + 40, span1 + 60 * K); x += 70 * K) {
-    ctx.fillStyle = '#1b2028'; ctx.fillRect(x, gy - 34 * K, 1.5, 34 * K);
-    ctx.beginPath(); ctx.moveTo(x, gy - 33 * K); ctx.quadraticCurveTo(x + 35 * K, gy - 27 * K, x + 70 * K, gy - 33 * K); ctx.stroke();
-  }
   slots.forEach((p, i) => {
     const x = baseSlotX(i) - scroll;
     hits.push({ i, x0: x - SW / 2, x1: x + SW / 2 });
@@ -3219,8 +3215,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   { const ax = (Math.sin(t * 0.05) * 0.4) * span + L.left * 0.2, a1 = -0.9 + Math.sin(t * 0.13) * 0.3, a2 = 1.8 + Math.sin(t * 0.17) * 0.3;
     const x0 = ax * k, y0 = (ty + 0.7) * k, l1 = 6 * k, l2 = 5.5 * k;
     const x1 = x0 + Math.cos(a1) * l1, y1 = y0 - Math.sin(a1) * l1, x2 = x1 + Math.cos(a1 + a2) * l2, y2 = y1 - Math.sin(a1 + a2) * l2;
-    ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
+    if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
+    else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, a1 + a2); }
   const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
   if (arr && arrU >= 1) arrivals.delete(v.id);
   // the docking adapters between modules (not for one still flying in)
@@ -3280,6 +3277,35 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
+}
+// the station's robotic arm (after Canadarm2): a mobile base riding the truss rail, two long white booms with a dark
+// band at each end, three joint housings (shoulder, elbow, wrist), a latching end effector with its camera and light,
+// and a cable bundle along each boom. Coordinates in px (already scaled), k px per metre.
+function robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng) {
+  const tube = (ax, ay, bx, by, w) => {
+    const L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+    const g = ctx.createLinearGradient(0, -w / 2, 0, w / 2); g.addColorStop(0, '#f6f3ec'); g.addColorStop(0.5, '#dcd8ce'); g.addColorStop(1, '#8e8a82');
+    ctx.fillStyle = g; ctx.fillRect(0, -w / 2, L, w);
+    ctx.fillStyle = '#3a3e44'; ctx.fillRect(0, -w / 2, Math.min(L * 0.08, w * 1.4), w); ctx.fillRect(L - Math.min(L * 0.08, w * 1.4), -w / 2, Math.min(L * 0.08, w * 1.4), w);
+    ctx.fillStyle = 'rgba(30,32,36,0.55)'; ctx.fillRect(L * 0.1, w * 0.22, L * 0.8, Math.max(0.5, w * 0.14));                 // cable bundle
+    if (k > 3) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let q = 0.25; q < 0.8; q += 0.25) ctx.fillRect(L * q, -w / 2, Math.max(0.5, w * 0.08), w); }
+    ctx.restore();
+  };
+  const joint = (x, y, r) => { const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r); g.addColorStop(0, '#9aa0a8'); g.addColorStop(1, '#3c4148');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.fill(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(x - r * 0.15, y - r * 0.15, r * 0.3, r * 0.3); };
+  // mobile base on the rail: a box cart with wheels clamped to the truss
+  ctx.fillStyle = '#4a4f57'; ctx.fillRect(x0 - k * 1.2, y0 - k * 0.2, k * 2.4, k * 0.8);
+  ctx.fillStyle = '#2b2f35'; for (const dx of [-0.9, 0.9]) ctx.fillRect(x0 + dx * k - k * 0.2, y0 - k * 0.35, k * 0.4, k * 0.2);
+  tube(x0, y0, x1, y1, Math.max(1.2, k * 0.42)); tube(x1, y1, x2, y2, Math.max(1.1, k * 0.38));
+  joint(x0, y0 + k * 0.3, Math.max(1.2, k * 0.5)); joint(x1, y1, Math.max(1.2, k * 0.55));
+  // wrist and the end effector: a short cylinder with a snare opening, a camera and a light on the side
+  ctx.save(); ctx.translate(x2, y2); ctx.rotate(-endAng);
+  ctx.fillStyle = '#8e939a'; ctx.fillRect(-k * 0.35, -k * 0.35, k * 0.7, k * 0.7);
+  ctx.fillStyle = '#e8e4da'; ctx.fillRect(k * 0.3, -k * 0.4, k * 1.1, k * 0.8); ctx.fillStyle = '#16181b'; ctx.fillRect(k * 1.3, -k * 0.28, k * 0.14, k * 0.56);
+  ctx.fillStyle = '#2b2f35'; ctx.fillRect(k * 0.5, -k * 0.75, k * 0.45, k * 0.35);
+  ctx.fillStyle = (t % 3) < 2.6 ? 'rgba(255,246,220,0.95)' : 'rgba(120,120,120,0.8)'; ctx.fillRect(k * 0.88, -k * 0.7, k * 0.12, k * 0.25);
+  ctx.restore();
 }
 // drawn at 0.8: a satellite has to have fitted inside the fairing of the rocket it rode up on
 export function drawSat(ctx, part, k, t) { if (legacyArt || !A2.satellite(ctx, part, k, t, A.getUnfold ? A.getUnfold() : 1, 0)) A.satellite(ctx, part, PARTS[part], k * 0.8, t); }
@@ -3536,8 +3562,8 @@ function skyhookTether(ctx, k, t) {
   ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(S, 0, S * 2.2, 0, O.TAU); ctx.fill();
   ctx.restore();
 }
-export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0) {
-  A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
+export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0, body = 'jovus') {
+  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
   // tankers berthed below the spine; they drift out on departure and in on arrival
   sc_freight.filter(x => x.world === 'jovus').forEach((x, i) => {
     const r = x.r; if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;

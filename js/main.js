@@ -326,8 +326,17 @@ function updateCamera(dt) {
     key = c.focus.type + (c.focus.id || (c.focus.run && c.focus.run.name));
   }
   c.lastBody = v ? v.body : null;
-  if (c.lastKey !== key && c.lastCx != null) { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
+  // switching what the camera looks at: a small move glides; a big one (far across the screen, a big change of zoom,
+  // or a turn of the view) cuts and fades in, so nothing streaks across the screen and the view never swings round
+  if (c.lastKey !== key && c.lastCx != null) {
+    const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
+    const jump = Math.hypot((c.lastCx - cx) * sc0, (c.lastCy - cy) * sc0) / Math.max(1, App.W, App.H);
+    const zr = Math.abs(Math.log(sc0 / scale)), dr = Math.abs(O.wrapPi(rot - (c.rot || 0)));
+    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; c.fadeAt = performance.now(); }
+    else { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
+  }
   c.lastKey = key;
+  const snapped = !!c.snap;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
   const k = Math.min(1, dt * 4);
   c.lagX = (c.lagX || 0) * (1 - k); c.lagY = (c.lagY || 0) * (1 - k);
@@ -342,7 +351,7 @@ function updateCamera(dt) {
   if (!(App.hudBT > 0)) App.hudBT = 0;
   if ((App.hudBT -= dt) <= 0) { App.hudBT = 0.5; App.hudB = (() => { const t = document.getElementById('hud-tel'), cv = document.getElementById('cv'); if (!t || !cv || document.getElementById('hud').hidden) return 0; return Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top); })(); }
   const oyT = c.mode === 'map' ? (App.hudB || 0) / 2 : 0;
-  c.oy = c.oy == null || c.snap ? oyT : c.oy + (oyT - c.oy) * k;
+  c.oy = c.oy == null || snapped ? oyT : c.oy + (oyT - c.oy) * k;
   Rn.setView(c.lastCx, c.lastCy, c.scale, c.rot, App.W, App.H, c.oy);
 }
 
@@ -643,6 +652,10 @@ function frame(now) {
       sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
+    // the fade-in after a camera cut (see updateCamera)
+    const fa = App.cam.fadeAt ? (performance.now() - App.cam.fadeAt) / 420 : 1;
+    if (fa < 1) { ctx.save(); ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0); ctx.fillStyle = `rgba(11,12,14,${(1 - fa) * (1 - fa)})`; ctx.fillRect(0, 0, App.W, App.H); ctx.restore(); }
+    else App.cam.fadeAt = 0;
   }
 }
 

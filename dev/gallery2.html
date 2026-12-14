@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Grim Frontier · design gallery v2 · proposed (dev)</title>
+<title>Grim Frontier · design versions (dev)</title>
 <style>
 @font-face { font-family: 'GF Display'; src: url(../fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); font-weight: 500; }
 @font-face { font-family: 'GF Display'; src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); font-weight: 600; }
@@ -33,15 +33,24 @@ body.light .card { background: #7c8794; }
 body.light .card .cap { background: var(--s1); }
 .wide canvas { width: 100%; }
 .tag { font-style: normal; font: 10px 'GF Mono', monospace; padding: 1px 5px; margin-right: 4px; border: 1px solid var(--faint); color: var(--dim); }
+.tag.now { border-color: #6b6f75; color: #9a9ea4; }
 .tag.v2 { border-color: #8e9298; color: #c9c5bb; }
 .tag.v3 { border-color: var(--acc); color: var(--acc); }
 .tag.v4 { border-color: var(--acc); background: var(--acc); color: #0d0e10; }
+select { background: #16181b; color: inherit; border: 1px solid #3a3d42; font: inherit; padding: 1px 4px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Grim Frontier <span>·</span> v3 proposals</h1>
-  <label><input type="checkbox" id="latest" checked> latest only</label>
+  <h1>Grim Frontier <span>·</span> design versions</h1>
+  <label>show <select id="show">
+    <option value="latest">latest of each</option>
+    <option value="all">all versions side by side</option>
+    <option value="v1">v1 (in the game now)</option>
+    <option value="v2">v2</option>
+    <option value="v3">v3</option>
+    <option value="v4">v4</option>
+  </select></label>
   <label><input type="checkbox" id="anim"> animate</label>
   <label><input type="checkbox" id="light"> grey backdrop</label>
   <label><input type="checkbox" id="night"> night (base)</label>

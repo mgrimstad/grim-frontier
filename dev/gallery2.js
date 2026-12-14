@@ -36,7 +36,8 @@ function card(grid, name, info, W, H, draw, tag) {
   c.style.width = W ? W + 2 + 'px' : '100%';
   c.appendChild(cv);
   const cap = document.createElement('div'); cap.className = 'cap';
-  cap.innerHTML = `<b>${tag ? `<i class="tag ${tag}">${tag}</i> ` : ''}${name}</b><span>${info || ''}</span>`;
+  const vt = tag || 'v2', lbl = vt === 'now' ? 'v1' : vt;
+  cap.innerHTML = `<b>${vt !== 'all' ? `<i class="tag ${vt}">${lbl}</i> ` : ''}${name}</b><span>${info || ''}</span>`;
   c.appendChild(cap); grid.appendChild(c);
   const ver = tag || 'v2'; c.dataset.key = name + '|' + (info || ''); c.dataset.ver = ver;
   cards.push({ el: c, cv, H, W, draw });
@@ -49,10 +50,23 @@ function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
 const RANK = { now: 0, v2: 2, v3: 3, v4: 4 };
+// version filter: latest / all / v1 (now) / v2 / v3 / v4
 function applyLatest() {
-  const on = $('latest') && $('latest').checked, best = {};
+  const mode = $('show') ? $('show').value : 'latest', best = {};
   for (const c of cards) { const k = c.el.dataset.key, r = RANK[c.el.dataset.ver] ?? 1; best[k] = Math.max(best[k] ?? -1, r); }
-  for (const c of cards) c.el.style.display = on && (RANK[c.el.dataset.ver] ?? 1) < best[c.el.dataset.key] ? 'none' : '';
+  for (const c of cards) {
+    const v = c.el.dataset.ver, r = RANK[v] ?? 1;
+    let show = true;
+    if (v === 'all') show = true;
+    else if (mode === 'latest') show = r >= best[c.el.dataset.key];
+    else if (mode !== 'all') show = (mode === 'v1' ? v === 'now' : v === mode);
+    c.el.style.display = show ? '' : 'none';
+  }
+  for (const sec of document.querySelectorAll('section')) {
+    const any = [...sec.querySelectorAll('.card')].some(e => e.style.display !== 'none');
+    sec.style.display = any ? '' : 'none';
+  }
+  try { const u = new URL(location); u.searchParams.set('show', mode); history.replaceState(null, '', u); } catch (e) {}
 }
 function scaleBar(ctx, x, y, k) {
   const opts = [1, 2, 5, 10, 20, 50, 100], m = opts.find(v => v * k > 50) || 100;
@@ -64,7 +78,7 @@ export { scaleBar };
 // ---------------------------------------------------------------- design language
 {
   const g = section('language', 'Design language', 'One vocabulary for everything the program builds. ONE SUN upper left: every cylinder has a lit band, a terminator and a cool rim bounce. THREE MATERIALS do most of the work: bone composite (pressurised and hero hardware), graphite/carbon (structure, interstages, engine sections), steel (machinery). Gold and silver foil only on things that live in vacuum. ONE ORANGE STRIPE per object, the program chevron on hero buildings and boosters. RESOURCE BANDS only where they mean the resource (amber fuel, sage He-3, science blue). THREE TIERS OF DETAIL: silhouette, primary forms, and fine detail (seams, handrails, stencils, lights) that appears only when there are pixels for it. SHARED PARTS: the same docking ring, RCS quad, truss, radiator, solar wing, dish and nav lights everywhere, so a satellite, the station, the refinery and the Ark obviously come from the same program. LIGHTS: red port, green starboard, white strobe, warm windows; nothing else glows except real heat.');
-  card(g, 'Branding', 'the mark · the name · the stripe · serials', 0, 190, (ctx, W, H, t, o) => {
+  card(g, 'Branding', 'the mark · the name · the stripe · serials', 0, 190, function brand(ctx, W, H, t, o) {
     const k = 22; ctx.save(); ctx.translate(20, 0);
     K.mark(ctx, 2, 3.2, 3, k);
     K.stencil(ctx, 'GRIM FRONTIER', 4.4, 3.2, k, 1.6, [236, 231, 220], 0.95, 'left');
@@ -76,12 +90,12 @@ export { scaleBar };
     K.cylH(ctx, 32, 2.8, 14, 2.6, K.C.bone, k, { seg: 3.5 }); K.stripe(ctx, 32, 3.6, 14, 0.12, k); K.mark(ctx, 34, 2.4, 0.9, k); K.stencil(ctx, 'GF STATION', 35, 2.4, k, 0.5, [70, 70, 70], 0.85);
     K.block(ctx, 48, 0.9, 9, 4, K.C.graphite, k); ctx.fillStyle = K.rgba(K.C.orange); ctx.fillRect(48 * k, 0.9 * k, 9 * k, 0.25 * k); K.mark(ctx, 49.4, 3.4, 1.1, k); K.stencil(ctx, 'GF-LC1', 50.4, 3.4, k, 0.6, [190, 186, 176], 0.85);
     ctx.restore();
-  });
+  }, 'all');
   card(g, 'Palette', 'materials and signal colours', 0, 150, (ctx, W, H) => {
     const sw = [['bone', K.C.bone], ['graphite', K.C.graphite], ['carbon', K.C.carbon], ['steel', K.C.steel], ['steel dark', K.C.steelD], ['gold foil', K.C.gold], ['silver foil', K.C.silver], ['solar cell', K.C.cell], ['radiator', K.C.radiator], ['concrete', K.C.concrete], ['orange · ours', K.C.orange], ['fuel', K.C.fuel], ['He-3', K.C.he3], ['science', K.C.sci], ['window', K.C.warm], ['hazard', K.C.hazard]];
     const w = Math.min(110, (W - 20) / sw.length);
     sw.forEach(([n, c], i) => { ctx.fillStyle = K.rgba(c); ctx.fillRect(10 + i * w, 14, w - 6, 80); ctx.fillStyle = 'rgba(236,231,220,0.7)'; ctx.font = "10px 'GF Mono', monospace"; ctx.fillText(n, 10 + i * w, 110); });
-  });
+  }, 'all');
   card(g, 'Shared components', 'cylinder · sphere · foil · truss · radiator · solar wing · dish · docking ring · RCS · nav lights · windows · stencil · stripe · bell · hazard', 0, 230, (ctx, W, H, t, o) => {
     const k = 14 * o.zoom; let x = 1.5; const y = 7.5; ctx.save(); ctx.translate(10, 0);
     const lab = (txt, xx) => { ctx.fillStyle = 'rgba(236,231,220,0.6)'; ctx.font = "10px 'GF Mono', monospace"; ctx.fillText(txt, xx * k, 14.4 * k); };
@@ -99,7 +113,7 @@ export { scaleBar };
     K.bell(ctx, x + 1, 5, 0.6, 1.8, 3, k); lab('bell', x + 0.2); x += 3.2;
     K.hazard(ctx, x, 7, 4, 0.8, k); lab('hazard', x);
     ctx.restore();
-  });
+  }, 'all');
 }
 
 // ---------------------------------------------------------------- the Ark
@@ -296,7 +310,8 @@ function render() {
 let raf = 0;
 function loop() { render(); if ($('anim').checked) raf = requestAnimationFrame(loop); }
 for (const id of ['anim', 'light', 'night', 'fair', 'scale']) $(id).addEventListener('input', () => { cancelAnimationFrame(raf); loop(); });
-$('latest').addEventListener('input', () => { applyLatest(); render(); });
+{ const q = new URLSearchParams(location.search).get('show'); if (q && [...$('show').options].some(o => o.value === q)) $('show').value = q; }
+$('show').addEventListener('input', () => { applyLatest(); render(); });
 window.addEventListener('resize', render);
 export function start() { applyLatest(); document.fonts && document.fonts.ready.then(render); render(); }
 setTimeout(start, 0);

@@ -4,7 +4,7 @@
 // boneyards. The language: concrete aprons and fences ground every building; structure is graphite steel; the
 // program's off-white is kept for the hero buildings (Assembly Hall, Observatory dome, tanks); one orange stripe per
 // building at most; warm windows and red aviation lights at night; everything grows visibly with its level.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style } from '../kit.js';
 
 // ---------------------------------------------------------------- shared ground dressing
 function apron(ctx, x0, x1, k) {
@@ -100,8 +100,19 @@ B.mine = (ctx, L, k, t) => {
   // ore stockpiles to the left, growing
   for (let i = 0; i < 1 + Math.min(3, Math.floor(L / 6)); i++) {
     const x = -27 + i * 6.5, h = 4 + Math.min(6, L * 0.25) - i * 0.4;
+    if (style() >= 5) {                                    // v5: real stockpiles, straight sides at the angle of repose
+      const cx = x + 3.5, hw = h / 0.75, top = 0.9;
+      ctx.fillStyle = rgba([92, 86, 78]); ctx.beginPath(); ctx.moveTo((cx - hw) * k, 0); ctx.lineTo((cx - top) * k, -h * k); ctx.lineTo((cx + top * 0.3) * k, -h * 1.02 * k); ctx.lineTo(cx * k, 0); ctx.fill();
+      ctx.fillStyle = rgba([58, 54, 50]); ctx.beginPath(); ctx.moveTo(cx * k, 0); ctx.lineTo((cx + top * 0.3) * k, -h * 1.02 * k); ctx.lineTo((cx + top) * k, -h * k); ctx.lineTo((cx + hw) * k, 0); ctx.fill();
+      if (detail(k) > 0.2) for (let j = 0; j < h * 14; j++) {        // rubble and slump lines
+        const u = hash(i * 131 + j), v = hash(i * 71 + j * 3), yy = -v * h, half = hw * (1 + yy / h), xx = cx - half + u * half * 2;
+        ctx.fillStyle = hash(j + i) > 0.5 ? 'rgba(150,142,130,0.35)' : 'rgba(20,18,16,0.35)'; ctx.fillRect(xx * k, yy * k, Math.max(1, 0.18 * k), Math.max(1, 0.12 * k));
+      }
+      truss(ctx, cx - 0.2, -h - 0.6, cx + 9, -2.5, 0.7, k, C.steelD);          // radial stacker feeding the pile
+    } else {
     const g = ctx.createLinearGradient(x * k, 0, (x + 7) * k, 0); g.addColorStop(0, rgba([128, 108, 88])); g.addColorStop(0.6, rgba([96, 80, 66])); g.addColorStop(1, rgba([62, 52, 44]));
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((x - 1) * k, 0); ctx.quadraticCurveTo((x + 3.5) * k, -h * 2 * k, (x + 8) * k, 0); ctx.fill();
+    }
   }
   // headframe(s): an A-frame lattice with sheave wheels that turn while the hoist runs
   const nh = L >= 10 ? 2 : 1;

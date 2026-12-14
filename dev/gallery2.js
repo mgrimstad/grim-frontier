@@ -40,7 +40,7 @@ function card(grid, name, info, W, H, draw, tag) {
   cap.innerHTML = `<b>${vt !== 'all' ? `<i class="tag ${vt}">${lbl}</i> ` : ''}${name}</b><span>${info || ''}</span>`;
   c.appendChild(cap); grid.appendChild(c);
   const ver = tag || 'v2'; c.dataset.key = name + '|' + (info || ''); c.dataset.ver = ver;
-  cards.push({ el: c, cv, H, W, draw });
+  cards.push({ el: c, cv, H, W, draw, name, info, tag: ver });
 }
 // a current/proposed pair, same size
 function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
@@ -49,7 +49,7 @@ function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
   if (v3) card(grid, name, info, W, H, v3, v3tag);
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
-const RANK = { now: 0, v2: 2, v3: 3, v4: 4 };
+const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5 };
 // version filter: latest / all / v1 (now) / v2 / v3 / v4
 function applyLatest() {
   const mode = $('show') ? $('show').value : 'latest', best = {};
@@ -90,6 +90,16 @@ export { scaleBar };
     K.cylH(ctx, 32, 2.8, 14, 2.6, K.C.bone, k, { seg: 3.5 }); K.stripe(ctx, 32, 3.6, 14, 0.12, k); K.mark(ctx, 34, 2.4, 0.9, k); K.stencil(ctx, 'GF STATION', 35, 2.4, k, 0.5, [70, 70, 70], 0.85);
     K.block(ctx, 48, 0.9, 9, 4, K.C.graphite, k); ctx.fillStyle = K.rgba(K.C.orange); ctx.fillRect(48 * k, 0.9 * k, 9 * k, 0.25 * k); K.mark(ctx, 49.4, 3.4, 1.1, k); K.stencil(ctx, 'GF-LC1', 50.4, 3.4, k, 0.6, [190, 186, 176], 0.85);
     ctx.restore();
+  }, 'all');
+  card(g, 'v5 finish', 'left: v4 materials · right: v5 (real palette, specular, panel drift, rivets, weld seams, heat tint, grain, staining, soot, film grade)', 0, 230, (ctx, W, H, t, o) => {
+    const k = 13, demo = c => {
+      K.cylV(c, 4, 15, 3.6, 13, K.C.bone, k, { seg: 2.2, dome: 0.4 }); K.stripe(c, 2.2, 6.4, 3.6, 0.15, k); K.mark(c, 4, 9, 1.6, k);
+      K.bell(c, 4, 15, 1, 2.4, 1.8, k); K.sphere(c, 10.5, 12.5, 2.6, K.C.bone, k); K.block(c, 14.5, 7, 9, 8, K.C.concrete, k);
+      K.windows(c, 15.5, 9, 6, 1.3, k); K.cylH(c, 25, 11, 12, 3, K.C.bone, k, { seg: 2, end: 'both' }); K.solarArray(c, 41, 2, 13, 2.2, k, 1);
+    };
+    ctx.save(); ctx.translate(20, 0); K.setStyle(3); demo(ctx); ctx.restore();
+    ctx.save(); ctx.translate(W / 2 + 10, 0); K.setStyle(5); try { K.finish(ctx, demo, { mode: 'rocket', seed: 3 }); } finally { K.setStyle(3); } ctx.restore();
+    ctx.fillStyle = 'rgba(236,231,220,0.12)'; ctx.fillRect(W / 2, 10, 1, H - 20);
   }, 'all');
   card(g, 'Palette', 'materials and signal colours', 0, 150, (ctx, W, H) => {
     const sw = [['bone', K.C.bone], ['graphite', K.C.graphite], ['carbon', K.C.carbon], ['steel', K.C.steel], ['steel dark', K.C.steelD], ['gold foil', K.C.gold], ['silver foil', K.C.silver], ['solar cell', K.C.cell], ['radiator', K.C.radiator], ['concrete', K.C.concrete], ['orange · ours', K.C.orange], ['fuel', K.C.fuel], ['He-3', K.C.he3], ['science', K.C.sci], ['window', K.C.warm], ['hazard', K.C.hazard]];
@@ -292,6 +302,24 @@ export { scaleBar };
 }
 
 // ---------------------------------------------------------------- drawing loop
+// ---------------------------------------------------------------- v5: every design, finished in real materials
+// v5 takes the newest version of each design and draws it with the v5 palette and the shared finish pass, so the
+// whole program gets one material language at once (and the pass is the same one the game can use).
+const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', payloads: 'space', rockets: 'rocket', buildings: 'ground', colonies: 'ground' };
+{
+  const best = {};
+  for (const c of cards) { if (c.tag === 'all') continue; const k = c.el.dataset.key, r = RANK[c.tag] ?? 1; if (!best[k] || r > best[k].r) best[k] = { c, r }; }
+  let seed = 1;
+  for (const k in best) {
+    const b = best[k].c, sec = b.el.closest('section').id, mode = MODE[sec] || 'space', cache = {}, sd = seed++;
+    const n0 = cards.length;
+    card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {
+      const ps = K.style(); K.setStyle(5);
+      try { K.finish(ctx, c2 => b.draw(c2, W, H, t, o), { mode, seed: sd, cache }); } finally { K.setStyle(ps); }
+    }, 'v5');
+    b.el.after(cards[n0].el);
+  }
+}
 function render() {
   const o = opt(), t = o.anim ? performance.now() / 1000 : 12;
   $('scaleV').textContent = '×' + o.zoom;

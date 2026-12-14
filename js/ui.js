@@ -9,6 +9,7 @@ import { App } from './app.js';
 import { drawRocket, partsHeight, fmtDist, ping, padX } from './render.js';
 import * as Rn from './render.js';
 import { drawArk, ARK_EXTENT } from './art.js';
+import * as A2 from './art2.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -230,7 +231,7 @@ function effLine(type, L) {
   const s = bstats(type, L), fx = G.R.fx || {};
   if (type === 'mine') return `+${perMin(s.metal * G.R.bonus * (1 + fx.metal))} metal`;
   if (type === 'fuel') return `+${fmt(s.fuel * 60 * G.R.bonus * (1 + fx.fuel))} t fuel/min`;
-  if (type === 'solar') return `+${fmt(s.power)} power`;
+  if (type === 'solar' || type === 'wind') return `+${fmt(s.power)} power`;
   if (type === 'track') return `+${Math.round(s.track * 100)}% satellite science`;
   if (type === 'store') return `${fmt(s.metalCap * (1 + fx.store))} metal · ${fmt(s.fuelCap * (1 + fx.store))} t fuel`;
   if (type === 'salvage') return `hauls ${perMin(s.haul * G.R.eff)} scrap`;
@@ -1160,9 +1161,10 @@ function blueprint(box, mode) {
     g.strokeStyle = 'rgba(236,231,220,0.05)'; g.lineWidth = 1;
     for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
     for (let y = 0; y < H; y += 16) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
-    const E = ARK_EXTENT, k = Math.min((W - 24) / (E.right - E.left), (H - 16) / (E.bottom - E.top));
+    const E = A2.ARK_BOX, k = Math.min((W - 24) / (E.right - E.left), (H - 16) / (E.bottom - E.top));
     g.translate(W / 2 - (E.right + E.left) / 2 * k, H / 2);
-    drawArk(g, k, Object.assign(arkState(), { mode: 'blueprint', t: performance.now() / 1000 }, mode || {}));
+    const st = Object.assign(arkState(), { mode: 'blueprint', t: performance.now() / 1000 }, mode || {});
+    if (!A2.ark(g, k, st)) drawArk(g, k, st);
     return true;
   };
   // drawn straight away when it is already on the page, so a refresh never shows a blank frame

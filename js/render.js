@@ -5,6 +5,10 @@ import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as A from './art.js';
 import * as LA from './launchers.js';
+import * as A2 from './art2.js';
+// the developer gallery shows the old art as 'v1': it switches the new art off while it draws
+let legacyArt = false;
+export function useLegacyArt(v) { legacyArt = !!v; }
 import { sfx } from './audio.js';
 
 // ---------------------------------------------------------------- view transform
@@ -1384,7 +1388,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
     ctx.translate(((ao.slide || 0) + 50) * k, 0);        // centre the hull on the screen (the drive makes it long at the stern)
-    if (k * 780 > 46) A.drawArk(ctx, k, ao);
+    if (k * 780 > 46) { if (legacyArt || !A2.ark(ctx, k, ao)) A.drawArk(ctx, k, ao); }
     else { ctx.strokeStyle = '#d6d0c2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(7, -3, 2, 6); }
     ctx.restore();
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
@@ -2017,7 +2021,7 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
 export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
-const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
+const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', wind: 'Wind Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
@@ -2764,6 +2768,11 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   const lv = Math.min(L, 10);
   // contact shadow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, 1, 62, 3.2, 0, 0, O.TAU); ctx.fill();
+  if (!legacyArt) {
+    const has = rocket && rocket.length, hM = has ? partsHeight(rocket) : 0;
+    const dr = has ? (c, k) => drawRocket(c, rocket, k, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
+    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM)) return;
+  }
   switch (type) {
     case 'pad': {
       // concrete deck and flame trench
@@ -3133,7 +3142,7 @@ export function vesselSize(v) {
   return 10;
 }
 const lwk = (k, v) => Math.max(0.4, v * k);
-function drawModule(ctx, m, k, sel, t, seed) { A.stationModule(ctx, m, k, t, sel, seed); }
+function drawModule(ctx, m, k, sel, t, seed) { if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, 0)) A.stationModule(ctx, m, k, t, sel, seed); }
 // a roll-out solar wing: mast, two long blankets of cells with a pale edge, seen face-on as it tracks the sun
 function solarWing(ctx, x, y0, len, w, k, dir) {
   ctx.fillStyle = '#8a8f96'; ctx.fillRect(x - k * 0.12, y0, k * 0.24, dir * len * k);
@@ -3214,6 +3223,13 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
   const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
   if (arr && arrU >= 1) arrivals.delete(v.id);
+  // the docking adapters between modules (not for one still flying in)
+  if (!legacyArt) L.mods.forEach((p, i) => {
+    if (i === 0 || (arr && arrU < 1 && i === arr.idx)) return;
+    const d = MOD[p.m] || MOD.lab, gap = 0.8;
+    if (Math.abs(p.rot) < 0.1) { const s2 = Math.sign(p.x) || 1; A2.berthAt(ctx, p.x - s2 * (d.L / 2 + gap / 2), 0, 'h', gap, Math.min(d.D, MOD.core.D), k, t, i, 0); }
+    else { const s2 = Math.sign(p.y) || 1; A2.berthAt(ctx, p.x, -(p.y - s2 * (d.L / 2 + gap / 2)), 'v', gap, MOD.core.D * 0.9, k, t, i, 0); }
+  });
   L.mods.forEach((p, i) => {
     if (arr && arrU < 1 && i === arr.idx) {
       // where it set off from (the rocket's nose, as it was at docking) in this station's own drawing frame
@@ -3266,7 +3282,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
 }
 // drawn at 0.8: a satellite has to have fitted inside the fairing of the rocket it rode up on
-export function drawSat(ctx, part, k, t) { A.satellite(ctx, part, PARTS[part], k * 0.8, t); }
+export function drawSat(ctx, part, k, t) { if (legacyArt || !A2.satellite(ctx, part, k, t, A.getUnfold ? A.getUnfold() : 1, 0)) A.satellite(ctx, part, PARTS[part], k * 0.8, t); }
 // the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
 const LMOD_W = A.COLONY_W;
 export function baseLayout(mods) {
@@ -3387,6 +3403,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     else if (world === 'ignis') { sg.addColorStop(0, 'rgba(255,214,170,0.10)'); sg.addColorStop(1, 'rgba(255,214,170,0)'); }
     else { sg.addColorStop(0, 'rgba(200,204,214,0.07)'); sg.addColorStop(1, 'rgba(200,204,214,0)'); }
     ctx.fillStyle = sg; ctx.fillRect(x0, -H, x1 - x0, H); }
+  if (!legacyArt) A2.colonyBack(ctx, L, k, t, world, opt.night || 0);
   if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
   A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
   // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil
@@ -3417,7 +3434,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   }
   L.mods.forEach((p, i) => {
     ctx.save(); ctx.translate(p.x * k, 0);
-    A.colonyModule(ctx, p.m, k, t, i, world);
+    if (legacyArt || !A2.colonyModule(ctx, p.m, LMOD_W[p.m] || 12, k, t, world, i, opt.night || 0)) A.colonyModule(ctx, p.m, k, t, i, world);
     if (selIdx === i) { const w = (LMOD_W[p.m] || 12) * k; ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, 0.6 * k, w, Math.max(1.5, 0.4 * k)); }
     ctx.restore();
     if (hits) {
@@ -3425,6 +3442,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
       hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, (LMOD_W[p.m] || 12) * k * 0.5) });
     }
   });
+  if (!legacyArt) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
 }
 function lunarModule(ctx, m, k, t, i, world = 'selene') {
   const metal = (x0, w, h, c0, c1) => { const g = ctx.createLinearGradient(0, -h * k, 0, 0); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.fillRect(x0 * k, -h * k, w * k, h * k); };

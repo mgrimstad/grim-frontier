@@ -1,6 +1,7 @@
 // Grim Frontier — v2 design proposals, side by side with what is in the game today. Developer page, not part of the game.
 import { PARTS, ROCKETS, BUILDINGS } from '../js/data.js';
 import * as Rn from '../js/render.js';
+Rn.useLegacyArt(true);          // the gallery's 'now' cards keep the previous in-game art as the v1 reference
 import * as A from '../js/art.js';
 import * as LA from '../js/launchers.js';
 import * as K from './kit.js';

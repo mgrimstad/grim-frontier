@@ -1,0 +1,120 @@
+// Grim Frontier — the bridge from the game to the v10 art (dev/kit.js and dev/designs). The designs are drawn in
+// metres; each call here picks the scale, switches the art kit to the v10 palette and finish for the length of the
+// draw, sets its clock and its light, and puts everything back afterwards, so nothing else that shares the kit (the
+// developer gallery) is touched. Every entry point is wrapped so that if a drawing ever throws, the game falls back to
+// its previous art for that object instead of breaking the frame.
+import * as K from '../dev/kit.js';
+import { drawBuilding3 } from '../dev/designs/buildings3.js';
+import { drawBuilding2 } from '../dev/designs/buildings.js';
+import { drawSolarTower, drawWindFarm } from '../dev/designs/power9.js';
+import { drawModule2, MOD2, berth, drawSat2 } from '../dev/designs/craft.js';
+import { drawArk3, ARK_BOX } from '../dev/designs/ark3.js';
+import { colonyModule10 } from '../dev/designs/colony7.js';
+
+export { ARK_BOX };
+let failed = new Set();                 // anything that threw once is not tried again this session
+const dpr = () => (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+function run(key, ctx, t, night, bias, fn) {
+  if (failed.has(key)) return false;
+  const ps = K.style(); ctx.save();
+  try {
+    K.setStyle(10); K.setTime(t); K.setNight(night);
+    const m = ctx.getTransform(); K.setDetailBias(Math.max(0.3, Math.hypot(m.a, m.b) / dpr()) * bias);
+    fn(); return true;
+  } catch (e) { failed.add(key); console.warn('art2 fallback', key, e); return false; }
+  finally { ctx.restore(); K.setStyle(ps); K.setDetailBias(1); K.setNight(0); }
+}
+
+// ---------------------------------------------------------------- base buildings
+// the base draws each plot at 140 units wide; the designs are 64 m wide plots, so 1 m = 1.875 units
+export const BK = 2.1;
+export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rocketH) {
+  if (type === 'complex') return false;                 // the launch complex keeps its own art (its lifters fly)
+  return run('b:' + type, ctx, t, night, 1.4, () => {
+    if (type === 'solar') drawSolarTower(ctx, L, BK, t);
+    else if (type === 'wind') drawWindFarm(ctx, L, BK, t);
+    else if (type === 'pad') drawBuilding2(ctx, 'pad', L, BK, t, { rocketH: rocketH || 30, drawRocket: rocket && !ghost ? drawRocket : null });
+    else drawBuilding3(ctx, type, L, BK, t, {});
+  });
+}
+
+// ---------------------------------------------------------------- station modules and the joints between them
+// the station's layout keeps its own module sizes (a little larger than the design modules); scale to fit
+const GAME_L = { core: 9, lab: 8.5, hab: 7, depot: 7.5 };
+export function stationModule(ctx, m, k, t, sel, seed, night) {
+  const s = (GAME_L[m] || 8.5) / (MOD2[m] || MOD2.lab).L;
+  return run('m:' + m, ctx, t, night, 1, () => {
+    drawModule2(ctx, m, k * s, t, seed);
+    if (sel) { const d = MOD2[m] || MOD2.lab; ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.strokeRect(-d.L / 2 * k * s - 3, -d.D / 2 * k * s - 3, d.L * k * s + 6, d.D * k * s + 6); }
+  });
+}
+export function berthAt(ctx, x, y, axis, gap, D, k, t, seed, night) {
+  return run('berth', ctx, t, night, 1, () => berth(ctx, x, y, axis, gap, D, k, t, seed));
+}
+
+// ---------------------------------------------------------------- satellites (f = how far the wings have unfolded)
+export function satellite(ctx, id, k, t, f, night) {
+  return run('s:' + id, ctx, t, night, 1, () => drawSat2(ctx, id, k, t, Math.max(0, Math.min(1, f))));
+}
+
+// ---------------------------------------------------------------- the Ark
+export function ark(ctx, k, st) {
+  const t = st.t || 0;
+  return run('ark', ctx, t, 0, 1, () => drawArk3(ctx, k, { built: st.built || 0, cur: st.cur ?? -1, prog: st.prog ?? 0, t, ghosts: st.mode === 'blueprint' }));
+}
+
+// ---------------------------------------------------------------- colonies: modules, and each world's own sky and weather
+export function colonyModule(ctx, m, w, k, t, world, i, night) {
+  let ok = false;
+  const done = run('c:' + m, ctx, t, night, 1, () => { ok = colonyModule10(ctx, m, w, k, t, world, i); });
+  return done && ok;
+}
+const H = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+// sky things behind the colony (drawn after the sky gradient, before the horizon): Terra low over Selene, the far
+// vent and its umbrella plume on Ignis, dust devils (and storms) on Rubra. Units: metres, ground at y = 0, k px/m.
+export function colonyBack(ctx, L, k, t, world, night) {
+  return run('cb:' + world, ctx, t, night, 1, () => {
+    const x0 = L.left - 120, x1 = L.right + 160;
+    if (world === 'selene') {
+      const ex = L.right + 40, ey = -70, er = 7;
+      const eg = ctx.createRadialGradient((ex - er * 0.3) * k, (ey - er * 0.2) * k, 0, ex * k, ey * k, er * k); eg.addColorStop(0, '#9cc0e8'); eg.addColorStop(0.7, '#3f6fa8'); eg.addColorStop(1, '#22406a');
+      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; for (const [a, b, c] of [[-2.5, -2, 2.6], [0.7, -3.6, 2], [-1, 2.2, 3]]) { ctx.beginPath(); ctx.ellipse((ex + a) * k, (ey + b) * k, c * k, c * 0.3 * k, 0.2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, -Math.PI / 2, Math.PI / 2); ctx.ellipse(ex * k, ey * k, er * 0.35 * k, er * k, 0, Math.PI / 2, -Math.PI / 2, true); ctx.fill();
+      const hz = ctx.createRadialGradient(ex * k, ey * k, er * k, ex * k, ey * k, er * 1.35 * k); hz.addColorStop(0, 'rgba(120,170,255,0.25)'); hz.addColorStop(1, 'rgba(120,170,255,0)'); ctx.fillStyle = hz; ctx.fillRect((ex - er * 1.5) * k, (ey - er * 1.5) * k, er * 3 * k, er * 3 * k);
+    } else if (world === 'ignis') {
+      const vx = L.left - 50, top = -60;
+      ctx.fillStyle = 'rgba(40,36,36,0.7)'; ctx.beginPath(); ctx.moveTo((vx - 40) * k, 0); ctx.lineTo((vx - 4) * k, -16 * k); ctx.lineTo((vx + 4) * k, -16 * k); ctx.lineTo((vx + 44) * k, 0); ctx.fill();
+      const gl = ctx.createRadialGradient(vx * k, -16 * k, 0, vx * k, -16 * k, 8 * k); gl.addColorStop(0, 'rgba(255,120,50,0.55)'); gl.addColorStop(1, 'rgba(255,120,50,0)'); ctx.fillStyle = gl; ctx.fillRect((vx - 8) * k, -24 * k, 16 * k, 16 * k);
+      for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI, ph = (t * 0.05 + H(i)) % 1, r = 16 + ph * 8;
+        ctx.fillStyle = `rgba(210,190,140,${0.06 * (1 - ph)})`; ctx.beginPath(); ctx.ellipse((vx + Math.cos(a) * r) * k, (top + 6 - Math.sin(a) * 8 + ph * 10) * k, 4 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else if (world === 'rubra') {
+      for (let i = 0; i < 2; i++) { const span = x1 - x0, dx = x0 + (((t * (1.2 + i * 0.5) + i * 90) % span) + span) % span, hgt = 18 + i * 8;
+        for (let j = 0; j < 12; j++) { const f = j / 12, w2 = 0.8 + f * 2.8, wob = Math.sin(t * 3 + f * 6 + i) * 0.8 * f;
+          ctx.fillStyle = `rgba(200,140,100,${0.1 * (1 - f * 0.6)})`; ctx.beginPath(); ctx.ellipse((dx + wob) * k, -f * hgt * k, w2 * k, 1 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
+    }
+  });
+}
+// weather in front of the colony: Rubra's dust storms (the sun dims, dust streams past), ash falling on Ignis, and on
+// Selene at night the blue light of Terra on everything. Storms come and go on a slow cycle of their own.
+export function rubraStorm(t) { const P = 420, kk = Math.floor(t / P), ph = (t % P) / P; if (H(kk * 3 + 1) > 0.4) return 0; return Math.max(0, Math.sin(ph * Math.PI) * 1.4 - 0.2); }
+export function colonyFront(ctx, L, k, t, world, night) {
+  return run('cf:' + world, ctx, t, night, 1, () => {
+    const x0 = L.left - 120, x1 = L.right + 160;
+    if (world === 'rubra') {
+      const st = Math.min(1, rubraStorm(t)); if (st <= 0.01) return;
+      ctx.fillStyle = `rgba(150,92,60,${0.35 * st})`; ctx.fillRect(x0 * k, -160 * k, (x1 - x0) * k, 162 * k);
+      ctx.strokeStyle = `rgba(210,150,105,${0.35 * st})`; ctx.lineWidth = Math.max(1, 0.12 * k);
+      ctx.beginPath(); for (let i = 0; i < 70; i++) { const y = -H(i) * 40, sp = 30 + H(i + 9) * 30, x = x0 + (((t * sp + H(i * 3) * 999) % (x1 - x0)) + (x1 - x0)) % (x1 - x0); ctx.moveTo(x * k, y * k); ctx.lineTo((x + 4 + H(i) * 6) * k, (y + 0.3) * k); } ctx.stroke();
+    } else if (world === 'ignis') {
+      ctx.fillStyle = 'rgba(60,56,54,0.8)';
+      for (let i = 0; i < 90; i++) { const sp = 1.5 + H(i) * 1.5, y = -60 + ((t * sp + H(i * 7) * 60) % 62), x = x0 + H(i * 3) * (x1 - x0) + Math.sin(t * 0.7 + i) * 1.5 + (y + 60) * 0.25;
+        ctx.fillRect(x * k, y * k, Math.max(1, 0.18 * k), Math.max(1, 0.18 * k)); }
+      ctx.strokeStyle = 'rgba(255,130,50,0.7)'; ctx.lineWidth = Math.max(1, 0.12 * k); ctx.beginPath();          // glowing fissures in the ground
+      for (let i = 0; i < 8; i++) { let x = x0 + H(i * 13) * (x1 - x0), y = 0.8 + H(i * 3) * 3; ctx.moveTo(x * k, y * k); for (let j = 0; j < 5; j++) { x += 1 + H(i * 7 + j) * 3; y += (H(i + j * 5) - 0.5) * 0.8; ctx.lineTo(x * k, Math.max(0.4, y) * k); } }
+      ctx.stroke();
+    } else if (world === 'selene' && night > 0.3) {
+      ctx.fillStyle = `rgba(110,150,220,${0.1 * night})`; ctx.fillRect(x0 * k, -60 * k, (x1 - x0) * k, 64 * k);
+    }
+  });
+}

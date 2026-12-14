@@ -1,6 +1,6 @@
 // v3 station: the v2 modules and layout with the classic solar arrays kept from the game
 import { C, rgba, mix, shade, lw, detail, cylH, sphere, block, truss, radiator, solarArray, port, navLight, windows, stencil, stripe, ring, ringBand, pipe, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
-import { drawModule2, MOD2, stationLayout2 } from './craft.js';
+import { drawModule2, MOD2, stationLayout2, berths } from './craft.js';
 function drawStation3_(ctx, mods, k, t) {
   const L = stationLayout2(mods), ty = -6.2, tl = L.left - 3 - Math.ceil(L.wings / 2) * 3.4, tr = L.right + 3 + Math.floor(L.wings / 2) * 3.4;
   const spin = t * 0.15;
@@ -23,6 +23,7 @@ function drawStation3_(ctx, mods, k, t) {
     ctx.strokeStyle = rgba(shade(C.bone, 1.02)); ctx.lineWidth = lw(k, 0.25); ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo(x1 * k, y1 * k); ctx.lineTo(x2 * k, y2 * k); ctx.stroke();
     ctx.fillStyle = rgba(C.graphite); for (const [x, y] of [[x0, y0], [x1, y1], [x2, y2]]) ctx.fillRect((x - 0.2) * k, (y - 0.2) * k, 0.4 * k, 0.4 * k); }
   // the modules
+  berths(ctx, L, k, t, 0.5);
   L.mods.forEach((p, i) => { ctx.save(); ctx.translate(p.x * k, p.y * k); ctx.rotate(p.rot); drawModule2(ctx, p.m, k, t, i + 1); ctx.restore(); });
   if (L.ring) { for (let q = 0; q < 4; q++) { const a = spinR + q * Math.PI / 2; if (Math.cos(a) < 0) continue; truss(ctx, 0, 0, Math.cos(a) * 3.3, Math.sin(a) * 11.6, 0.5, k, C.steel); } ringBand(ctx, 0, 0, 3.4, 12, 1.5, k, spinR, true); }
   // the crew capsule at the forward port once the station has grown

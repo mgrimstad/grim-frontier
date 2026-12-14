@@ -207,6 +207,7 @@ function osr(ctx, x, y, w, h, k) {
 // a solar wing: yoke, hinges, and panels drawn in slight perspective with cell strings and a sweep of reflected sun
 // how far a satellite's wings are open (a freshly released one unfolds them over a couple of seconds)
 let unfold = 1;
+export function getUnfold() { return unfold; }
 export function setUnfold(f) { unfold = Math.max(0, Math.min(1, f)); }
 function wing(ctx, x0, y0, dir, panels, pw, ph, k, t, seed) {
   pw *= 0.75;                       // panels kept in proportion with the rockets that carry them

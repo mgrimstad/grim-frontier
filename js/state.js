@@ -45,6 +45,7 @@ export function load() {
         for (const k in S.res) if (!Number.isFinite(S.res[k])) S.res[k] = 0;
         // research labs became tracking stations (science comes from satellites now): same plot, same level
         for (const p of S.plots) if (p && p.b === 'lab') p.b = 'track';
+        if (S.plots[10] && S.plots[10].b === 'solar') S.plots[10].b = 'wind';      // the second power plot became a wind farm
         S.exo = Object.assign({ iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, d.exo || {});
         S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on

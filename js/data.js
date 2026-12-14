@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.14.18';
+export const VERSION = '0.15.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -115,17 +115,18 @@ export const SOUNDING_SCI = 8;
 // ---------------------------------------------------------------- base buildings (on Terra)
 export const PAD = { cost: [0, 150, 3000, 200000, 1500000], he3: [0, 0, 0, 200, 800], max: 5 };
 export const HANGAR = { cost: [0, 300, 3000, 30000, 300000], max: 5, disc: 0.08 };
-export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, track: 1.8, solar: 1.7, store: 1.6, salvage: 1.7 };
+export const UPGRADE_GROW = { mine: 1.75, fuel: 1.75, track: 1.8, solar: 1.7, wind: 1.7, store: 1.6, salvage: 1.7 };
 export const BUILDINGS = {
   mine:  { name: 'Metal Mine', cost: 30, grow: 1.55, desc: 'Digs metal for rockets and buildings.' },
   fuel:  { name: 'Fuel Plant', cost: 40, grow: 1.55, desc: 'Produces rocket fuel. Uses power.' },
-  solar: { name: 'Solar Farm', cost: 25, grow: 1.5, desc: 'Generates power for the base.' },
+  solar: { name: 'Solar Farm', cost: 25, grow: 1.5, desc: 'A solar tower: a field of mirrors aims sunlight at a receiver on a tower. Generates power for the base.' },
+  wind:  { name: 'Wind Farm', cost: 30, grow: 1.5, desc: 'Turbines on the plot: power from the wind. Generates power for the base.' },
   track: { name: 'Tracking Station', cost: 80, grow: 1.6, desc: 'Dishes that download data from your satellites: more science from every satellite you fly. Makes none by itself. Uses power.' },
   store: { name: 'Storage Yard', cost: 50, grow: 1.5, desc: 'Raises how much metal and fuel you can hold.' },
   salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from crashed rocket stages and turn it into metal.' },
 };
 // each plot takes one specific building (plots 9-12 are found by observatory surveys)
-export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'fuel', 'salvage', 'track', 'mine', 'solar', 'track'];
+export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'fuel', 'salvage', 'track', 'mine', 'wind', 'track'];
 export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
 export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'track', 'store'];
 // output doubles at levels 10, 25 and 50
@@ -135,7 +136,7 @@ export function bstats(type, L) {
   switch (type) {
     case 'mine':  return { metal: 0.4 * m, power: -1 * L };
     case 'fuel':  return { fuel: 0.03 * m, power: -2 * L };
-    case 'solar': return { power: 4 * m };
+    case 'solar': case 'wind': return { power: 4 * m };
     // a tracking station multiplies satellite science: +7% per level, more from level 10
     case 'track': return { track: 0.07 * L * (L >= 10 ? 1.5 : 1), power: -2 * L };
     case 'salvage': return { haul: 0.15 * m, power: -1 * L };

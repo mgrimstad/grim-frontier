@@ -3,6 +3,7 @@
 // scale, consistency and quality. Open dev/gallery.html from the site (or a local server).
 import { PARTS, ROCKETS, ROCKET_ORDER, BUILDINGS, PAD, HANGAR, OBS, WORLDS } from '../js/data.js';
 import * as Rn from '../js/render.js';
+Rn.useLegacyArt(true);          // the gallery's 'now' cards keep the previous in-game art as the v1 reference
 import * as A from '../js/art.js';
 import * as LA from '../js/launchers.js';
 

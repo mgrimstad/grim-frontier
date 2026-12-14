@@ -54,6 +54,19 @@ V3.store = (ctx, L, k, t) => {
   if (L >= 5) for (let i = 0; i < Math.min(8, L - 3); i++) { const c = i % 3, r = Math.floor(i / 3); block(ctx, 16 + c * 4.6, -2.6 - r * 2.6, 4.4, 2.6, [[118, 84, 62], [72, 92, 112], [156, 146, 126]][(i * 2 + r) % 3], k); }
   if (L >= 20) horton(ctx, 27, 4.2, k, t);
   lamp(ctx, 14, 8, k);
+  if (style() >= 9) {
+    // silo detail: stairs wrapping each one, a level gauge, a label, a pipe rack along the foot with valves, fire
+    // hydrants; the warehouse dock lit; container corrugation and door bars
+    for (let i = 0; i < ns; i++) { const x = sx0 + i * 6;
+      ctx.strokeStyle = 'rgba(70,74,80,0.5)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let y = -0.5; y > -sh + 1; y -= 2.6) { ctx.moveTo((x - d / 2) * k, y * k); ctx.lineTo((x + d / 2) * k, (y - 1.3) * k); } ctx.stroke();
+      const lv = 0.35 + 0.4 * Math.abs(Math.sin(i * 1.9 + 0.7)); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x + d * 0.36) * k, -sh * 0.7 * k, 0.2 * k, sh * 0.6 * k);
+      ctx.fillStyle = rgba(i % 2 ? C.fuel : C.steel); ctx.fillRect((x + d * 0.36) * k, -sh * (0.1 + 0.6 * lv) * k, 0.2 * k, sh * 0.6 * lv * k);
+      stencil(ctx, `S-${i + 1}`, x - 0.4, -sh * 0.5, k, 0.7, [80, 80, 80], 0.8, 'center'); }
+    pipe(ctx, sx0 - 3, -1.6, sx0 + (ns - 1) * 6 + 3, -1.6, k, 0.2, C.steel); ctx.fillStyle = rgba(C.orange); for (let i = 0; i < ns; i++) ctx.fillRect((sx0 + i * 6 - 0.3) * k, -1.95 * k, 0.6 * k, 0.5 * k);
+    for (const x of [sx0 - 2.4, sx0 + (ns - 1) * 6 + 3.4]) { ctx.fillStyle = '#b23a2e'; ctx.fillRect((x - 0.12) * k, -1.3 * k, 0.24 * k, 1.3 * k); ctx.fillRect((x - 0.12) * k, -1.3 * k, 0.7 * k, 0.2 * k); }
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : 'rgba(255,214,160,0.3)'; ctx.fillRect(wx * k, -5.8 * k, 16 * k, lw(k, 0.2));
+    if (L >= 5) for (let i = 0; i < Math.min(8, L - 3); i++) { const c = i % 3, r = Math.floor(i / 3), bx = 16 + c * 4.6, by = -2.6 - r * 2.6; ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let q = 0.4; q < 4.4; q += 0.4) ctx.fillRect((bx + q) * k, by * k, lw(k, 0.04), 2.6 * k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((bx + 3.9) * k, (by + 0.3) * k, lw(k, 0.08), 2 * k); }
+  }
 };
 
 // ---------------------------------------------------------------- Launch Complex: stubby reusable lifters on scorched pads, a blockhouse

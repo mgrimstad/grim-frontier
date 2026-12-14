@@ -352,3 +352,40 @@ export function drawFreighter2(ctx, k, t, o = {}) {
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect((fx - 0.45) * k, (fy - 0.15) * k, 0.9 * k, 0.15 * k);
   }
 }
+
+// a berthing / docking adapter in the gap between two modules (centre x, y; axis 'h' or 'v'; gap length; hull D):
+// the passage tube, a heavy flange at each mating face with its bolt ring and latch petals, a power/data jumper cable
+// looping across the joint, alignment guides, and a status light. Drawn before the modules so their ends sit on it.
+export function berth(ctx, x, y, axis, gap, D, k, t = 0, seed = 1) {
+  ctx.save(); ctx.translate(x * k, y * k); if (axis === 'v') ctx.rotate(Math.PI / 2);
+  const r = D * 0.31, len = gap + 0.5;
+  // passage tube
+  const g = ctx.createLinearGradient(0, -r * k, 0, r * k); g.addColorStop(0, rgba(shade(C.bone, 0.8))); g.addColorStop(0.3, rgba(shade(C.bone, 1))); g.addColorStop(1, rgba(shade(C.bone, 0.5)));
+  ctx.fillStyle = g; ctx.fillRect(-len / 2 * k, -r * k, len * k, 2 * r * k);
+  // flanges at both mating faces, slightly larger than the tube
+  for (const s2 of [-1, 1]) {
+    const fx = s2 * gap / 2, fr = D * 0.36;
+    ctx.fillStyle = rgba(shade(C.steel, 0.75)); ctx.fillRect((fx - 0.09) * k, -fr * k, 0.18 * k, 2 * fr * k);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect((fx - 0.09) * k, -fr * k, 0.18 * k, Math.max(0.6, 0.05 * k));
+    if (detail(k) > 0.4) { ctx.fillStyle = 'rgba(20,22,26,0.7)'; for (let q = -3; q <= 3; q++) ctx.fillRect((fx - 0.03) * k, (q * fr / 3.6 - 0.03) * k, Math.max(0.6, 0.06 * k), Math.max(0.6, 0.06 * k)); }
+  }
+  // latch petals (four, seen two) and alignment guides
+  ctx.fillStyle = rgba(shade(C.graphite, 1.3));
+  for (const sy of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-gap / 2 * k, sy * r * k); ctx.lineTo(-gap / 4 * k, sy * (r + 0.16) * k); ctx.lineTo(gap / 4 * k, sy * (r + 0.16) * k); ctx.lineTo(gap / 2 * k, sy * r * k); ctx.closePath(); ctx.fill(); }
+  // jumper cable looping over the joint, with connector boots at each end
+  ctx.strokeStyle = 'rgba(28,30,34,0.9)'; ctx.lineWidth = Math.max(0.8, 0.06 * k); ctx.beginPath();
+  ctx.moveTo((-len / 2 - 0.35) * k, -(r + 0.2) * k); ctx.quadraticCurveTo(0, -(r + 0.9) * k, (len / 2 + 0.35) * k, -(r + 0.2) * k); ctx.stroke();
+  ctx.fillStyle = rgba(C.hazard); for (const s2 of [-1, 1]) ctx.fillRect((s2 * (len / 2 + 0.35) - 0.08) * k, -(r + 0.28) * k, 0.16 * k, 0.16 * k);
+  // the status light: green when the hatch is open and the seal is good
+  if ((t * 0.7 + seed) % 2 < 1.6) { ctx.fillStyle = 'rgba(110,255,150,0.95)'; ctx.fillRect(-0.05 * k, (r - 0.18) * k, Math.max(1, 0.1 * k), Math.max(1, 0.1 * k)); }
+  ctx.restore();
+}
+// adapters for every module of a layout: spine modules join toward the core, radial habitats join their parent
+export function berths(ctx, L, k, t, gap, yUp = false) {
+  L.mods.forEach((p, i) => {
+    if (i === 0) return;
+    const d = MOD2[p.m] || MOD2.lab, py = yUp ? -p.y : p.y;
+    if (Math.abs(p.rot) < 0.1) { const s2 = Math.sign(p.x) || 1; berth(ctx, p.x - s2 * (d.L / 2 + gap / 2), py, 'h', gap, Math.min(d.D, MOD2.core.D), k, t, i); }
+    else { const s2 = Math.sign(py) || 1; berth(ctx, p.x, py - s2 * (d.L / 2 + gap / 2), 'v', gap, MOD2.core.D * 0.9, k, t, i); }
+  });
+}

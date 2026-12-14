@@ -426,3 +426,11 @@ const M10 = {
     ctx.restore();
   },
 };
+
+// the game draws its own colony layout (modules where the player built them); this draws one module of it in the v10
+// kit. Returns false for a module type this kit does not have, so the game can fall back to its own art.
+export function colonyModule10(ctx, m, w, k, t, world, i) {
+  const Wd = WORLD2[world] || WORLD2.selene, S = COLONY10[world] || COLONY10.selene, fn = M10[m] || M7[m];
+  if (!fn) return false;
+  fn(ctx, w, k, t, Wd, i, world, S); return true;
+}

@@ -100,11 +100,11 @@ B.mine = (ctx, L, k, t) => {
   // ore stockpiles to the left, growing
   for (let i = 0; i < 1 + Math.min(3, Math.floor(L / 6)); i++) {
     const x = -27 + i * 6.5, h = 4 + Math.min(6, L * 0.25) - i * 0.4;
-    if (style() >= 5) {                                    // v5: real stockpiles, straight sides at the angle of repose
+    if (style() >= 5) {                                    // v5+: real stockpiles, straight sides at the angle of repose
       const cx = x + 3.5, hw = h / 0.75, top = 0.9;
       ctx.fillStyle = rgba([92, 86, 78]); ctx.beginPath(); ctx.moveTo((cx - hw) * k, 0); ctx.lineTo((cx - top) * k, -h * k); ctx.lineTo((cx + top * 0.3) * k, -h * 1.02 * k); ctx.lineTo(cx * k, 0); ctx.fill();
       ctx.fillStyle = rgba([58, 54, 50]); ctx.beginPath(); ctx.moveTo(cx * k, 0); ctx.lineTo((cx + top * 0.3) * k, -h * 1.02 * k); ctx.lineTo((cx + top) * k, -h * k); ctx.lineTo((cx + hw) * k, 0); ctx.fill();
-      if (detail(k) > 0.2) for (let j = 0; j < h * 14; j++) {        // rubble and slump lines
+      if (style() === 5 && detail(k) > 0.2) for (let j = 0; j < h * 14; j++) {        // rubble (v5 only)
         const u = hash(i * 131 + j), v = hash(i * 71 + j * 3), yy = -v * h, half = hw * (1 + yy / h), xx = cx - half + u * half * 2;
         ctx.fillStyle = hash(j + i) > 0.5 ? 'rgba(150,142,130,0.35)' : 'rgba(20,18,16,0.35)'; ctx.fillRect(xx * k, yy * k, Math.max(1, 0.18 * k), Math.max(1, 0.12 * k));
       }

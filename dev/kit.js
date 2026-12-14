@@ -26,8 +26,15 @@ const PAL5 = {
   orange: [214, 94, 38], fuel: [200, 152, 72], he3: [146, 184, 168], sci: [132, 156, 194], warm: [255, 206, 140],
   glass: [16, 21, 29], rust: [104, 70, 50], concrete: [100, 98, 93], hazard: [188, 146, 46],
 };
+// v6: clean, modern, minimal. Crisp whites, one tight highlight, no wear, fewer fine marks.
+const PAL6 = {
+  bone: [236, 234, 229], boneD: [156, 156, 152], graphite: [44, 46, 51], carbon: [26, 27, 30], steel: [150, 155, 162],
+  steelD: [84, 88, 95], gold: [192, 158, 92], silver: [196, 200, 204], cell: [17, 25, 45], radiator: [222, 222, 218],
+  orange: [240, 106, 44], fuel: [216, 164, 74], he3: [159, 199, 181], sci: [143, 168, 208], warm: [255, 214, 156],
+  glass: [18, 24, 34], rust: [120, 82, 60], concrete: [128, 128, 124], hazard: [214, 168, 52],
+};
 let STYLE = 3;
-export function setStyle(n) { STYLE = n; const P = n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
+export function setStyle(n) { STYLE = n; const P = n >= 6 ? PAL6 : n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
 export const style = () => STYLE;
 export const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 export const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -59,16 +66,16 @@ export function cylH(ctx, x, y, L, D, col, k, o = {}) {
     ctx.fillStyle = `rgba(0,0,0,${0.08 * d})`; ctx.fillRect(x * k, (y + r * 0.45) * k, L * k, lw(k, 0.05));
   }
   if (STYLE >= 5) {
-    // panel-to-panel tone drift, a tight specular line, rivet rows on the seams
-    if (d > 0 && o.seg) for (let s = x, i = 0; s < x + L - 0.05; s += o.seg, i++) {
+    // panel-to-panel tone drift (v5 only), a tight specular line, rivet rows on the seams (v5 only)
+    if (STYLE === 5 && d > 0 && o.seg) for (let s = x, i = 0; s < x + L - 0.05; s += o.seg, i++) {
       const f = hash(i * 7 + Math.round(y * 13)) - 0.5; ctx.fillStyle = f > 0 ? `rgba(255,250,240,${f * 0.07 * d})` : `rgba(10,8,6,${-f * 0.12 * d})`;
       ctx.fillRect(s * k, (y - r) * k, Math.min(o.seg, x + L - s) * k, D * k);
     }
     const sp = ctx.createLinearGradient(0, (y - r) * k, 0, (y + r) * k);
-    sp.addColorStop(0.12, 'rgba(255,255,255,0)'); sp.addColorStop(0.2, 'rgba(255,255,255,0.16)'); sp.addColorStop(0.28, 'rgba(255,255,255,0)');
+    sp.addColorStop(0.12, 'rgba(255,255,255,0)'); sp.addColorStop(0.2, `rgba(255,255,255,${STYLE === 5 ? 0.16 : 0.2})`); sp.addColorStop(0.28, 'rgba(255,255,255,0)');
     sp.addColorStop(0.9, 'rgba(0,0,0,0)'); sp.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = sp; ctx.fillRect(x * k, (y - r) * k, L * k, D * k);
-    if (d > 0.7 && o.seg) { ctx.fillStyle = `rgba(0,0,0,${0.18 * d})`; const st = Math.max(0.25, 2.5 / k);
+    if (STYLE === 5 && d > 0.7 && o.seg) { ctx.fillStyle = `rgba(0,0,0,${0.18 * d})`; const st = Math.max(0.25, 2.5 / k);
       for (let s = x + o.seg; s < x + L - 0.1; s += o.seg) for (let yy = y - r + st; yy < y + r; yy += st) ctx.fillRect(s * k + lw(k, 0.08), yy * k, lw(k, 0.035), lw(k, 0.035)); }
   }
   if (o.end) for (const ex of o.end === 'both' ? [x, x + L] : [o.end === 'left' ? x : x + L]) {
@@ -85,7 +92,7 @@ export function cylV(ctx, x, y, D, H, col, k, o = {}) {
   if (d > 0 && o.seg) { ctx.fillStyle = `rgba(0,0,0,${0.11 * d})`; for (let s = o.seg; s < H - 0.1; s += o.seg) ctx.fillRect((x - r) * k, (y - s) * k, D * k, lw(k, 0.04)); }
   if (o.dome) { ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x * k, (y - H) * k, r * k, r * (o.dome === true ? 0.5 : o.dome) * k, 0, Math.PI, 0); ctx.fill(); }
   if (STYLE >= 5) {
-    if (d > 0 && o.seg) for (let s = 0, i = 0; s < H - 0.05; s += o.seg, i++) {
+    if (STYLE === 5 && d > 0 && o.seg) for (let s = 0, i = 0; s < H - 0.05; s += o.seg, i++) {
       const f = hash(i * 11 + Math.round(x * 17)) - 0.5; ctx.fillStyle = f > 0 ? `rgba(255,250,240,${f * 0.07 * d})` : `rgba(10,8,6,${-f * 0.12 * d})`;
       ctx.fillRect((x - r) * k, (y - Math.min(H, s + o.seg)) * k, D * k, Math.min(o.seg, H - s) * k);
     }
@@ -104,7 +111,7 @@ export function sphere(ctx, x, y, r, col, k) {
     const h = ctx.createRadialGradient((x - r * 0.42) * k, (y - r * 0.46) * k, 0, (x - r * 0.42) * k, (y - r * 0.46) * k, r * 0.28 * k);
     h.addColorStop(0, 'rgba(255,255,255,0.32)'); h.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = h; ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2); ctx.fill();
-    if (detail(k) > 0.3) {                                 // weld seams: equator and two gores
+    if (STYLE === 5 && detail(k) > 0.3) {                                 // weld seams: equator and two gores
       ctx.save(); ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2); ctx.clip();
       ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = lw(k, 0.04);
       ctx.beginPath(); ctx.ellipse(x * k, y * k, r * k, r * 0.16 * k, 0, 0, Math.PI * 2);
@@ -119,7 +126,7 @@ export function block(ctx, x, y, w, h, col, k) {
   ctx.fillStyle = rgba(shade(col, 1.25), 0.7); ctx.fillRect(x * k, y * k, w * k, lw(k, 0.08));
   ctx.fillStyle = rgba(shade(col, 0.6), 0.8); ctx.fillRect(x * k, (y + h) * k - lw(k, 0.08), w * k, lw(k, 0.08));
   ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect((x + w) * k - lw(k, 0.1), y * k, lw(k, 0.1), h * k);
-  if (STYLE >= 5 && w * k > 6) {                            // cladding joints and a drip line under the parapet
+  if (STYLE === 5 && w * k > 6) {                            // cladding joints and a drip line under the parapet
     const d = detail(k), pw = w > 6 ? 1.5 : w / 3;
     ctx.fillStyle = `rgba(0,0,0,${0.09 * d})`; for (let s = x + pw; s < x + w - 0.1; s += pw) ctx.fillRect(s * k, y * k, lw(k, 0.03), h * k);
     const g = ctx.createLinearGradient(0, y * k, 0, (y + Math.min(h, 1.6)) * k); g.addColorStop(0, 'rgba(20,16,12,0.22)'); g.addColorStop(1, 'rgba(20,16,12,0)');
@@ -295,7 +302,7 @@ export function bell(ctx, x, y, tw, ew, L, k, hot = 0) {
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((x - tw / 2) * k, y * k); ctx.quadraticCurveTo((x - tw / 2) * k, (y + L * 0.6) * k, (x - ew / 2) * k, (y + L) * k);
   ctx.lineTo((x + ew / 2) * k, (y + L) * k); ctx.quadraticCurveTo((x + tw / 2) * k, (y + L * 0.6) * k, (x + tw / 2) * k, y * k); ctx.closePath(); ctx.fill();
   if (detail(k) > 0.4) { ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = lw(k, 0.03); for (let i = 1; i < 4; i++) { const yy = y + L * i / 4, ww = tw + (ew - tw) * Math.pow(i / 4, 1.6); ctx.beginPath(); ctx.moveTo((x - ww / 2) * k, yy * k); ctx.lineTo((x + ww / 2) * k, yy * k); ctx.stroke(); } }
-  if (STYLE >= 5) {                                         // heat tint: straw and blue bands near the throat, soot at the lip
+  if (STYLE === 5) {                                         // heat tint: straw and blue bands near the throat, soot at the lip
     const h = ctx.createLinearGradient(0, y * k, 0, (y + L) * k);
     h.addColorStop(0, 'rgba(150,110,60,0.35)'); h.addColorStop(0.18, 'rgba(70,80,130,0.28)'); h.addColorStop(0.4, 'rgba(0,0,0,0)'); h.addColorStop(0.92, 'rgba(0,0,0,0)'); h.addColorStop(1, 'rgba(0,0,0,0.45)');
     ctx.fillStyle = h; ctx.beginPath(); ctx.moveTo((x - tw / 2) * k, y * k); ctx.quadraticCurveTo((x - tw / 2) * k, (y + L * 0.6) * k, (x - ew / 2) * k, (y + L) * k);
@@ -400,7 +407,16 @@ export function finish(ctx, draw, o = {}) {
   c.setTransform(1, 0, 0, 1, 0, 0);
   let bb = o.cache && o.cache.W === W && o.cache.H === H ? o.cache.bb : null;
   if (!bb) { bb = bboxOf(c, W, H); if (o.cache) Object.assign(o.cache, { W, H, bb }); }
-  if (bb) {
+  if (bb && o.clean) {
+    // v6: no wear at all; just the soft warm-key / cool-fill grade, cut back to the object
+    if (!MASK) MASK = document.createElement('canvas');
+    if (MASK.width !== W || MASK.height !== H) { MASK.width = W; MASK.height = H; }
+    const m = MASK.getContext('2d'); m.clearRect(0, 0, W, H); m.drawImage(LAYER, 0, 0);
+    const gr = c.createLinearGradient(bb.x, bb.y, bb.x + bb.w, bb.y + bb.h);
+    gr.addColorStop(0, 'rgba(255,244,226,0.28)'); gr.addColorStop(0.5, 'rgba(128,128,128,0)'); gr.addColorStop(1, 'rgba(90,110,150,0.3)');
+    c.globalCompositeOperation = 'soft-light'; c.fillStyle = gr; c.fillRect(bb.x, bb.y, bb.w, bb.h);
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(MASK, 0, 0); c.globalCompositeOperation = 'source-over';
+  } else if (bb) {
     const g = grains(), u = Math.max(1, W / 700);
     if (!MASK) MASK = document.createElement('canvas');
     if (MASK.width !== W || MASK.height !== H) { MASK.width = W; MASK.height = H; }
@@ -446,6 +462,6 @@ export function finish(ctx, draw, o = {}) {
     c.globalCompositeOperation = 'source-over';
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.filter = o.filter || (mode === 'space' ? 'saturate(0.78) contrast(1.12) brightness(0.97)' : 'saturate(0.8) contrast(1.07) brightness(0.98)');
+  ctx.filter = o.filter || (o.clean ? 'contrast(1.04)' : mode === 'space' ? 'saturate(0.78) contrast(1.12) brightness(0.97)' : 'saturate(0.8) contrast(1.07) brightness(0.98)');
   ctx.drawImage(LAYER, 0, 0); ctx.restore();
 }

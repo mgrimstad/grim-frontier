@@ -179,7 +179,7 @@ function box3(ctx, x, y, w, h, d, k, front, top, side) {
 function blanket(ctx, x, y, w, h, k, seed, kind) {
   const g = ctx.createLinearGradient(x, y, x + w, y + h);
   if (kind === 'black') { g.addColorStop(0, '#2c2e33'); g.addColorStop(0.5, '#1d1f23'); g.addColorStop(1, '#121316'); }
-  else if (kind === 'gold') { g.addColorStop(0, '#d9b76c'); g.addColorStop(0.45, '#9c742e'); g.addColorStop(0.6, '#c8a052'); g.addColorStop(1, '#5e4318'); }
+  else if (kind === 'gold') { g.addColorStop(0, '#c4b28c'); g.addColorStop(0.45, '#8a7a58'); g.addColorStop(0.6, '#b0a078'); g.addColorStop(1, '#564a34'); }
   else { g.addColorStop(0, '#e2e3e1'); g.addColorStop(0.4, '#a9acaf'); g.addColorStop(0.62, '#d0d2d1'); g.addColorStop(1, '#6d7175'); }
   ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
@@ -239,7 +239,7 @@ function wing(ctx, x0, y0, dir, panels, pw, ph, k, t, seed) {
 function dish(ctx, x, y, r, k, rot, gold) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   const g = ctx.createLinearGradient(-r, -r * 0.4, r, r * 0.4);
-  if (gold) { g.addColorStop(0, '#6e5a32'); g.addColorStop(0.4, '#d8c38c'); g.addColorStop(1, '#5a4826'); } else { g.addColorStop(0, '#8d9095'); g.addColorStop(0.4, '#f1f0ec'); g.addColorStop(1, '#73777c'); }
+  if (gold) { g.addColorStop(0, '#62584a'); g.addColorStop(0.4, '#cbbf9f'); g.addColorStop(1, '#524a3c'); } else { g.addColorStop(0, '#8d9095'); g.addColorStop(0.4, '#f1f0ec'); g.addColorStop(1, '#73777c'); }
   ctx.fillStyle = '#2a2c30'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.36, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -r * 0.03, r * 0.94, r * 0.32, 0, 0, TAU); ctx.fill();
   if (gold) { ctx.strokeStyle = 'rgba(70,56,28,0.55)'; ctx.lineWidth = Math.max(0.3, k * 0.02); ctx.beginPath(); for (let q = 0; q < 8; q++) { const a = q * TAU / 8; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.32); } ctx.stroke(); }
@@ -281,7 +281,7 @@ export function satellite(ctx, part, d, k, t) {
     // a hexagonal service bus at its base carrying the wings, a high-gain dish on a boom
     const R = 1.1, TL = 4.6, B = 1.55;
     wing(ctx, (B * 0.9) * k, 1.4 * k, 1, 3, 1.7, 2, k, t, 7);
-    hexPrism(ctx, 0, 0.6 * k, B * k, 1.8 * k, k, ['gold', 'black', 'black'], seed + 3, '#b59353');
+    hexPrism(ctx, 0, 0.6 * k, B * k, 1.8 * k, k, ['gold', 'black', 'black'], seed + 3, '#a49674');
     wing(ctx, -B * 0.9 * k, 1.4 * k, -1, 3, 1.7, 2, k, t, 9);
     // tube
     const g = ctx.createLinearGradient(-R * k, 0, R * k, 0); g.addColorStop(0, '#6f7378'); g.addColorStop(0.28, '#e6e6e2'); g.addColorStop(0.6, '#b4b7b9'); g.addColorStop(1, '#4b4f54');

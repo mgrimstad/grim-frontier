@@ -4,7 +4,7 @@
 // boneyards. The language: concrete aprons and fences ground every building; structure is graphite steel; the
 // program's off-white is kept for the hero buildings (Assembly Hall, Observatory dome, tanks); one orange stripe per
 // building at most; warm windows and red aviation lights at night; everything grows visibly with its level.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time, route, vehicle, hose } from '../kit.js';
 
 // ---------------------------------------------------------------- shared ground dressing
 function apron(ctx, x0, x1, k) {
@@ -33,6 +33,7 @@ export function drawBuilding2(ctx, type, L, k, t, o = {}) {
 }
 // v8: the plot is alive. A service truck works the apron, crew walk between doors, vents breathe.
 export function life(ctx, type, L, k, t) {
+  if (style() >= 9) return life9(ctx, type, L, k, t);
   const T = time();
   if (L > 0 && type !== 'solar') {
     const span = 52, u = (T * 2.2 + type.length * 9) % (span * 2), x = u < span ? -26 + u : 26 - (u - span);
@@ -43,6 +44,54 @@ export function life(ctx, type, L, k, t) {
   if (type === 'pad') { vapor(ctx, -3, -5.5, k, 1.6, 7, 0.9, 6); vapor(ctx, 4, -5.5, k, 1.2, 9, 1.1, 5); if (L >= 2) vapor(ctx, -26, -1.5, k, 0.8, 11, 0.6, 4); }
   if (type === 'mine' && L > 0) vapor(ctx, 18, -14, k, 1.1, 5, 0.7, 5);
   if (type === 'complex' && L > 0) { const pads = [[0], [-14, 14], [-19, 0, 19], [-21, -7, 7, 21]][Math.min(4, L) - 1]; pads.forEach((x, i) => vapor(ctx, x + 1.4, -9.5, k, 0.7, 20 + i, 0.8, 4)); }
+}
+// v9: every vehicle and crew member is doing a job, on a loop you can follow
+function life9(ctx, type, L, k, t) {
+  const T = time();
+  const crew = (x0, x1, wait, off, suit = false) => { const r = route(T, [{ x: x0, wait: 1 }, { x: x1, wait }], 1.3, off); person(ctx, r.x, k, suit, r.dir, r.at === 1); };
+  if (type === 'pad') {
+    vapor(ctx, -3, -5.5, k, 1.6, 7, 0.9, 6); vapor(ctx, 4, -5.5, k, 1.2, 9, 1.1, 5);
+    if (L >= 2) {                                            // propellant tanker tops up the sphere, venting while it fills
+      const r = route(T, [{ x: 34, wait: 2 }, { x: -20, wait: 6 }], 5);
+      vehicle(ctx, r.x, k, r.dir, 'tank'); if (r.at === 1) { hose(ctx, -21.8, -2.4, -24, -2.6, k); vapor(ctx, -26, -5.5, k, 0.8, 11, 0.6, 4); }
+    }
+    crew(-14, -9.5, 5, 0); return;
+  }
+  if (!L) return;
+  if (type === 'mine') {                                      // haul truck: load at the stockpile, drive to the mill, tip, return
+    const r = route(T, [{ x: -16, wait: 3 }, { x: 12, wait: 3 }], 4.5);
+    const load = r.at === 0 ? r.u : r.leg === 0 ? 1 : r.at === 1 ? (r.u < 0.6 ? 1 : 0) : 0, tip = r.at === 1 ? Math.sin(Math.min(1, r.u / 0.8) * Math.PI) * 0.7 : 0;
+    vehicle(ctx, r.x, k, r.dir, 'dump', load, tip);
+    vapor(ctx, 18, -14, k, 1.1, 5, 0.7, 5); crew(-4, 2, 4, 3); return;
+  }
+  if (type === 'fuel') {                                      // tanker: fill at the loading rack, drive out to the pads, come back
+    const r = route(T, [{ x: -4, wait: 5 }, { x: 36, wait: 3 }], 5);
+    vehicle(ctx, r.x, k, r.dir, 'tank'); if (r.at === 0) { hose(ctx, -4, -4.6, -4.4, -2.8, k); vapor(ctx, -4.4, -3.2, k, 0.4, 3, 0.4, 3); }
+    for (let i = 0; i < 3; i++) vapor(ctx, -27 + i * 5, -8.6, k, 0.9, i + 3, 0.5, 4); crew(-12, -6, 4, 1); return;
+  }
+  if (type === 'store') {                                     // a delivery truck waits while a forklift carries crates into the warehouse
+    vehicle(ctx, 24, k, -1, 'flat', 0);
+    const r = route(T, [{ x: 20, wait: 1.5 }, { x: -12, wait: 1.5 }], 3.2); vehicle(ctx, r.x, k, r.dir, 'fork', r.leg === 0 && r.at !== 1 ? (r.at === 0 ? r.u : 1) : r.at === 1 ? 1 - r.u : 0);
+    crew(15, 19, 3, 2); return;
+  }
+  if (type === 'hangar') {                                    // a transporter brings a stage in through the high-bay door, then goes back for the next
+    const r = route(T, [{ x: 34, wait: 2 }, { x: -3, wait: 4 }], 3);
+    vehicle(ctx, r.x, k, r.dir, 'flat', r.leg === 0 && r.at !== 1 ? 1 : r.at === 1 && r.u < 0.5 ? 1 : 0);
+    crew(-10, -5, 4, 2); return;
+  }
+  if (type === 'salvage') {                                   // a flatbed brings a recovered stage section in to the boneyard
+    const r = route(T, [{ x: 36, wait: 2 }, { x: 10, wait: 4 }], 3.5); vehicle(ctx, r.x, k, r.dir, 'flat', r.leg === 0 && r.at !== 1 ? 1 : r.at === 1 && r.u < 0.55 ? 1 : 0);
+    crew(-2, 4, 4, 1); return;
+  }
+  if (type === 'complex') {                                   // the tanker works round the lifters, refuelling each in turn
+    const pads = [[0], [-14, 14], [-19, 0, 19], [-21, -7, 7, 21]][Math.min(4, L) - 1];
+    const r = route(T, [{ x: -32, wait: 2 }, ...pads.map(x => ({ x: x + 4.5, wait: 4 }))], 5);
+    vehicle(ctx, r.x, k, r.dir, 'tank');
+    pads.forEach((x, i) => { const fuel = r.at === i + 1; if (fuel) hose(ctx, x + 3, -2.6, x + 1.2, -3.4, k); vapor(ctx, x + 1.4, -9.5, k, fuel ? 1 : 0.5, 20 + i, 0.8, fuel ? 5 : 3); });
+    return;
+  }
+  if (type === 'track') { crew(-12, -1.5, 6, 0); crew(-14, 16, 5, 4); return; }      // engineers out to the dish pedestals
+  if (type === 'obs') { crew(-16, -6, 6, 0); return; }
 }
 const B = {};
 

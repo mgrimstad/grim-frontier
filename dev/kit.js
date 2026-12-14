@@ -33,10 +33,12 @@ const PAL6 = {
   orange: [240, 106, 44], fuel: [216, 164, 74], he3: [159, 199, 181], sci: [143, 168, 208], warm: [255, 214, 156],
   glass: [18, 24, 34], rust: [120, 82, 60], concrete: [128, 128, 124], hazard: [214, 168, 52],
 };
+// v9: v6 clean palette with the foil gold pulled back to a quiet, aged Kapton
+const PAL9 = { ...PAL6, gold: [158, 142, 110], silver: [188, 191, 194] };
 let STYLE = 3, T = 12;
 export function setTime(t) { T = t; }
 export const time = () => T;
-export function setStyle(n) { STYLE = n; const P = n >= 6 ? PAL6 : n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
+export function setStyle(n) { STYLE = n; const P = n >= 9 ? PAL9 : n >= 6 ? PAL6 : n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
 export const style = () => STYLE;
 export const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 export const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -90,6 +92,12 @@ export function cylH(ctx, x, y, L, D, col, k, o = {}) {
     for (let i = 0; i < Math.max(1, Math.floor(L / 3)); i++) { const px = x + 0.4 + hash(ps + i * 5) * (L - 1.4), py = y - r * 0.2 + hash(ps + i * 9) * r * 0.6; ctx.strokeRect(px * k, py * k, 0.7 * k, 0.45 * k); }
     if (d > 0.6) { ctx.fillStyle = `rgba(0,0,0,${0.22 * d})`; const vx = x + L * (0.2 + hash(ps) * 0.5); for (let i = 0; i < 4; i++) ctx.fillRect((vx + i * 0.18) * k, (y + r * 0.42) * k, lw(k, 0.08), r * 0.22 * k); }
   }
+  if (STYLE >= 9 && d > 0.55 && L > 2.5) {
+    const ps = Math.round(x * 3 + y * 5), gx = x + L * (0.55 + hash(ps + 1) * 0.3), gy = y - r * 0.3;
+    ctx.fillStyle = 'rgba(40,42,46,0.75)'; ctx.fillRect((gx - 0.22) * k, (gy - 0.22) * k, 0.44 * k, 0.44 * k);          // grapple fixture
+    ctx.fillStyle = 'rgba(220,222,224,0.9)'; ctx.fillRect((gx - 0.05) * k, (gy - 0.05) * k, Math.max(1, 0.1 * k), Math.max(1, 0.1 * k));
+    ctx.fillStyle = 'rgba(40,42,46,0.4)'; const tx = x + L * 0.12; for (let i = 0; i < 3; i++) ctx.fillRect(tx * k, (y + r * 0.1 + i * 0.16) * k, (0.5 + hash(ps + i) * 0.7) * k, Math.max(0.6, 0.06 * k));  // stencil lines
+  }
   if (o.end) for (const ex of o.end === 'both' ? [x, x + L] : [o.end === 'left' ? x : x + L]) {
     ctx.fillStyle = rgba(shade(col, 0.62)); ctx.beginPath(); ctx.ellipse(ex * k, y * k, Math.max(0.6, r * 0.18 * k), r * k, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -127,6 +135,12 @@ export function sphere(ctx, x, y, r, col, k) {
   const g = ctx.createRadialGradient((x - r * 0.38) * k, (y - r * 0.42) * k, r * 0.06 * k, (x - r * 0.08) * k, (y - r * 0.08) * k, r * 1.12 * k);
   g.addColorStop(0, rgba(shade(col, 1.12))); g.addColorStop(0.45, rgba(col)); g.addColorStop(0.85, rgba(shade(col, 0.55))); g.addColorStop(1, rgba(mix(shade(col, 0.45), [120, 140, 170], 0.25)));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2); ctx.fill();
+  if (STYLE >= 9 && r * k > 14) {                          // a caged ladder up the side and a small platform on top
+    ctx.strokeStyle = 'rgba(70,74,80,0.65)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath();
+    for (let a = 0.15; a < 1.35; a += 0.12) { const ax = x + Math.cos(-a) * r * 1.02, ay = y + Math.sin(-a) * r * 1.02 + r * 0.95; ctx.moveTo(ax * k, ay * k); ctx.lineTo((ax + 0.3) * k, ay * k); }
+    ctx.stroke(); ctx.fillStyle = 'rgba(70,74,80,0.8)'; ctx.fillRect((x - r * 0.3) * k, (y - r - 0.12) * k, r * 0.6 * k, lw(k, 0.1));
+    ctx.fillRect((x - r * 0.3) * k, (y - r - 0.7) * k, lw(k, 0.04), 0.6 * k); ctx.fillRect((x + r * 0.3) * k, (y - r - 0.7) * k, lw(k, 0.04), 0.6 * k); ctx.fillRect((x - r * 0.3) * k, (y - r - 0.7) * k, r * 0.6 * k, lw(k, 0.04));
+  }
   if (STYLE >= 5) {
     const h = ctx.createRadialGradient((x - r * 0.42) * k, (y - r * 0.46) * k, 0, (x - r * 0.42) * k, (y - r * 0.46) * k, r * 0.28 * k);
     h.addColorStop(0, 'rgba(255,255,255,0.32)'); h.addColorStop(1, 'rgba(255,255,255,0)');
@@ -176,8 +190,8 @@ export function foil(ctx, x, y, w, h, k, seed = 1, gold = true) {
   const n = Math.max(3, Math.round(w * h * 1.2));
   ctx.save(); ctx.beginPath(); ctx.rect(x * k, y * k, w * k, h * k); ctx.clip();
   for (let i = 0; i < n; i++) {
-    const px = x + hash(seed * 31 + i) * w, py = y + hash(seed * 17 + i * 3) * h, s = 0.25 + hash(seed + i * 7) * 0.6, f = 0.72 + hash(seed * 5 + i) * 0.5;
-    ctx.fillStyle = rgba(shade(base, f), 0.55 * d);
+    const px = x + hash(seed * 31 + i) * w, py = y + hash(seed * 17 + i * 3) * h, s = 0.25 + hash(seed + i * 7) * 0.6, f = STYLE >= 9 ? 0.9 + hash(seed * 5 + i) * 0.18 : 0.72 + hash(seed * 5 + i) * 0.5;
+    ctx.fillStyle = rgba(shade(base, f), (STYLE >= 9 ? 0.4 : 0.55) * d);
     ctx.beginPath(); ctx.moveTo(px * k, py * k); ctx.lineTo((px + s) * k, (py + s * 0.3) * k); ctx.lineTo((px + s * 0.4) * k, (py + s) * k); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
@@ -543,12 +557,80 @@ export function truck(ctx, x, k, dir = 1, col = [214, 168, 52]) {
   ctx.restore();
 }
 // a figure in a suit or coveralls, walking (2 m tall at most; only drawn when it would read)
-export function person(ctx, x, k, suit = false, dir = 1) {
+export function person(ctx, x, k, suit = false, dir = 1, work = false) {
   if (k < 3) return;
-  const st = Math.sin(T * 5 + x) * 0.18; ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
+  const st = work ? 0.12 : Math.sin(T * 5 + x) * 0.18;
+  if (work) { ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1); ctx.strokeStyle = suit ? rgba(C.bone) : 'rgba(70,74,80,1)'; ctx.lineWidth = lw(k, 0.16);
+    const a = Math.sin(T * 4 + x) * 0.25; ctx.beginPath(); ctx.moveTo(0, -1.4 * k); ctx.lineTo(Math.cos(-0.5 + a) * 0.6 * k, (-1.4 + Math.sin(-0.5 + a) * 0.6) * k); ctx.stroke(); ctx.restore(); } ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
   ctx.strokeStyle = suit ? rgba(C.bone) : 'rgba(70,74,80,1)'; ctx.lineWidth = lw(k, 0.22); ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(0, -0.95 * k); ctx.lineTo(st * k, 0); ctx.moveTo(0, -0.95 * k); ctx.lineTo(-st * k, 0); ctx.moveTo(0, -0.95 * k); ctx.lineTo(0, -1.55 * k); ctx.stroke();
   ctx.fillStyle = suit ? rgba(C.bone) : rgba(C.hazard); ctx.beginPath(); ctx.arc(0, -1.75 * k, 0.2 * k, 0, Math.PI * 2); ctx.fill();
   if (suit) { ctx.fillStyle = rgba(C.gold); ctx.fillRect(0.02 * k, -1.85 * k, 0.16 * k, 0.12 * k); ctx.fillStyle = rgba(C.bone); ctx.fillRect(-0.32 * k, -1.55 * k, 0.2 * k, 0.5 * k); }
   ctx.lineCap = 'butt'; ctx.restore();
+}
+
+// ---------------------------------------------------------------- v9 purposeful motion
+// route: a vehicle (or a crew member) visiting stops in order and then returning, waiting at each stop.
+// stops: [{x, wait}], speed m/s. Returns { x, dir, at (index of the stop it is waiting at, or -1), u (0..1 through the
+// wait or the drive), leg (index of the stop it is driving away from) }.
+export function route(t, stops, speed, off = 0) {
+  const n = stops.length, legs = [];
+  let tot = 0; for (let i = 0; i < n; i++) { const a = stops[i], b = stops[(i + 1) % n], d = Math.abs(b.x - a.x) / speed; legs.push({ a, b, w: a.wait, d }); tot += a.wait + d; }
+  let u = (((t + off) % tot) + tot) % tot;
+  for (let i = 0; i < n; i++) { const L = legs[i];
+    if (u < L.w) return { x: L.a.x, dir: Math.sign(L.b.x - L.a.x) || 1, at: i, u: u / Math.max(0.001, L.w), leg: i };
+    u -= L.w; if (u < L.d) { const f = u / L.d, e = f * f * (3 - 2 * f); return { x: L.a.x + (L.b.x - L.a.x) * e, dir: Math.sign(L.b.x - L.a.x) || 1, at: -1, u: f, leg: i }; }
+    u -= L.d; }
+  return { x: stops[0].x, dir: 1, at: 0, u: 0, leg: 0 };
+}
+// a work vehicle with a load: kind 'dump' (ore body that tips), 'tank' (tanker), 'flat' (flatbed with a stage), 'fork'
+export function vehicle(ctx, x, k, dir, kind, load = 0, tip = 0) {
+  ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
+  const cab = kind === 'fork' ? [214, 168, 52] : [226, 222, 212];
+  ctx.fillStyle = rgba(C.carbon); const wh = kind === 'fork' ? [-0.7, 0.7] : kind === 'flat' ? [-3.4, -2.2, 1.8] : [-1.6, 1.6];
+  for (const wx of wh) { ctx.beginPath(); ctx.arc(wx * k, -0.42 * k, 0.42 * k, 0, Math.PI * 2); ctx.fill(); }
+  if (kind === 'fork') {
+    ctx.fillStyle = rgba(cab); ctx.fillRect(-1 * k, -1.5 * k, 2 * k, 0.9 * k); ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.strokeRect(-0.8 * k, -2.6 * k, 1.1 * k, 1.1 * k);
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(1 * k, -2.8 * k, 0.12 * k, 2.4 * k); const fy = -0.5 - load * 0.9; ctx.fillRect(1 * k, fy * k, 1.3 * k, 0.08 * k);
+    if (load > 0) { ctx.fillStyle = rgba([186, 150, 98]); ctx.fillRect(1.05 * k, (fy - 1) * k, 1.2 * k, 1 * k); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(1.05 * k, (fy - 0.55) * k, 1.2 * k, lw(k, 0.05)); }
+    ctx.restore(); return;
+  }
+  ctx.fillStyle = rgba(C.graphite); const L0 = kind === 'flat' ? -4.6 : -2.4, L1 = 1.4; ctx.fillRect(L0 * k, -1.05 * k, (L1 - L0) * k, 0.3 * k);
+  ctx.fillStyle = rgba(cab); ctx.fillRect(1.3 * k, -2.3 * k, 1.5 * k, 1.5 * k); ctx.fillStyle = NIGHT > 0.3 ? 'rgba(255,236,200,0.95)' : rgba(C.glass); ctx.fillRect(1.9 * k, -2.15 * k, 0.75 * k, 0.6 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(1.3 * k, -1.2 * k, 1.5 * k, Math.max(0.6, 0.1 * k));
+  if ((T * 2) % 1 < 0.5) { ctx.fillStyle = 'rgba(255,170,40,0.95)'; ctx.fillRect(1.7 * k, -2.45 * k, Math.max(1, 0.25 * k), Math.max(1, 0.15 * k)); }
+  if (kind === 'dump') {
+    ctx.save(); ctx.translate(-2.4 * k, -1.05 * k); ctx.rotate(-tip);
+    ctx.fillStyle = rgba(cab); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(3.6 * k, 0); ctx.lineTo(3.8 * k, -1.5 * k); ctx.lineTo(-0.2 * k, -1.5 * k); ctx.closePath(); ctx.fill();
+    if (load > 0) { ctx.fillStyle = rgba([120, 112, 100]); ctx.beginPath(); ctx.moveTo(0.1 * k, -1.5 * k); ctx.quadraticCurveTo(1.8 * k, (-1.5 - 1.1 * load) * k, 3.6 * k, -1.5 * k); ctx.fill(); }
+    ctx.restore();
+    if (tip > 0.3) { ctx.fillStyle = rgba([120, 112, 100], Math.min(1, (tip - 0.3) * 2)); ctx.beginPath(); ctx.moveTo(-5 * k, 0); ctx.quadraticCurveTo(-3.6 * k, -1.2 * tip * k, -2.4 * k, 0); ctx.fill(); }
+  } else if (kind === 'tank') {
+    cylH(ctx, -2.4, -1.9, 3.6, 1.7, C.bone, k, { end: 'both' }); ctx.fillStyle = rgba(C.fuel); ctx.fillRect(-2.4 * k, -2.05 * k, 3.6 * k, Math.max(0.6, 0.18 * k));
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-0.7 * k, -2.85 * k, 0.5 * k, 0.12 * k);
+  } else if (kind === 'flat' && load > 0) {
+    cylH(ctx, -4.4, -2.25, 5.4, 2.4, C.bone, k, { seg: 1.8 }); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-4.4 * k, -3.45 * k, 0.8 * k, 2.4 * k); stripe(ctx, -3.6, -1.4, 4.6, 0.12, k);
+  }
+  ctx.restore();
+}
+// a hose from (x0,y0) to (x1,y1) with a sag
+export function hose(ctx, x0, y0, x1, y1, k, col = [40, 42, 46]) { ctx.strokeStyle = rgba(col); ctx.lineWidth = lw(k, 0.12); ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.quadraticCurveTo((x0 + x1) / 2 * k, (Math.max(y0, y1) + 1) * k, x1 * k, y1 * k); ctx.stroke(); }
+// a cargo pod for orbital resupply: a short pressurised can with a berthing ring and a grapple fixture
+export function pod(ctx, x, y, k, ang = 0, a = 1) {
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(x * k, y * k); ctx.rotate(ang);
+  cylH(ctx, -1.3, 0, 2.6, 2, C.bone, k, { end: 'both', seg: 1.3 }); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-1.5 * k, -0.8 * k, 0.3 * k, 1.6 * k);
+  stripe(ctx, -1.3, 0.55, 2.6, 0.1, k); ctx.fillStyle = 'rgba(40,42,46,0.8)'; ctx.fillRect(0.2 * k, -0.6 * k, 0.4 * k, 0.4 * k);
+  ctx.restore();
+}
+
+// dockRun: one resupply cycle for a tug. Flies in from `from`, slows to `near`, creeps to `dock`, holds, backs to `near`,
+// leaves for `away`. Times (s): in 14, final 4, hold 10, back 3, out 9. Returns position, phase and phase progress.
+export function dockRun(t, P) {
+  const ph = [['in', 14], ['final', 4], ['hold', P.hold || 10], ['back', 3], ['out', 9]], tot = ph.reduce((a, p) => a + p[1], 0);
+  let u = ((((t + (P.off || 0)) % tot) + tot) % tot); const ease = f => f * f * (3 - 2 * f), lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  for (const [name, d] of ph) { if (u < d) { const f = u / d; let p;
+      if (name === 'in') p = lerp(P.from, P.near, ease(f)); else if (name === 'final') p = lerp(P.near, P.dock, f); else if (name === 'hold') p = P.dock; else if (name === 'back') p = lerp(P.dock, P.near, ease(f)); else p = lerp(P.near, P.away, ease(f) * ease(f));
+      return { x: p[0], y: p[1], phase: name, u: f, fade: name === 'out' ? 1 - Math.max(0, (f - 0.7) / 0.3) : name === 'in' ? Math.min(1, f / 0.15) : 1 }; }
+    u -= d; }
+  return { x: P.from[0], y: P.from[1], phase: 'in', u: 0, fade: 0 };
 }

@@ -11,6 +11,7 @@ import { drawStation3, stationExtent3 } from './designs/station3.js';
 import { drawBuilding3, V3_TYPES } from './designs/buildings3.js';
 import { drawColony3, colonyLayout3 } from './designs/colony3.js';
 import { drawColony7, colonyLayout7, COLONY7 } from './designs/colony7.js';
+import { drawSolarTower, drawWindFarm } from './designs/power9.js';
 import { drawSat2, drawModule2, MOD2, drawStation2, stationExtent2, drawPayload2, drawFreighter2 } from './designs/craft.js';
 import { drawBuilding2 } from './designs/buildings.js';
 import { drawColony2, colonyLayout2, WORLD2 } from './designs/colony.js';
@@ -50,7 +51,7 @@ function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
   if (v3) card(grid, name, info, W, H, v3, v3tag);
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
-const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7, v8: 8 };
+const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7, v8: 8, v9: 9 };
 // version filter: latest / all / v1 (now) / v2 / v3 / v4
 function applyLatest() {
   const mode = $('show') ? $('show').value : 'latest', best = {};
@@ -255,6 +256,15 @@ export { scaleBar };
       scaleBar(ctx, 10, 14, k);
     } : null, type === 'complex' ? 'v4' : 'v3');
   }
+  // v9 power: A. a solar tower replaces the solar farm; B. a wind farm as the alternative
+  const v9 = (draw) => (ctx, W, H, t, o) => {
+    const gy = H - 30; ctx.fillStyle = o.night ? '#0b0d10' : '#2a2f34'; ctx.fillRect(0, gy, W, H - gy);
+    const k = Math.min(W / 66, (gy - 12) / 58) * o.zoom, ps = K.style(); K.setStyle(9); K.setTime(t); K.setDetailBias(1.8);
+    try { K.finish(ctx, c => { c.save(); c.translate(W / 2, gy); draw(c, k, t); c.restore(); }, { clean: true }); } finally { K.setStyle(ps); K.setDetailBias(1); }
+    scaleBar(ctx, 10, 14, k);
+  };
+  for (const L of [1, 10, 25]) { card(g, BUILDINGS.solar.name, 'level ' + L, 270, 340, v9((c, k, t) => drawSolarTower(c, L, k, t)), 'v9'); cards[cards.length - 1].explicit = true; }
+  for (const L of [1, 10, 25]) card(g, 'Wind Farm · option B', 'level ' + L, 270, 340, v9((c, k, t) => drawWindFarm(c, L, k, t)), 'v9');
 }
 
 // ---------------------------------------------------------------- rockets
@@ -335,7 +345,8 @@ export { scaleBar };
 const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', payloads: 'space', rockets: 'rocket', buildings: 'ground', colonies: 'ground' };
 {
   const best = {};
-  for (const c of cards) { if (c.tag === 'all') continue; const k = c.el.dataset.key, r = RANK[c.tag] ?? 1; if (!best[k] || r > best[k].r) best[k] = { c, r }; }
+  const has9 = new Set(cards.filter(c => c.tag === 'v9').map(c => c.el.dataset.key));
+  for (const c of cards) { if (c.tag === 'all' || c.tag === 'v9') continue; const k = c.el.dataset.key, r = RANK[c.tag] ?? 1; if (!best[k] || r > best[k].r) best[k] = { c, r }; }
   let seed = 1;
   for (const k in best) {
     const b = best[k].c, sec = b.el.closest('section').id, mode = MODE[sec] || 'space', cache = {}, sd = seed++;
@@ -347,6 +358,15 @@ const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', 
       finally { K.setStyle(ps); K.setDetailBias(1); }
     }, 'v8');
     b.el.after(cards[n8].el);
+    // v9: muted foil gold, another tier of detail, and motion with a job to do (deliveries, docking, refuelling, EVAs)
+    let n9 = -1;
+    if (!has9.has(k)) { n9 = cards.length; const cache9 = {};
+      card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {
+        const ps = K.style(); K.setStyle(9); K.setTime(t); K.setDetailBias(1.2);
+        try { if (b.tag === 'v7') b.draw(ctx, W, H, t, o); else K.finish(ctx, c2 => b.draw(c2, W, H, t, o), { mode, clean: true, cache: cache9 }); }
+        finally { K.setStyle(ps); K.setDetailBias(1); }
+      }, 'v9');
+      cards[n8].el.after(cards[n9].el); }
     if (best[k].r >= 7) continue;                     // v7 is drawn clean already: no v5 / v6 for it
     const n0 = cards.length;
     card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {
@@ -362,10 +382,12 @@ const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', 
     }, 'v6');
     cards[n0].el.after(cards[n0 + 1].el);
     cards[n0 + 1].el.after(cards[n8].el);
+    if (n9 >= 0) cards[n8].el.after(cards[n9].el);
   }
 }
 const io = new IntersectionObserver(es => { for (const e of es) { const c = cards.find(c => c.el === e.target); if (c) c.vis = e.isIntersecting; } if (!$('anim').checked) render(); }, { rootMargin: '200px' });
 for (const c of cards) io.observe(c.el);
+for (const c of cards.filter(c => c.explicit)) { const v8 = cards.find(d => d.tag === 'v8' && d.el.dataset.key === c.el.dataset.key); if (v8) v8.el.after(c.el); }
 function render() {
   const o = opt(), t = o.anim ? performance.now() / 1000 : 12;
   $('scaleV').textContent = '×' + o.zoom;

@@ -1407,7 +1407,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       else {
         const s = 4, comm = PARTS[v.sat.part].comm;
         ctx.fillStyle = 'rgba(70,96,170,0.9)'; ctx.fillRect(-s * 2.3, -s * 0.18, s * 1.7, s * 0.36); ctx.fillRect(s * 0.6, -s * 0.18, s * 1.7, s * 0.36);
-        ctx.fillStyle = comm ? '#d7dbe2' : '#d4ae62'; ctx.fillRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
+        ctx.fillStyle = comm ? '#d7dbe2' : '#bfae88'; ctx.fillRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
       }
       ctx.restore();
     } else {

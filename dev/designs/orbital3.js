@@ -1,6 +1,6 @@
 // v3: the two orbital colonies, rebuilt on the station's own language so they read as space stations first and as a
 // refinery / skyhook second. Same modules, same truss, the classic solar arrays; each adds its own signature pieces.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
 // ---------------------------------------------------------------- Jovus refinery
@@ -115,5 +115,12 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
 // v8: traffic and moving parts around it
 export function drawJovus3(ctx, mods, k, t) {
   drawJovus3_(ctx, mods, k, t);
-  if (style() >= 8) { const T = time(); const a = T * 0.06; tug(ctx, Math.cos(a) * 30, -16 + Math.sin(a) * 5, k, 0.15 * Math.sin(a), 1); const u = (T * 0.04) % 1; tug(ctx, -40 + u * 80, 14, k, 0, 0.8); }
+  if (style() >= 9) { const T = time(); 
+    const Lj = jovusLayout3(mods), dx = Lj.left - 2.6, r = dockRun(T, { from: [Lj.left - 60, 26], near: [dx - 10, 0], dock: [dx - 2.4, 0], away: [Lj.left - 70, -30], hold: 12 });
+    const fill = r.phase === 'hold' ? r.u : r.phase === 'back' || r.phase === 'out' ? 1 : 0;
+    ctx.save(); ctx.globalAlpha *= r.fade; pod(ctx, r.x + 2.4, r.y, k, 0, 1);
+    ctx.fillStyle = 'rgba(216,164,74,0.9)'; ctx.fillRect((r.x + 1.1) * k, (r.y - 0.12) * k, 2.6 * fill * k, Math.max(1, 0.24 * k));
+    tug(ctx, r.x, r.y, k, 0, 1); ctx.restore();
+    if (r.phase === 'hold') vapor(ctx, dx - 0.2, -0.6, k, 0.4, 3, 0.3, 3); }
+  else if (style() >= 8) { const T = time(); const a = T * 0.06; tug(ctx, Math.cos(a) * 30, -16 + Math.sin(a) * 5, k, 0.15 * Math.sin(a), 1); const u = (T * 0.04) % 1; tug(ctx, -40 + u * 80, 14, k, 0, 0.8); }
 }

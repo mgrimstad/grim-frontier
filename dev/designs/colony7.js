@@ -3,7 +3,7 @@
 // berm with a cable run back; the pressurised core (hub, habs, lab, greenhouse) joined by tunnels; industry downwind;
 // the landing pad well clear behind a blast wall, with the program's Cargo Freighter (the same ship as the launch
 // complex) standing on it. Rovers, light masts, cable trays, tracks and containers make it lived in, not dirty.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray, style, time, vapor, person } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray, style, time, vapor, person, route } from '../kit.js';
 import * as LA from '../../js/launchers.js';
 import { WORLD2 } from './colony.js';
 
@@ -62,8 +62,25 @@ export function drawColony7(ctx, world, k, t) {
   // the landing pad, well clear, with a blast wall toward the base and the Cargo Freighter on it
   pad(ctx, x0 + L.pad.x, k, t, Wd);
   // a pressurised rover heading out along the tracks
-  const yard0 = mods.find(p => !p.press && p !== mods[0]); rover(ctx, yard0.X - yard0.w / 2 - 4.5 + ((t * 0.4) % 3), k, t, 1);
-  if (style() >= 8) {
+  const yard0 = mods.find(p => !p.press && p !== mods[0]); rover(ctx, yard0.X - yard0.w / 2 - 4.5 + (style() >= 9 ? 0 : (t * 0.4) % 3), k, t, 1);
+  if (style() >= 9) {
+    // v9: a cargo run. The rover drives out to the freighter, the loader swings a crate onto its roof, it drives it back
+    // to the garage and the crate goes inside. A two-person EVA walks out to the comms tower, works, walks back.
+    const T = time(), gar = mods.find(p => p.m === 'garage'), gx = gar.X + gar.w / 2 + 2.5, px = x0 + L.pad.x - 5.5;
+    const r = route(T, [{ x: gx, wait: 4 }, { x: px, wait: 6 }], 2.4);
+    if (r.at < 0) for (let i = 0; i < 4; i++) { const ph = (T * 1.2 + i * 0.25) % 1, dx = r.x - r.dir * (3 + ph * 4); const g = ctx.createRadialGradient(dx * k, -0.6 * k, 0, dx * k, -0.6 * k, (0.6 + ph * 1.4) * k); g.addColorStop(0, rgba(Wd.dust, 0.35 * (1 - ph))); g.addColorStop(1, rgba(Wd.dust, 0)); ctx.fillStyle = g; ctx.fillRect((dx - 2) * k, -2.6 * k, 4 * k, 4 * k); }
+    rover(ctx, r.x, k, t, r.dir);
+    const fx = x0 + L.pad.x, onRoof = [r.x, -3.6], atShip = [fx + 1.5, -4.2];
+    let crate = null;
+    if (r.at === 1) { const f = Math.min(1, Math.max(0, (r.u - 0.15) / 0.6)), e = f * f * (3 - 2 * f); crate = f <= 0 ? atShip : [atShip[0] + (onRoof[0] - atShip[0]) * e, atShip[1] + (onRoof[1] - atShip[1]) * e - Math.sin(e * Math.PI) * 2.5]; }
+    else if (r.at === 0) { crate = r.u < 0.5 ? [r.x - r.u * 3, -3.6 + r.u * 2] : null; }
+    else if (r.leg === 1) crate = onRoof;
+    if (crate) { ctx.fillStyle = rgba(C.bone); ctx.fillRect((crate[0] - 0.7) * k, (crate[1] - 0.6) * k, 1.4 * k, 1.2 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((crate[0] - 0.7) * k, (crate[1] - 0.15) * k, 1.4 * k, Math.max(0.6, 0.12 * k));
+      if (r.at === 1) { ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo((fx + 4.9) * k, -5.1 * k); ctx.lineTo(crate[0] * k, (crate[1] - 0.6) * k); ctx.stroke(); } }
+    const hub = mods.find(p => p.m === 'hub'), cm = mods.find(p => p.m === 'comms') || hub, a0 = hub.X + hub.w * 0.4 + 1.5, a1 = cm.X - 1.5;
+    for (let i = 0; i < 2; i++) { const e = route(T, [{ x: a0, wait: 5 }, { x: a1 - i * 1.4, wait: 7 }], 1.4, i * 0.8); person(ctx, e.x, k, true, e.dir, e.at === 1); }
+    for (const p of mods) { if (p.m === 'isru') vapor(ctx, p.X + p.w / 2 - 0.8, -10.4, k, 0.7, 3, 0.8, 4); if (p.m === 'foundry') vapor(ctx, p.X + 1.4, -12, k, 1, 5, 0.6, 5); }
+  } else if (style() >= 8) {
     // v8: crews out on EVA, a second rover running to the pad and back with a dust plume, vents breathing
     const T = time(), p0 = x0 + L.pad.x - 24, p1 = mods.find(p => p.m === 'hub').X + 10, span = p0 - p1, u = (T * 1.6) % (span * 2), rx = u < span ? p1 + u : p0 - (u - span), dir = u < span ? 1 : -1;
     for (let i = 0; i < 4; i++) { const ph = (T * 1.2 + i * 0.25) % 1, dx = rx - dir * (3 + ph * 4); const g = ctx.createRadialGradient(dx * k, -0.6 * k, 0, dx * k, -0.6 * k, (0.6 + ph * 1.4) * k); g.addColorStop(0, rgba(Wd.dust, 0.35 * (1 - ph))); g.addColorStop(1, rgba(Wd.dust, 0)); ctx.fillStyle = g; ctx.fillRect((dx - 2) * k, -2.6 * k, 4 * k, 4 * k); }

@@ -3,7 +3,7 @@
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
 // asleep in two counter-rotating rings, and a layered dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +340, y centred on the spine.
-import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor } from '../kit.js';
+import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
 const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [304, 348], bridge: [150, 296] };
@@ -247,5 +247,12 @@ function lights(ctx, k, t) {
 // v8: traffic and moving parts around it
 export function drawArk3(ctx, k, st) {
   drawArk3_(ctx, k, st);
-  if (style() >= 8) { const T = time(); for (let i = 0; i < 3; i++) { const u = (T * 0.012 + i / 3) % 1; tug(ctx, -320 + u * 640, (i - 1) * 26 + Math.sin(T * 0.2 + i) * 3, k, 0, 1.2); } }
+  if (style() >= 9) { const T = time(); 
+    // construction tugs bring structure to the build front: each docks a segment, the segment stays, the tug goes back
+    for (let i = 0; i < 3; i++) { const tx = [-190, -40, 110][i], ty = [-16, 16, -16][i], r = dockRun(T, { from: [-420, ty * 2], near: [tx - 12, ty], dock: [tx - 3.6, ty], away: [-420, ty * 3], off: i * 13 });
+      const carry = r.phase === 'in' || r.phase === 'final';
+      ctx.save(); ctx.globalAlpha *= carry ? r.fade : r.phase === 'out' ? Math.max(0, 1 - r.u * 1.4) : 1;
+      truss(ctx, (carry ? r.x : tx - 3.6) + 1.2, (carry ? r.y : ty), (carry ? r.x : tx - 3.6) + 7, (carry ? r.y : ty), 1.2, k, C.steel); ctx.restore();
+      ctx.save(); ctx.globalAlpha *= r.fade; tug(ctx, r.x, r.y, k, 0, 1.2); ctx.restore(); } }
+  else if (style() >= 8) { const T = time(); for (let i = 0; i < 3; i++) { const u = (T * 0.012 + i / 3) % 1; tug(ctx, -320 + u * 640, (i - 1) * 26 + Math.sin(T * 0.2 + i) * 3, k, 0, 1.2); } }
 }

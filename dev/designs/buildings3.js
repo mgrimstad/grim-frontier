@@ -1,14 +1,15 @@
 // v3 buildings: the three that went backwards in v2 (solar farm, storage yard, launch complex), redone closer to what
 // worked in the game's own versions but with the v2 detail language. Everything else keeps its v2 design.
 import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, hazard } from '../kit.js';
-import { drawBuilding2, horton } from './buildings.js';
+import { drawBuilding2, horton, life } from './buildings.js';
+import { style } from '../kit.js';
 import * as LA from '../../js/launchers.js';
 import { mark } from '../kit.js';
 
 function apron(ctx, x0, x1, k) { const g = ctx.createLinearGradient(0, 0, 0, 1.6 * k); g.addColorStop(0, rgba(mix(C.concrete, [255, 255, 255], 0.08))); g.addColorStop(1, rgba(shade(C.concrete, 0.55))); ctx.fillStyle = g; ctx.fillRect(x0 * k, 0, (x1 - x0) * k, 1.6 * k); }
 function lamp(ctx, x, h, k) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.12) * k, -h * k, 0.24 * k, h * k); ctx.fillRect((x - 0.9) * k, -h * k, 1.1 * k, 0.25 * k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm) : rgba([200, 200, 196]); ctx.fillRect((x - 0.8) * k, (-h + 0.25) * k, 0.7 * k, 0.15 * k); }
 const V3 = {};
-export function drawBuilding3(ctx, type, L, k, t, o = {}) { (V3[type] || ((c) => drawBuilding2(c, type, L, k, t, o)))(ctx, L, k, t, o); }
+export function drawBuilding3(ctx, type, L, k, t, o = {}) { if (!V3[type]) return drawBuilding2(ctx, type, L, k, t, o); V3[type](ctx, L, k, t, o); if (style() >= 8) life(ctx, type, L, k, t); }
 export const V3_TYPES = ['solar', 'store', 'complex'];
 
 // ---------------------------------------------------------------- Solar farm: fixed-tilt tables standing on the ground

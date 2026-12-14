@@ -3,7 +3,7 @@
 // separation lines and acoustic vents). The language: one family resemblance — off-white tanks, graphite interstage
 // and engine section, a single orange stripe under the interstage, the program mark low on the booster, a cable raceway
 // down the side, grid fins and carbon legs on everything that flies home. Proportions slender (12–15:1).
-import { C, rgba, mix, shade, lw, detail, cylV, block, bell, stencil, stripe, navLight, hash, night } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylV, block, bell, stencil, stripe, navLight, hash, night, style, vapor } from '../kit.js';
 
 export const FAMILY = {
   sounding:   { name: 'Sounding Rocket', stages: [{ D: 1.1, H: 10.5, eng: 1, fins: true }], nose: { D: 1.1, H: 3.4 } },
@@ -36,6 +36,7 @@ export function drawLauncher2(ctx, id, k, t, o = {}) {
     const H = s.H - skirt;
     cylV(ctx, 0, y, s.D, H, C.bone, k, { seg: Math.max(2.4, s.D * 1.1) });
     ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect((s.D * 0.22) * k, (y - H) * k, Math.max(1, s.D * 0.06 * k), H * k);    // raceway
+    if (style() >= 8) vapor(ctx, s.D * 0.52, y - H * (booster ? 0.62 : 0.85), k, Math.max(0.5, s.D * 0.32), i * 5 + id.length, 1, 5);   // LOX boil-off venting
     if (o.fuelled) { const fy = y - H * 0.18, fh = H * 0.34; const g = ctx.createLinearGradient(0, (fy - fh) * k, 0, fy * k); g.addColorStop(0, 'rgba(240,244,250,0)'); g.addColorStop(0.3, 'rgba(240,244,250,0.35)'); g.addColorStop(1, 'rgba(240,244,250,0.12)'); ctx.fillStyle = g; ctx.fillRect(-s.D / 2 * k, (fy - fh) * k, s.D * k, fh * k); }
     if (booster) {
       stencil(ctx, 'GRIM FRONTIER', -s.D * 0.12, y - H * 0.3, k, Math.min(1.2, s.D * 0.28), [60, 62, 66], 0.85, 'center', true);

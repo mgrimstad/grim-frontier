@@ -50,7 +50,7 @@ function pair(grid, name, W, H, cur, prop, info = '', v3, v3tag = 'v3') {
   if (v3) card(grid, name, info, W, H, v3, v3tag);
 }
 // "latest only": in each group of versions of the same thing, keep only the newest
-const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7 };
+const RANK = { now: 0, v2: 2, v3: 3, v4: 4, v5: 5, v6: 6, v7: 7, v8: 8 };
 // version filter: latest / all / v1 (now) / v2 / v3 / v4
 function applyLatest() {
   const mode = $('show') ? $('show').value : 'latest', best = {};
@@ -303,7 +303,7 @@ export { scaleBar };
     ctx.save(); ctx.translate(W / 2 + 8 * k, gy); drawColony3(ctx, mods, k, t, 'rubra'); ctx.restore(); scaleBar(ctx, 10, 16, k);
   }, 'v3');
   // v7: a fuller, planned outpost per world, drawn clean (v6 finish); replaces each world's earlier card
-  const clean = (draw, cache) => (ctx, W, H, t, o) => { const ps = K.style(); K.setStyle(6); K.setDetailBias(0.8);
+  const clean = (draw, cache) => (ctx, W, H, t, o) => { const ps = K.style(), tg = Math.max(6, ps); K.setStyle(tg); K.setDetailBias(tg >= 8 ? 1.15 : 0.8);
     try { K.finish(ctx, c2 => draw(c2, W, H, t, o), { clean: true, cache }); } finally { K.setStyle(ps); K.setDetailBias(1); } };
   const sky = (ctx, w, W, gy) => { if (WORLD2[w].sky) { const sg = ctx.createLinearGradient(0, 0, 0, gy); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(1, K.rgba(WORLD2[w].sky, 0.35)); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, gy); } };
   const grid = g.querySelector('.grid');
@@ -338,8 +338,16 @@ const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', 
   for (const c of cards) { if (c.tag === 'all') continue; const k = c.el.dataset.key, r = RANK[c.tag] ?? 1; if (!best[k] || r > best[k].r) best[k] = { c, r }; }
   let seed = 1;
   for (const k in best) {
-    if (best[k].r >= 7) continue;                     // drawn clean already
     const b = best[k].c, sec = b.el.closest('section').id, mode = MODE[sec] || 'space', cache = {}, sd = seed++;
+    // v8: clean finish, more fine detail, and everything that should move, moves (kit time drives it)
+    const n8 = cards.length, cache8 = {};
+    card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {
+      const ps = K.style(); K.setStyle(8); K.setTime(t); K.setDetailBias(1.15);
+      try { if (b.tag === 'v7') b.draw(ctx, W, H, t, o); else K.finish(ctx, c2 => b.draw(c2, W, H, t, o), { mode, clean: true, cache: cache8 }); }
+      finally { K.setStyle(ps); K.setDetailBias(1); }
+    }, 'v8');
+    b.el.after(cards[n8].el);
+    if (best[k].r >= 7) continue;                     // v7 is drawn clean already: no v5 / v6 for it
     const n0 = cards.length;
     card(b.el.parentNode, b.name, b.info, b.W, b.H, (ctx, W, H, t, o) => {
       const ps = K.style(); K.setStyle(5);
@@ -353,8 +361,11 @@ const MODE = { ark: 'space', orbital: 'space', sats: 'space', station: 'space', 
       try { K.finish(ctx, c2 => b.draw(c2, W, H, t, o), { mode, clean: true, cache: cache6 }); } finally { K.setStyle(ps); K.setDetailBias(1); }
     }, 'v6');
     cards[n0].el.after(cards[n0 + 1].el);
+    cards[n0 + 1].el.after(cards[n8].el);
   }
 }
+const io = new IntersectionObserver(es => { for (const e of es) { const c = cards.find(c => c.el === e.target); if (c) c.vis = e.isIntersecting; } if (!$('anim').checked) render(); }, { rootMargin: '200px' });
+for (const c of cards) io.observe(c.el);
 function render() {
   const o = opt(), t = o.anim ? performance.now() / 1000 : 12;
   $('scaleV').textContent = '×' + o.zoom;
@@ -362,6 +373,7 @@ function render() {
   Rn.setBaseLight(o.night ? 0.05 : 1); K.setNight(o.night ? 1 : 0);
   for (const c of cards) {
     if (c.el.style.display === 'none') continue;
+    if (o.anim && c.vis === false) continue;
     const W = c.W || c.el.clientWidth, H = c.H;
     if (c.cv.width !== Math.round(W * dpr)) { c.cv.width = Math.round(W * dpr); c.cv.height = Math.round(H * dpr); }
     const ctx = c.cv.getContext('2d');
@@ -376,5 +388,5 @@ for (const id of ['anim', 'light', 'night', 'fair', 'scale']) $(id).addEventList
 { const q = new URLSearchParams(location.search).get('show'); if (q && [...$('show').options].some(o => o.value === q)) $('show').value = q; }
 $('show').addEventListener('input', () => { applyLatest(); render(); });
 window.addEventListener('resize', render);
-export function start() { applyLatest(); document.fonts && document.fonts.ready.then(render); render(); }
+export function start() { applyLatest(); document.fonts && document.fonts.ready.then(render); loop(); }
 setTimeout(start, 0);

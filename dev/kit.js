@@ -33,7 +33,9 @@ const PAL6 = {
   orange: [240, 106, 44], fuel: [216, 164, 74], he3: [159, 199, 181], sci: [143, 168, 208], warm: [255, 214, 156],
   glass: [18, 24, 34], rust: [120, 82, 60], concrete: [128, 128, 124], hazard: [214, 168, 52],
 };
-let STYLE = 3;
+let STYLE = 3, T = 12;
+export function setTime(t) { T = t; }
+export const time = () => T;
 export function setStyle(n) { STYLE = n; const P = n >= 6 ? PAL6 : n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
 export const style = () => STYLE;
 export const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -78,6 +80,16 @@ export function cylH(ctx, x, y, L, D, col, k, o = {}) {
     if (STYLE === 5 && d > 0.7 && o.seg) { ctx.fillStyle = `rgba(0,0,0,${0.18 * d})`; const st = Math.max(0.25, 2.5 / k);
       for (let s = x + o.seg; s < x + L - 0.1; s += o.seg) for (let yy = y - r + st; yy < y + r; yy += st) ctx.fillRect(s * k + lw(k, 0.08), yy * k, lw(k, 0.035), lw(k, 0.035)); }
   }
+  if (STYLE >= 8 && d > 0.35 && L > 1.5) {
+    // v8 fine tier: a handrail with stanchions, access panels, a vent row, a small decal block
+    const hy = y - r * 0.72, st = Math.max(1.2, L / Math.max(2, Math.round(L / 1.5)));
+    ctx.fillStyle = `rgba(214,190,120,${0.55 * d})`; ctx.fillRect(x * k + lw(k, 0.2), hy * k, L * k - lw(k, 0.4), lw(k, 0.05));
+    for (let s = x + st / 2; s < x + L; s += st) ctx.fillRect(s * k, hy * k, lw(k, 0.04), lw(k, 0.22));
+    const ps = Math.round(x * 7 + y * 3);
+    ctx.strokeStyle = `rgba(0,0,0,${0.16 * d})`; ctx.lineWidth = lw(k, 0.03);
+    for (let i = 0; i < Math.max(1, Math.floor(L / 3)); i++) { const px = x + 0.4 + hash(ps + i * 5) * (L - 1.4), py = y - r * 0.2 + hash(ps + i * 9) * r * 0.6; ctx.strokeRect(px * k, py * k, 0.7 * k, 0.45 * k); }
+    if (d > 0.6) { ctx.fillStyle = `rgba(0,0,0,${0.22 * d})`; const vx = x + L * (0.2 + hash(ps) * 0.5); for (let i = 0; i < 4; i++) ctx.fillRect((vx + i * 0.18) * k, (y + r * 0.42) * k, lw(k, 0.08), r * 0.22 * k); }
+  }
   if (o.end) for (const ex of o.end === 'both' ? [x, x + L] : [o.end === 'left' ? x : x + L]) {
     ctx.fillStyle = rgba(shade(col, 0.62)); ctx.beginPath(); ctx.ellipse(ex * k, y * k, Math.max(0.6, r * 0.18 * k), r * k, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -100,6 +112,14 @@ export function cylV(ctx, x, y, D, H, col, k, o = {}) {
     sp.addColorStop(0.14, 'rgba(255,255,255,0)'); sp.addColorStop(0.22, 'rgba(255,255,255,0.17)'); sp.addColorStop(0.3, 'rgba(255,255,255,0)');
     sp.addColorStop(0.88, 'rgba(0,0,0,0)'); sp.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = sp; ctx.fillRect((x - r) * k, (y - H) * k, D * k, H * k);
+  }
+  if (STYLE >= 8 && d > 0.35 && H > 2) {
+    // v8 fine tier: a cable raceway with clamps, access panels, a few stencil marks
+    const rx = x + r * 0.3, ps = Math.round(x * 5 + y * 11);
+    ctx.fillStyle = `rgba(0,0,0,${0.12 * d})`; ctx.fillRect(rx * k, (y - H + 0.3) * k, Math.max(1, D * 0.05 * k), (H - 0.6) * k);
+    ctx.fillStyle = `rgba(255,255,255,${0.12 * d})`; for (let s = 0.8; s < H - 0.4; s += 1.4) ctx.fillRect((rx - D * 0.02) * k, (y - s) * k, D * 0.09 * k, lw(k, 0.06));
+    ctx.strokeStyle = `rgba(0,0,0,${0.15 * d})`; ctx.lineWidth = lw(k, 0.03);
+    for (let i = 0; i < Math.max(1, Math.floor(H / 4)); i++) { const py = y - 0.6 - hash(ps + i * 3) * (H - 1.6), px = x - r * 0.65 + hash(ps + i * 7) * r * 0.5; ctx.strokeRect(px * k, py * k, D * 0.16 * k, 0.5 * k); }
   }
 }
 // sphere lit from the upper left, with a cool bounce on the shadowed rim
@@ -126,6 +146,21 @@ export function block(ctx, x, y, w, h, col, k) {
   ctx.fillStyle = rgba(shade(col, 1.25), 0.7); ctx.fillRect(x * k, y * k, w * k, lw(k, 0.08));
   ctx.fillStyle = rgba(shade(col, 0.6), 0.8); ctx.fillRect(x * k, (y + h) * k - lw(k, 0.08), w * k, lw(k, 0.08));
   ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect((x + w) * k - lw(k, 0.1), y * k, lw(k, 0.1), h * k);
+  if (STYLE >= 8 && w * k > 18 && h > 1.5) {
+    const d = detail(k), ps = Math.round(x * 13 + y * 7);
+    // louvre vent near the top, a door at the foot on wide ground blocks, roof railing, HVAC units with turning fans
+    ctx.fillStyle = `rgba(0,0,0,${0.2 * d})`; const lx = x + w * (0.12 + hash(ps) * 0.5); for (let i = 0; i < 4; i++) ctx.fillRect(lx * k, (y + 0.35 + i * 0.16) * k, 0.9 * k, lw(k, 0.06));
+    if (d > 0.3) { ctx.strokeStyle = `rgba(160,164,170,${0.5 * d})`; ctx.lineWidth = lw(k, 0.04); ctx.beginPath(); ctx.moveTo(x * k, (y - 0.5) * k); ctx.lineTo((x + w) * k, (y - 0.5) * k);
+      for (let s = x; s <= x + w + 0.01; s += 1.2) { ctx.moveTo(s * k, y * k); ctx.lineTo(s * k, (y - 0.5) * k); } ctx.stroke(); }
+    if (w > 4) for (let i = 0; i < (w > 9 ? 2 : 1); i++) {
+      const ux = x + w * (0.25 + i * 0.45), uw = 1.3, uh = 0.7;
+      ctx.fillStyle = rgba(shade(C.steel, 0.92)); ctx.fillRect(ux * k, (y - uh) * k, uw * k, uh * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(ux * k, (y - uh) * k, uw * k, lw(k, 0.05));
+      if (d > 0.45) { const fx = (ux + uw / 2) * k, fy = (y - uh - 0.04) * k, fr = 0.42 * k, a = T * 6 + i;
+        ctx.strokeStyle = 'rgba(30,32,36,0.7)'; ctx.lineWidth = lw(k, 0.06); ctx.beginPath();
+        for (let b = 0; b < 3; b++) { const aa = a + b * 2.094; ctx.moveTo(fx - Math.cos(aa) * fr, fy); ctx.lineTo(fx + Math.cos(aa) * fr, fy - Math.abs(Math.sin(aa)) * fr * 0.18); } ctx.stroke(); }
+    }
+  }
   if (STYLE === 5 && w * k > 6) {                            // cladding joints and a drip line under the parapet
     const d = detail(k), pw = w > 6 ? 1.5 : w / 3;
     ctx.fillStyle = `rgba(0,0,0,${0.09 * d})`; for (let s = x + pw; s < x + w - 0.1; s += pw) ctx.fillRect(s * k, y * k, lw(k, 0.03), h * k);
@@ -175,6 +210,11 @@ export function radiator(ctx, x, y, w, h, k, o = {}) {
     const vert = h > w, n = Math.max(3, Math.round((vert ? w : h) / 0.5));
     for (let i = 1; i < n; i++) vert ? ctx.fillRect((x + i * w / n) * k, y * k, lw(k, 0.04), h * k) : ctx.fillRect(x * k, (y + i * h / n) * k, w * k, lw(k, 0.04));
   }
+  if (STYLE >= 8 && d > 0.3) {                              // coolant pulse travelling down the panel
+    const vert = h > w, ph = (((T * 0.25 + x * 0.1) % 1) + 1) % 1, sg = vert ? ctx.createLinearGradient(0, y * k, 0, (y + h) * k) : ctx.createLinearGradient(x * k, 0, (x + w) * k, 0);
+    sg.addColorStop(Math.max(0, ph - 0.08), 'rgba(255,255,255,0)'); sg.addColorStop(ph, 'rgba(255,255,255,0.14)'); sg.addColorStop(Math.min(1, ph + 0.08), 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg; ctx.fillRect(x * k, y * k, w * k, h * k);
+  }
   ctx.fillStyle = rgba(C.steelD); o.root === 'top' ? ctx.fillRect(x * k, y * k, w * k, lw(k, 0.25)) : ctx.fillRect(x * k, y * k, lw(k, 0.25), h * k);
   ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = lw(k, 0.04); ctx.strokeRect(x * k, y * k, w * k, h * k);
 }
@@ -203,6 +243,7 @@ export function solarWing(ctx, x, y, len, wid, k, dir = 1, horiz = false, unfold
 }
 // a parabolic dish seen three-quarter, aimed by ang (0 = facing right), with a quadripod and a feed
 export function dish(ctx, x, y, r, k, ang = -0.6, col = C.bone) {
+  if (STYLE >= 8) ang += Math.sin(T * 0.22 + x * 0.7 + y) * 0.16;          // tracking: dishes slew slowly
   ctx.save(); ctx.translate(x * k, y * k); ctx.rotate(ang);
   ctx.fillStyle = rgba(shade(col, 0.55)); ctx.beginPath(); ctx.ellipse(-r * 0.08 * k, 0, r * 0.32 * k, r * k, 0, 0, Math.PI * 2); ctx.fill();
   const g = ctx.createLinearGradient(0, -r * k, 0, r * k); g.addColorStop(0, rgba(shade(col, 1.05))); g.addColorStop(0.6, rgba(shade(col, 0.85))); g.addColorStop(1, rgba(shade(col, 0.6)));
@@ -227,6 +268,10 @@ export function rcs(ctx, x, y, k, ang = 0) {
   ctx.save(); ctx.translate(x * k, y * k); ctx.rotate(ang);
   ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-0.25 * k, -0.25 * k, 0.5 * k, 0.5 * k);
   ctx.fillStyle = rgba(C.steelD); for (const [a, b] of [[0.25, -0.06], [-0.37, -0.06], [-0.06, 0.25], [-0.06, -0.37]]) ctx.fillRect(a * k, b * k, 0.12 * k, 0.12 * k);
+  if (STYLE >= 8) {                                          // an occasional attitude-control puff
+    const ph = (T * 0.5 + hash(Math.round(x * 31 + y * 17)) * 7) % 7; if (ph < 0.35) { const f = 1 - ph / 0.35, dir = hash(Math.round(x * 3 + y)) > 0.5 ? 1 : -1;
+      const g = ctx.createRadialGradient(dir * 0.6 * k, 0, 0, dir * 0.6 * k, 0, 1.4 * k * (1.2 - f)); g.addColorStop(0, `rgba(240,244,250,${0.7 * f})`); g.addColorStop(1, 'rgba(240,244,250,0)');
+      ctx.fillStyle = g; ctx.fillRect(-2 * k, -1.5 * k, 4 * k, 3 * k); } }
   ctx.restore();
 }
 // navigation light: port red, starboard green, white strobe
@@ -240,7 +285,7 @@ export function navLight(ctx, x, y, k, kind, t, ph = 0) {
 export function windows(ctx, x, y, n, step, k, w = 0.45, h = 0.3, seed = 1) {
   if (detail(k) <= 0.15) return;
   for (let i = 0; i < n; i++) {
-    const lit = NIGHT > 0.3 ? hash(seed * 13 + i) < 0.8 : false;
+    const lit = NIGHT > 0.3 ? (STYLE >= 8 ? hash(seed * 13 + i + Math.floor(T / 6 + hash(seed + i) * 5) * 101) < 0.78 : hash(seed * 13 + i) < 0.8) : false;
     ctx.fillStyle = lit ? rgba(C.warm, 0.95) : rgba(C.glass);
     ctx.fillRect((x + i * step) * k, y * k, w * k, h * k);
     if (!lit) { ctx.fillStyle = 'rgba(170,190,220,0.25)'; ctx.fillRect((x + i * step) * k, y * k, w * k, h * 0.3 * k); }
@@ -464,4 +509,46 @@ export function finish(ctx, draw, o = {}) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = o.filter || (o.clean ? 'contrast(1.04)' : mode === 'space' ? 'saturate(0.78) contrast(1.12) brightness(0.97)' : 'saturate(0.8) contrast(1.07) brightness(0.98)');
   ctx.drawImage(LAYER, 0, 0); ctx.restore();
+}
+
+// ---------------------------------------------------------------- v8 moving parts
+// vapour: soft puffs rising and drifting from a vent at (x, y); size in metres. Boil-off, steam, purge.
+export function vapor(ctx, x, y, k, size = 1, seed = 1, drift = 0.6, n = 5) {
+  for (let i = 0; i < n; i++) {
+    const ph = ((T * 0.35 + i / n + hash(seed * 7 + i) * 0.3) % 1), r = size * (0.4 + ph * 1.6), a = 0.32 * (1 - ph) * Math.min(1, ph * 6);
+    const px = x + drift * ph * size * 3 + Math.sin(T * 0.8 + i * 2 + seed) * 0.2 * size, py = y - ph * size * 4;
+    const g = ctx.createRadialGradient(px * k, py * k, 0, px * k, py * k, r * k); g.addColorStop(0, `rgba(236,240,246,${a})`); g.addColorStop(1, 'rgba(236,240,246,0)');
+    ctx.fillStyle = g; ctx.fillRect((px - r) * k, (py - r) * k, 2 * r * k, 2 * r * k);
+  }
+}
+// a small service tug: a box bus, a ring of RCS, two little wings, a dish; flies about (caller moves it)
+export function tug(ctx, x, y, k, ang = 0, s = 1) {
+  ctx.save(); ctx.translate(x * k, y * k); ctx.rotate(ang); ctx.scale(s, s);
+  ctx.fillStyle = rgba(C.cell); ctx.fillRect(-2.6 * k, -0.25 * k, 1.6 * k, 0.5 * k); ctx.fillRect(1 * k, -0.25 * k, 1.6 * k, 0.5 * k);
+  ctx.fillStyle = rgba(C.bone); ctx.fillRect(-1 * k, -0.7 * k, 2 * k, 1.4 * k); ctx.fillStyle = rgba(C.gold); ctx.fillRect(-1 * k, 0.2 * k, 2 * k, 0.5 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(-1 * k, -0.15 * k, 2 * k, Math.max(0.6, 0.08 * k));
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.3 * k, -1.1 * k, 0.6 * k, 0.4 * k);
+  const on = (T % 2.6) < 0.12; ctx.fillStyle = on ? 'rgba(255,255,250,1)' : 'rgba(90,90,90,1)'; ctx.fillRect(-0.08 * k, 0.75 * k, Math.max(1, 0.16 * k), Math.max(1, 0.16 * k));
+  if ((T * 0.9) % 3 < 0.25) { const g = ctx.createRadialGradient(-1.4 * k, 0, 0, -1.4 * k, 0, 1.2 * k); g.addColorStop(0, 'rgba(240,244,250,0.6)'); g.addColorStop(1, 'rgba(240,244,250,0)'); ctx.fillStyle = g; ctx.fillRect(-2.6 * k, -1.2 * k, 2.4 * k, 2.4 * k); }
+  ctx.restore();
+}
+// a small utility truck for aprons and roads
+export function truck(ctx, x, k, dir = 1, col = [214, 168, 52]) {
+  ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
+  ctx.fillStyle = rgba(col); ctx.fillRect(-1.8 * k, -1.5 * k, 2.4 * k, 1.1 * k); ctx.fillStyle = rgba(shade(col, 0.85)); ctx.fillRect(0.6 * k, -1.9 * k, 1.2 * k, 1.5 * k);
+  ctx.fillStyle = NIGHT > 0.3 ? 'rgba(255,236,200,0.95)' : rgba(C.glass); ctx.fillRect(1.05 * k, -1.75 * k, 0.65 * k, 0.55 * k);
+  ctx.fillStyle = rgba(C.carbon); for (const wx of [-1.1, 1.2]) { ctx.beginPath(); ctx.arc(wx * k, -0.35 * k, 0.35 * k, 0, Math.PI * 2); ctx.fill(); }
+  if ((T * 2) % 1 < 0.5) { ctx.fillStyle = 'rgba(255,170,40,0.95)'; ctx.fillRect(0.95 * k, -2.05 * k, Math.max(1, 0.2 * k), Math.max(1, 0.14 * k)); }
+  if (NIGHT > 0.3) { const g = ctx.createLinearGradient(1.8 * k, 0, 5 * k, 0); g.addColorStop(0, 'rgba(255,236,200,0.35)'); g.addColorStop(1, 'rgba(255,236,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(1.8 * k, -0.9 * k); ctx.lineTo(5 * k, -1.4 * k); ctx.lineTo(5 * k, 0); ctx.lineTo(1.8 * k, -0.6 * k); ctx.fill(); }
+  ctx.restore();
+}
+// a figure in a suit or coveralls, walking (2 m tall at most; only drawn when it would read)
+export function person(ctx, x, k, suit = false, dir = 1) {
+  if (k < 3) return;
+  const st = Math.sin(T * 5 + x) * 0.18; ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
+  ctx.strokeStyle = suit ? rgba(C.bone) : 'rgba(70,74,80,1)'; ctx.lineWidth = lw(k, 0.22); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, -0.95 * k); ctx.lineTo(st * k, 0); ctx.moveTo(0, -0.95 * k); ctx.lineTo(-st * k, 0); ctx.moveTo(0, -0.95 * k); ctx.lineTo(0, -1.55 * k); ctx.stroke();
+  ctx.fillStyle = suit ? rgba(C.bone) : rgba(C.hazard); ctx.beginPath(); ctx.arc(0, -1.75 * k, 0.2 * k, 0, Math.PI * 2); ctx.fill();
+  if (suit) { ctx.fillStyle = rgba(C.gold); ctx.fillRect(0.02 * k, -1.85 * k, 0.16 * k, 0.12 * k); ctx.fillStyle = rgba(C.bone); ctx.fillRect(-0.32 * k, -1.55 * k, 0.2 * k, 0.5 * k); }
+  ctx.lineCap = 'butt'; ctx.restore();
 }

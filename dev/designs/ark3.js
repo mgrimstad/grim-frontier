@@ -3,14 +3,14 @@
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
 // asleep in two counter-rotating rings, and a layered dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +340, y centred on the spine.
-import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night } from '../kit.js';
+import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor } from '../kit.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
 const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [304, 348], bridge: [150, 296] };
 export const ARK_BOX = { left: -440, right: 348, top: -125, bottom: 125 };
 
 // state: { built: number of sections finished, cur: index under construction or -1, prog 0..1, t, blueprint: bool }
-export function drawArk3(ctx, k, st) {
+function drawArk3_(ctx, k, st) {
   const t = st.t || 0, built = st.built || 0;
   const show = i => st.blueprint ? 'ghost' : i < built ? 'done' : i === st.cur ? 'build' : 'none';
   // ghost outlines of everything not yet built, so the shape of the whole ship is always readable
@@ -242,4 +242,10 @@ function scaffold(ctx, id, k, t, f) {
 function lights(ctx, k, t) {
   navLight(ctx, 306, 0, k, 'strobe', t, 0); navLight(ctx, 240, -9.5, k, 'red', t, 0); navLight(ctx, 240, 9.5, k, 'green', t, 1);
   navLight(ctx, -296, -112, k, 'red', t, 2); navLight(ctx, -296, 112, k, 'green', t, 3); navLight(ctx, -430, 0, k, 'strobe', t, 0.7);
+}
+
+// v8: traffic and moving parts around it
+export function drawArk3(ctx, k, st) {
+  drawArk3_(ctx, k, st);
+  if (style() >= 8) { const T = time(); for (let i = 0; i < 3; i++) { const u = (T * 0.012 + i / 3) % 1; tug(ctx, -320 + u * 640, (i - 1) * 26 + Math.sin(T * 0.2 + i) * 3, k, 0, 1.2); } }
 }

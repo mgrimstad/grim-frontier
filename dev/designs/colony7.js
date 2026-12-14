@@ -3,7 +3,7 @@
 // berm with a cable run back; the pressurised core (hub, habs, lab, greenhouse) joined by tunnels; industry downwind;
 // the landing pad well clear behind a blast wall, with the program's Cargo Freighter (the same ship as the launch
 // complex) standing on it. Rovers, light masts, cable trays, tracks and containers make it lived in, not dirty.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray, style, time, vapor, person } from '../kit.js';
 import * as LA from '../../js/launchers.js';
 import { WORLD2 } from './colony.js';
 
@@ -63,6 +63,15 @@ export function drawColony7(ctx, world, k, t) {
   pad(ctx, x0 + L.pad.x, k, t, Wd);
   // a pressurised rover heading out along the tracks
   const yard0 = mods.find(p => !p.press && p !== mods[0]); rover(ctx, yard0.X - yard0.w / 2 - 4.5 + ((t * 0.4) % 3), k, t, 1);
+  if (style() >= 8) {
+    // v8: crews out on EVA, a second rover running to the pad and back with a dust plume, vents breathing
+    const T = time(), p0 = x0 + L.pad.x - 24, p1 = mods.find(p => p.m === 'hub').X + 10, span = p0 - p1, u = (T * 1.6) % (span * 2), rx = u < span ? p1 + u : p0 - (u - span), dir = u < span ? 1 : -1;
+    for (let i = 0; i < 4; i++) { const ph = (T * 1.2 + i * 0.25) % 1, dx = rx - dir * (3 + ph * 4); const g = ctx.createRadialGradient(dx * k, -0.6 * k, 0, dx * k, -0.6 * k, (0.6 + ph * 1.4) * k); g.addColorStop(0, rgba(Wd.dust, 0.35 * (1 - ph))); g.addColorStop(1, rgba(Wd.dust, 0)); ctx.fillStyle = g; ctx.fillRect((dx - 2) * k, -2.6 * k, 4 * k, 4 * k); }
+    rover(ctx, rx, k, t, dir);
+    const hub = mods.find(p => p.m === 'hub'); for (let i = 0; i < 2; i++) { const w = (T * 0.5 + i * 3) % 8; person(ctx, hub.X + hub.w / 2 + 1 + (w < 4 ? w : 8 - w) + i * 1.5, k, true, w < 4 ? 1 : -1); }
+    person(ctx, x0 + L.pad.x + 6 + Math.sin(T * 0.3) * 1.5, k, true, Math.cos(T * 0.3) > 0 ? 1 : -1);
+    for (const p of mods) { if (p.m === 'isru') vapor(ctx, p.X + p.w / 2 - 0.8, -10.4, k, 0.7, 3, 0.8, 4); if (p.m === 'foundry') vapor(ctx, p.X + 1.4, -12, k, 1, 5, 0.6, 5); if (p.m === 'mine' && world === 'rubra') vapor(ctx, p.X + p.w / 2 - 2.2, -6.6, k, 0.5, 8, 0.6, 3); }
+  }
 }
 
 // ---------------------------------------------------------------- shared props

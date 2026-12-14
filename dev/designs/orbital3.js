@@ -1,6 +1,6 @@
 // v3: the two orbital colonies, rebuilt on the station's own language so they read as space stations first and as a
 // refinery / skyhook second. Same modules, same truss, the classic solar arrays; each adds its own signature pieces.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
 // ---------------------------------------------------------------- Jovus refinery
@@ -16,7 +16,7 @@ export function jovusLayout3(mods) {
   return { mods: out, left, right };
 }
 export function jovusExtent3(mods) { const L = jovusLayout3(mods); return { left: L.left - 16, right: L.right + 16, top: -20, bottom: 15 }; }
-export function drawJovus3(ctx, mods, k, t) {
+function drawJovus3_(ctx, mods, k, t) {
   const L = jovusLayout3(mods), ty = -6.5, tl = L.left - 8, tr = L.right + 8;
   // the truss above the modules, solar arrays at both ends, radiators along it
   pipe(ctx, 0, ty, 0, -2, k, 0.45, C.steelD);
@@ -110,4 +110,10 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
   stripe(ctx, -3.4, 1.8, 6.8, 0.18, k); windows(ctx, -2.4, -1.4, 4, 1.3, k, 0.5, 0.4, 5);
   mark(ctx, 0, -2.6, 0.9, k); stencil(ctx, 'AURELIA SKYHOOK', 0, 0.6, k, 0.55, [70, 66, 60], 0.8, 'center');
   navLight(ctx, -18.4, ty, k, 'red', t, 0); navLight(ctx, 18.4, ty, k, 'green', t, 1);
+}
+
+// v8: traffic and moving parts around it
+export function drawJovus3(ctx, mods, k, t) {
+  drawJovus3_(ctx, mods, k, t);
+  if (style() >= 8) { const T = time(); const a = T * 0.06; tug(ctx, Math.cos(a) * 30, -16 + Math.sin(a) * 5, k, 0.15 * Math.sin(a), 1); const u = (T * 0.04) % 1; tug(ctx, -40 + u * 80, 14, k, 0, 0.8); }
 }

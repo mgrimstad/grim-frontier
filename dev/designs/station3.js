@@ -1,7 +1,7 @@
 // v3 station: the v2 modules and layout with the classic solar arrays kept from the game
-import { C, rgba, mix, shade, lw, detail, cylH, sphere, block, truss, radiator, solarArray, port, navLight, windows, stencil, stripe, ring, ringBand, pipe, mark } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, sphere, block, truss, radiator, solarArray, port, navLight, windows, stencil, stripe, ring, ringBand, pipe, mark, style, time, tug, vapor } from '../kit.js';
 import { drawModule2, MOD2, stationLayout2 } from './craft.js';
-export function drawStation3(ctx, mods, k, t) {
+function drawStation3_(ctx, mods, k, t) {
   const L = stationLayout2(mods), ty = -6.2, tl = L.left - 3 - Math.ceil(L.wings / 2) * 3.4, tr = L.right + 3 + Math.floor(L.wings / 2) * 3.4;
   const spin = t * 0.15;
   // the gravity ring: a band with depth (the Ark's ring language), spokes to the core, turning slowly
@@ -38,3 +38,9 @@ export function drawStation3(ctx, mods, k, t) {
   navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
 }
 export { stationExtent2 as stationExtent3 } from './craft.js';
+
+// v8: traffic and moving parts around it
+export function drawStation3(ctx, mods, k, t) {
+  drawStation3_(ctx, mods, k, t);
+  if (style() >= 8) { const T = time(); const a = T * 0.07; tug(ctx, Math.cos(a) * 26, -14 + Math.sin(a) * 6, k, Math.sin(a) * 0.3, 0.9); const b = T * 0.05 + 2; tug(ctx, Math.cos(b) * 34, 12 + Math.sin(b * 1.3) * 5, k, -0.2, 0.8); }
+}

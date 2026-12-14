@@ -4,7 +4,7 @@
 // boneyards. The language: concrete aprons and fences ground every building; structure is graphite steel; the
 // program's off-white is kept for the hero buildings (Assembly Hall, Observatory dome, tanks); one orange stripe per
 // building at most; warm windows and red aviation lights at night; everything grows visibly with its level.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time } from '../kit.js';
 
 // ---------------------------------------------------------------- shared ground dressing
 function apron(ctx, x0, x1, k) {
@@ -29,6 +29,20 @@ function lit(f = 0.8) { return night() > 0.3 ? rgba(C.warm, f) : rgba(C.glass); 
 export const PLOT = { left: -32, right: 32 };
 export function drawBuilding2(ctx, type, L, k, t, o = {}) {
   (B[type] || B.store)(ctx, Math.max(0, L), k, t, o);
+  if (style() >= 8 && !o.noLife) life(ctx, type, L, k, t);
+}
+// v8: the plot is alive. A service truck works the apron, crew walk between doors, vents breathe.
+export function life(ctx, type, L, k, t) {
+  const T = time();
+  if (L > 0 && type !== 'solar') {
+    const span = 52, u = (T * 2.2 + type.length * 9) % (span * 2), x = u < span ? -26 + u : 26 - (u - span);
+    truck(ctx, x, k, u < span ? 1 : -1, type === 'mine' ? [214, 168, 52] : type === 'fuel' ? [226, 222, 212] : [214, 168, 52]);
+    const pu = (T * 0.9 + type.length * 3) % 16; person(ctx, -8 + (pu < 8 ? pu : 16 - pu), k, false, pu < 8 ? 1 : -1);
+  }
+  if (type === 'fuel' && L > 0) { for (let i = 0; i < 3; i++) vapor(ctx, -27 + i * 5, -8.6, k, 0.9, i + 3, 0.5, 4); }
+  if (type === 'pad') { vapor(ctx, -3, -5.5, k, 1.6, 7, 0.9, 6); vapor(ctx, 4, -5.5, k, 1.2, 9, 1.1, 5); if (L >= 2) vapor(ctx, -26, -1.5, k, 0.8, 11, 0.6, 4); }
+  if (type === 'mine' && L > 0) vapor(ctx, 18, -14, k, 1.1, 5, 0.7, 5);
+  if (type === 'complex' && L > 0) { const pads = [[0], [-14, 14], [-19, 0, 19], [-21, -7, 7, 21]][Math.min(4, L) - 1]; pads.forEach((x, i) => vapor(ctx, x + 1.4, -9.5, k, 0.7, 20 + i, 0.8, 4)); }
 }
 const B = {};
 

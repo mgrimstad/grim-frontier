@@ -3,11 +3,11 @@
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
 // asleep in two counter-rotating rings, and a layered dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +340, y centred on the spine.
-import { solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
+import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
-const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [304, 348], bridge: [150, 296] };
-export const ARK_BOX = { left: -440, right: 348, top: -125, bottom: 125 };
+const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 362], bridge: [150, 296] };
+export const ARK_BOX = { left: -440, right: 362, top: -125, bottom: 125 };
 
 // state: { built: number of sections finished, cur: index under construction or -1, prog 0..1, t, blueprint: bool }
 function drawArk3_(ctx, k, st) {
@@ -45,26 +45,37 @@ function keel(ctx, k, t, f) {
 function drive(ctx, k, t, f) {
   const cx = -372;
   ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-445 * k, -130 * k, (-300 + 445) * k * Math.max(0.15, f) + 0, 260 * k); ctx.clip(); }
-  // the magnetic nozzle: a cage of superconducting coil rings opening aft, tied by longitudinal struts
-  const rings = [[-430, 54], [-414, 44], [-398, 34], [-384, 25], [-372, 18]];
-  // the nozzle skirt: a dark open lattice bell (magnetic, so mostly empty), its inside glimpsed between the coils
-  { const g = ctx.createLinearGradient(0, -54 * k, 0, 54 * k);
-    g.addColorStop(0, rgba(shade(C.graphite, 1.25), 0.9)); g.addColorStop(0.45, rgba(shade(C.graphite, 0.9), 0.85)); g.addColorStop(1, rgba(shade(C.carbon, 0.8), 0.9));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(rings[0][0] * k, -rings[0][1] * k); rings.forEach(([x, r]) => ctx.lineTo(x * k, -r * k));
-    for (let i = rings.length - 1; i >= 0; i--) ctx.lineTo(rings[i][0] * k, rings[i][1] * k); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(10,11,13,0.9)'; ctx.beginPath(); ctx.ellipse(rings[0][0] * k, 0, Math.max(1, 6 * k), 52 * k, 0, 0, Math.PI * 2); ctx.fill(); }
-  ctx.strokeStyle = rgba(shade(C.steel, 0.85)); ctx.lineWidth = lw(k, 1.1); ctx.beginPath();
-  for (const s of [-1, 1]) { ctx.moveTo(rings[0][0] * k, s * rings[0][1] * k); rings.forEach(([x, r]) => ctx.lineTo(x * k, s * r * k)); }
-  ctx.stroke();
+  // the drive, modelled on real fusion-propulsion studies (Daedalus, the Direct Fusion Drive): a long reaction chamber
+  // wound with superconducting coil bands, a SHORT open magnetic nozzle of three free-standing coil rings held by
+  // struts (no solid bell: the field is the nozzle), a faint pilot plasma at the throat, gimballed vernier pods
+  const ax = -372;
+  // nozzle coils: three rings on four longitudinal struts, plenty of empty space between them
+  const rings = [[-418, 30], [-404, 25], [-390, 20]];
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.2); ctx.beginPath();
+  for (const s2 of [-1, -0.45, 0.45, 1]) { ctx.moveTo(ax * k, s2 * 15 * k); ctx.lineTo(rings[0][0] * k, s2 * rings[0][1] * k); } ctx.stroke();
+  // pilot plasma: a narrow violet-blue jet through the rings, pulsing gently
+  { const pl = 0.55 + 0.15 * Math.sin(t * 2.3), jg = ctx.createLinearGradient(ax * k, 0, -440 * k, 0);
+    jg.addColorStop(0, `rgba(190,170,255,${0.75 * pl})`); jg.addColorStop(0.5, `rgba(120,140,255,${0.3 * pl})`); jg.addColorStop(1, 'rgba(120,140,255,0)');
+    ctx.fillStyle = jg; ctx.beginPath(); ctx.moveTo(ax * k, -3.2 * k); ctx.lineTo(-440 * k, -9 * k); ctx.lineTo(-440 * k, 9 * k); ctx.lineTo(ax * k, 3.2 * k); ctx.closePath(); ctx.fill();
+    const cg = ctx.createRadialGradient(ax * k, 0, 0, ax * k, 0, 9 * k); cg.addColorStop(0, `rgba(235,225,255,${0.9 * pl})`); cg.addColorStop(1, 'rgba(160,150,255,0)'); ctx.fillStyle = cg; ctx.fillRect((ax - 9) * k, -9 * k, 18 * k, 18 * k); }
   rings.forEach(([x, r], i) => {
-    ctx.strokeStyle = rgba(shade(C.graphite, 1.3)); ctx.lineWidth = lw(k, 3.2 - i * 0.3);
-    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.12 * k), r * k, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = rgba(C.orange, 0.0); // (no paint on the coils: bare metal)
-    ctx.strokeStyle = rgba(shade(C.steel, 1.15), 0.6); ctx.lineWidth = lw(k, 0.6);
-    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.12 * k), r * k, 0, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();      // lit rim
+    // each coil: a thick torus seen nearly edge-on, a cryostat jacket, a lit rim, a bracket at top and bottom
+    ctx.strokeStyle = rgba(shade(C.graphite, 1.25)); ctx.lineWidth = lw(k, 3.4);
+    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = rgba(shade(C.bone, 0.85), 0.9); ctx.lineWidth = lw(k, 1);
+    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 0.8) * k, (-r - 1.6) * k, 1.6 * k, 1.2 * k);
+    ctx.fillStyle = rgba(C.steelD); for (const s2 of [-1, 1]) ctx.fillRect((x - 1.6) * k, (s2 * r - 1.2) * k, 3.2 * k, 2.4 * k);
   });
+  // vernier pods: four small gimballed engines on outriggers, for steering and backup
+  for (const s2 of [-1, 1]) { truss(ctx, -350, s2 * 16, -368, s2 * 34, 1.6, k, C.steelD);
+    cylH(ctx, -376, s2 * 34, 10, 5, C.bone, k, { seg: 5, end: 'right' }); stripe(ctx, -376, s2 * 34 + 1.4, 10, 0.4, k);
+    ctx.save(); ctx.translate(-376 * k, s2 * 34 * k); ctx.rotate(-Math.PI / 2); bell(ctx, 0, 0, 1.4, 3.2, 4.6, k); ctx.restore(); }
   // the reaction chamber and the reactor: a heavy drum with a coolant jacket
-  cylH(ctx, -372, 0, 30, 22, shade(C.graphite, 1.2), k, { seg: 6 });
+  cylH(ctx, -372, 0, 30, 26, C.bone, k, { seg: 6, end: 'left' });
+  for (let x = -369; x < -344; x += 5) { ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect(x * k, -14 * k, 2.2 * k, 28 * k); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x * k, -14 * k, 2.2 * k, lw(k, 0.5)); }   // coil bands
+  for (const s2 of [-1, 1]) pipe(ctx, -370, s2 * 12.4, -344, s2 * 12.4, k, 0.6, C.steel);                              // cryo lines
+  stencil(ctx, 'D-He3 REACTION CHAMBER', -357, 0.8, k, 1.6, [70, 70, 70], 0.8, 'center');
   cylH(ctx, -342, 0, 26, 30, C.steelD, k, { seg: 6.5, stringers: true });
   // its own radiators (the drive runs hot): short fins, a faint ember along their roots
   for (const s of [-1, 1]) {
@@ -73,8 +84,7 @@ function drive(ctx, k, t, f) {
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = lw(k, 0.3); for (let y = 20; y < 52; y += 5) { ctx.beginPath(); ctx.moveTo(-337 * k, s * y * k); ctx.lineTo(-324 * k, s * y * k); ctx.stroke(); }
   }
   // the shadow shield: a cone of tungsten and water between the reactor and everyone else
-  ctx.fillStyle = rgba(shade(C.graphite, 0.95)); ctx.beginPath(); ctx.moveTo(-316 * k, -34 * k); ctx.lineTo(-302 * k, -12 * k); ctx.lineTo(-302 * k, 12 * k); ctx.lineTo(-316 * k, 34 * k); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.beginPath(); ctx.moveTo(-316 * k, -34 * k); ctx.lineTo(-302 * k, -12 * k); ctx.lineTo(-305 * k, -12 * k); ctx.lineTo(-318 * k, -32 * k); ctx.fill();
+  [[-316, 34], [-311, 26], [-306, 18]].forEach(([x, h], i) => { ctx.fillStyle = rgba(shade(C.graphite, 1.05 - i * 0.08)); ctx.fillRect(x * k, -h * k, 5 * k, 2 * h * k); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x * k, -h * k, 5 * k, lw(k, 0.6)); });
   stencil(ctx, 'DANGER · RADIATION', -309, 26, k, 2.2, [210, 200, 180], 0.6, 'center', true);
   ctx.restore();
 }
@@ -167,12 +177,20 @@ function bridge(ctx, k, t, f) {
   if (f < 0.5) return;
   // the command hull: a long pressurised body with a band of windows and the program stripe
   cylH(ctx, 238, 0, 56, 18, C.bone, k, { seg: 7, stringers: true });
-  ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(294 * k, -9 * k); ctx.quadraticCurveTo(306 * k, -7 * k, 306 * k, 0); ctx.quadraticCurveTo(306 * k, 7 * k, 294 * k, 9 * k); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.moveTo(294 * k, 3 * k); ctx.quadraticCurveTo(306 * k, 4 * k, 306 * k, 0); ctx.lineTo(306 * k, 0); ctx.quadraticCurveTo(306 * k, 7 * k, 294 * k, 9 * k); ctx.fill();
+  // the flight deck: a tapered nose ending in a flat forward bulkhead, so the ship clearly stops here
+  const ng = ctx.createLinearGradient(0, -9 * k, 0, 9 * k); ng.addColorStop(0, rgba(shade(C.bone, 0.95))); ng.addColorStop(0.3, rgba(shade(C.bone, 1.04))); ng.addColorStop(1, rgba(shade(C.bone, 0.62)));
+  ctx.fillStyle = ng; ctx.beginPath(); ctx.moveTo(294 * k, -9 * k); ctx.lineTo(304 * k, -6 * k); ctx.lineTo(308 * k, -5 * k); ctx.lineTo(308 * k, 5 * k); ctx.lineTo(304 * k, 6 * k); ctx.lineTo(294 * k, 9 * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect(307.4 * k, -5 * k, 0.8 * k, 10 * k);                // forward bulkhead ring
   stripe(ctx, 238, 4.5, 56, 0.7, k);
   mark(ctx, 248, -1, 4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 252, -1, k, 1.8, [70, 70, 70], 0.8, 'left');
   windows(ctx, 280, -3.5, 4, 3, k, 2, 1.2, 3);
-  ctx.fillStyle = rgba(C.glass); ctx.fillRect(298 * k, -4 * k, 5 * k, 3 * k);                       // the bridge windows
+  // the bridge windows: a slanted band wrapping the upper nose, with mullions
+  ctx.fillStyle = rgba(C.glass); ctx.beginPath(); ctx.moveTo(296 * k, -6.8 * k); ctx.lineTo(303.5 * k, -4.8 * k); ctx.lineTo(303.5 * k, -2 * k); ctx.lineTo(296 * k, -3.2 * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = rgba(C.bone); for (const wx of [298.5, 301]) ctx.fillRect(wx * k, -6.4 * k, lw(k, 0.35), 4 * k);
+  if (night() > 0.3) { ctx.fillStyle = rgba(C.warm, 0.6); ctx.beginPath(); ctx.moveTo(296 * k, -6.8 * k); ctx.lineTo(303.5 * k, -4.8 * k); ctx.lineTo(303.5 * k, -2 * k); ctx.lineTo(296 * k, -3.2 * k); ctx.closePath(); ctx.fill(); }
+  // the shield neck: a narrow graphite boom from the bulkhead out to the shield, a collar, the umbilical tray
+  cylH(ctx, 308, 0, 22, 5, C.graphite, k, { seg: 5.5 }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(318 * k, -3.6 * k, 1.4 * k, 7.2 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(308.5 * k, 1.6 * k, 21 * k, lw(k, 0.35));
   // the comms mast: a big high-gain dish on a boom (for talking home across light years), and whips
   pipe(ctx, 262, -9, 262, -30, k, 0.9, C.steelD);
   dish(ctx, 262, -36, 9, k, -0.35);
@@ -185,7 +203,7 @@ function bridge(ctx, k, t, f) {
 function shield(ctx, k, t, f) {
   // seen a little from behind: the ribbed back of a great dish (like an umbrella's frame), its lit rim, and the layered
   // Whipple plates stacked on its face, the outermost scorched and pitted by the crossing
-  const x = 324, R = 118 * Math.max(0.1, f), RX = 20 * Math.max(0.1, f);
+  const x = 344, R = 118 * Math.max(0.1, f), RX = 14 * Math.max(0.1, f);
   // the plates' edges, peeking past the rim on the bow side
   for (let i = 3; i >= 1; i--) { ctx.fillStyle = rgba(mix(C.bone, C.graphite, 0.2 + i * 0.12)); ctx.beginPath(); ctx.ellipse((x + 6 + i * 3.2) * k, 0, RX * 0.55 * k, R * (1 - i * 0.025) * k, 0, -Math.PI / 2, Math.PI / 2); ctx.fill(); }
   // the dish back: concave toward the ship, shaded, with radial ribs and two hoop rings
@@ -207,9 +225,9 @@ function shield(ctx, k, t, f) {
   ctx.strokeStyle = rgba(shade(C.bone, 0.9)); ctx.lineWidth = lw(k, 3.2); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.ellipse(x * k, 0, (RX - 1) * k, (R - 1) * k, 0, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke();
   // the hub where it mounts to the spine, and the four stays
-  truss(ctx, 304, 0, x, 0, 6, k, C.steel); cylH(ctx, x - 6, 0, 8, 10, C.graphite, k, { seg: 3 });
+  cylH(ctx, 330, 0, x - 330, 9, C.graphite, k, { seg: 3, end: 'left' }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(329 * k, -5.5 * k, 1.6 * k, 11 * k);
   ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 1.1);
-  for (const s of [-1, 1]) for (const fr of [0.55, 0.92]) { ctx.beginPath(); ctx.moveTo((x - 8) * k, s * 4 * k); ctx.lineTo((x + Math.cos(Math.PI * 0.62) * RX * fr) * k, s * R * fr * 0.98 * k); ctx.stroke(); }
+  for (const s of [-1, 1]) for (const fr of [0.55, 0.92]) { ctx.beginPath(); ctx.moveTo(331 * k, s * 4.5 * k); ctx.lineTo((x + Math.cos(Math.PI * 0.62) * RX * fr) * k, s * R * fr * 0.98 * k); ctx.stroke(); }
 }
 const DRAW = { keel, drive, tanks, rings, shield, bridge };
 

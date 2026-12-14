@@ -74,25 +74,53 @@ function drawJovus3_(ctx, mods, k, t) {
 // ---------------------------------------------------------------- Aurelia skyhook
 // a small station hung on a tether: the hub is a tether-reel node with modules on its sides, a truss and solar arrays
 // like any station; below, the tether drops into the cloud tops to a scoop; above, a ballast cage balances it
-export function skyhookExtent3(mods, tip = 60) { return { left: -26, right: 26, top: -34, bottom: tip + 6 }; }
+export function skyhookExtent3(mods, tip = 60) { return { left: -26, right: 26, top: -34, bottom: tip + 10 }; }
 export function drawSkyhook3(ctx, mods, k, t, o = {}) {
   const tip = o.tether ?? 60, nHab = mods.filter(m => m === 'hab').length, lab = mods.includes('lab'), depot = mods.includes('depot');
   const sway = Math.sin(t * 0.2) * 1.2;
   // the tether: a flat braided band, down to the scoop and up to the ballast
   const band = (y0, y1, x1) => { ctx.strokeStyle = rgba([172, 166, 152]); ctx.lineWidth = Math.max(1.4, 0.5 * k); ctx.beginPath(); ctx.moveTo(0, y0 * k); ctx.quadraticCurveTo(x1 * 0.4 * k, (y0 + y1) / 2 * k, x1 * k, y1 * k); ctx.stroke(); };
-  band(4, tip, sway); band(-8, -28, 0);
+  band(4, tip - 3.6, sway); band(-8, -28, 0);
   // a climber riding down
   { const u = (t * 0.03) % 1, y = 8 + u * (tip - 14), x = sway * Math.pow(y / tip, 2); block(ctx, x - 1, y - 1.2, 2, 2.4, C.bone, k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 1) * k, (y - 0.1) * k, 2 * k, Math.max(1, 0.12 * k)); }
   // ballast cage at the top
   { const y = -30; ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.2); ctx.strokeRect(-3.4 * k, (y - 3) * k, 6.8 * k, 6 * k);
     for (const [dx, dy] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.5], [1.6, 1.5]]) sphere(ctx, dx, y + dy, 1.35, mix(C.steel, C.bone, 0.25), k);
     navLight(ctx, 0, y - 3.8, k, 'strobe', t, 0); }
-  // the scoop: a wedge intake with a heat-shield underside, hot where it bites the cloud tops
-  { ctx.save(); ctx.translate(sway * k, tip * k);
-    ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.moveTo(-4 * k, -1.2 * k); ctx.lineTo(4 * k, -1.2 * k); ctx.lineTo(2.6 * k, 2 * k); ctx.lineTo(-2.6 * k, 2 * k); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-4 * k, -1.2 * k); ctx.lineTo(4 * k, -1.2 * k); ctx.lineTo(3.4 * k, -0.4 * k); ctx.lineTo(-3.4 * k, -0.4 * k); ctx.closePath(); ctx.fill();
-    const hg = ctx.createLinearGradient(0, 1.2 * k, 0, 2.6 * k); hg.addColorStop(0, 'rgba(255,140,70,0)'); hg.addColorStop(1, 'rgba(255,150,80,0.55)'); ctx.fillStyle = hg; ctx.fillRect(-2.6 * k, 1.2 * k, 5.2 * k, 1.4 * k);
-    ctx.fillStyle = '#0a0a0b'; ctx.fillRect(-2 * k, 0, 4 * k, 0.6 * k);
+  // the lower end: the tether runs to a swivel and a spreader bar; two bridles carry the scoop, a lifting body skimming
+  // the cloud tops nose-first (to the right, its direction of travel). Intake lip at the nose, compressor housing, the
+  // tanks it fills, a heat-shield belly glowing where it bites the air, fins for trim, and its wake trailing behind.
+  { const x = sway, y = tip;
+    // the cloud deck it skims: soft banded tops with a little drift
+    const cg = ctx.createLinearGradient(0, (y + 2.2) * k, 0, (y + 9) * k); cg.addColorStop(0, 'rgba(226,206,170,0)'); cg.addColorStop(0.35, 'rgba(226,206,170,0.35)'); cg.addColorStop(1, 'rgba(190,160,120,0.55)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo((x - 30) * k, (y + 3.6) * k);
+    for (let xx = -30; xx <= 30; xx += 2) ctx.lineTo((x + xx) * k, (y + 3.4 + Math.sin(xx * 0.35 + t * 0.6) * 0.5 + Math.sin(xx * 0.9 - t) * 0.25) * k);
+    for (let xx = 30; xx >= -30; xx -= 2) ctx.lineTo((x + xx) * k, (y + 3.6 + 5.4 * Math.sqrt(Math.max(0, 1 - (xx / 30) ** 2))) * k); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.translate(x * k, y * k);
+    // swivel and spreader bar
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.5 * k, -3.6 * k, 1 * k, 1.2 * k); ctx.fillRect(-4.6 * k, -2.5 * k, 9.2 * k, 0.45 * k);
+    ctx.strokeStyle = rgba([172, 166, 152]); ctx.lineWidth = Math.max(1, 0.16 * k); ctx.beginPath();
+    for (const s2 of [-1, 1]) { ctx.moveTo(s2 * 4.4 * k, -2.1 * k); ctx.lineTo(s2 * 3.4 * k, -0.6 * k); } ctx.stroke();
+    // wake: heated streaks trailing behind (to the left)
+    for (let i = 0; i < 6; i++) { const ph = ((t * 0.8 + i / 6) % 1), wy = 0.6 + (i % 3) * 0.35; const wg = ctx.createLinearGradient(-6 * k, 0, (-6 - 10 * (0.5 + ph)) * k, 0);
+      wg.addColorStop(0, `rgba(255,170,110,${0.35 * (1 - ph)})`); wg.addColorStop(1, 'rgba(255,170,110,0)'); ctx.fillStyle = wg; ctx.fillRect((-6 - 10 * (0.5 + ph)) * k, wy * k, 10 * (0.5 + ph) * k, Math.max(1, 0.18 * k)); }
+    // the lifting body: flat underside, rounded nose at the right, a tapered tail at the left
+    const bg = ctx.createLinearGradient(0, -1.2 * k, 0, 1.4 * k); bg.addColorStop(0, rgba(shade(C.bone, 1.03))); bg.addColorStop(0.6, rgba(shade(C.bone, 0.85))); bg.addColorStop(1, rgba(shade(C.bone, 0.6)));
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(-6.2 * k, -0.3 * k); ctx.lineTo(-4 * k, -1.2 * k); ctx.lineTo(4.2 * k, -1.2 * k); ctx.quadraticCurveTo(6.6 * k, -1.1 * k, 6.6 * k, 0.2 * k); ctx.lineTo(6.2 * k, 1 * k); ctx.lineTo(-5.6 * k, 1 * k); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rgba(C.carbon); ctx.beginPath(); ctx.moveTo(-5.6 * k, 0.8 * k); ctx.lineTo(6.2 * k, 0.8 * k); ctx.lineTo(5.8 * k, 1.4 * k); ctx.lineTo(-5 * k, 1.4 * k); ctx.closePath(); ctx.fill();           // heat-shield belly
+    const hg = ctx.createLinearGradient(0, 1.1 * k, 0, 2.4 * k); hg.addColorStop(0, 'rgba(255,150,80,0.6)'); hg.addColorStop(1, 'rgba(255,150,80,0)'); ctx.fillStyle = hg; ctx.fillRect(-3 * k, 1.1 * k, 9 * k, 1.3 * k);
+    ctx.fillStyle = 'rgba(255,190,120,0.9)'; ctx.fillRect(2 * k, 1.3 * k, 4 * k, Math.max(1, 0.1 * k));
+    ctx.fillStyle = '#0a0a0b'; ctx.beginPath(); ctx.moveTo(6.6 * k, -0.2 * k); ctx.lineTo(5.2 * k, -0.1 * k); ctx.lineTo(5.2 * k, 0.5 * k); ctx.lineTo(6.4 * k, 0.6 * k); ctx.closePath(); ctx.fill();   // intake mouth
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(4.9 * k, -0.4 * k, 0.3 * k, 1.1 * k);
+    if (detail(k) > 0.3) { ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (const xx of [-3, -0.5, 2]) ctx.fillRect(xx * k, -1.2 * k, lw(k, 0.06), 2 * k); }
+    // on top: the compressor housing, two He-3 dewars, a radiator fin
+    block(ctx, 0.6, -2.4, 3, 1.2, mix(C.graphite, C.steel, 0.4), k);
+    for (const dx of [-2.6, -1]) { ctx.fillStyle = rgba(mix(C.silver, C.bone, 0.3)); ctx.beginPath(); ctx.ellipse(dx * k, -1.8 * k, 0.7 * k, 0.6 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 0.7) * k, -1.85 * k, 1.4 * k, Math.max(1, 0.12 * k)); }
+    radiator(ctx, -5.2, -3, 1.4, 1.8, k, { root: 'bottom' });
+    // trim fins at the tail, nav lights
+    ctx.fillStyle = rgba(shade(C.bone, 0.8)); ctx.beginPath(); ctx.moveTo(-5.4 * k, -0.6 * k); ctx.lineTo(-6.8 * k, -2.2 * k); ctx.lineTo(-5.9 * k, -2.2 * k); ctx.lineTo(-4.4 * k, -0.9 * k); ctx.closePath(); ctx.fill();
+    navLight(ctx, -6.4, -2.3, k, 'strobe', t, 0.4); navLight(ctx, 6.2, -1, k, 'green', t, 0);
+    stencil(ctx, 'SCOOP 1', -2.2, 0.2, k, 0.45, [80, 80, 80], 0.8, 'center');
     ctx.restore(); }
   // the station: truss with classic arrays, the reel node at the centre, modules either side
   const ty = -6;

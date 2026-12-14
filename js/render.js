@@ -2080,7 +2080,7 @@ function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
     const shp = hash(sd + 9), asp = front ? 0.58 : shp < 0.35 ? 0.3 : shp > 0.88 ? 0.95 : 0.58;
     const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6), h = w * asp;
     const span = W + w * 2 + 400, x = ((hash(sd + 2) * span + time * sp - scroll * (front ? 0.08 : 0.03)) % span + span) % span - w;
-    const y = (front ? gy * 0.02 : gy * (0.04 + hash(sd + 3) * 0.32)) - h * 0.55;
+    const y = (front ? SY(gy, 0.02) : SY(gy, 0.04 + hash(sd + 3) * 0.32)) - h * 0.55;
     ctx.globalAlpha = (front ? 0.55 : 0.85) * Math.min(1, 0.35 + wx.cloud);
     ctx.drawImage(cloudSprite(sd % 7, L.join(','), S.join(',')), x, y, w, h);
   }
@@ -2099,7 +2099,7 @@ function baseBirds(ctx, W, gy, time, sun, wx) {
   if (h(1) < 0.3) return;
   const kind = h(2) < 0.3 ? 'geese' : h(2) < 0.6 ? 'small' : h(2) < 0.82 ? 'gulls' : 'hawk';
   const far = 0.55 + h(3) * 0.45;                            // 1 near, ~0.55 far
-  const dir = h(4) < 0.5 ? 1 : -1, y0 = gy * (0.14 + h(5) * 0.3);
+  const dir = h(4) < 0.5 ? 1 : -1, y0 = SY(gy, 0.14 + h(5) * 0.3);
   const shade = sun.day > 0.6 ? 34 : 22;
   ctx.strokeStyle = `rgba(${shade},${shade + 4},${shade + 10},${0.45 + far * 0.35})`; ctx.lineCap = 'round';
   const dur = { geese: 30, small: 16, gulls: 24, hawk: 48 }[kind], f = (time % P) / dur;
@@ -2138,11 +2138,16 @@ function baseBirds(ctx, W, gy, time, sun, wx) {
   }
   ctx.lineCap = 'butt';
 }
+// sky heights: in the base view a sky object sits at a fraction f of the way down to the horizon. In the flight view the
+// horizon drops as the camera climbs, so the same object must keep its height ABOVE THE HORIZON (move with the ground),
+// not stay a fraction of the screen (which left the cirrus and jets hanging still while the rocket climbed past them).
+let skyRef = 0;
+const SY = (gy, f) => skyRef ? gy - skyRef * (1 - f) : gy * f;
 // a jet crossing high up every so often, leaving a contrail that lingers, spreads and drifts with the wind
 function baseJets(ctx, W, gy, time, sun, wx) {
   const P = 95, k = Math.floor(time / P), dur = 45, f = (time % P) / dur;
   if (hash(k * 7 + 1) < 0.25 || wx.cloud > 0.85) return;
-  const dir = hash(k * 7 + 2) < 0.5 ? 1 : -1, y = gy * (0.08 + hash(k * 7 + 3) * 0.22), climb = (hash(k * 7 + 4) - 0.5) * 30;
+  const dir = hash(k * 7 + 2) < 0.5 ? 1 : -1, y = SY(gy, 0.08 + hash(k * 7 + 3) * 0.22), climb = (hash(k * 7 + 4) - 0.5) * 30;
   const span = W + 160, fx = Math.min(f, 1), x = dir > 0 ? -80 + fx * span : W + 80 - fx * span, yj = y + climb * fx;
   const lit = mixC([150, 156, 170], [250, 250, 252], sun.day), trail = Math.min(span, (time % P) / dur * span);
   // contrail: a thin bright line near the jet, wider and fainter with age, gone after a while
@@ -2200,7 +2205,7 @@ function baseCirrus(ctx, W, gy, time, sun, wx) {
   const lit = mixC(mixC([96, 106, 128], [255, 253, 250], sun.day), [255, 186, 156], sun.dusk * 0.8).map(q).join(',');
   for (let i = 0; i < 4; i++) {
     const sd = i * 19 + 5, w = 260 + hash(sd) * 220, h = w * 0.2, span = W + w * 2;
-    const x = ((hash(sd + 1) * span + time * wx.wind * 0.22) % span + span) % span - w, y = gy * (0.03 + hash(sd + 2) * 0.16);
+    const x = ((hash(sd + 1) * span + time * wx.wind * 0.22) % span + span) % span - w, y = SY(gy, 0.03 + hash(sd + 2) * 0.16);
     ctx.globalAlpha = amt * (0.55 + hash(sd + 3) * 0.35);
     ctx.drawImage(cirrusSprite(i % 3, lit), x, y, w, h);
   }
@@ -2228,6 +2233,7 @@ function baseRain(ctx, W, H, gy, time, wx, sun) {
 // the near hills with trees and a power line, and the ground. Drawn by the base view, and by the flight view behind the
 // pad, so stepping from one to the other is the same place under the same sky.
 function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
+  skyRef = o.flight ? Math.round(H * 0.74) : 0;
   if (o.flight) {
     // the flight view's horizon moves every frame as the camera climbs: draw one cached sky, anchored to the horizon
     const Hc = Math.round(H), bg = baseBackdrop(W, Hc, dpr || 1, sun, H);
@@ -2283,12 +2289,12 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   const nS = Math.min(14, o.sats || 0);
   for (let i = 0; i < nS; i++) {
     const sp = 0.012 + hash(i * 7) * 0.02, f = (time * sp + hash(i * 3)) % 1;
-    const x = -20 + f * (W + 40), y = gy * (0.12 + hash(i * 11) * 0.4) - Math.sin(f * Math.PI) * 18;
+    const x = -20 + f * (W + 40), y = SY(gy, 0.12 + hash(i * 11) * 0.4) - Math.sin(f * Math.PI) * 18;
     ctx.fillStyle = `rgba(255,255,255,${0.55 * Math.sin(f * Math.PI)})`; ctx.fillRect(x, y, 1.5, 1.5);
   }
   // the Ark: a bright, slightly long point crossing the sky every couple of minutes, brighter as it grows
   if (o.arkSky) {
-    const f = (time / 140) % 1, x = -30 + f * (W + 60), y = gy * 0.2 - Math.sin(f * Math.PI) * gy * 0.12, a = Math.sin(f * Math.PI) * (0.35 + 0.1 * o.arkSky) * (1 - sun.day * 0.6);
+    const f = (time / 140) % 1, x = -30 + f * (W + 60), y = SY(gy, 0.2) - Math.sin(f * Math.PI) * (skyRef || gy) * 0.12, a = Math.sin(f * Math.PI) * (0.35 + 0.1 * o.arkSky) * (1 - sun.day * 0.6);
     ctx.fillStyle = `rgba(255,248,232,${a})`; ctx.fillRect(x - 1.5 - o.arkSky * 0.3, y - 0.8, 3 + o.arkSky * 0.6, 1.6);
     if ((time % 1.6) < 0.08) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(x + 2, y - 1, 2, 2); }
   }

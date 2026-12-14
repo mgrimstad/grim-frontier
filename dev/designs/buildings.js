@@ -4,7 +4,7 @@
 // boneyards. The language: concrete aprons and fences ground every building; structure is graphite steel; the
 // program's off-white is kept for the hero buildings (Assembly Hall, Observatory dome, tanks); one orange stripe per
 // building at most; warm windows and red aviation lights at night; everything grows visibly with its level.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time, route, vehicle, hose } from '../kit.js';
+import { mark, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time, route, vehicle, hose } from '../kit.js';
 
 // ---------------------------------------------------------------- shared ground dressing
 function apron(ctx, x0, x1, k) {
@@ -58,11 +58,10 @@ function life9(ctx, type, L, k, t) {
     crew(-14, -9.5, 5, 0); return;
   }
   if (!L) return;
-  if (type === 'mine') {                                      // haul truck: load at the stockpile, drive to the mill, tip, return
-    const r = route(T, [{ x: -16, wait: 3 }, { x: 12, wait: 3 }], 4.5);
-    const load = r.at === 0 ? r.u : r.leg === 0 ? 1 : r.at === 1 ? (r.u < 0.6 ? 1 : 0) : 0, tip = r.at === 1 ? Math.sin(Math.min(1, r.u / 0.8) * Math.PI) * 0.7 : 0;
-    vehicle(ctx, r.x, k, r.dir, 'dump', load, tip);
-    vapor(ctx, 18, -14, k, 1.1, 5, 0.7, 5); crew(-4, 2, 4, 3); return;
+  if (type === 'mine') {                                      // a flatbed brings steel and supplies to the shaft collar; a shift walks in
+    const r = route(T, [{ x: 34, wait: 2 }, { x: -9.5, wait: 5 }], 4); vehicle(ctx, r.x, k, r.dir, 'flat', 0);
+    if (r.leg === 0 && r.at !== 1 || r.at === 1 && r.u < 0.6) { ctx.fillStyle = rgba(C.steel); ctx.fillRect((r.x - 4.4 * r.dir) * k, -2.1 * k, 4.6 * r.dir * k, 0.9 * k); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect((r.x - 4.4 * r.dir) * k, -1.7 * k, 4.6 * r.dir * k, lw(k, 0.06)); }
+    crew(-1, -13, 4, 0); crew(1, -13, 4, 1.5); return;
   }
   if (type === 'fuel') {                                      // tanker: fill at the loading rack, drive out to the pads, come back
     const r = route(T, [{ x: -4, wait: 5 }, { x: 36, wait: 3 }], 5);
@@ -130,6 +129,19 @@ B.hangar = (ctx, L, k, t) => {
   stencil(ctx, 'ASSEMBLY', mx, -H + 9.6, k, 1.4, [80, 80, 80], 0.75, 'center');
   avlight(ctx, x0 + 0.5, -H - 1.2, k, t, 0); avlight(ctx, x0 + W - 0.5, -H - 1.2, k, t, 1);
   lamp(ctx, -29, 8, k); fence(ctx, 18, 32, k);
+  // v9 detail: a big painted program mark high on the facade, a stair tower up the left side, roof plant, door rails,
+  // girts, a crawlerway in the apron, a lit loading dock in the low bay
+  if (style() >= 9) {
+    const T = time();
+    block(ctx, x0 - 3, -H + 2, 3, H - 2, mix(C.graphite, C.bone, 0.35), k);
+    if (detail(k) > 0.2) { ctx.strokeStyle = 'rgba(200,200,196,0.4)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let y = 2; y < H - 3; y += 3) { ctx.moveTo((x0 - 2.8) * k, -y * k); ctx.lineTo((x0 - 0.2) * k, -(y + 3) * k); } ctx.stroke(); }
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 0.5) * k, -H * k, (W + 1) * k, 0.7 * k);                        // parapet cap
+    for (const fx of [x0 + 6, x0 + 13]) { block(ctx, fx, -H - 1.6, 3, 1.6, shade(C.steel, 0.9), k); vapor(ctx, fx + 1.5, -H - 2, k, 0.5, fx, 0.5, 3); }
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + W - 3) * k, (-H - 9) * k, 0.3 * k, 9 * k); avlight(ctx, x0 + W - 2.85, -H - 9.4, k, t, 1);
+    if (detail(k) > 0.25) { ctx.fillStyle = 'rgba(0,0,0,0.08)'; for (let y = 3; y < H; y += 3) ctx.fillRect(x0 * k, -y * k, W * k, lw(k, 0.05)); }
+    ctx.fillStyle = rgba(shade(C.concrete, 0.75)); for (const cx of [x0 + W / 2 - 3.5, x0 + W / 2 + 1.5]) ctx.fillRect(cx * k, 0, 2 * k, 1.6 * k);   // crawlerway lanes
+    if (L >= 2) { const lx = x0 + W + 9; ctx.fillStyle = rgba(C.graphite); ctx.fillRect(lx * k, -3.6 * k, 4 * k, 3.6 * k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : 'rgba(255,214,160,0.35)'; ctx.fillRect(lx * k, -3.9 * k, 4 * k, lw(k, 0.25)); }
+  }
 };
 
 // ---------------------------------------------------------------- Observatory: dome, slit, telescope; a second dome and a dish later
@@ -158,7 +170,68 @@ B.obs = (ctx, L, k, t) => {
 };
 
 // ---------------------------------------------------------------- Metal mine: headframes, hoist house, conveyor, mill, stockpiles
+// v9 mine, after real hard-rock mines (e.g. the concrete production headframes of modern shafts): the hoist house on
+// the left winds two ropes up to the sheave deck on top of one clean concrete headframe; ore comes up the shaft in a
+// skip, dumps into the headframe bin and rides an enclosed conveyor gallery down into a covered ore store; a second
+// gallery carries it on up into the concentrator (mill). A ventilation fan house exhausts the mine's air.
+function gallery(ctx, x0, y0, x1, y1, k, bents = true) {
+  const h = 1.8, n = Math.max(2, Math.round(Math.abs(x1 - x0) / 5));
+  if (bents) for (let i = 1; i < n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; truss(ctx, x, 0, x, y + 0.2, 0.8, k, C.steelD); }
+  ctx.fillStyle = rgba(shade(C.bone, 0.9)); ctx.beginPath(); ctx.moveTo(x0 * k, (y0 - h) * k); ctx.lineTo(x1 * k, (y1 - h) * k); ctx.lineTo(x1 * k, y1 * k); ctx.lineTo(x0 * k, y0 * k); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo(x1 * k, y1 * k); ctx.stroke();
+  if (detail(k) > 0.25) { ctx.strokeStyle = 'rgba(0,0,0,0.14)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); for (let i = 1; i < n * 3; i++) { const f = i / (n * 3), x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y - h) * k); } ctx.stroke(); }
+  ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.moveTo(x0 * k, (y0 - h) * k); ctx.lineTo(x1 * k, (y1 - h) * k); ctx.lineTo(x1 * k, (y1 - h + 0.15) * k); ctx.lineTo(x0 * k, (y0 - h + 0.15) * k); ctx.fill();
+}
+function mine9(ctx, L, k, t) {
+  const T = time(), lv = Math.min(25, L);
+  apron(ctx, -31, 31, k);
+  // hoist house: a long low building with a clerestory, the winder inside glimpsed through a big window
+  block(ctx, -30, -8, 10, 8, mix(C.graphite, C.bone, 0.5), k); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-30.3 * k, -8.6 * k, 10.6 * k, 0.6 * k);
+  ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect(-28.5 * k, -6.2 * k, 6.5 * k, 2.6 * k);
+  ctx.save(); ctx.beginPath(); ctx.rect(-28.5 * k, -6.2 * k, 6.5 * k, 2.6 * k); ctx.clip(); ctx.fillStyle = rgba(C.orange, 0.85); ctx.beginPath(); ctx.arc(-25.2 * k, -4.6 * k, 1.5 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = lw(k, 0.1); ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = T * 1.2 + i * Math.PI / 2; ctx.moveTo(-25.2 * k, -4.6 * k); ctx.lineTo((-25.2 + Math.cos(a) * 1.5) * k, (-4.6 + Math.sin(a) * 1.5) * k); } ctx.stroke(); ctx.restore();
+  stencil(ctx, 'HOIST', -25, -1.6, k, 0.7, [210, 206, 196], 0.8, 'center');
+  // ventilation: fan house and evasé stack exhausting warm mine air (from level 10)
+  if (lv >= 10) { block(ctx, -19.4, -3.2, 3, 3.2, mix(C.graphite, C.steel, 0.4), k); ctx.fillStyle = rgba(C.steel); ctx.beginPath(); ctx.moveTo(-19 * k, -3.2 * k); ctx.lineTo(-18.6 * k, -9 * k); ctx.lineTo(-16.4 * k, -9.6 * k); ctx.lineTo(-16.4 * k, -3.2 * k); ctx.closePath(); ctx.fill(); vapor(ctx, -17.5, -9.8, k, 1, 4, 0.6, 5); }
+  // the headframe: a clean concrete tower, the ore bin bulge, stair windows, the sheave deck on top
+  const hx = -12, hw = 6, hh = 22 + lv * 0.5;
+  ctx.fillStyle = rgba(mix(C.concrete, C.bone, 0.5)); ctx.fillRect(hx * k, -hh * k, hw * k, hh * k);
+  ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect((hx + hw * 0.6) * k, -hh * k, hw * 0.4 * k, hh * k);
+  if (detail(k) > 0.2) { ctx.fillStyle = 'rgba(0,0,0,0.1)'; for (let y = 4; y < hh; y += 4) ctx.fillRect(hx * k, -y * k, hw * k, lw(k, 0.06)); }
+  for (let y = 5; y < hh - 6; y += 4) { ctx.fillStyle = night() > 0.3 && hash(y) > 0.4 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect((hx + 0.6) * k, -y * k, 0.6 * k, 1.4 * k); }
+  const by = -hh * 0.55; block(ctx, hx + hw, by - 3, 2.2, 3, mix(C.concrete, C.bone, 0.35), k);                               // ore bin
+  block(ctx, hx - 1.3, -4, 1.3, 4, shade(C.bone, 0.9), k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((hx - 1.1) * k, -2.6 * k, 0.9 * k, 2.6 * k);   // collar house door
+  // sheave deck: a steel-clad cap wider than the tower, two sheaves turning in the slot while the skip runs
+  block(ctx, hx - 1, -hh - 4.2, hw + 2, 4.2, shade(C.steel, 0.92), k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((hx - 1) * k, (-hh - 4.2) * k, (hw + 2) * k, lw(k, 0.3));
+  ctx.fillStyle = '#16181b'; ctx.fillRect((hx - 1) * k, (-hh - 3.4) * k, 2.4 * k, 2.6 * k);
+  const run = Math.sin(T * 0.25) > -0.2 ? 1 : 0;
+  for (const [dy, r] of [[-2.1, 1.05]]) { ctx.save(); ctx.translate((hx + 0.2) * k, (-hh + dy) * k); ctx.rotate(T * 1.6 * run);
+    ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.16); ctx.beginPath(); ctx.arc(0, 0, r * k, 0, Math.PI * 2); for (let s2 = 0; s2 < 6; s2++) { const a = s2 * Math.PI / 3; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k); } ctx.stroke(); ctx.restore(); }
+  avlight(ctx, hx + hw / 2, -hh - 4.8, k, t, 0); mark(ctx, hx + hw / 2, -hh + 3, 1.3, k); stencil(ctx, 'SHAFT 1', hx + hw / 2, -hh + 5.2, k, 0.7, [70, 70, 70], 0.8, 'center');
+  // hoist ropes from the winder up to the sheaves (they run in a fine line, straight: they are under tension)
+  ctx.strokeStyle = 'rgba(40,42,46,0.95)'; ctx.lineWidth = Math.max(1, 0.08 * k); ctx.beginPath();
+  for (const d of [0, 0.5]) { ctx.moveTo((-22 + d) * k, (-7.5 - d) * k); ctx.lineTo((hx - 0.4) * k, (-hh - 1.9 + d * 0.3) * k); } ctx.stroke();
+  // galleries: headframe bin down to the ore store, ore store up to the mill
+  const sx0 = -1.5, sx1 = 10.5, sh = 6.5 + Math.min(3, lv * 0.12);
+  gallery(ctx, hx + hw + 2.2, by - 1.2, (sx0 + sx1) / 2 - 0.4, -sh + 0.2, k);
+  // covered ore store: a gabled shed with ribbed cladding and a ridge vent
+  ctx.fillStyle = rgba(shade(C.bone, 0.93)); ctx.beginPath(); ctx.moveTo(sx0 * k, 0); ctx.lineTo(sx0 * k, -sh * 0.55 * k); ctx.lineTo(((sx0 + sx1) / 2) * k, -sh * k); ctx.lineTo(sx1 * k, -sh * 0.55 * k); ctx.lineTo(sx1 * k, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.moveTo(((sx0 + sx1) / 2) * k, -sh * k); ctx.lineTo(sx1 * k, -sh * 0.55 * k); ctx.lineTo(sx1 * k, 0); ctx.lineTo(((sx0 + sx1) / 2) * k, 0); ctx.fill();
+  if (detail(k) > 0.2) { ctx.fillStyle = 'rgba(0,0,0,0.08)'; for (let x = sx0 + 0.8; x < sx1; x += 0.8) ctx.fillRect(x * k, -sh * 0.55 * k, lw(k, 0.04), sh * 0.55 * k); }
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect((sx0 + 1) * k, -3.4 * k, 3.6 * k, 3.4 * k); stencil(ctx, 'ORE STORE', (sx0 + sx1) / 2 + 1.5, -2, k, 0.55, [80, 80, 80], 0.8, 'center');
+  if (lv >= 5) {
+    gallery(ctx, sx1 - 1, -sh * 0.55, 15, -11, k);
+    // the concentrator: a tall mill building with a roof monitor, its stacks, and a thickener tank beside it
+    block(ctx, 14, -14, 13, 14, mix(C.graphite, C.bone, 0.4), k); ctx.fillStyle = rgba(shade(C.bone, 0.85)); ctx.fillRect(17 * k, -16 * k, 7 * k, 2 * k);
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.7) : rgba(C.glass); ctx.fillRect(17.4 * k, -15.6 * k, 6.2 * k, 0.9 * k);
+    windows(ctx, 15.4, -10.5, 4, 2.7, k, 1.2, 0.8, 5); stripe(ctx, 14, -12.6, 13, 0.3, k); stencil(ctx, 'MILL', 20.5, -6, k, 0.8, [200, 196, 186], 0.8, 'center');
+    for (const [x, h] of [[22, 6], [25, 8]]) { cylV(ctx, x, -14, 1, h, C.steelD, k, {}); vapor(ctx, x, -14 - h - 0.3, k, 0.5, x, 0.5, 3); }
+    if (lv >= 10) { const tg = ctx.createLinearGradient(0, -2.6 * k, 0, 0); tg.addColorStop(0, rgba(shade(C.concrete, 1.1))); tg.addColorStop(1, rgba(shade(C.concrete, 0.7))); ctx.fillStyle = tg; ctx.fillRect(27.4 * k, -2.6 * k, 3.6 * k, 2.6 * k); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(29 * k, -3.4 * k, 0.3 * k, 0.8 * k); ctx.fillRect(27.4 * k, -2.9 * k, 3.6 * k, lw(k, 0.12)); }
+  }
+  lamp(ctx, 30, 7, k);
+}
 B.mine = (ctx, L, k, t) => {
+  if (style() >= 9) return mine9(ctx, L, k, t);
   apron(ctx, -30, 30, k);
   // ore stockpiles to the left, growing
   for (let i = 0; i < 1 + Math.min(3, Math.floor(L / 6)); i++) {
@@ -355,14 +428,54 @@ function lifter(ctx, x, k, t) {
 }
 
 // ---------------------------------------------------------------- Launch pad (base view): hardstand, mount, tower, arms, water tower, masts, spheres
+// the deluge water tower: an elevated sphere (like the pad water towers at Kennedy) on four braced tubular legs, a central
+// riser to the deluge mains, an equator catwalk with railing, a caged ladder, a roof vent and an obstruction light
+function waterTower(ctx, x, k, t) {
+  const r = 4.2, cy = -28;
+  // legs and bracing
+  ctx.fillStyle = rgba(C.steel); for (const dx of [-3.4, -1.2, 1.2, 3.4]) ctx.fillRect((x + dx - 0.22) * k, cy * k, 0.44 * k, -cy * k);
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.beginPath();
+  for (let y = -4; y > cy + 2; y -= 6) { ctx.moveTo((x - 3.4) * k, y * k); ctx.lineTo((x + 3.4) * k, (y - 6) * k); ctx.moveTo((x + 3.4) * k, y * k); ctx.lineTo((x - 3.4) * k, (y - 6) * k); ctx.moveTo((x - 3.4) * k, y * k); ctx.lineTo((x + 3.4) * k, y * k); }
+  ctx.stroke();
+  pipe(ctx, x, cy + r - 0.4, x, -4, k, 0.7, C.steel);                                          // the riser
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 1) * k, -5.4 * k, 2 * k, 1.4 * k);          // valve house at the foot
+  sphere(ctx, x, cy, r, C.bone, k);
+  // painted band, the program mark, the tank's legend
+  ctx.save(); ctx.beginPath(); ctx.arc(x * k, cy * k, r * k, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - r) * k, (cy + r * 0.32) * k, 2 * r * k, r * 0.09 * k);
+  ctx.strokeStyle = 'rgba(60,68,78,0.25)'; ctx.lineWidth = lw(k, 0.06);
+  for (const la of [-0.55, 0.55]) { const hw = Math.sqrt(1 - la * la) * r; ctx.beginPath(); ctx.ellipse(x * k, (cy + la * r) * k, hw * k, hw * 0.12 * k, 0, 0, Math.PI); ctx.stroke(); }
+  ctx.restore();
+  mark(ctx, x - 1.6, cy - 0.6, 0.9, k); stencil(ctx, 'DELUGE', x + 0.9, cy - 0.6, k, 0.7, [70, 70, 70], 0.8, 'center');
+  // equator catwalk with railing
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - r - 0.5) * k, (cy + 0.1) * k, (2 * r + 1) * k, lw(k, 0.2));
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo((x - r - 0.5) * k, (cy - 0.9) * k); ctx.lineTo((x + r + 0.5) * k, (cy - 0.9) * k);
+  for (let xx = -r - 0.5; xx <= r + 0.51; xx += 1.1) { ctx.moveTo((x + xx) * k, (cy + 0.1) * k); ctx.lineTo((x + xx) * k, (cy - 0.9) * k); } ctx.stroke();
+  // ladder up a leg to the catwalk, vent and light on top
+  ctx.strokeStyle = rgba(shade(C.steelD, 0.8)); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); for (let y = -1; y > cy; y -= 0.5) { ctx.moveTo((x + 3.6) * k, y * k); ctx.lineTo((x + 4.1) * k, y * k); } ctx.stroke();
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.35) * k, (cy - r - 0.7) * k, 0.7 * k, 0.7 * k); avlight(ctx, x, cy - r - 1, k, t, 0.5);
+}
 B.pad = (ctx, L, k, t, o) => {
   const rh = o.rocketH || 30, th = Math.min(120, rh + 8);
   // the hardstand and flame trench
   ctx.fillStyle = rgba(shade(C.concrete, 0.95)); ctx.beginPath(); ctx.moveTo(-31 * k, 0); ctx.lineTo(-24 * k, -4 * k); ctx.lineTo(24 * k, -4 * k); ctx.lineTo(31 * k, 0); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-5 * k, -4 * k, 10 * k, 4 * k);
   ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-4 * k, -5.2 * k, 8 * k, 1.2 * k);
+  // the flame deflector seen in the trench mouth, the deck's edge kerb and expansion joints
+  ctx.fillStyle = rgba(shade(C.steel, 0.7)); ctx.beginPath(); ctx.moveTo(-4.6 * k, -0.2 * k); ctx.quadraticCurveTo(0, -3.6 * k, 4.6 * k, -0.2 * k); ctx.lineTo(4.6 * k, 0); ctx.lineTo(-4.6 * k, 0); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(-24 * k, -4 * k, 48 * k, lw(k, 0.12));
+  if (detail(k) > 0.25) { ctx.fillStyle = 'rgba(0,0,0,0.15)'; for (const x of [-18, -11, 11, 18]) ctx.fillRect(x * k, -4 * k, lw(k, 0.06), 4 * k); }
+  // sound-suppression "rainbirds": big water nozzles on short risers either side of the mount
+  for (const s2 of [-1, 1]) { const x = s2 * 7.5; ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.25) * k, -7 * k, 0.5 * k, 3 * k);
+    ctx.save(); ctx.translate(x * k, -7 * k); ctx.rotate(s2 * -0.6); ctx.fillStyle = rgba(C.steel); ctx.fillRect(-0.3 * k, -1.6 * k, 0.6 * k, 1.6 * k); ctx.fillStyle = '#111'; ctx.fillRect(-0.22 * k, -1.7 * k, 0.44 * k, 0.2 * k); ctx.restore(); }
+  // tail service masts: two short umbilical towers that feed the first stage at the base
+  for (const s2 of [-1, 1]) { const x = s2 * 4.6; ctx.fillStyle = rgba(shade(C.graphite, 1.1)); ctx.fillRect((x - 0.6) * k, -9.5 * k, 1.2 * k, 4.3 * k);
+    ctx.fillStyle = rgba(C.steel); ctx.fillRect((x - 0.6) * k, -9.5 * k, 1.2 * k, lw(k, 0.15)); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((x - 0.6) * k, -6.4 * k, 1.2 * k, lw(k, 0.25));
+    cable(ctx, x - s2 * 0.4, -8.8, s2 * 1.7, -9.6, k, 0.4, [24, 24, 26], 0.12); }
+  // propellant and water lines along the deck to the mount
+  if (L >= 2) { pipe(ctx, -23.4, -3.4, -5, -3.4, k, 0.3, C.steel); pipe(ctx, -23.4, -2.6, -5, -2.6, k, 0.22, [150, 160, 176]); }
   // water tower for the deluge (level 2+), a lightning mast pair with catenary (level 3+), propellant spheres (level 2+)
-  if (L >= 2) { truss(ctx, 26, -4, 26, -24, 1.6, k, C.steelD); sphere(ctx, 26, -27, 3.4, C.bone, k); stencil(ctx, 'H2O', 26, -27, k, 1.2, [80, 80, 80], 0.8, 'center'); }
+  if (L >= 2) waterTower(ctx, 26, k, t);
   if (L >= 2) horton(ctx, -26, 2.6, k, t);
   if (L >= 3) { for (const x of [-20, 20]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.2) * k, -(th + 10) * k, 0.4 * k, (th + 10) * k); } cable(ctx, -20, -(th + 10), 20, -(th + 10), k, 8, [130, 134, 140], 0.05); }
   // the service tower: lattice with floors, hammerhead crane, three arms reaching the rocket
@@ -373,11 +486,47 @@ B.pad = (ctx, L, k, t, o) => {
   for (let y = 9; y < th; y += 9) { ctx.fillStyle = rgba(C.steel); ctx.fillRect((X0 - 0.4) * k, -y * k, (X1 - X0 + 0.8) * k, 0.35 * k); if (night() > 0.3) { ctx.fillStyle = rgba(C.warm, 0.8); ctx.fillRect((X1 - 0.5) * k, (-y + 0.4) * k, 0.4 * k, 0.3 * k); } }
   ctx.fillStyle = rgba(C.steelD); ctx.fillRect((X0 - 2) * k, (-th - 1) * k, 14 * k, 1 * k); ctx.fillRect((X0 + 2) * k, (-th - 4.5) * k, 0.6 * k, 4.5 * k);
   avlight(ctx, X0 + 2.3, -th - 5, k, t, 0);
-  for (const [f, crew] of [[0.35, false], [0.68, false], [0.9, true]]) {
-    const ay = -Math.min(th - 3, rh * f + 4);
-    ctx.fillStyle = rgba(crew ? C.bone : C.steelD); ctx.fillRect(X1 * k, (ay - (crew ? 1.4 : 0.8)) * k, (-1.5 - X1) * k, (crew ? 1.4 : 0.8) * k);
-    if (!crew) cable(ctx, X1 + 0.5, ay, -1.6, ay + 0.6, k, 1.2, [24, 24, 26], 0.15);
+  // the swing arms: real truss beams on a hinge at the tower, each ending in a carrier plate that mates with the
+  // vehicle. Two propellant/umbilical arms with their hose bundles, the crew access arm with its white room, and on top
+  // the vent hood ("beanie cap") over the upper stage. Clamps hold the hoses to the arm every couple of metres.
+  for (const [f, kind] of [[0.33, 'prop'], [0.64, 'prop'], [0.86, 'crew'], [0.985, 'hood']]) {
+    const ay = kind === 'hood' ? -(rh + 5.2 + 1.6) : -Math.min(th - 3, rh * f + 4), x0 = X1, x1 = -1.6, ah = kind === 'crew' ? 2.2 : kind === 'hood' ? 1.1 : 1.3;
+    if (kind === 'hood' && rh + 8 > th) continue;
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 0.3) * k, (ay - ah - 0.4) * k, 0.9 * k, (ah + 0.8) * k);                       // hinge post
+    if (kind === 'crew') {
+      // an enclosed walkway (bone cladding, a window strip) ending in the white room against the hatch
+      block(ctx, x0, ay - ah, x1 - x0 - 1.2, ah, shade(C.bone, 0.95), k);
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect((x0 + 0.4) * k, (ay - ah * 0.7) * k, (x1 - x0 - 2) * k, ah * 0.25 * k);
+      block(ctx, x1 - 1.4, ay - ah - 0.4, 1.4, ah + 0.4, C.bone, k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((x1 - 1.4) * k, (ay - ah - 0.4) * k, 1.4 * k, lw(k, 0.18));
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect(x0 * k, ay * k, (x1 - x0) * k, lw(k, 0.18));
+      continue;
+    }
+    // the truss: top and bottom chords, verticals and diagonals
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.16); ctx.beginPath();
+    ctx.moveTo(x0 * k, (ay - ah) * k); ctx.lineTo((x1 - 0.6) * k, (ay - ah) * k); ctx.moveTo(x0 * k, ay * k); ctx.lineTo((x1 - 0.6) * k, ay * k);
+    const seg = Math.max(0.9, (x1 - 0.6 - x0) / 4);
+    for (let xx = x0, i = 0; xx < x1 - 0.7; xx += seg, i++) { ctx.moveTo(xx * k, ay * k); ctx.lineTo(xx * k, (ay - ah) * k); ctx.moveTo(xx * k, (i % 2 ? ay : ay - ah) * k); ctx.lineTo(Math.min(x1 - 0.6, xx + seg) * k, (i % 2 ? ay - ah : ay) * k); }
+    ctx.stroke();
+    if (kind === 'hood') {
+      // vent hood: a cap on a short boom over the nose, a vent duct running back to the tower
+      ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo((x1 - 0.8) * k, (ay - ah - 0.2) * k); ctx.lineTo((x1 + 2.6) * k, (ay - ah - 0.2) * k); ctx.lineTo((x1 + 2.9) * k, (ay + 0.6) * k); ctx.lineTo((x1 - 0.9) * k, (ay + 0.6) * k); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = rgba(C.orange); ctx.fillRect((x1 - 0.9) * k, (ay + 0.3) * k, 3.8 * k, lw(k, 0.18));
+      cable(ctx, x0 + 0.3, ay - ah * 0.5, x1 - 0.4, ay - ah * 0.5, k, 0.6, [150, 160, 176], 0.3);
+      continue;
+    }
+    // carrier plate at the vehicle, hose bundle drooping along under the arm, clamps
+    ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect((x1 - 0.7) * k, (ay - ah - 0.3) * k, 0.7 * k, (ah + 1.1) * k);
+    ctx.fillStyle = rgba(C.hazard); ctx.fillRect((x1 - 0.7) * k, (ay - ah - 0.3) * k, 0.7 * k, lw(k, 0.2));
+    cable(ctx, x0 + 0.4, ay + 0.2, x1 - 0.6, ay + 0.5, k, 0.9, [24, 24, 26], 0.2); cable(ctx, x0 + 0.4, ay + 0.1, x1 - 0.6, ay + 0.3, k, 0.6, [150, 160, 176], 0.12);
+    if (detail(k) > 0.4) { ctx.fillStyle = rgba(C.steel); for (let xx = x0 + 1.2; xx < x1 - 0.8; xx += 1.6) ctx.fillRect(xx * k, ay * k, lw(k, 0.12), 0.5 * k); }
   }
+  // the elevator: a car running up a guide on the tower face, stopping at the crew level
+  { const T = time(), cl = Math.min(th - 3, rh * 0.86 + 4), r = route(T, [{ x: 1, wait: 4 }, { x: cl - 2.2, wait: 6 }], 3);
+    ctx.fillStyle = rgba(shade(C.graphite, 1.3)); ctx.fillRect((X0 + 0.9) * k, -th * k, 0.25 * k, th * k);
+    block(ctx, X0 + 1.2, -r.x - 2.2, 1.6, 2.2, C.bone, k); if (night() > 0.3) { ctx.fillStyle = rgba(C.warm, 0.8); ctx.fillRect((X0 + 1.5) * k, (-r.x - 1.8) * k, 1 * k, 0.6 * k); } }
+  // floodlight clusters on the tower and cable trays down its face
+  for (const y of [th * 0.25, th * 0.55]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((X1 + 0.1) * k, (-y - 0.4) * k, 0.9 * k, 0.8 * k); ctx.fillStyle = night() > 0.3 ? 'rgba(255,244,220,0.95)' : rgba(C.glass); ctx.fillRect((X1 + 0.8) * k, (-y - 0.3) * k, 0.2 * k, 0.6 * k); }
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((X1 - 0.6) * k, -th * k, lw(k, 0.25), th * k);
   // the rocket (drawn by the caller), the launch mount's hold-downs
   if (o.drawRocket) { ctx.save(); ctx.translate(0, -5.2 * k); o.drawRocket(ctx, k); ctx.restore(); }
   for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s * 2.6 - 0.4) * k, -6 * k, 0.8 * k, 0.8 * k); }

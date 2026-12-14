@@ -8,15 +8,25 @@ import * as LA from '../../js/launchers.js';
 import { WORLD2 } from './colony.js';
 
 // module footprints (m). Pressurised modules are joined by tunnels; 'yard' modules stand apart with a gap.
-const W7 = { hub: 16, hab: 13, habx: 12, tower: 9, lab: 11, farm: 16, garage: 14, mine: 15, ice: 12, he3: 15, isru: 15, foundry: 16, store: 11, comms: 7 };
-const PRESS = new Set(['hub', 'hab', 'habx', 'tower', 'lab', 'farm', 'garage']);
+const W7 = { tube: 20, drone: 10, hub: 16, hab: 13, habx: 12, tower: 9, lab: 11, farm: 16, garage: 14, mine: 15, ice: 12, he3: 15, isru: 15, foundry: 16, store: 11, comms: 7 };
+const PRESS = new Set(['tube', 'hub', 'hab', 'habx', 'tower', 'lab', 'farm', 'garage']);
 export const COLONY7 = {
   selene: { core: ['garage', 'hab', 'hub', 'habx', 'lab', 'tower'], yard: ['ice', 'he3', 'store', 'comms'], power: 'reactor', name: 'SELENE BASE' },
   rubra: { core: ['garage', 'farm', 'hab', 'hub', 'tower', 'lab', 'farm'], yard: ['isru', 'mine', 'store', 'comms'], power: 'solar', name: 'RUBRA COLONY' },
   ignis: { core: ['garage', 'hab', 'hub', 'lab'], yard: ['foundry', 'mine', 'he3', 'comms'], power: 'reactor', name: 'IGNIS FOUNDRY' },
 };
+// v10: each world gets its own kit and its own landscape. Selene: a polar base under a black sky with Terra hanging
+// low, crater rims, knife-edge shadows from a sun on the horizon, ice dug from a shadowed crater. Rubra: a salmon sky,
+// layered mesas, dust devils on the plain, a survey helicopter flying its loops. Ignis: a hot, young volcanic world;
+// the crew live in a sealed lava tube, glowing fissures on the plain, an umbrella plume from a far vent.
+export const COLONY10 = {
+  selene: { core: ['garage', 'hab', 'hub', 'habx', 'lab', 'tower'], yard: ['ice', 'he3', 'store', 'comms'], power: 'reactor', name: 'SELENE BASE' },
+  rubra: { core: ['garage', 'farm', 'hab', 'hub', 'tower', 'lab', 'farm'], yard: ['isru', 'mine', 'drone', 'store', 'comms'], power: 'solar', name: 'RUBRA COLONY' },
+  ignis: { core: ['tube', 'garage', 'hub', 'lab'], yard: ['foundry', 'mine', 'he3', 'comms'], power: 'reactor', name: 'IGNIS FOUNDRY' },
+};
+const H10 = { tube: 9, drone: 2, hub: 10, hab: 6, habx: 8, tower: 13, lab: 6, farm: 5, garage: 5, ice: 9, he3: 5, isru: 9, mine: 6, foundry: 12, store: 4, comms: 18, reactor: 10, solar: 3 };
 export function colonyLayout7(world) {
-  const S = COLONY7[world] || COLONY7.selene, out = [];
+  const S = (style() >= 10 ? COLONY10 : COLONY7)[world] || COLONY7.selene, out = [];
   let x = 0;
   const power = S.power === 'reactor' ? 16 : 30;            // reactor field or solar field on the far left
   out.push({ m: S.power, x: x + power / 2, w: power }); x += power + 10;
@@ -27,6 +37,7 @@ export function colonyLayout7(world) {
   return { mods: out, pad, width: x };
 }
 export function drawColony7(ctx, world, k, t) {
+  if (style() >= 10) return drawColony10(ctx, world, k, t);
   const Wd = WORLD2[world] || WORLD2.selene, S = COLONY7[world] || COLONY7.selene, L = colonyLayout7(world), x0 = -L.width / 2;
   const span0 = x0 - 40, span1 = x0 + L.width + 40;
   // two far ridges for depth, the farther one paler
@@ -204,7 +215,7 @@ const M7 = {
     ctx.fillStyle = rgba(C.graphite); ctx.fillRect((-w / 2 + 1.5) * k, -3.4 * k, 5 * k, 3.4 * k);                  // door
     if (detail(k) > 0.3) { ctx.fillStyle = 'rgba(255,255,255,0.06)'; for (let y = -3.1; y < 0; y += 0.5) ctx.fillRect((-w / 2 + 1.5) * k, y * k, 5 * k, lw(k, 0.04)); }
     for (const s of [0, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((w / 2 - 7.2 + s * 1.1) * k, -2.8 * k, 0.8 * k, 1.3 * k); }        // suitports
-    rover(ctx, w / 2 - 2.6, k, t, -1);
+    (style() >= 10 ? rover10 : rover)(ctx, w / 2 - 2.6, k, t, -1);
   },
   ice(ctx, w, k, t, Wd, i) {
     truss(ctx, -w * 0.3, 0, -w * 0.3, -8, 0.6, k, C.steelD); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((-w * 0.3 - 1) * k, -8.4 * k, 2 * k, 0.4 * k);
@@ -286,3 +297,132 @@ const M7 = {
 function hazardSign(ctx, x, k) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.06) * k, -2 * k, 0.12 * k, 2 * k); ctx.fillStyle = rgba(C.hazard); ctx.beginPath(); ctx.moveTo((x - 0.5) * k, -1.6 * k); ctx.lineTo(x * k, -2.5 * k); ctx.lineTo((x + 0.5) * k, -1.6 * k); ctx.fill(); }
 // Selene's power alternative: tall vertical solar masts that track the low polar sun (used in the polar variant)
 export function solarTower(ctx, x, k) { truss(ctx, x, 0, x, -14, 0.5, k, C.steelD); solarArray(ctx, x, -13.5, 9, 1.6, k, 1); }
+
+// ---------------------------------------------------------------- v10 outposts
+function drawColony10(ctx, world, k, t) {
+  const Wd = WORLD2[world] || WORLD2.selene, S = COLONY10[world], L = colonyLayout7(world), x0 = -L.width / 2, T = time();
+  const span0 = x0 - 40, span1 = x0 + L.width + 40;
+  // ---- the sky's own furniture
+  if (world === 'rubra') { const sg = ctx.createLinearGradient(0, -90 * k, 0, 0); sg.addColorStop(0, 'rgba(96,70,66,0.55)'); sg.addColorStop(0.6, 'rgba(176,122,92,0.55)'); sg.addColorStop(1, 'rgba(214,160,118,0.7)'); ctx.fillStyle = sg; ctx.fillRect(span0 * k, -90 * k, (span1 - span0) * k, 90 * k);
+    const sx = x0 + L.width * 0.15, sy = -40, sun = ctx.createRadialGradient(sx * k, sy * k, 0, sx * k, sy * k, 10 * k); sun.addColorStop(0, 'rgba(240,240,255,0.9)'); sun.addColorStop(0.15, 'rgba(170,190,230,0.45)'); sun.addColorStop(1, 'rgba(170,190,230,0)'); ctx.fillStyle = sun; ctx.fillRect((sx - 10) * k, (sy - 10) * k, 20 * k, 20 * k); }
+  if (world === 'selene') {                                   // Terra, low and blue, a gibbous phase lit from the left
+    const ex = x0 + L.width * 0.74, ey = -34, er = 4;
+    const eg = ctx.createRadialGradient((ex - er * 0.3) * k, (ey - er * 0.2) * k, 0, ex * k, ey * k, er * k); eg.addColorStop(0, '#9cc0e8'); eg.addColorStop(0.7, '#3f6fa8'); eg.addColorStop(1, '#22406a');
+    ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; for (const [a, b, c] of [[-1.5, -1.2, 1.6], [0.4, -2.2, 1.2], [-0.6, 1.3, 1.8]]) { ctx.beginPath(); ctx.ellipse((ex + a) * k, (ey + b) * k, c * k, c * 0.3 * k, 0.2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, -Math.PI / 2, Math.PI / 2); ctx.ellipse(ex * k, ey * k, er * 0.35 * k, er * k, 0, Math.PI / 2, -Math.PI / 2, true); ctx.fill();
+    const hz = ctx.createRadialGradient(ex * k, ey * k, er * k, ex * k, ey * k, er * 1.3 * k); hz.addColorStop(0, 'rgba(120,170,255,0.25)'); hz.addColorStop(1, 'rgba(120,170,255,0)'); ctx.fillStyle = hz; ctx.fillRect((ex - er * 1.4) * k, (ey - er * 1.4) * k, er * 2.8 * k, er * 2.8 * k);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; for (let i = 0; i < 40; i++) ctx.fillRect((span0 + hash(i * 3) * (span1 - span0)) * k, -(12 + hash(i * 7) * 48) * k, Math.max(1, 0.12 * k) * (hash(i) > 0.9 ? 2 : 1), Math.max(1, 0.12 * k));
+  }
+  if (world === 'ignis') {                                   // an umbrella plume from a far vent: a fountain of sulphur gas and dust
+    const vx = x0 + L.width * 0.32, top = -44;
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI, ph = (T * 0.05 + hash(i)) % 1, r = 12 + ph * 6;
+      ctx.fillStyle = `rgba(210,190,140,${0.05 * (1 - ph)})`; ctx.beginPath(); ctx.ellipse((vx + Math.cos(a) * r) * k, (top + 4 - Math.sin(a) * 6 + ph * 8) * k, 3 * k, 2 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    const pg = ctx.createLinearGradient(0, top * k, 0, -11 * k); pg.addColorStop(0, 'rgba(220,200,150,0.07)'); pg.addColorStop(1, 'rgba(220,200,150,0)'); 
+  }
+  // ---- far terrain, per world
+  const prof = (x, far) => {
+    if (world === 'selene') { let h = 2; for (let c = 0; c < 9; c++) { const cx = span0 + (c + 0.5 + (hash(c * 5 + far) - 0.5) * 0.6) * (span1 - span0) / 9, cw = 14 + hash(c + far * 7) * 22, d = (x - cx) / cw;
+        h += Math.exp(-((Math.abs(d) - 0.5) ** 2) * 9) * (1.6 + hash(c * 3) * 2.4) * (far ? 1.5 : 1) - (Math.abs(d) < 0.45 ? 0.6 * (1 - Math.abs(d) / 0.45) : 0); } return Math.max(0.6, h); }
+    if (world === 'rubra') { let h = 1.5; for (let c = 0; c < 5; c++) { const cx = span0 + (c + 0.3 + hash(c * 9 + far) * 0.5) * (span1 - span0) / 5, cw = 18 + hash(c + far) * 26, d = Math.abs(x - cx) / cw;
+        h = Math.max(h, (d < 0.5 ? 1 : d < 0.65 ? 1 - (d - 0.5) / 0.15 * 0.7 : 0.3 * Math.max(0, 1 - (d - 0.65) * 3)) * (5 + hash(c * 3 + far) * 5) * (far ? 0.95 : 0.6)); } return h; }
+    let h = 2 + Math.abs(Math.sin(x * 0.07 + far * 2)) * 2.4 + Math.sin(x * 0.23 + far) * 0.6; const vx = x0 + L.width * 0.32; h = Math.max(h, 12 - Math.abs(x - vx) * 0.5); return h; };
+  for (const [far, a] of [[1, 0.45], [0, 0.75]]) {
+    ctx.fillStyle = rgba(mix(Wd.berm, world === 'rubra' ? [206, 140, 98] : [46, 50, 58], far ? 0.55 : 0.3), a); ctx.beginPath(); ctx.moveTo(span0 * k, 0);
+    for (let x = span0; x <= span1; x += 1.5) ctx.lineTo(x * k, -prof(x, far) * k); ctx.lineTo(span1 * k, 0); ctx.closePath(); ctx.fill();
+    if (world === 'rubra' && detail(k) > 0.15) { ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(80,40,25,0.16)'; for (let y = 2; y < 20; y += 1.6) ctx.fillRect(span0 * k, -y * k, (span1 - span0) * k, lw(k, 0.18)); ctx.restore(); }
+  }
+  if (world === 'ignis') { const vx = x0 + L.width * 0.32, gl = ctx.createRadialGradient(vx * k, -11 * k, 0, vx * k, -11 * k, 5 * k); gl.addColorStop(0, 'rgba(255,120,50,0.55)'); gl.addColorStop(1, 'rgba(255,120,50,0)'); ctx.fillStyle = gl; ctx.fillRect((vx - 5) * k, -16 * k, 10 * k, 10 * k); }
+  if (world === 'rubra') for (let i = 0; i < 2; i++) {        // dust devils wandering across the far plain
+    const dx = span0 + (((T * (1.2 + i * 0.5) + i * 70) % (span1 - span0)) + (span1 - span0)) % (span1 - span0), hgt = 14 + i * 6;
+    for (let j = 0; j < 12; j++) { const f = j / 12, w2 = 0.6 + f * 2.2, wob = Math.sin(T * 3 + f * 6 + i) * 0.6 * f;
+      ctx.fillStyle = `rgba(200,140,100,${0.09 * (1 - f * 0.6)})`; ctx.beginPath(); ctx.ellipse((dx + wob) * k, -f * hgt * k, w2 * k, 0.8 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
+  // ---- the ground: graded strip, per-world texture, shadows from a low sun on the left
+  const g = ctx.createLinearGradient(0, 0, 0, 7 * k); g.addColorStop(0, rgba(shade(Wd.ground, 1.1))); g.addColorStop(0.15, rgba(Wd.ground)); g.addColorStop(1, rgba(shade(Wd.ground, 0.55)));
+  ctx.fillStyle = g; ctx.fillRect(span0 * k, 0, (span1 - span0) * k, 7 * k);
+  ctx.fillStyle = rgba(shade(Wd.dust, 1.05), 0.55); ctx.fillRect(span0 * k, 0, (span1 - span0) * k, lw(k, 0.15));
+  if (world === 'ignis') { ctx.strokeStyle = 'rgba(255,130,50,0.75)'; ctx.lineWidth = Math.max(1, 0.12 * k); ctx.beginPath();          // glowing fissures and sulphur crusts
+    for (let i = 0; i < 9; i++) { let x = span0 + hash(i * 13) * (span1 - span0), y = 0.6 + hash(i * 3) * 4; ctx.moveTo(x * k, y * k); for (let j = 0; j < 5; j++) { x += 1 + hash(i * 7 + j) * 3; y += (hash(i + j * 5) - 0.5) * 0.8; ctx.lineTo(x * k, Math.max(0.3, y) * k); } } ctx.stroke();
+    ctx.fillStyle = 'rgba(214,196,90,0.35)'; for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.ellipse((span0 + hash(i * 17 + 2) * (span1 - span0)) * k, (0.4 + hash(i) * 3) * k, (1 + hash(i * 5) * 3) * k, 0.25 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
+  if (world === 'rubra' && detail(k) > 0.15) { ctx.strokeStyle = 'rgba(70,35,20,0.25)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let x = span0; x < span1; x += 1.3) { ctx.moveTo(x * k, 1.2 * k); ctx.quadraticCurveTo((x + 0.6) * k, 0.9 * k, (x + 1.2) * k, 1.2 * k); } ctx.stroke(); }
+  if (world === 'selene' && detail(k) > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = 0; i < 12; i++) { const cx = span0 + hash(i * 19) * (span1 - span0), cw = 1.5 + hash(i) * 4; ctx.beginPath(); ctx.ellipse(cx * k, (1 + hash(i * 3) * 4) * k, cw * k, cw * 0.18 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect((cx - cw) * k, (1 + hash(i * 3) * 4 - cw * 0.18) * k, cw * 2 * k, lw(k, 0.06)); ctx.fillStyle = 'rgba(0,0,0,0.2)'; } }
+  for (let i = 0; i < 70; i++) { const rx = span0 + 4 + hash(i * 3 + 1) * (span1 - span0 - 8), rs = 0.15 + Math.pow(hash(i * 7), 2) * 1.2, ang = world === 'rubra';
+    ctx.fillStyle = rgba(shade(Wd.berm, 0.55 + hash(i) * 0.5)); ctx.beginPath(); if (ang) { ctx.moveTo((rx - rs) * k, 0); ctx.lineTo((rx - rs * 0.3) * k, -rs * 0.8 * k); ctx.lineTo((rx + rs * 0.6) * k, -rs * 0.5 * k); ctx.lineTo((rx + rs) * k, 0); } else ctx.ellipse(rx * k, 0.05 * k, rs * k, rs * 0.45 * k, 0, Math.PI, 0); ctx.fill();
+    if (world === 'selene') { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect((rx + rs * 0.6) * k, -0.02 * k, rs * 3 * k, Math.max(1, rs * 0.25 * k)); } }
+  const mods = L.mods.map(p => ({ ...p, X: x0 + p.x }));
+  const shadowA = world === 'selene' ? 0.6 : world === 'rubra' ? 0.25 : 0.35, shadowL = world === 'selene' ? 2.4 : 0.9;
+  for (const p of mods) { const h = H10[p.m] || 5; ctx.fillStyle = `rgba(0,0,0,${shadowA})`; ctx.beginPath(); ctx.moveTo((p.X - p.w * 0.35) * k, 0); ctx.lineTo((p.X + p.w * 0.4) * k, 0); ctx.lineTo((p.X + p.w * 0.4 + h * shadowL) * k, 0.9 * k); ctx.lineTo((p.X - p.w * 0.35 + h * shadowL * 0.4) * k, 0.9 * k); ctx.closePath(); ctx.fill(); }
+  // ---- tunnels, cable trays, tracks
+  mods.forEach((p, i) => { const a = mods[i - 1]; if (!a || !p.press || !a.press) return; const xa = a.X + a.w / 2 - 0.5, xb = p.X - p.w / 2 + 0.5;
+    cylH(ctx, xa, -1.15, xb - xa, 1.9, shade(C.bone, 0.9), k, {}); ctx.fillStyle = rgba(C.graphite); for (const xx of [xa, xb - 0.25]) ctx.fillRect(xx * k, -2.15 * k, 0.25 * k, 2 * k);
+    if (detail(k) > 0.4) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let xx = xa + 0.8; xx < xb - 0.5; xx += 1) ctx.fillRect(xx * k, -2.1 * k, lw(k, 0.05), 1.9 * k); } });
+  const hub = mods.find(p => p.m === 'hub'), pw = mods[0];
+  ctx.fillStyle = rgba(C.graphite); for (let x = pw.X + pw.w / 2; x < hub.X; x += 3) ctx.fillRect(x * k, -0.35 * k, lw(k, 0.12), 0.35 * k);
+  ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect((pw.X + pw.w / 2) * k, -0.38 * k, (hub.X - pw.X - pw.w / 2) * k, lw(k, 0.1));
+  if (detail(k) > 0.2) { ctx.fillStyle = rgba(shade(Wd.ground, 0.78), 0.8); ctx.fillRect((x0 + 10) * k, 0.35 * k, (L.width - 6) * k, lw(k, 0.12)); ctx.fillRect((x0 + 10) * k, 0.75 * k, (L.width - 6) * k, lw(k, 0.12)); }
+  if (world === 'selene') for (const dx of [2.5, 5.5, 8.5]) solarTower(ctx, pw.X + pw.w / 2 + dx - 1.5, k);
+  // ---- modules
+  mods.forEach((p, i) => { ctx.save(); ctx.translate(p.X * k, 0); (M10[p.m] || M7[p.m] || M7.lab)(ctx, p.w, k, t, Wd, i, world, S); ctx.restore(); });
+  for (const x of [mods[1].X - mods[1].w / 2 - 5, hub.X + 2, mods[mods.length - 1].X + mods[mods.length - 1].w / 2 + 3]) lightMast(ctx, x, k, t);
+  pad(ctx, x0 + L.pad.x, k, t, Wd);
+  // ---- the jobs: a cargo run between the freighter and the garage, an EVA pair out to the comms tower
+  const gar = mods.find(p => p.m === 'garage'), gx = gar.X + gar.w / 2 + 2.5, px = x0 + L.pad.x - 5.5, r = route(T, [{ x: gx, wait: 4 }, { x: px, wait: 6 }], 2.4);
+  if (r.at < 0 && world !== 'selene') for (let i = 0; i < 4; i++) { const ph = (T * 1.2 + i * 0.25) % 1, dx = r.x - r.dir * (3 + ph * 4); const dg = ctx.createRadialGradient(dx * k, -0.6 * k, 0, dx * k, -0.6 * k, (0.6 + ph * 1.4) * k); dg.addColorStop(0, rgba(Wd.dust, 0.35 * (1 - ph))); dg.addColorStop(1, rgba(Wd.dust, 0)); ctx.fillStyle = dg; ctx.fillRect((dx - 2) * k, -2.6 * k, 4 * k, 4 * k); }
+  if (r.at < 0 && world === 'selene') { ctx.fillStyle = rgba(Wd.dust, 0.5); for (let i = 0; i < 6; i++) { const ph = (T * 1.5 + i / 6) % 1, dx = r.x - r.dir * (2.6 + ph * 2); ctx.fillRect(dx * k, (-0.4 - Math.sin(ph * Math.PI) * 1.2) * k, Math.max(1, 0.1 * k), Math.max(1, 0.1 * k)); } }   // airless: dust flies in clean arcs
+  rover10(ctx, r.x, k, t, r.dir);
+  const fx = x0 + L.pad.x, onRoof = [r.x, -3.7], atShip = [fx + 1.5, -4.2]; let crate = null;
+  if (r.at === 1) { const f = Math.min(1, Math.max(0, (r.u - 0.15) / 0.6)), e = f * f * (3 - 2 * f); crate = f <= 0 ? atShip : [atShip[0] + (onRoof[0] - atShip[0]) * e, atShip[1] + (onRoof[1] - atShip[1]) * e - Math.sin(e * Math.PI) * 2.5]; }
+  else if (r.at === 0) crate = r.u < 0.5 ? [r.x - r.u * 3, -3.7 + r.u * 2] : null; else if (r.leg === 1) crate = onRoof;
+  if (crate) { ctx.fillStyle = rgba(C.bone); ctx.fillRect((crate[0] - 0.7) * k, (crate[1] - 0.6) * k, 1.4 * k, 1.2 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((crate[0] - 0.7) * k, (crate[1] - 0.15) * k, 1.4 * k, Math.max(0.6, 0.12 * k)); }
+  const cm = mods.find(p => p.m === 'comms') || hub, a0 = hub.X + hub.w * 0.4 + 1.5, a1 = cm.X - 1.5;
+  for (let i = 0; i < 2; i++) { const e = route(T, [{ x: a0, wait: 5 }, { x: a1 - i * 1.4, wait: 7 }], 1.4, i * 0.8); person(ctx, e.x, k, true, e.dir, e.at === 1); }
+  for (const p of mods) { if (p.m === 'isru') vapor(ctx, p.X + p.w / 2 - 0.8, -10.4, k, 0.7, 3, 0.8, 4); if (p.m === 'foundry') vapor(ctx, p.X + 1.4, -12, k, 1, 5, 0.6, 5); }
+}
+// a more real rover: a cab on a chassis with six wire-mesh wheels on rocker arms, a solar deck, a dish, work lights
+function rover10(ctx, x, k, t, dir = 1) {
+  ctx.save(); ctx.translate(x * k, 0); ctx.scale(dir, 1);
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.16); ctx.beginPath(); ctx.moveTo(-2.1 * k, -0.6 * k); ctx.lineTo(-1 * k, -1.35 * k); ctx.lineTo(0, -0.6 * k); ctx.moveTo(0, -0.6 * k); ctx.lineTo(1 * k, -1.35 * k); ctx.lineTo(2.1 * k, -0.6 * k); ctx.stroke();
+  for (const wx of [-2.1, 0, 2.1]) { ctx.fillStyle = rgba(C.carbon); ctx.beginPath(); ctx.arc(wx * k, -0.6 * k, 0.6 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(170,174,180,0.75)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.arc(wx * k, -0.6 * k, 0.52 * k, 0, Math.PI * 2); for (let s2 = 0; s2 < 6; s2++) { const a = s2 * Math.PI / 3 + x; ctx.moveTo(wx * k, -0.6 * k); ctx.lineTo((wx + Math.cos(a) * 0.52) * k, (-0.6 + Math.sin(a) * 0.52) * k); } ctx.stroke(); }
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-2.8 * k, -1.55 * k, 5.6 * k, 0.3 * k);
+  const g = ctx.createLinearGradient(0, -3.2 * k, 0, -1.25 * k); g.addColorStop(0, rgba(shade(C.bone, 1.03))); g.addColorStop(1, rgba(shade(C.bone, 0.75)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-2.7 * k, -1.25 * k); ctx.lineTo(-2.7 * k, -3 * k); ctx.quadraticCurveTo(-2.7 * k, -3.2 * k, -2.4 * k, -3.2 * k); ctx.lineTo(1.4 * k, -3.2 * k); ctx.quadraticCurveTo(2.9 * k, -3 * k, 2.9 * k, -1.8 * k); ctx.lineTo(2.9 * k, -1.25 * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba(C.glass); ctx.beginPath(); ctx.moveTo(1.2 * k, -3.05 * k); ctx.lineTo(1.6 * k, -3.05 * k); ctx.quadraticCurveTo(2.7 * k, -2.85 * k, 2.75 * k, -2.1 * k); ctx.lineTo(1.2 * k, -2.1 * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = rgba(C.glass); ctx.fillRect(-1.6 * k, -2.75 * k, 0.6 * k, 0.6 * k); ctx.fillRect(-0.6 * k, -2.75 * k, 0.6 * k, 0.6 * k);
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-2.9 * k, -2.6 * k, 0.25 * k, 1.1 * k);                                     // suitport hatch at the back
+  stripe(ctx, -2.7, -1.9, 5.6, 0.12, k); ctx.fillStyle = rgba(C.cell); ctx.fillRect(-2.4 * k, -3.45 * k, 3 * k, 0.22 * k);    // solar deck
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-2.2 * k, -4.4 * k, 0.1 * k, 1 * k); navLight(ctx, -2.15, -4.5, k, 'strobe', t, 0.7);
+  ctx.save(); ctx.translate(0.9 * k, -3.6 * k); ctx.rotate(-0.5); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.ellipse(0, 0, 0.5 * k, 0.15 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.fillStyle = 'rgba(255,240,210,0.9)'; ctx.fillRect(2.75 * k, -1.7 * k, 0.15 * k, 0.2 * k);
+  ctx.restore();
+}
+const M10 = {
+  // Ignis: the crew live inside a lava tube. A rock ridge with the tube's mouth sealed by a pressure bulkhead and airlock.
+  tube(ctx, w, k, t, Wd, i) {
+    const h = 9; ctx.fillStyle = rgba(shade(Wd.berm, 0.85)); ctx.beginPath(); ctx.moveTo(-w / 2 * k, 0);
+    for (let x = -w / 2; x <= w / 2; x += 1) ctx.lineTo(x * k, -(h * Math.sqrt(Math.max(0, 1 - (x / (w / 2)) ** 2)) + Math.sin(x * 1.7) * 0.5) * k); ctx.lineTo(w / 2 * k, 0); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.moveTo(0, 0); for (let x = 0; x <= w / 2; x += 1) ctx.lineTo(x * k, -(h * Math.sqrt(Math.max(0, 1 - (x / (w / 2)) ** 2)) + Math.sin(x * 1.7) * 0.5) * k); ctx.lineTo(w / 2 * k, 0); ctx.fill();
+    // the mouth, the bulkhead with a lit airlock, a ring of floodlights, a radiator and a vent stack poking through
+    ctx.fillStyle = '#0d0c0c'; ctx.beginPath(); ctx.ellipse(2 * k, 0, 4.6 * k, 5.2 * k, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = rgba(shade(C.bone, 0.88)); ctx.beginPath(); ctx.ellipse(2 * k, 0, 4 * k, 4.6 * k, 0, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let a = 0.3; a < Math.PI; a += 0.4) { ctx.moveTo(2 * k, 0); ctx.lineTo((2 + Math.cos(a) * 4) * k, -Math.sin(a) * 4.6 * k); } ctx.stroke();
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba(C.glass); ctx.fillRect(0.8 * k, -2.6 * k, 2.4 * k, 2.6 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect(0.8 * k, -2.9 * k, 2.4 * k, lw(k, 0.2));
+    windows(ctx, -1.2, -3.6, 4, 1.4, k, 0.5, 0.4, 41);
+    radiator(ctx, -w * 0.32, -h * 0.74 - 3, 1.6, 3, k, { root: 'bottom' }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-1.6 * k, (-h - 2) * k, 0.4 * k, 2.4 * k); vapor(ctx, -1.4, -h - 2.2, k, 0.4, 9, 0.5, 3);
+    stencil(ctx, 'LAVA TUBE 1', 2, 1.2, k, 0.55, [200, 190, 170], 0.8, 'center');
+  },
+  // Rubra: the survey helicopter's pad and hangar; it flies a loop out over the plain and comes back to charge
+  drone(ctx, w, k, t, Wd, i) {
+    ctx.fillStyle = rgba(shade(C.concrete, 0.9)); ctx.fillRect(-w / 2 * k, -0.3 * k, 6 * k, 0.3 * k); ctx.fillStyle = 'rgba(240,240,236,0.6)'; ctx.fillRect((-w / 2 + 2.6) * k, -0.32 * k, 0.8 * k, lw(k, 0.08));
+    block(ctx, w / 2 - 3.4, -2.6, 3.2, 2.6, shade(C.bone, 0.92), k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((w / 2 - 3) * k, -2 * k, 2.4 * k, 2 * k); stencil(ctx, 'SURVEY', w / 2 - 1.8, -2.25, k, 0.38, [80, 80, 80], 0.8, 'center');
+    const T = time(), cyc = 40, u = ((T + 7) % cyc) / cyc, hx = -w / 2 + 3;
+    let x = hx, y = -0.35, spin = 0;
+    if (u > 0.1 && u < 0.9) { const f = (u - 0.1) / 0.8; spin = 1; y = -0.35 - Math.min(1, f * 8, (1 - f) * 8) * 14; x = hx + Math.sin(f * Math.PI * 2) * 26 * (f < 0.5 ? 1 : 1); }
+    else if (u >= 0.9 || u <= 0.1) spin = u > 0.05 && u < 0.1 || u > 0.9 && u < 0.95 ? 1 : 0;
+    ctx.save(); ctx.translate((x) * k, y * k);
+    ctx.fillStyle = rgba(C.bone); ctx.fillRect(-0.5 * k, -0.8 * k, 1 * k, 0.6 * k); ctx.fillStyle = rgba(C.cell); ctx.fillRect(-0.7 * k, -1.85 * k, 1.4 * k, 0.15 * k);
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo(-0.5 * k, -0.2 * k); ctx.lineTo(-0.8 * k, 0); ctx.moveTo(0.5 * k, -0.2 * k); ctx.lineTo(0.8 * k, 0); ctx.moveTo(0, -0.8 * k); ctx.lineTo(0, -1.7 * k); ctx.stroke();
+    for (const by of [-1.05, -1.35]) { const bl = spin ? 1.1 * Math.abs(Math.cos(T * 30 + by * 7)) : 1.1; ctx.fillStyle = spin ? 'rgba(60,64,70,0.6)' : rgba(C.graphite); ctx.fillRect(-bl * k, by * k, 2 * bl * k, Math.max(1, 0.06 * k)); }
+    ctx.restore();
+  },
+};

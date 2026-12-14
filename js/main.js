@@ -543,7 +543,7 @@ let bSun = null, bSunAt = 0;
 function baseSun(now, dt) {
   const tgt = Rn.siteSun(G.S.ut);
   if (!bSun || now - bSunAt > 500) bSun = { ...tgt };
-  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; }
+  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; bSun.rising = tgt.rising; }
   bSunAt = now;
   return bSun;
 }

@@ -871,6 +871,17 @@ function drawPadFront(ctx, UT, sky, v) {
   ctx.fillStyle = steel; ctx.fillRect(-3.6, -1.1, 7.2, 0.7); ctx.fillRect(-3.4, -0.4, 0.8, 3.2); ctx.fillRect(2.6, -0.4, 0.8, 3.2);
   ctx.fillRect(-2.7, -1.8, 0.5, 0.7); ctx.fillRect(2.2, -1.8, 0.5, 0.7);
   if (firing) { ctx.fillStyle = `rgba(255,160,80,${0.4 + Math.random() * 0.2})`; ctx.fillRect(-2.6, 1.2, 5.2, 1.4); }
+  // floodlights: on a night countdown, lamps on the deck edge light the vehicle standing on the mount
+  { const m = v && v.mission, onPad = v && v.body === HOME && V.altitude(v, UT) < 30 && !(m && m.t0 != null && UT > m.t0 + 8);
+    if (onPad && C.day < 0.45) {
+      const nite = Math.min(1, (0.45 - C.day) / 0.25);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const sd of [-1, 1]) { const lx = sd * (D - 2.5), g = ctx.createLinearGradient(lx, -1, 0, -40);
+        g.addColorStop(0, `rgba(255,240,210,${0.22 * nite})`); g.addColorStop(1, 'rgba(255,240,210,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(lx, -1); ctx.lineTo(-sd * 1.5, -42); ctx.lineTo(sd * 5, -42); ctx.closePath(); ctx.fill(); }
+      ctx.restore();
+      for (const sd of [-1, 1]) { ctx.fillStyle = '#2a2e34'; ctx.fillRect(sd * (D - 2.5) - 0.6, -1.4, 1.2, 1); ctx.fillStyle = `rgba(255,246,224,${0.9 * nite})`; ctx.fillRect(sd * (D - 2.5) - 0.4, -1.5, 0.8, 0.3); }
+    } }
   // sound-suppression deluge: from T-4 the deck floods, water fans up from the rainbirds on both sides of the mount
   { const m = v && v.mission, left = m && m.t0 != null ? m.t0 - UT : 99, on = v && v.body === HOME && left < 4 && left > -12 && V.altitude(v, UT) < 400;
     if (on) {
@@ -1229,6 +1240,8 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   const cg = ctx.createLinearGradient(0, 0, 0, cl);
   cg.addColorStop(0, 'rgba(255,255,245,0.95)'); cg.addColorStop(1, 'rgba(255,230,170,0)');
   ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.3, 0); ctx.quadraticCurveTo(-bw * 0.22, cl * 0.6, 0, cl); ctx.quadraticCurveTo(bw * 0.22, cl * 0.6, bw * 0.3, 0); ctx.closePath(); ctx.fill();
+  // heat shimmer round the exhaust in thick air (at the pad and low down)
+  if (P > 0.85 && thr > 0.05) shimmer(ctx, -spread * 1.6, L * 0.1, spread * 3.2, L * 0.9, 1.2 / Math.max(0.2, Math.hypot(ctx.getTransform().a, ctx.getTransform().b)), t);
   // shock diamonds in thick air
   if (P > 0.25) {
     ctx.fillStyle = `rgba(255,250,230,${0.5 * P})`;
@@ -1599,6 +1612,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
 
 // ---------------------------------------------------------------- the whole map / flight scene
 export function drawScene(ctx, W, H, dpr, sc) {
+  shimmerBudget = 3;
   const { UT, vessels, active, mapMode } = sc;
   const sky = mapMode ? null : skyState(UT);
   placedLabels = [];
@@ -2015,7 +2029,8 @@ export function siteSun(UT) {
   const wx = p.x + b.R * Math.cos(u), wy = p.y + b.R * Math.sin(u);
   const e = sunElev(HOME, wx, wy, UT), sa = Math.atan2(-wy, -wx);
   const m = O.bodyAbs('selene', UT), ma = Math.atan2(m.y - wy, m.x - wx);
-  return { elev: e, day: smooth(-0.22, 0.18, e), dusk: Math.max(0, 1 - Math.abs(e) / 0.3), h: Math.sin(sa - u),
+  const u2 = LAUNCH_SITE + O.rotAngle(HOME, UT + 120), p2 = O.bodyAbs(HOME, UT + 120), rising = sunElev(HOME, p2.x + b.R * Math.cos(u2), p2.y + b.R * Math.sin(u2), UT + 120) > e;
+  return { elev: e, rising, day: smooth(-0.22, 0.18, e), dusk: Math.max(0, 1 - Math.abs(e) / 0.3), h: Math.sin(sa - u),
            mElev: Math.cos(ma - u), mH: Math.sin(ma - u), mLit: (1 - Math.cos(ma - sa)) / 2 };
 }
 // one sky palette for Terra, wherever it is drawn
@@ -2141,8 +2156,99 @@ function baseBirds(ctx, W, gy, time, sun, wx) {
 // sky heights: in the base view a sky object sits at a fraction f of the way down to the horizon. In the flight view the
 // horizon drops as the camera climbs, so the same object must keep its height ABOVE THE HORIZON (move with the ground),
 // not stay a fraction of the screen (which left the cirrus and jets hanging still while the rocket climbed past them).
-let skyRef = 0;
+let skyRef = 0, sunPx = null, turbAng = 0, turbT = null;
 const SY = (gy, f) => skyRef ? gy - skyRef * (1 - f) : gy * f;
+// heat shimmer: re-draws a small patch of what is already on the canvas in thin horizontal bands, each nudged sideways
+// by a travelling wave, so hot air above a flame or an engine wobbles the scene behind it. (x, y, w, h) is in the
+// caller's coordinates; the patch is copied out first so no band reads pixels another band has already moved. A small
+// budget per frame keeps it cheap on a phone, and any failure (odd transform, zero size) just skips the effect.
+let shimmerBudget = 0, shimCv = null;
+function shimmer(ctx, x, y, w, h, amp, t) {
+  if (shimmerBudget <= 0 || !(w > 0) || !(h > 0)) return; shimmerBudget--;
+  const cv = ctx.canvas, m = ctx.getTransform();
+  const xs = [], ys = []; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { xs.push(m.a * px + m.c * py + m.e); ys.push(m.b * px + m.d * py + m.f); }
+  const X0 = Math.max(0, Math.floor(Math.min(...xs))), X1 = Math.min(cv.width, Math.ceil(Math.max(...xs))), Y0 = Math.max(0, Math.floor(Math.min(...ys))), Y1 = Math.min(cv.height, Math.ceil(Math.max(...ys)));
+  const PW = X1 - X0, PH = Y1 - Y0; if (!(PW >= 6 && PH >= 6) || PW > 900 || PH > 900) return;
+  if (!shimCv) shimCv = document.createElement('canvas');
+  if (shimCv.width < PW || shimCv.height < PH) { shimCv.width = Math.max(shimCv.width, PW); shimCv.height = Math.max(shimCv.height, PH); }
+  const sc = shimCv.getContext('2d'); sc.clearRect(0, 0, PW, PH); sc.drawImage(cv, X0, Y0, PW, PH, 0, 0, PW, PH);
+  const A = Math.min(3, Math.max(0, amp * Math.hypot(m.a, m.b))), bands = Math.min(28, Math.max(6, Math.round(PH / 4))), bh = PH / bands;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+  for (let i = 0; i < bands; i++) { const f = i / bands, off = Math.sin(t * 11 + i * 0.9) * A * Math.sin(f * Math.PI);
+    const sy = Math.floor(i * bh), sh = Math.min(PH - sy, Math.ceil(bh) + 1); if (sh > 0) ctx.drawImage(shimCv, 0, sy, PW, sh, X0 + off, Y0 + sy, PW, sh); }
+  ctx.restore();
+}
+// shooting stars on clear nights: one now and then, a short bright streak with a fading tail
+function baseMeteors(ctx, W, gy, time, sun, wx) {
+  if (sun.day > 0.25 || wx.cloud > 0.6) return;
+  const P = 9, kk = Math.floor(time / P), f = (time % P) / 0.7, force = (globalThis.__atmo || {}).meteor; if (f > 1 || (!force && hash(kk * 5 + 1) > 0.55)) return;
+  const x0 = W * (0.1 + hash(kk * 5 + 2) * 0.8), y0 = SY(gy, 0.05 + hash(kk * 5 + 3) * 0.3), dir = hash(kk * 5 + 4) < 0.5 ? -1 : 1, len = 60 + hash(kk) * 70;
+  const hx = x0 + dir * len * f, hy = y0 + len * 0.45 * f, a = Math.max(0, (1 - f) * (1 - sun.day * 3));
+  const g = ctx.createLinearGradient(hx, hy, hx - dir * 40, hy - 18); g.addColorStop(0, `rgba(255,255,250,${0.9 * a})`); g.addColorStop(1, 'rgba(255,255,250,0)');
+  ctx.strokeStyle = g; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - dir * 40, hy - 18); ctx.stroke();
+}
+// an aurora on some clear nights: soft green curtains with a violet fringe, rippling slowly above the far hills
+function baseAurora(ctx, W, gy, time, sun, wx) {
+  if (sun.day > 0.2 || wx.cloud > 0.55) return;
+  const force = (globalThis.__atmo || {}).aurora, P = 900, kk = Math.floor(time / P), ph = force ? 0.5 : (time % P) / P; if (!force && hash(kk * 3 + 7) > 0.35) return;
+  const amt = Math.sin(ph * Math.PI) * (1 - sun.day * 5) * (1 - wx.cloud); if (amt < 0.03) return;
+  const base = SY(gy, 0.62), top = SY(gy, 0.18);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let x = 0; x < W; x += 6) {
+    const r = Math.sin(x * 0.012 + time * 0.07) * 0.5 + Math.sin(x * 0.031 - time * 0.11) * 0.3 + Math.sin(x * 0.005 + kk) * 0.4;
+    const a = Math.max(0, r + 0.25) * 0.16 * amt; if (a < 0.004) continue;
+    const yt = top + (Math.sin(x * 0.02 + time * 0.2) + 1) * (base - top) * 0.12, g = ctx.createLinearGradient(0, yt, 0, base);
+    g.addColorStop(0, `rgba(170,110,220,${a * 0.5})`); g.addColorStop(0.25, `rgba(90,255,170,${a})`); g.addColorStop(1, 'rgba(90,255,170,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, yt, 6, base - yt);
+  }
+  ctx.restore();
+}
+// light shafts: when a low sun is half hidden by broken cloud, rays fan out from it across the sky
+function baseRays(ctx, W, gy, time, sun, wx, px, py) {
+  if (sun.elev < 0.02 || sun.elev > 0.6 || wx.cloud < 0.3 || wx.cloud > 0.88 || wx.rain > 0.2) return;
+  const amt = Math.min(1, (wx.cloud - 0.3) / 0.2) * Math.min(1, (0.88 - wx.cloud) / 0.15) * Math.min(1, (0.6 - sun.elev) / 0.3) * Math.min(1, sun.elev / 0.06);
+  if (!(amt >= 0.03)) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const L = Math.max(W, gy) * 1.2, warm = sun.dusk > 0.3 ? '255,200,150' : '255,246,226';
+  for (let i = 0; i < 9; i++) {
+    const a0 = Math.PI * 0.5 + (i - 4) * 0.13 + Math.sin(time * 0.03 + i * 2.1) * 0.03, wdt = 0.025 + hash(i * 3) * 0.03, al = (0.06 + hash(i) * 0.05) * amt * (0.7 + 0.3 * Math.sin(time * 0.15 + i));
+    const g = ctx.createLinearGradient(px, py, px + Math.cos(a0) * L, py + Math.sin(a0) * L); g.addColorStop(0, `rgba(${warm},${al})`); g.addColorStop(1, `rgba(${warm},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a0 - wdt) * L, py + Math.sin(a0 - wdt) * L); ctx.lineTo(px + Math.cos(a0 + wdt) * L, py + Math.sin(a0 + wdt) * L); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+// storms: inside heavy rain the cloud lights up now and then, and sometimes a bolt finds the far hills. Gentle on
+// purpose: a dim flash, never a full-screen white strobe.
+function baseLightning(ctx, W, gy, H, time, wx) {
+  if (wx.rain < 0.35) return;
+  const P = 6.5, kk = Math.floor(time / P), force = (globalThis.__atmo || {}).bolt, f = force ? 0.05 : time % P; if ((!force && hash(kk * 9 + 1) > 0.25 + wx.rain * 0.5) || f > 0.6) return;
+  const flick = f < 0.08 ? 1 : f < 0.16 ? 0.3 : f < 0.24 ? 0.8 : Math.max(0, 1 - (f - 0.24) / 0.36);
+  ctx.fillStyle = `rgba(210,220,255,${0.16 * flick * wx.rain})`; ctx.fillRect(0, 0, W, gy);
+  if ((force || hash(kk * 9 + 2) < 0.55) && f < 0.3) {
+    const y0 = SY(gy, 0.12), yb = gy - 70 - hash(kk) * 20; if (yb <= y0) return;
+    let x = W * (0.15 + hash(kk * 9 + 3) * 0.7), y = y0;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let i = 0; i < 10; i++) { x += (hash(kk * 31 + i) - 0.5) * 22; y += (yb - y0) / 10; ctx.lineTo(x, y); }
+    ctx.strokeStyle = `rgba(170,190,255,${0.25 * flick})`; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = `rgba(240,244,255,${0.9 * flick})`; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+}
+// morning ground fog: pale banks lying low between the hills at dawn, thinning as the sun climbs, gone in wind or rain
+let fogCv = null;
+function baseFog(ctx, W, gy, time, sun, wx) {
+  if (!sun.rising || sun.elev == null || sun.elev < -0.2 || sun.elev > 0.35) return;
+  const amt = Math.min(1, (sun.elev + 0.2) / 0.12) * Math.min(1, (0.35 - sun.elev) / 0.2) * Math.max(0, 1 - wx.wind / 22) * (1 - wx.rain);
+  if (!(amt >= 0.03)) return;
+  if (!fogCv) { fogCv = document.createElement('canvas'); fogCv.width = 256; fogCv.height = 48; const g = fogCv.getContext('2d'); g.filter = 'blur(6px)';
+    for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(20 + i * 27, 30 + Math.sin(i * 1.7) * 4, 36, 9 + (i % 3) * 3, 0, 0, Math.PI * 2); g.fill(); }
+    g.filter = 'none'; }
+  const lit = mixC([150, 160, 176], [236, 232, 226], sun.day);
+  ctx.save(); ctx.globalAlpha *= 0.8 * amt * (0.3 + 0.7 * sun.day);
+  for (let j = 0; j < 2; j++) { const y = gy - 52 + j * 26, w = 520, sp = (time * (3 + j * 2)) % w;
+    for (let x = -sp - w * (j * 0.5); x < W; x += w) ctx.drawImage(fogCv, x, y, w, 70); }
+  ctx.restore();
+  ctx.fillStyle = rgba(lit, 0.12 * amt); ctx.fillRect(0, gy - 30, W, 30);
+}
 // a jet crossing high up every so often, leaving a contrail that lingers, spreads and drifts with the wind
 function baseJets(ctx, W, gy, time, sun, wx) {
   const P = 95, k = Math.floor(time / P), dur = 45, f = (time % P) / dur;
@@ -2251,7 +2357,8 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
-  }
+    sunPx = [px, py];
+  } else sunPx = null;
   if (sun.mElev != null && sun.mElev > 0.02) {
     const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
     let mx = W * (0.5 + 0.45 * sun.mH), my = gS - sun.mElev * gS * 0.9;
@@ -2271,6 +2378,8 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     ctx.lineTo(W, gy); ctx.closePath(); ctx.fill();
     if (snow) { ctx.strokeStyle = 'rgba(220,200,190,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
   };
+  baseAurora(ctx, W, gy, time, sun, wx);
+  baseMeteors(ctx, W, gy, time, sun, wx);
   baseCirrus(ctx, W, gy, time, sun, wx);
   // far mountains, faded almost into the sky by the haze, with a little snow on the highest peaks
   { const hz = mixC(terraSkyCols(sun.day, sun.dusk).hor, [70, 84, 104], 0.35 + 0.25 * sun.day), top = rgba(mixC(hz, [255, 255, 255], 0.04), 0.55 + 0.2 * (1 - sun.day));
@@ -2284,6 +2393,8 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     const sg = ctx.createLinearGradient(0, gy - 160, 0, gy - 128); sg.addColorStop(0, rgba(mixC(hz, [255, 252, 248], 0.6), 0.32 * (0.4 + sun.day * 0.6))); sg.addColorStop(1, rgba(hz, 0));
     ctx.fillStyle = sg; ctx.fillRect(0, gy - 165, W, 40); ctx.restore(); }
   baseClouds(ctx, W, gy, time, sun, wx, scroll, false);
+  if (sunPx) baseRays(ctx, W, gy, time, sun, wx, sunPx[0], sunPx[1]);
+  baseLightning(ctx, W, gy, H, time, wx);
   baseJets(ctx, W, gy, time, sun, wx);
   // your satellites drift across the sky
   const nS = Math.min(14, o.sats || 0);
@@ -2303,11 +2414,12 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   ridge(0.12, dc([28, 36, 49], [96, 116, 140]), dc([20, 26, 35], [74, 92, 112]), 34, 78, 1, true);
   // wind turbines along the far ridge
   { const tc = dc([34, 42, 56], [120, 138, 160]);
+    if (turbT == null || time < turbT || time - turbT > 1) turbT = time; turbAng += (time - turbT) * wx.wind * 0.07; turbT = time;
     for (let i = 0; i < 9; i++) {
       const wx0 = 260 + i * 410 + hash(i * 5) * 120, x = ((wx0 - scroll * 0.12) % 3700 + 3700) % 3700 - 200; if (x < -30 || x > W + 30) continue;
       const yb = ridgeY(x, 0.12, 34, 78, 1), hh = 26 + hash(i) * 6;
       ctx.fillStyle = tc; ctx.fillRect(x - 0.6, yb - hh, 1.2, hh);
-      ctx.save(); ctx.translate(x, yb - hh); ctx.rotate(time * 0.6 + i);
+      ctx.save(); ctx.translate(x, yb - hh); ctx.rotate(turbAng + i);
       for (let q = 0; q < 3; q++) { ctx.rotate(O.TAU / 3); ctx.fillRect(-0.5, 0, 1, 11); }
       ctx.restore();
       if (Math.sin(time * 1.3 + i) > 0.8 && sun.day < 0.6) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - 1, yb - hh - 1, 2, 2); }
@@ -2316,12 +2428,13 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   townSkyline(ctx, W, gy, scroll, time, sun, o.town || { levels: 0, pop: 0 });
   ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
   // on the near hills: stands of trees, a power line, a few fields
-  { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]);
+  { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]), gust = wx.wind / 12;
     for (let x = -((scroll * 0.3) % 9); x < W + 9; x += 9) {
       const wx = Math.floor((x + scroll * 0.3) / 9), r = hash(wx * 3 + 11);
       if (r > 0.42) continue;
       const yb = ridgeY(x, 0.3, 20, 34, 3), h = 5 + hash(wx * 7) * 7;
-      ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h * 0.32, yb + 2); ctx.lineTo(x, yb - h); ctx.lineTo(x + h * 0.32, yb + 2); ctx.fill();
+      const sway = (Math.sin(time * 1.7 + wx * 0.9) * 0.6 + 0.6) * gust * h * 0.07;
+      ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h * 0.32, yb + 2); ctx.lineTo(x + sway, yb - h); ctx.lineTo(x + h * 0.32, yb + 2); ctx.fill();
     }
     const pyl = []; for (let i = 0; i < 12; i++) { const x = ((i * 240 - scroll * 0.3) % 2880 + 2880) % 2880 - 200; pyl.push([x, ridgeY(x, 0.3, 20, 34, 3)]); }
     pyl.sort((a, b) => a[0] - b[0]);
@@ -2329,6 +2442,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     for (const [x, yb] of pyl) { if (x < -40 || x > W + 40) continue; ctx.beginPath(); ctx.moveTo(x - 3, yb + 2); ctx.lineTo(x, yb - 20); ctx.lineTo(x + 3, yb + 2); ctx.moveTo(x - 5, yb - 16); ctx.lineTo(x + 5, yb - 16); ctx.stroke(); }
     ctx.strokeStyle = rgba(mixC([40, 46, 54], [110, 120, 128], sun.day), 0.4); ctx.lineWidth = 0.5;
     for (let i = 1; i < pyl.length; i++) { const [x0, y0] = pyl[i - 1], [x1, y1] = pyl[i]; if (x1 - x0 > 300) continue; ctx.beginPath(); ctx.moveTo(x0 - 5, y0 - 16); ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) - 8, x1 - 5, y1 - 16); ctx.stroke(); } }
+  baseFog(ctx, W, gy, time, sun, wx);
   // ground with a faint reflection of the sky glow
   const gg = ctx.createLinearGradient(0, gy, 0, H);
   gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36]));
@@ -2336,6 +2450,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
 }
 export function drawBase(ctx, W, H, o) {
+  shimmerBudget = 3;
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
   baseScrap = o.scrap || 0; baseCx = o.complex || null;
   baseK = Math.max(1, Math.min(1.7, H / 330));
@@ -2360,6 +2475,20 @@ export function drawBase(ctx, W, H, o) {
   // service road with small lights
   ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, gy + 4, W, 3);
   for (let x = -((scroll * 1) % 60); x < W; x += 60) { ctx.fillStyle = 'rgba(255,200,140,0.5)'; ctx.fillRect(x, gy + 5, 2, 1); }
+  // traffic on the service road: a few cars and vans each way; headlights and tail lights after dark
+  { const span = 2400, nite = 1 - sun.day;
+    for (let i = 0; i < 5; i++) {
+      const dir = i % 2 ? -1 : 1, sp = 22 + hash(i * 7) * 14, wx0 = ((hash(i * 3) * span + dir * time * sp) % span + span) % span, x = wx0 - (scroll % span) - 200;
+      const xx = ((x % span) + span) % span - 200; if (xx < -40 || xx > W + 40) continue;
+      const y = gy + (dir > 0 ? 6.5 : 4.2), L2 = (4.5 + hash(i) * 2) * Math.min(1.4, K);
+      ctx.fillStyle = rgba(mixC([16, 18, 22], [70, 74, 80], sun.day), 0.95); ctx.fillRect(xx - L2 / 2, y - 1.6, L2, 1.6);
+      if (nite > 0.35) {
+        const hx = xx + dir * L2 / 2, g = ctx.createLinearGradient(hx, 0, hx + dir * 26, 0); g.addColorStop(0, `rgba(255,240,205,${0.35 * nite})`); g.addColorStop(1, 'rgba(255,240,205,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx, y - 1.2); ctx.lineTo(hx + dir * 26, y - 3); ctx.lineTo(hx + dir * 26, y + 1.5); ctx.lineTo(hx, y - 0.4); ctx.fill();
+        ctx.fillStyle = 'rgba(255,246,220,0.95)'; ctx.fillRect(hx - (dir > 0 ? 0.8 : 0), y - 1.2, 0.8, 0.7);
+        ctx.fillStyle = 'rgba(255,60,40,0.9)'; ctx.fillRect(xx - dir * L2 / 2 - (dir > 0 ? 0 : 0.7), y - 1.2, 0.7, 0.6);
+      }
+    } }
   const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
   if (baseCx) slots.push({ b: 'complex', l: baseCx.level });
   const hits = [];
@@ -2590,7 +2719,7 @@ function silo(ctx, x, y, w, h) {
 // a gas flare: a wind-bent teardrop flame with a hot core, flicker, glow and a wisp of heat haze
 function flare(ctx, x, y, t, s) {
   const f = 1 + Math.sin(t * 9.3) * 0.12 + Math.sin(t * 23.7) * 0.07 + Math.sin(t * 41) * 0.04;
-  const lean = Math.sin(t * 0.7) * 2.5 + 3, h = 15 * s * f, w = 3.8 * s;
+  const lean = Math.sin(t * 0.7) * 1.2 + 0.6 + baseWx.wind * 0.32, h = 15 * s * f, w = 3.8 * s;
   const gl = ctx.createRadialGradient(x, y - h * 0.4, 0, x, y - h * 0.4, 26 * s);
   gl.addColorStop(0, 'rgba(255,170,90,0.42)'); gl.addColorStop(1, 'rgba(255,110,50,0)');
   ctx.fillStyle = gl; ctx.fillRect(x - 28 * s, y - h * 0.4 - 28 * s, 56 * s, 56 * s);
@@ -2606,6 +2735,7 @@ function flare(ctx, x, y, t, s) {
   ctx.restore();
   // a thin grey trail of smoke off the top, bent over by the wind (from a steady point: the flame flickers, the smoke doesn't jump with it)
   billow(ctx, x + 3, y - 15 * s - 2, t, { n: 7, rise: 46, grow: 14, r0: 2.5, life: 0.4, alpha: 0.32, dark: true, seed: 3 });
+  shimmer(ctx, x - 9 * s + lean * 0.5, y - h - 22 * s, 18 * s, 20 * s, 0.9, t);
 }
 // rising smoke or steam: soft sprite puffs that rise, swell, bend downwind and fade
 function billow(ctx, x, y, t, o) {

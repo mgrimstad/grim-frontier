@@ -388,5 +388,5 @@ for (const id of ['anim', 'light', 'night', 'fair', 'scale']) $(id).addEventList
 { const q = new URLSearchParams(location.search).get('show'); if (q && [...$('show').options].some(o => o.value === q)) $('show').value = q; }
 $('show').addEventListener('input', () => { applyLatest(); render(); });
 window.addEventListener('resize', render);
-export function start() { applyLatest(); document.fonts && document.fonts.ready.then(render); loop(); }
+export function start() { $('anim').checked = new URLSearchParams(location.search).get('anim') !== '0'; applyLatest(); document.fonts && document.fonts.ready.then(render); loop(); }
 setTimeout(start, 0);

@@ -178,6 +178,20 @@ function texFor(id) {
   return out;
 }
 // A sharp patch of the visible part of a world (and of its cloud layer), re-sampled only when the view has moved on.
+// a planet seen whole spins on a visual clock: at high time warp its real turn per frame is so large the surface
+// strobes (city lights flashing on and off); instead it turns at a steady, visible pace and eases back when time slows
+const VROT = {};
+function visRot(id, UT) {
+  const real = O.rotAngle(id, UT), now = performance.now(), b = BODIES[id], s = VROT[id];
+  if (!s || now - s.at > 1000 || !b.rot) { VROT[id] = { a: real, at: now }; return real; }
+  const dt = Math.min(0.1, (now - s.at) / 1000); if (dt <= 0) return s.a;
+  s.at = now;
+  const spin = O.TAU / b.rot * (sc_rate || 1), CAP = 0.35;
+  if (spin > CAP) { s.a += CAP * dt; return s.a; }
+  const d = ((real - s.a) % O.TAU + O.TAU) % O.TAU, go = (spin + CAP * 3) * dt;     // catch up forwards only
+  s.a = d <= go || O.TAU - d < 0.002 ? real : s.a + go;
+  return s.a;
+}
 const PATCH = {};
 function surfacePatch(id, layer, u0, v0, u1, v1, res) {
   const key = id + layer, P = PATCH[key], now = performance.now();
@@ -285,42 +299,60 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
 // ---------------------------------------------------------------- clouds (body-fixed, so you fly through them)
 // cumulus sprites: soft lumpy tops lit from above, a flat greyer base, feathered edges; one per shape and light key
 const cloudCache = new Map();
+// clouds: each shape is a density field (layered noise inside a cumulus envelope: billowed top, flat base, ragged
+// edges) lit by marching toward the sun, so tops glow and the undersides and inner folds fall into shade. The two
+// masks are made once per shape; colouring them for the time of day is a cheap tint.
+const cloudMasks = new Map();
+function cloudMask(variant) {
+  let m = cloudMasks.get(variant); if (m) return m;
+  const W = 256, H = 150, base = 118, r = mulberry(1000 + variant * 77);
+  // value noise with a few octaves
+  const G = 32, grid = new Float32Array(G * G); for (let i = 0; i < grid.length; i++) grid[i] = r();
+  const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const g = (a, b) => grid[((b & (G - 1)) * G) + (a & (G - 1))];
+    const a0 = g(xi, yi) + (g(xi + 1, yi) - g(xi, yi)) * sx, a1 = g(xi, yi + 1) + (g(xi + 1, yi + 1) - g(xi, yi + 1)) * sx; return a0 + (a1 - a0) * sy; };
+  const fbm = (x, y) => { let v = 0, a = 0.5, f = 1; for (let o = 0; o < 5; o++) { v += vn(x * f, y * f) * a; a *= 0.5; f *= 2.03; } return v; };
+  const kind = variant % 3;          // 0 heaped cumulus, 1 a long flat bank, 2 a taller tower
+  const topH = kind === 1 ? 46 : kind === 2 ? 104 : 80, ox = r() * 20, oy = r() * 20;
+  // the outline of the top: a dome broken into a few rounded heads
+  const heads = []; const nh = kind === 1 ? 6 : 3 + Math.floor(r() * 3);
+  for (let i = 0; i < nh; i++) heads.push({ u: 0.18 + 0.64 * (i + r() * 0.8) / nh, h: 0.55 + r() * 0.45, w: 0.1 + r() * 0.1 });
+  const top = u => { let t = 0; for (const k of heads) t = Math.max(t, k.h * Math.sqrt(Math.max(0, 1 - ((u - k.u) / (k.w * 1.6)) ** 2))); return t * Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 0.35; };
+  const den = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, hgt = (base - y) / topH, n = fbm(x / 26 + ox, y / 22 + oy);
+    const tp = top(u) * (0.8 + 0.4 * n);
+    let d = (tp - hgt) * 4 + (n - 0.5) * 2.2;
+    if (hgt < 0) d -= (-hgt) * (14 + n * 14);          // the flat base, a little ragged
+    const edge = Math.min(u, 1 - u); d -= Math.max(0, 0.1 - edge) * 22;
+    den[y * W + x] = Math.max(0, Math.min(1, d));
+  }
+  // light from the upper left: optical depth along a short march toward the sun
+  const lit = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (den[i] <= 0) continue;
+    let tau = 0;
+    for (let s = 1; s <= 7; s++) { const xx = x - s * 3, yy = y - s * 4; if (xx < 0 || yy < 0) break; tau += den[yy * W + xx]; }
+    lit[i] = Math.min(1, Math.exp(-tau * 0.32) * (0.6 + 0.55 * Math.max(0, Math.min(1, (base - y) / topH))));
+  }
+  const mk = f => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = Math.round(f(i) * 255); }
+    g.putImageData(im, 0, 0); return c; };
+  m = { body: mk(i => Math.min(1, den[i] * 1.3)), light: mk(i => Math.min(1, den[i] * 1.3) * lit[i]), W, H };
+  cloudMasks.set(variant, m); return m;
+}
 function cloudSprite(variant, lit, shade) {
   const key = `${variant}|${lit}|${shade}`;
   let c = cloudCache.get(key);
   if (c) return c;
   if (cloudCache.size > 120) cloudCache.clear();
-  const W = 256, H = 150, base = 118;
-  c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), r = mulberry(1000 + variant * 77);
-  const puffs = [];
-  const n = 16 + (variant % 3) * 4;
-  for (let k = 0; k < n; k++) {
-    const u = 0.08 + r() * 0.84, x = u * W, env = Math.sin(u * Math.PI);            // a dome envelope: big in the middle
-    const rad = (16 + r() * 22) * (0.45 + env * 0.75), y = base - rad * (0.35 + r() * 0.5) - env * 26 * r();
-    puffs.push({ x, y, rad });
-  }
-  const L = lit.split(',').map(Number), S = shade.split(',').map(Number);
-  // the shaded body
-  for (const p of puffs) {
-    const gr = g.createRadialGradient(p.x, p.y + p.rad * 0.15, p.rad * 0.2, p.x, p.y, p.rad);
-    gr.addColorStop(0, rgba(S, 0.95)); gr.addColorStop(0.65, rgba(S, 0.8)); gr.addColorStop(1, rgba(S, 0));
-    g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, p.rad, 0, O.TAU); g.fill();
-  }
-  // sunlit tops, offset up toward the light
-  for (const p of puffs) {
-    const cx = p.x - p.rad * 0.12, cy = p.y - p.rad * 0.22, rr = p.rad * 0.82;
-    const gr = g.createRadialGradient(cx - rr * 0.2, cy - rr * 0.3, rr * 0.05, cx, cy, rr);
-    gr.addColorStop(0, rgba(L, 0.95)); gr.addColorStop(0.55, rgba(L, 0.55)); gr.addColorStop(1, rgba(L, 0));
-    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, O.TAU); g.fill();
-  }
-  // a flat, slightly darker base
-  g.globalCompositeOperation = 'source-atop';
-  const bg = g.createLinearGradient(0, base - 22, 0, base + 6); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, rgba(S.map(v => v * 0.8), 0.6));
-  g.fillStyle = bg; g.fillRect(0, base - 22, W, 30);
-  g.globalCompositeOperation = 'destination-out';
-  const cut = g.createLinearGradient(0, base - 2, 0, base + 10); cut.addColorStop(0, 'rgba(0,0,0,0)'); cut.addColorStop(1, 'rgba(0,0,0,1)');
-  g.fillStyle = cut; g.fillRect(0, base - 2, W, H - base + 2);
+  const M = cloudMask(variant);
+  c = document.createElement('canvas'); c.width = M.W; c.height = M.H;
+  const g = c.getContext('2d');
+  const tint = (mask, col, a) => { const t = document.createElement('canvas'); t.width = M.W; t.height = M.H; const tg = t.getContext('2d');
+    tg.drawImage(mask, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = `rgb(${col})`; tg.fillRect(0, 0, M.W, M.H); g.globalAlpha = a; g.drawImage(t, 0, 0); g.globalAlpha = 1; };
+  tint(M.body, shade, 1);
+  tint(M.light, lit, 1);
   cloudCache.set(key, c);
   return c;
 }
@@ -436,7 +468,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
   if (rpx < 5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.fill();
   } else {
-    const tex = texFor(id), ra = O.rotAngle(id, UT), half = tex.N / 2;
+    const tex = texFor(id), ra = rpx < 1500 ? visRot(id, UT) : O.rotAngle(id, UT), half = tex.N / 2;
     ctx.save(); ctx.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
     ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip();
     const place = (img, extra = 0, layer = null) => {
@@ -1234,34 +1266,56 @@ function drawFairing(ctx, w, h, y) {
   ctx.fillStyle = 'rgba(20,22,26,0.85)'; ctx.fillRect(-w / 2, y - Math.max(0.8, h * 0.03), w, Math.max(0.8, h * 0.03));
   ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, y - h * 0.2, w, Math.max(0.7, h * 0.035));        // the brand band
 }
+// Rocket exhaust. In thick air: a white-hot core at the nozzle with shock diamonds, then a long flame that cools from
+// yellow-white through orange to a dull red as it mixes with the air, its edges torn by turbulence (soft blobs along
+// the axis that wobble and flicker). Higher up the flame swells and pales; in vacuum it is a wide, faint, bluish bell.
+const plumeN = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) + (hash(i + 1) - hash(i)) * u; };
 function drawPlume(ctx, bw, thr, P, k, hM) {
-  const t = performance.now() / 1000, fl = 0.92 + Math.sin(t * 47) * 0.04 + Math.sin(t * 31) * 0.04;
-  const vac = 1 - P;
-  const L = Math.max(bw * 4.5, hM * k * 0.8) * (0.45 + thr * 0.6) * (1 + vac * 0.6) * fl;
+  const t = performance.now() / 1000, vac = 1 - P, th = Math.max(0.15, thr);
+  const fl = 0.93 + (plumeN(t * 23) - 0.5) * 0.12;
+  const L = Math.max(bw * 5, hM * k * 0.85) * (0.4 + th * 0.65) * (1 + vac * 0.55) * fl;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  // outer flame: narrow at sea level, a wide soft bloom in vacuum
-  const spread = bw * (0.55 + vac * 1.1);
-  const og = ctx.createLinearGradient(0, 0, 0, L);
-  // in air: a tight orange flame; in vacuum: a wide, faint, pale-blue bloom with only a short bright core
-  const c0 = mixC([255, 214, 150], [226, 232, 255], vac), c1 = mixC([255, 140, 60], [150, 170, 230], vac);
-  og.addColorStop(0, rgba(c0, 0.75 - vac * 0.45)); og.addColorStop(0.35, rgba(c1, 0.45 - vac * 0.33)); og.addColorStop(1, rgba(c1, 0));
-  ctx.fillStyle = og; ctx.beginPath(); ctx.moveTo(-bw * 0.42, 0); ctx.quadraticCurveTo(-spread, L * 0.45, 0, L); ctx.quadraticCurveTo(spread, L * 0.45, bw * 0.42, 0); ctx.closePath(); ctx.fill();
-  if (vac > 0.5) {
-    const vg = ctx.createLinearGradient(0, 0, 0, L * 0.9);
-    vg.addColorStop(0, 'rgba(190,210,255,0.22)'); vg.addColorStop(1, 'rgba(160,190,255,0)');
-    ctx.fillStyle = vg; ctx.beginPath(); ctx.moveTo(-bw * 0.45, 0); ctx.lineTo(-spread * 1.3, L * 0.9); ctx.lineTo(spread * 1.3, L * 0.9); ctx.lineTo(bw * 0.45, 0); ctx.closePath(); ctx.fill();
+  // the air around it glows with the light of the flame (only in air)
+  if (P > 0.05) {
+    const hr = Math.min(L * 0.5, bw * 9), hg = ctx.createRadialGradient(0, L * 0.18, 0, 0, L * 0.18, hr);
+    hg.addColorStop(0, `rgba(255,170,90,${0.12 * P * th})`); hg.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, L * 0.18, hr, 0, O.TAU); ctx.fill();
   }
-  // bright core
-  const cl = L * (0.32 + P * 0.18) * (1 - vac * 0.45);
+  // the turbulent flame
+  const hot = [255, 248, 228], mid = mixC([255, 190, 92], [215, 226, 255], vac), cool = mixC([250, 108, 36], [140, 165, 235], vac), end = mixC([170, 52, 24], [100, 120, 200], vac);
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    const f = i / (N - 1), y = f * L * 0.92;
+    const wob = (plumeN(t * 11 + i * 1.73) - 0.5) * bw * (0.12 + f * 0.5), pulse = 0.82 + plumeN(t * 17 + i * 3.1) * 0.36;
+    const w = bw * (0.5 + f * (0.8 + vac * 1.9)) * pulse, h = Math.max(w * (1.6 + f * 0.6), L / N * 1.6);
+    const col = f < 0.18 ? mixC(hot, mid, f / 0.18) : f < 0.55 ? mixC(mid, cool, (f - 0.18) / 0.37) : mixC(cool, end, (f - 0.55) / 0.45);
+    const al = Math.min(1, Math.pow(1 - f, 1.1) * (0.95 - vac * 0.7) * (0.55 + th * 0.45) * (0.85 + pulse * 0.15));
+    if (al < 0.01) continue;
+    const g = ctx.createRadialGradient(wob, y, 0, wob, y, h);
+    g.addColorStop(0, rgba(col, al)); g.addColorStop(0.45, rgba(col, al * 0.45)); g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g; ctx.save(); ctx.translate(wob, y); ctx.scale(w / h, 1); ctx.translate(-wob, -y);
+    ctx.beginPath(); ctx.arc(wob, y, h, 0, O.TAU); ctx.fill(); ctx.restore();
+  }
+  // vacuum: the wide, faint expansion bell
+  if (vac > 0.4) {
+    const vl = L * 1.05, vg = ctx.createLinearGradient(0, 0, 0, vl), va = (vac - 0.4) / 0.6;
+    vg.addColorStop(0, `rgba(205,220,255,${0.26 * va})`); vg.addColorStop(0.5, `rgba(170,190,255,${0.09 * va})`); vg.addColorStop(1, 'rgba(150,175,255,0)');
+    ctx.fillStyle = vg; ctx.beginPath(); ctx.moveTo(-bw * 0.42, 0); ctx.quadraticCurveTo(-bw * 2.6, vl * 0.35, -bw * 3.4, vl); ctx.lineTo(bw * 3.4, vl); ctx.quadraticCurveTo(bw * 2.6, vl * 0.35, bw * 0.42, 0); ctx.closePath(); ctx.fill();
+  }
+  // white-hot core right at the nozzle
+  const cl = bw * (1.1 + P * 1.4) * (0.7 + th * 0.4) * (1 - vac * 0.35);
   const cg = ctx.createLinearGradient(0, 0, 0, cl);
-  cg.addColorStop(0, 'rgba(255,255,245,0.95)'); cg.addColorStop(1, 'rgba(255,230,170,0)');
-  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.3, 0); ctx.quadraticCurveTo(-bw * 0.22, cl * 0.6, 0, cl); ctx.quadraticCurveTo(bw * 0.22, cl * 0.6, bw * 0.3, 0); ctx.closePath(); ctx.fill();
+  cg.addColorStop(0, 'rgba(255,255,250,0.95)'); cg.addColorStop(0.6, 'rgba(255,240,200,0.55)'); cg.addColorStop(1, 'rgba(255,220,160,0)');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.34, 0); ctx.quadraticCurveTo(-bw * 0.3, cl * 0.55, 0, cl); ctx.quadraticCurveTo(bw * 0.3, cl * 0.55, bw * 0.34, 0); ctx.closePath(); ctx.fill();
   // heat shimmer round the exhaust in thick air (at the pad and low down)
-  if (P > 0.85 && thr > 0.05) shimmer(ctx, -spread * 1.6, L * 0.1, spread * 3.2, L * 0.9, 1.2 / Math.max(0.2, Math.hypot(ctx.getTransform().a, ctx.getTransform().b)), t);
-  // shock diamonds in thick air
-  if (P > 0.25) {
-    ctx.fillStyle = `rgba(255,250,230,${0.5 * P})`;
-    for (let j = 1; j <= 4; j++) { const yy = j * bw * 0.85, s = bw * 0.16 * (1 - j * 0.15); ctx.beginPath(); ctx.ellipse(0, yy, s, s * 1.7, 0, 0, O.TAU); ctx.fill(); }
+  if (P > 0.85 && thr > 0.05) shimmer(ctx, -bw * 1.4, L * 0.1, bw * 2.8, L * 0.9, 1.2 / Math.max(0.2, Math.hypot(ctx.getTransform().a, ctx.getTransform().b)), t);
+  // shock diamonds: a few bright knots in the core, fading as the air thins
+  if (P > 0.3) {
+    for (let j = 1; j <= 4; j++) {
+      const yy = j * bw * 0.62 * (1 + vac), s2 = bw * 0.15 * (1 - j * 0.16), a2 = 0.55 * (P - 0.3) / 0.7 * (1 - j * 0.18);
+      const dg = ctx.createRadialGradient(0, yy, 0, 0, yy, s2 * 2.2); dg.addColorStop(0, `rgba(255,252,236,${a2})`); dg.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = dg; ctx.beginPath(); ctx.ellipse(0, yy, s2 * 1.4, s2 * 2.2, 0, 0, O.TAU); ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -1354,7 +1408,12 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (v.mode === 'docked') return;
   const k = T.scale;
   // the map is a clean schematic: small glyphs for everything that is not the active craft, grouped where they overlap
-  if (mapMode && v.kind !== 'ship') { mapGlyph(ctx, v, sx, sy, isActive); return; }
+  if (mapMode && v.kind !== 'ship') {
+    // under heavy warp an orbiter laps its planet several times a second: its marker would jump about at random, so
+    // it fades away and the orbit line stands for it until time slows
+    if (v.mode === 'rails' && v.el) { const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0, al = 1 - smooth(0.04, 0.2, rps); if (al < 0.03) return; ctx.globalAlpha = al; }
+    mapGlyph(ctx, v, sx, sy, isActive); ctx.globalAlpha = 1; return;
+  }
   if (v.kind === 'ship') {
     const hM = partsHeight(v.parts) || 1;
     if (hM * VIS * k > 10 || (isActive && !mapMode)) {
@@ -1397,6 +1456,11 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
   } else if (v.kind === 'ark') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
+    if ((!isActive || mapMode) && v.mode === 'rails' && v.el) {      // whipping round under heavy warp: fade into the orbit line
+      const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0, al = 1 - smooth(0.04, 0.2, rps);
+      if (al < 0.03) return;
+      ctx.globalAlpha = al;
+    }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
     ctx.translate(((ao.slide || 0) + 50) * k, 0);        // centre the hull on the screen (the drive makes it long at the stern)
@@ -1406,7 +1470,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
     // under heavy time warp an orbiter would whip round its planet several times a second: let it fade into its orbit line
-    if (!isActive && v.mode === 'rails' && v.el) {
+    if ((!isActive || mapMode) && v.mode === 'rails' && v.el) {
       const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0;
       const al = 1 - smooth(0.04, 0.2, rps);
       if (al < 0.03) return;
@@ -1875,20 +1939,39 @@ export const smoke = [];
 export const trail = [];
 let trailSeg = 0, trailLayer = null;
 let smokeV = null, smokeAcc = 0;
-let puffW = null, puffF = null, puffD = null;
+let puffW = null, puffF = null, puffD = null, puffWs = null;
+const pw = i => (puffWs || (puffWs = [puffW, puffSprite(false, 1), puffSprite(false, 2)]))[(i % 3 + 3) % 3];
 // a lumpy, lit-from-above billow
-function puffSprite(warm) {
-  const c = document.createElement('canvas'); c.width = c.height = 96;
-  const g = c.getContext('2d');
-  const col = warm === 'dark' ? [58, 62, 72] : warm ? [255, 190, 120] : [255, 255, 255];
-  const shade = warm === 'dark' ? [30, 32, 38] : warm ? [220, 130, 70] : [176, 182, 192];
-  const r = mulberry(warm === 'dark' ? 3 : warm ? 5 : 7);
-  for (let i = 0; i < 7; i++) {
-    const x = 48 + (r() - 0.5) * 40, y = 50 + (r() - 0.5) * 30, R = 14 + r() * 16;
-    const gr = g.createRadialGradient(x - R * 0.3, y - R * 0.4, R * 0.1, x, y, R);
-    gr.addColorStop(0, rgba(col, 0.95)); gr.addColorStop(0.7, rgba(mixC(col, shade, 0.6), 0.75)); gr.addColorStop(1, rgba(shade, 0));
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, O.TAU); g.fill();
+// a billow of smoke: a lumpy ball of noise, lit from above (bright crown, grey underside), soft at the edge
+function puffSprite(warm, variant = 0) {
+  const N = 96, c = document.createElement('canvas'); c.width = c.height = N;
+  if (warm === true) {
+    // fresh exhaust lit by the flame: a soft warm glow, not a solid lump
+    const g0 = c.getContext('2d'), gr = g0.createRadialGradient(48, 50, 4, 48, 50, 46);
+    gr.addColorStop(0, 'rgba(255,214,150,0.85)'); gr.addColorStop(0.45, 'rgba(255,160,80,0.35)'); gr.addColorStop(1, 'rgba(240,120,60,0)');
+    g0.fillStyle = gr; g0.fillRect(0, 0, N, N); return c;
   }
+  const g = c.getContext('2d'), im = g.createImageData(N, N), r = mulberry((warm === 'dark' ? 3 : warm ? 5 : 7) + variant * 101);
+  const col = warm === 'dark' ? [62, 66, 76] : warm ? [255, 196, 128] : [252, 252, 250];
+  const shade = warm === 'dark' ? [30, 32, 38] : warm ? [214, 120, 64] : [150, 156, 168];
+  const lobes = []; for (let i = 0; i < 9; i++) { const a = r() * O.TAU, d = r() * 0.3; lobes.push({ x: 0.5 + Math.cos(a) * d, y: 0.52 + Math.sin(a) * d * 0.8, R: 0.16 + r() * 0.16 }); }
+  const G = 16, grid = new Float32Array(G * G); for (let i = 0; i < grid.length; i++) grid[i] = r();
+  const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), q = (a, b) => grid[((b & 15) * 16) + (a & 15)];
+    const a0 = q(xi, yi) + (q(xi + 1, yi) - q(xi, yi)) * sx, a1 = q(xi, yi + 1) + (q(xi + 1, yi + 1) - q(xi, yi + 1)) * sx; return a0 + (a1 - a0) * sy; };
+  const den = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N; let d = 0;
+    for (const l of lobes) d = Math.max(d, 1 - Math.hypot(u - l.x, v - l.y) / l.R);
+    const n = vn(u * 5, v * 5) * 0.7 + vn(u * 11, v * 11) * 0.3;
+    den[y * N + x] = Math.max(0, Math.min(1, d * 2.1 + (n - 0.5) * 0.75 * Math.min(1, d * 3)));
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, d = den[i]; if (d <= 0) continue;
+    let tau = 0; for (let s = 1; s <= 6; s++) { const xx = x - s * 2, yy = y - s * 3; if (xx < 0 || yy < 0) break; tau += den[yy * N + xx]; }
+    const L = Math.exp(-tau * 0.45), cc = mixC(shade, col, Math.min(1, 0.25 + L * 0.9));
+    im.data[i * 4] = cc[0]; im.data[i * 4 + 1] = cc[1]; im.data[i * 4 + 2] = cc[2]; im.data[i * 4 + 3] = Math.round(Math.min(1, d * 1.25) * 245);
+  }
+  g.putImageData(im, 0, 0);
   return c;
 }
 let padAcc = 0, steamAcc = 0, trailLast = null;
@@ -1945,8 +2028,8 @@ function updateSmoke(v, UT, dt, sky) {
     if (!L) trailSeg++;
     if (!L || Math.hypot((a - L.a) * b.R, r - L.r) >= gap) {
       if (trail.length > 900) trail.splice(0, trail.length - 900);
-      trail.push({ body: v.body, seg: trailSeg, a, r, born: now, life: 16 + Math.random() * 4, bw, P, w: 0.8 + Math.random() * 0.4,
-                   da: (Math.random() - 0.5) * 3 / b.R, dr: (Math.random() - 0.3) * 0.8 });
+      trail.push({ body: v.body, seg: trailSeg, a, r, born: now, life: 22 + Math.random() * 6, bw, P, w: 0.8 + Math.random() * 0.45,
+                   da: (Math.random() * 0.8 + 0.6) * (1.5 + 2.5 * P) / b.R, dr: (Math.random() - 0.3) * 0.8 });       // the wind carries it off downrange
       trailLast = { id: v.id, a, r };
     }
   } else trailLast = null;
@@ -2012,7 +2095,7 @@ function drawTrail(ctx, UT, active, day) {
       const hsh = hash(Math.floor(a.id) * 13 + j * 7), sz = w * (0.62 + hsh * 0.3);
       const ox = (hash(j * 31 + Math.floor(a.id)) - 0.5) * w * 0.25, oy = (hsh - 0.5) * w * 0.25;
       ctx.globalAlpha = al * 0.32 * Math.min(1.6, stretch) * (0.35 + 0.65 * day);
-      ctx.drawImage(puffW, x + ox - sz, y + oy - sz, sz * 2, sz * 2);
+      ctx.drawImage(pw(j + Math.floor(a.id)), x + ox - sz, y + oy - sz, sz * 2, sz * 2);
       if (night > 0.1) { ctx.globalAlpha = al * 0.2 * night; ctx.drawImage(puffD, x + ox - sz, y + oy - sz, sz * 2, sz * 2); }
     }
   }
@@ -2023,7 +2106,7 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
     if (x < -size || x > T.W + size || y < -size || y > T.H + size) return;
     const al = p.trail ? 0.34 * Math.pow(1 - e, 1.6) * (p.thin ?? 1) * (age < 0.15 ? age / 0.15 : 1)
       : Math.max(0, Math.min(1, (1 - e) * 1.4) * (p.slow ? 0.85 : 0.6)) * (age < 0.25 ? age / 0.25 : 1);
-    ctx.globalAlpha = al * (0.25 + 0.75 * day); ctx.drawImage(puffW, x - size, y - size, size * 2, size * 2);
+    ctx.globalAlpha = al * (0.25 + 0.75 * day); ctx.drawImage(pw(Math.floor(p.born)), x - size, y - size, size * 2, size * 2);
     if (day < 0.9) { ctx.globalAlpha = al * (1 - day) * 0.8; ctx.drawImage(puffD, x - size, y - size, size * 2, size * 2); }
     if (age < 0.6 && !p.trail) { ctx.globalAlpha = (1 - age / 0.6) * 0.5; ctx.drawImage(puffF, x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6); }
   }
@@ -3390,7 +3473,8 @@ function padFreighter(ctx, px, k, r, t, night) {
     }
     ctx.globalAlpha = 1;
   }
-  ctx.save(); ctx.translate(px * k, (-0.4 - alt) * k);
+  ctx.save(); ctx.beginPath(); ctx.rect(px * k - 4000, -8000, 8000, 8000 - 0.4 * k); ctx.clip();      // the exhaust never shows through the pad
+  ctx.translate(px * k, (-0.4 - alt) * k);
   const fk = k * FR_VIS;
   LA.drawFreighter(ctx, fk, { legs, throttle: firing ? 1 : 0, time: t, night: night > 0.5 });
   if (firing) {

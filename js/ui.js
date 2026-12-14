@@ -707,10 +707,14 @@ function waitCard(v, UT) {
 const mapTop = () => { const t = $('hud-tel'), cv = $('cv'); return t && cv && !$('hud').hidden ? Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top) : 0; };
 export function setCamMode(mode) {
   const c = App.cam, v = St.active();
+  // following a freighter only makes sense on the map: the close-up is always the selected craft, so going close
+  // (or anywhere else) ends the follow and the panel and the picture agree again
+  const following = runFollow && c.focus && c.focus.type === 'run';
+  if (mode === 'close' && runFollow) { runFollow = null; if (c.focus && c.focus.type === 'run') c.focus = null; invalidatePanel(); }
   if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
   c.mode = mode;
   if (mode === 'close') App.selModule = null;
-  if (mode === 'map') {
+  if (mode === 'map' && !following) {
     const UT = G.S.ut;
     let r = 1e6, body = v ? v.body : HOME;
     if (v && v.mode !== 'landed') { const i = V.orbitInfo(v, UT); r = Math.max(V.vState(v, UT).r, i.escape ? BODIES[body].soi * 0.3 : O.apoR(i.el)); }
@@ -736,7 +740,7 @@ export function focusBody(id) {
 // a one-glance overview, and the freighters and lifters on their runs. Satellites sit behind the "All" filter.
 let fleetAll = false;
 function jumpTo(v) {
-  const S = G.S; S.active = v.id; closeModal(); setTab('flight');
+  const S = G.S; S.active = v.id; closeModal(); setTab('flight'); runFollow = null; if (App.cam.focus && App.cam.focus.type === 'run') App.cam.focus = null;
   setCamMode(v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') ? 'close' : v.kind === 'sat' ? 'map' : 'close'); invalidatePanel();
 }
 function fleetRow(icon, title, sub, right, fn, on) {

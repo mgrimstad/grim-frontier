@@ -158,7 +158,7 @@ cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomBy(f) {
   if (App.tab !== 'flight') return;
-  const c = App.cam;
+  const c = App.cam; c.userZoomAt = performance.now();
   if (c.mode === 'close') {
     c.closeMul = Math.min(20, Math.max(0.01, c.closeMul * f));      // zooming out stays in the close view: the MAP button switches
   } else if (c.focus && c.focus.type === 'run') {
@@ -278,7 +278,7 @@ function updateCamera(dt) {
     scale = App.H * 0.42 / hv * c.closeMul;
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
-    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4) : 0;
+    const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4 / Math.max(1, c.closeMul)) : 0;     // (zooming into a base keeps its ground where it was on screen)
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
     // berthing at the station: frame the rocket and the station together (the module flies between them)
     if (v.kind === 'ship' && v.mission && v.mission.dest === 'station' && (v.mission.step === 'final' || v.mission.step === 'return')) {
@@ -328,6 +328,13 @@ function updateCamera(dt) {
   c.lastBody = v ? v.body : null;
   // switching what the camera looks at: a small move glides; a big one (far across the screen, a big change of zoom,
   // or a turn of the view) cuts and fades in, so nothing streaks across the screen and the view never swings round
+  // the same view whose framing suddenly changes a lot (a freighter's run going from a planet close-up to the whole
+  // transfer, a ship changing sphere of influence, a mission step that frames differently...) is a cut too, unless it
+  // is the player's own pinch or wheel
+  const tNow = performance.now();
+  if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 &&
+      (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; c.fadeAt = tNow; }
+  c.tgtScale = scale; c.tgtRot = rot;
   if (c.lastKey !== key && c.lastCx != null) {
     const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
     const jump = Math.hypot((c.lastCx - cx) * sc0, (c.lastCy - cy) * sc0) / Math.max(1, App.W, App.H);
@@ -335,6 +342,7 @@ function updateCamera(dt) {
     if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; c.fadeAt = performance.now(); }
     else { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
   }
+  if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
   c.lastKey = key;
   const snapped = !!c.snap;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
@@ -547,12 +555,31 @@ function bookkeeping(dt) {
 
 // ---------------------------------------------------------------- offline catch-up (economy runs in real time)
 let lastReal = Date.now();
-// the base sky eases toward the real sun, so fast-forward reads as a time-lapse instead of strobing day/night
-let bSun = null, bSunAt = 0;
+// The sky runs on its own clock: at normal speeds it is the game clock, but when time flies faster than a day per
+// ~24 s it becomes a steady time-lapse (the sun sweeps the sky smoothly instead of strobing or spiralling); when the
+// warp ends it runs on, a little faster, to the right time of day and then locks back on.
+let bSun = null, bSunAt = 0, skyUT = null, skyAt = 0;
+const SKY_CAP = 900, YEAR = 2 * Math.PI * Math.sqrt(BODIES[HOME].a ** 3 / BODIES.sol.mu), DAY = 1 / (1 / BODIES[HOME].rot - 1 / YEAR);     // the solar day
+function skyClock(now, dt) {
+  const UT = G.S.ut;
+  if (skyUT != null && now === skyAt) return skyUT;
+  if (skyUT == null || now - skyAt > 5000 || UT < skyUT) skyUT = UT;
+  skyAt = now;
+  const behind = UT - skyUT;
+  if (behind <= 0) return skyUT;
+  const fast = (App.rate || 1) > SKY_CAP;
+  const step = SKY_CAP * Math.min(0.1, dt) * (fast ? 1 : 3);
+  if (behind <= step) { skyUT = UT; return skyUT; }
+  // the same time of day, whole days behind: lock on (the sky looks the same)
+  const ph = ((behind % DAY) + DAY) % DAY;
+  if (!fast && ph <= step) { skyUT = UT; return skyUT; }
+  skyUT += step;
+  return skyUT;
+}
 function baseSun(now, dt) {
-  const tgt = Rn.siteSun(G.S.ut);
+  const tgt = Rn.siteSun(skyClock(now, dt));
   if (!bSun || now - bSunAt > 500) bSun = { ...tgt };
-  else { const a = 1 - Math.exp(-dt / 2.2); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; bSun.rising = tgt.rising; }
+  else { const a = 1 - Math.exp(-dt / 0.35); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; bSun.rising = tgt.rising; }
   bSunAt = now;
   return bSun;
 }

@@ -9,7 +9,7 @@ import { G } from './state.js';
 import { App } from './app.js';
 import * as Rn from './render.js';
 import * as UI from './ui.js';
-import { sfx, engine, audio, initAudio, music } from './audio.js';
+import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -474,6 +474,7 @@ function autoWarp() {
   if (flying.some(x => x !== v && x.mode === 'flight') && w === 0 && v.mode === 'rails') w = 3;
   S.warp = w;
 }
+const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
   autoWarp();
   const S = G.S, v = St.active();
@@ -658,7 +659,7 @@ function catchUp(show) {
   St.save();
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { St.save(); engine(0, 0); music(false); }
+  if (document.hidden) { St.save(); engine(0, 0); music(false); rain(0); }
   else { catchUp(true); last = performance.now(); if (G.S.settings.music && G.S.settings.sound) music(true); }
 });
 // sound (and the music) can only start after the first touch
@@ -712,6 +713,9 @@ function frame(now) {
   // the roar starts with the engines (held down on the pad for a moment), not at the release
   if (App.tab === 'flight' && v && v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') && v.thrusting) engine(v.mode === 'landed' && v.holdUntil ? Math.max(0.35, v.throttle * Math.min(1, 0.4 + (G.S.ut - (v.holdUntil - 2.8)) / 2.8 * 0.6)) : v.throttle, V.pressure(v.body, V.altitude(v, G.S.ut)) * 0.8 + 0.2);
   else engine(0, 0);
+  // rain you can hear wherever you can see it: on the Base tab, and in the first few km of a launch from it
+  { const lowOverTerra = App.tab === 'flight' && v && v.body === HOME && v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && V.altitude(v, G.S.ut) < 9500)) && App.cam.mode === 'close';
+    const wx = (App.tab === 'base' || lowOverTerra) ? Rn.weatherNow() : null; rain(wx ? smoothRain(wx.rain) : 0); }
   if (v && App.tab === 'flight') V.ensurePred(v, G.S.ut);
   // draw (clear the whole backing store first: its size can be a pixel larger than the CSS box)
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);

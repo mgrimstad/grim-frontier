@@ -31,6 +31,24 @@ export function engine(level, air) {
   noiseFilter.frequency.setTargetAtTime(200 + 600 * air * level, ctx.currentTime, 0.1);
   if (subGain) subGain.gain.setTargetAtTime(audio.enabled ? Math.min(0.22, level * 0.25 * (0.3 + 0.7 * air)) : 0, ctx.currentTime, 0.12);
 }
+// rain: a soft hiss of drops (filtered white noise, a little different in each ear) and a quieter, lower patter under
+// it, faded in and out with how hard it is raining. Subtle: it sits well under everything else
+let rainG = null;
+export function rain(level) {
+  if (!ctx) return;
+  if (!rainG) {
+    if (!level) return;
+    rainG = ctx.createGain(); rainG.gain.value = 0; rainG.connect(ctx.destination);
+    const len = ctx.sampleRate * 3, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.7 + b * 2.2 + (Math.random() < 0.0009 ? (Math.random() - 0.5) * 3 : 0); } }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
+    const low = ctx.createBiquadFilter(); low.type = 'bandpass'; low.frequency.value = 520; low.Q.value = 0.7; const lg = ctx.createGain(); lg.gain.value = 0.5;
+    src.connect(hp).connect(lp).connect(rainG); src.connect(low).connect(lg).connect(rainG); src.start();
+  }
+  rainG.gain.setTargetAtTime(audio.enabled ? Math.min(1, level) * 0.055 : 0, ctx.currentTime, 0.8);
+}
 function tone(f, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   if (!ctx || !audio.enabled) return;
   const t0 = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();

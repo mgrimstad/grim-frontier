@@ -2226,19 +2226,19 @@ export function weatherNow(tSec = Date.now() / 1000) {
 }
 let wxCache = null;
 function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
-  const n = front ? Math.round(wx.cloud * 4) : Math.round(2 + wx.cloud * 8);
+  const rn = wx.rain || 0, n = front ? Math.round(wx.cloud * 4 + rn * 3) : Math.round(2 + wx.cloud * 8 + rn * 6);     // rain packs the sky
   // the light on them: white by day, rose at dusk, grey-blue at night, greyer as the sky closes in
   const q = v => Math.round(v / 12) * 12;
   const dayL = mixC(mixC([70, 80, 100], [255, 252, 246], sun.day), [255, 176, 140], sun.dusk * 0.7);
-  const L = mixC(dayL, mixC([60, 66, 78], [176, 182, 192], sun.day), wx.cloud * 0.6).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
+  const L = mixC(dayL, mixC([52, 58, 70], [150, 156, 166], sun.day), Math.min(1, wx.cloud * 0.6 + rn * 0.35)).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
   for (let i = 0; i < n; i++) {
     const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.6 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
     // three shapes: flat banks, ordinary heaps, and now and then a tall towering one
     const shp = hash(sd + 9), asp = front ? 0.58 : shp < 0.35 ? 0.3 : shp > 0.88 ? 0.95 : 0.58;
-    const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6), h = w * asp;
+    const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6 + rn * 0.3), h = w * asp;
     const span = W + w * 2 + 400, x = ((hash(sd + 2) * span + time * sp - scroll * (front ? 0.08 : 0.03)) % span + span) % span - w;
     const y = (front ? SY(gy, 0.02) : SY(gy, 0.04 + hash(sd + 3) * 0.32)) - h * 0.55;
-    ctx.globalAlpha = (front ? 0.55 : 0.85) * Math.min(1, 0.35 + wx.cloud);
+    ctx.globalAlpha = Math.min(1, (front ? 0.55 + rn * 0.25 : 0.85) * Math.min(1, 0.35 + wx.cloud));
     ctx.drawImage(cloudSprite(sd % 7, L.join(','), S.join(',')), x, y, w, h);
   }
   ctx.globalAlpha = 1;
@@ -2489,7 +2489,9 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     ctx.drawImage(bg, 0, gy - Hc, W, Hc);
   } else ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
   // an overcast sky greys over
-  if (wx.cloud > 0.45) { ctx.fillStyle = `rgba(${sun.day > 0.5 ? '138,146,158' : '22,26,34'},${(wx.cloud - 0.45) * 0.9})`; ctx.fillRect(0, 0, W, gy); }
+  if (wx.cloud > 0.45) { ctx.fillStyle = `rgba(${sun.day > 0.5 ? '138,146,158' : '22,26,34'},${Math.min(0.75, (wx.cloud - 0.45) * 0.9 + (wx.rain || 0) * 0.22)})`; ctx.fillRect(0, 0, W, gy); }
+  // behind heavy cloud and rain the sun and moon are only a faint glow (back to full as the flight view climbs out)
+  const veil = 1 - Math.min(0.85, Math.max(0, wx.cloud - 0.5) * 1.2 + (wx.rain || 0) * 0.45), veilA = o.flight && o.blend != null ? veil + (1 - veil) * (1 - o.blend) : veil;
   // the sun and Selene where they really are in the sky over the site (the same places the flight view shows them)
   if (sun.elev > -0.12 && sun.h != null) {
     const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
@@ -2498,7 +2500,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     if (o.sunTo) { const f = o.blend; px = o.sunTo.x + (px - o.sunTo.x) * f; py = o.sunTo.y + (py - o.sunTo.y) * f; }
     const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
-    const ga = ctx.globalAlpha; if (o.flight && o.sunTo) ctx.globalAlpha = 1;          // one sun, sliding to its place in the flight sky
+    const ga = ctx.globalAlpha; ctx.globalAlpha = (o.flight && o.sunTo ? 1 : ga) * veilA;          // one sun, sliding to its place in the flight sky
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill(); ctx.globalAlpha = ga;
     sunPx = [px, py];
   } else sunPx = null;
@@ -2506,7 +2508,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
     let mx = W * (0.5 + 0.45 * sun.mH), my = gS - sun.mElev * gS * 0.9;
     if (o.moonTo) { const f = o.blend; mx = o.moonTo.x + (mx - o.moonTo.x) * f; my = o.moonTo.y + (my - o.moonTo.y) * f; }
-    const ga = ctx.globalAlpha; if (o.flight && o.moonTo) ctx.globalAlpha = 1;
+    const ga = ctx.globalAlpha; ctx.globalAlpha = (o.flight && o.moonTo ? 1 : ga) * veilA;
     skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day); ctx.globalAlpha = ga;
   }
   const ridge = (par, top, bot, amp, base, seed, snow) => {

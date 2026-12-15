@@ -325,6 +325,26 @@ function updateCamera(dt) {
       const st = St.stations(v.body)[0];
       if (st) { const b2 = V.vAbs(st, UT); if (Math.hypot(b2.x - a.x, b2.y - a.y) < 400) { cx = (cx + b2.x) / 2; cy = (cy + b2.y) / 2; } }
     }
+    // landing at a colony: over the last stretch of the descent the view eases out to the colony's own framing, so the
+    // lander is seen setting down on its pad, in the place the colony view will show it (no cut, no jump afterwards)
+    if (v.kind === 'ship' && ((v._colFrame && v.mode === 'landed') || (v.mission && v.mission.site != null && v.mission.dest && v.mission.dest.endsWith('_surface') && v.landing === 'powered'))) {
+      v._colFrame = true;      // (kept once it has touched down, after its mission is wrapped up)
+      const base = G.S.vessels.find(x => x.kind === 'outpost' && x.body === v.body && x.mode === 'landed');
+      if (base) {
+        const E = Rn.baseExtent(base), mid = (E.left + E.right) / 2, ba = V.vAbs(base, UT);
+        const f = v.mode === 'landed' ? 1 : smooth01((1400 - alt) / 1200);
+        const sCol = App.W / ((E.right - E.left) * 1.06) * Math.min(1.7, Math.max(1, (E.right - E.left) / 260));
+        // (its end point is exactly the colony view's own framing, so handing the view to the colony changes nothing)
+        const liftB = Rn.vesselSize(base) * 0.4 / Math.max(1, c.closeMul) + Math.max(0, alt) * 0.45;
+        const ccx = ba.x + Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR + Math.cos(up) * liftB, ccy = ba.y + Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR + Math.sin(up) * liftB;
+        // zoom out first, then slide over; the lander never leaves the middle of the view on the way
+        const fS = v.mode === 'landed' ? 1 : smooth01((1500 - alt) / 600);
+        scale = Math.exp(Math.log(scale) + (Math.log(v.mode === 'landed' ? sCol * c.closeMul : Math.min(scale, sCol * c.closeMul)) - Math.log(scale)) * fS);
+        let dx2 = (ccx - cx) * f, dy2 = (ccy - cy) * f; const dl2 = Math.hypot(dx2, dy2) * scale, lim = 0.3 * Math.min(App.W, App.H);
+        if (dl2 > lim && v.mode !== 'landed') { dx2 *= lim / dl2; dy2 *= lim / dl2; }
+        cx += dx2; cy += dy2;
+      }
+    }
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     // (a long base opens a little closer in: drag sideways to look along it)
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }

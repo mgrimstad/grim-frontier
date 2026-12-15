@@ -1119,8 +1119,9 @@ export function finishMission(v, how) {
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
     // the stage drifts clear on its thrusters for a good while (backward and down, so what it released ends up well
     // above it, out of the way of its engine) before it turns round and, gently, burns for home
-    v.mission.step = 'return'; v.mission.wait = UT + 22; v.backOff = UT;
-    if (v.mode === 'rails') { const s0 = V.vState(v, UT), r0 = Math.hypot(s0.x, s0.y) || 1, back = how === 'dock' ? 0.4 : 0.6, down = how === 'dock' ? 0.9 : 1.4;
+    // (12 s at a brisker 1.7x drift: about as far clear as before, sooner to the deorbit prompt)
+    v.mission.step = 'return'; v.mission.wait = UT + 12; v.backOff = UT;
+    if (v.mode === 'rails') { const s0 = V.vState(v, UT), r0 = Math.hypot(s0.x, s0.y) || 1, back = how === 'dock' ? 0.7 : 1.0, down = how === 'dock' ? 1.5 : 2.4;
       V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * back - s0.x / r0 * down, vy: s0.vy - Math.sin(v.heading) * back - s0.y / r0 * down }, UT); }     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
   } else if (how === 'land' && S.active === v.id && asset) {
@@ -1206,7 +1207,7 @@ function renderTech(page) {
       const st = St.techState(t);
       const c = el('div', 'tech ' + st, `<div><b>${t.name}</b><small>${t.unlocks}</small>${st === 'locked' ? `<small class="req">After ${t.req.filter(r => !S.tech[r]).map(r => TECH.find(x => x.id === r).name).join(' and ')}</small>` : ''}</div>`);
       if (st === 'done' && canUndoTech(t)) {
-        // a misclick can be taken back for a couple of minutes, as long as nothing has been built on it yet
+        // a misclick can be taken back for 5 seconds, as long as nothing has been built on it yet; then the card closes up
         const u = btn('Undo<small>refund</small>', 'sm ghost', () => { if (!canUndoTech(t)) { toast('Too late to undo that one'); refreshPage(); return; } undoTech(t); sfx.click(); toast(`${t.name} undone · cost refunded`); refreshPage(); });
         c.appendChild(u);
       } else if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
@@ -1218,7 +1219,8 @@ function renderTech(page) {
           if (!can) { sfx.no(); return; }
           St.pay(tc); S.tech[t.id] = true; S.lastTech = { id: t.id, at: Date.now(), cost: tc, auto: t.id === 'autoroute' ? S.freighters.map(f => [f.id, f.auto]) : null };
           St.recalc(); St.save(); sfx.goal(); buzz(25);
-          toast(`Researched ${t.name} · undo on its card for 2 min`, 'good'); refreshPage();
+          toast(`Researched ${t.name}`, 'good'); refreshPage();
+          setTimeout(() => { if (App.tab === 'tech') refreshPage(); }, UNDO_MS + 50);     // (the Undo button goes away on its own)
         });
         b.disabled = !can;
         c.appendChild(b);
@@ -1230,9 +1232,9 @@ function renderTech(page) {
   }
 }
 const techShowDone = { program: false, upgrade: false };
-// undoing the last research: only that one, within two minutes, and only while nothing depends on it (no later
+// undoing the last research (a misclick): only that one, within 5 seconds, and only while nothing depends on it (no later
 // research needs it, and what it unlocked has not been used: no Ark sections started, no launch complex built...)
-const UNDO_MS = 120000;
+const UNDO_MS = 5000;
 function canUndoTech(t) {
   const S = G.S, L = S.lastTech;
   if (!L || L.id !== t.id || Date.now() - L.at > UNDO_MS || !S.tech[t.id]) return false;

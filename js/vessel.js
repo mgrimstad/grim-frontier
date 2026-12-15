@@ -40,6 +40,11 @@ export function analyze(parts, P = 0, g = 9.81) {
   return out;
 }
 export const totalDv = (parts, P = 0) => analyze(parts, P).reduce((s, x) => s + x.dv, 0);
+// seconds of burn left in the stage that is firing (Infinity if it is the last one, or not firing)
+export function stageSecondsLeft(v) {
+  const st = activeStage(v, 0); if (st.last || st.F <= 0 || !v.thrusting) return Infinity;
+  return st.fuel / Math.max(1e-6, st.F * Math.max(0.05, v.throttle || 1) / (st.isp * G0));
+}
 export function activeStage(v, P = 0) {
   const gs = groups(v.parts); const [a, b] = gs[0];
   return Object.assign(groupEngines(v.parts, a, b, P), { a, b, last: gs.length === 1 });
@@ -74,7 +79,7 @@ export function stage(v) {
     v.pos.x += ux * sh; v.pos.y += uy * sh;
     // the real sequence: engine cutoff, the stages part on their pushers and coast apart for a moment, then the
     // upper stage lights (not the instant it lets go)
-    v.coastLeft = 2.4;
+    v.coastLeft = 2.4; v.igniteRamp = 0;
   } else v.comH = comHeight(v.parts);
   hooks.sound('stage', v);
   hooks.event('separate', v, dropped);
@@ -308,10 +313,13 @@ export function physStep(v, h, UT) {
   } else if (v.throttle > 0) {
     const st = activeStage(v, P);
     if (st.F > 0 && st.fuel > 0) {
-      const a = st.F * v.throttle / m;          // kN / t = m/s^2
+      // after a separation the new engine comes up to thrust over a couple of seconds rather than all at once
+      if (v.igniteRamp != null) { v.igniteRamp += h; if (v.igniteRamp >= 2) v.igniteRamp = null; }
+      const ramp = v.igniteRamp != null ? 0.15 + 0.85 * Math.min(1, v.igniteRamp / 2) : 1;
+      const a = st.F * v.throttle * ramp / m;          // kN / t = m/s^2
       const tx = Math.cos(v.heading) * a, ty = Math.sin(v.heading) * a;
       ax += tx; ay += ty;
-      drainStage(v, st.F * v.throttle / (st.isp * G0) * h);
+      drainStage(v, st.F * v.throttle * ramp / (st.isp * G0) * h);
       v.thrusting = true;
       if (v.burnPlan) v.burnPlan.done += a * h;
     }

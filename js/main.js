@@ -49,7 +49,7 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { /* the timeline shows it */ }
   else if (e === 'ignition') { if (isActive) sfx.ignition(); }
-  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); v._sepAt = performance.now(); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
+  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); v._sepAt = performance.now(); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
@@ -452,6 +452,8 @@ function autoWarp() {
   }
   else if (v.mode === 'flight') {
     if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.2 ? 1 : alt < edge * 0.55 ? 2 : v.manual ? 2 : 3;
+    // staging is watched in real time: from a few seconds before the stage runs dry until the next engine is up to thrust
+    if (V.stageSecondsLeft(v) < 4 || (v._sepAt && performance.now() - v._sepAt < 6500)) w = 0;
     else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
     else w = 3;                                         // burns in space
   } else if (m.step === 'reentry') {

@@ -67,9 +67,14 @@ export function jovusLayout3(mods) {
   mods.slice(1).forEach((m, i) => { const w = JW[m] || 6; if (side++ % 2 === 0) { out.push({ m, x: right + 0.6 + w / 2, i }); right += w + 0.6; } else { out.push({ m, x: left - 0.6 - w / 2, i }); left -= w + 0.6; } });
   return { mods: out, left, right };
 }
-export function jovusExtent3(mods) { const L = jovusLayout3(mods); return { left: L.left - 16, right: L.right + 16, top: -20, bottom: 15 }; }
+export function jovusExtent3(mods) { const L = jovusLayout3(mods); return { left: L.left - 16, right: L.right + 22, top: -20, bottom: 19 }; }
+// the spin ring: its own spun hub drum on the end of the spine, past the last module (never on a module), and a ring
+// big and thick enough to live in, seen nearly edge-on
+const J_DRUM = 7, J_RY = 16, J_RX = 3, J_TUBE = 2.6;
 function drawJovus3_(ctx, mods, k, t) {
-  const L = jovusLayout3(mods), ty = -6.5, tl = L.left - 8, tr = L.right + 8;
+  const L = jovusLayout3(mods), ty = -6.5, ringX = L.left - 0.6 - J_DRUM / 2, tl = ringX + J_RX + J_TUBE / 2 + 1.2, tr = L.right + 14;
+  const T0 = time(), spin = T0 * 0.12;
+  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), false, t, 0, spin);           // the far half, behind everything
   // the truss above the modules, solar arrays at both ends, radiators along it
   const T = time(), heat = 0.75 + 0.25 * Math.sin(T * 0.4);
   const nr = Math.min(4, 1 + Math.floor(mods.length / 2));
@@ -77,21 +82,17 @@ function drawJovus3_(ctx, mods, k, t) {
   boxTruss(ctx, tl, tr, ty, k);
   // pylons down to every other module, the hub's twin
   for (const p of L.mods) if (p.m === 'hub' || Math.abs(p.x) > 6 && (Math.round(p.x) % 2 === 0 || p.m === 'column')) pylon(ctx, p.x, ty + 0.75, -1.3, k);
-  for (const x of [tl + 2, tr - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.7, 10, 1.6, k, -1); solarArray(ctx, x, ty + 0.7, 10, 1.6, k, 1); }
+  for (const x of [tr - 8, tr - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.7, 10, 1.6, k, -1); solarArray(ctx, x, ty + 0.7, 10, 1.6, k, 1); }
   // modules
   const weather = c => mix(c, [150, 140, 126], 0.18);
   for (const p of L.mods) {
     ctx.save(); ctx.translate(p.x * k, 0);
     if (p.m === 'hub') {
-      ring(ctx, 0, 0, 1.4, 6.2, 1.1, k, shade(C.steel, 1.05), false, t, 0);
       drawModule2(ctx, 'core', k, t, 4);
       ctx.fillStyle = 'rgba(80,72,60,0.18)'; ctx.fillRect(-3 * k, -1.5 * k, 6 * k, 3 * k);
-      ring(ctx, 0, 0, 1.4, 6.2, 1.1, k, shade(C.steel, 1.05), true, t, 6);
-      for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.7 * k, (s * 6.2 - 0.6) * k, 1.2 * k, 1.2 * k); }
-      stencil(ctx, 'RAD SHIELD', 0, -7.9, k, 0.7, [190, 190, 186], 0.6, 'center');
-      // the magnetic shield's faint aurora where the planet's radiation belts brush it
-      const ag = ctx.createRadialGradient(0, 0, 5.4 * k, 0, 0, 7.4 * k); ag.addColorStop(0, 'rgba(120,200,255,0)'); ag.addColorStop(0.5, `rgba(130,210,255,${0.08 + 0.05 * Math.sin(T * 0.7)})`); ag.addColorStop(1, 'rgba(120,200,255,0)');
-      ctx.fillStyle = ag; ctx.beginPath(); ctx.ellipse(0, 0, 1.9 * k, 7.4 * k, 0, 0, Math.PI * 2); ctx.fill();
+      // the radiation shield: a faint aurora around the crew hub where the planet's belts brush its magnetic field
+      const ag = ctx.createRadialGradient(0, 0, 2.5 * k, 0, 0, 6 * k); ag.addColorStop(0, 'rgba(120,200,255,0)'); ag.addColorStop(0.6, `rgba(130,210,255,${0.07 + 0.04 * Math.sin(T * 0.7)})`); ag.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = ag; ctx.beginPath(); ctx.ellipse(0, 0, 4.5 * k, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
     } else if (p.m === 'hab' || p.m === 'lab') {
       drawModule2(ctx, p.m, k, t, 7 + p.i);
       ctx.fillStyle = 'rgba(80,72,60,0.16)'; ctx.fillRect(-3 * k, -1.6 * k, 6 * k, 3.2 * k);
@@ -130,7 +131,15 @@ function drawJovus3_(ctx, mods, k, t) {
   for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], w = JW[p.m] || 6, x = p.x > 0 ? p.x - w / 2 - 0.6 : p.x + w / 2; collar(ctx, x, x + 0.6, 1.6, k); }
   // the processing column vents a little now and then; lit windows along the crew modules
   for (const p of L.mods) if (p.m === 'column') vapor(ctx, p.x, -9.4, k, 0.6, 7, 0.5, 4);
-  trussWalker(ctx, L.left + 2, L.left + 14, ty - 0.75, k, 4);
+  trussWalker(ctx, tl + 1, tl + 12, ty - 0.75, k, 4);
+  // the hub drum (it turns with the ring, on bearings at both ends) and a short tunnel to the last module, then the
+  // near half of the ring with its spokes, windows sliding round as it spins
+  collar(ctx, L.left - 0.6, L.left, 1.6, k);
+  cylH(ctx, ringX - J_DRUM / 2, 0, J_DRUM, 3.4, mix(C.bone, C.steel, 0.35), k, { seg: 1.2, end: 'both' });
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 5; i++) { const ph = ((spin * 3 + i / 5) % 1); ctx.fillRect((ringX - J_DRUM / 2 + 0.4 + ph * (J_DRUM - 0.8)) * k, -1.7 * k, lw(k, 0.12), 3.4 * k); }
+  for (const x of [ringX - J_DRUM / 2, ringX + J_DRUM / 2 - 0.35]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, -2 * k, 0.35 * k, 4 * k); }
+  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), true, t, 4, spin);
+  stencil(ctx, 'HAB RING', ringX, J_RY + 2.6, k, 0.7, [190, 190, 186], 0.6, 'center');
   navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
   mark(ctx, (L.left + L.right) / 2 - 6.2, -3.6, 0.9, k); stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.8, 'center');
 }

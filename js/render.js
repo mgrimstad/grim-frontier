@@ -103,7 +103,10 @@ function samplerFor(id) {
     const nf = fine ? nz(u * 3 + 10, v * 3 + 10, 5 + fine) - n : 0;
     let land = 0;
     if (id === 'terra') {
-      land = n + (m - 0.5) * 0.18 - 0.04 * smooth(0.7, 1, rr);
+      // the space center stands on a continent: the launch site maps to (0, -1) on this disc, so the ground rises
+      // gently there (the noise still draws the coastline, it just never puts the site in the sea)
+      const ds = Math.hypot(u, v + 0.95);
+      land = n + (m - 0.5) * 0.18 - 0.04 * smooth(0.7, 1, rr) + 0.26 * (1 - smooth(0.1, 0.42, ds));
       if (land > 0.53) {
         const h = smooth(0.53, 0.75, land + nf * 0.5), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
         c = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);

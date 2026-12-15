@@ -248,7 +248,7 @@ function refinePatch(P, budgetMs) {
 }
 
 // ---------------------------------------------------------------- stars
-let starCanvas = null, starKey = '';
+let starCanvas = null, starKey = '', starDrift = 0, starDriftAt = 0, starDriftOn = 0;     // (drift: px of sideways star movement)
 function stars(ctx, W, H, dpr, alpha) {
   const key = `${W}x${H}x${dpr}`;
   if (key !== starKey) {
@@ -267,7 +267,12 @@ function stars(ctx, W, H, dpr, alpha) {
     g.fillStyle = gr; g.fillRect(0, 0, starCanvas.width, starCanvas.height);
   }
   if (alpha <= 0.01) return;
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; ctx.drawImage(starCanvas, 0, 0); ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
+  // drifting: the field slides sideways and wraps round, with a very slight arc as if turning about the pole
+  const cw = starCanvas.width, ox = ((starDrift * dpr) % cw + cw) % cw;
+  if (ox < 0.5) ctx.drawImage(starCanvas, 0, 0);
+  else { const oy = Math.sin(starDrift / 900) * 6 * dpr; ctx.drawImage(starCanvas, ox, oy); ctx.drawImage(starCanvas, ox - cw, oy); if (Math.abs(oy) > 0.5) { ctx.drawImage(starCanvas, ox, oy - starCanvas.height * Math.sign(oy)); ctx.drawImage(starCanvas, ox - cw, oy - starCanvas.height * Math.sign(oy)); } }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- sky (close to a world with air)
@@ -1843,6 +1848,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
       siteDraw = { gy: Math.max(40, Math.min(H * 3, gy)), scroll: 700 - tang * T.scale };
     }
   }
+  // on another world's surface the stars drift very slowly across the sky, as that world turns. It runs on real time
+  // (eased in and out), never on the game clock, so time warp can't send the stars whirling
+  { const on = !mapMode && active && active.body !== HOME && (active.mode === 'landed' || (active.kind === 'outpost' && active.mode !== 'rails')) ? 1 : 0, nowS = performance.now() / 1000;
+    const dtS = Math.min(0.1, Math.max(0, nowS - (starDriftAt || nowS))); starDriftAt = nowS;
+    starDriftOn += (on - starDriftOn) * Math.min(1, dtS * 0.5); starDrift += dtS * 0.35 * starDriftOn; globalThis.__starDrift = starDrift; }
   drawSky(ctx, W, H, dpr, sky, UT);
   // under a heavy overcast (the upper deck closed over a storm) the sky is grey all the way up to it
   if (sky && sky.id === 'terra' && sky.alt < 13000) {

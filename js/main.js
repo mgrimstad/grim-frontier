@@ -51,6 +51,9 @@ V.hooks.event = (e, v, x) => {
   else if (e === 'stageready') {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
+  else if (e === 'fairingOpen') { Rn.addFairing(v, S.ut, true); }
+  // a delivery starts: watch it up close, in real time
+  else if (e === 'seq') { if (isActive && !App.cam.warpMap) { S.warp = 0; App.warpTo = null; UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
   else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); else if (isActive) sfx.touchdown(); UI.stageReturned(v, x); }
@@ -450,6 +453,9 @@ function autoWarp() {
   } else if (m.step === 'reentry') {
     // falling into the air: a steady 10x, watched in the close view, rather than a jump to the atmosphere edge
     App.warpTo = null; w = alt > edge ? 4 : 3;
+  } else if (v.gentle || (m.seq && S.ut - m.seq.t0 < 30)) {
+    // a delivery and the stage turning away from it: always real time
+    w = 0; App.warpTo = null;
   } else {
     w = 0;
     if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }

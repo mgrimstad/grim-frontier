@@ -732,6 +732,8 @@ export function setCamMode(mode) {
   const following = runFollow && c.focus && c.focus.type === 'run';
   if (mode === 'close' && runFollow) { runFollow = null; if (c.focus && c.focus.type === 'run') c.focus = null; invalidatePanel(); }
   if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
+  // and the other way a cut too: easing in from the map made a climbing rocket look as if it raced across the sky
+  if (mode === 'close' && c.mode === 'map') { c.snap = true; c.fadeAt = performance.now(); }
   c.mode = mode;
   if (mode === 'close') App.selModule = null;
   if (mode === 'map' && !following) {
@@ -1080,7 +1082,8 @@ export function finishMission(v, how) {
   if (stays) {
     const pi = V.payloadIndex(v); if (pi >= 0 && how === 'dock') v.parts.splice(pi, 1);
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
-    v.mission.step = 'return'; v.mission.wait = UT + (how === 'dock' && v.mission.dest === 'station' ? 11 : 3);     // (time to watch a new module fly over to its berth)
+    v.mission.step = 'return'; v.mission.wait = UT + (how === 'dock' && v.mission.dest === 'station' ? 14 : 8); v.backOff = UT;     // (watch it drift clear; the stage backs off on its thrusters)
+    if (v.mode === 'rails') { const s0 = V.vState(v, UT); V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * 0.22, vy: s0.vy - Math.sin(v.heading) * 0.22 }, UT); }     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
   } else if (how === 'land' && S.active === v.id && asset) {
     // let the lander stand on the pad for a moment before the base takes it in

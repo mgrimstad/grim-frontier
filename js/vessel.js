@@ -229,7 +229,7 @@ export function control(v, UT, dtReal) {
   autopilot(v, UT);
   const target = targetHeading(v, UT);
   // ascent and landings turn slowly and smoothly; burns in space can swing faster
-  const rate = v.mode === 'landed' ? 0 : (v.auto === 'ascent' || v.sas === 'retro') ? 0.5 : 1.6;
+  const rate = v.mode === 'landed' ? 0 : v.gentle && !v.burning ? 0.16 : (v.auto === 'ascent' || v.sas === 'retro') ? 0.5 : 1.6;     // (after a delivery: an unhurried turn on the thrusters)
   const d = O.wrapPi(target - v.heading), maxTurn = rate * dtReal;
   v.heading += Math.abs(d) < maxTurn ? d : Math.sign(d) * maxTurn;
   if (v.mode === 'landed') v.heading = upAngle(v, UT);
@@ -373,7 +373,9 @@ export const GATES = {
 function gate(v, key) {
   const m = v.mission; m.gates = m.gates || {};
   if (m.gates[key]) return false;
-  if (key !== 'launch' && !v.manual) { m.gates[key] = true; return false; }
+  // docking a new module to the station is always yours to call (the best moment of the build); everything else is
+  // automatic unless the flight is flown by hand
+  if (key !== 'launch' && !(key === 'dock' && m.dest === 'station') && !v.manual) { m.gates[key] = true; return false; }
   if (m.gate !== key) { m.gate = key; v.throttle = 0; hooks.event('gate', v, key); }
   return true;
 }
@@ -434,7 +436,8 @@ function ascentPilot(v, UT) {
     if (v.autostage) stage(v);
     else if (!v.stageReady) { v.stageReady = true; hooks.event('stageready', v); }
   }
-  if (v.fairing && alt > (b.atm ? edge * 0.72 : 8e3)) { v.fairing = false; hooks.event('fairing', v); hooks.sound('stage'); }
+  // (a payload going to orbit keeps its fairing until it is delivered: it opens there, slowly, to let it out)
+  if (v.fairing && (!v.mission || v.mission.dest.endsWith('_surface') || v.mission.dest === 'sub') && alt > (b.atm ? edge * 0.72 : 8e3)) { v.fairing = false; hooks.event('fairing', v); hooks.sound('stage'); }
   const st = activeStage(v, pressure(v.body, alt)), m = massOf(v.parts);
   const acc = st.fuel > 1e-6 ? st.F / m : 0;
   const vr = s.vx * ux + s.vy * uy, vh = s.vx * hx + s.vy * hy;
@@ -654,7 +657,7 @@ export function deployPayload(v, UT, ctx) {
   // give it a tiny separation so it drifts apart visually
   const s = O.stateAt(v.el, UT), sp = Math.hypot(s.vx, s.vy);
   // a gentle push apart you can watch; the bit of variety that spreads satellites out comes a little later (spreadSat)
-  const kick = 1 + 0.3 / sp;
+  const kick = 1 + 0.18 / sp;
   // it leaves from the nose of the stage, clear of it (the drawings are twice the simulated size, hence the 2)
   const rest = v.parts.filter((p, j) => j !== i).reduce((h, p) => h + PARTS[p.id].h, 0), off = kind === 'sat' ? rest * 0.5 + 1.4 : 0;
   n.el = O.toElements(BODIES[v.body].mu, s.x + Math.cos(v.heading) * off, s.y + Math.sin(v.heading) * off, s.vx * kick, s.vy * kick, UT);
@@ -1020,6 +1023,12 @@ function missionPilot(v, UT) {
         }
       }
       if (UT < m.wait) return;
+      // the delivery, in real time and unhurried: the stage settles its attitude on its thrusters, the fairing splits
+      // and the halves drift away, a pause, then the release (springs for a satellite; a module flies itself over)
+      if (!m.seq) { m.seq = { t0: UT }; v.gentle = true; hooks.event('seq', v); }
+      { const e = UT - m.seq.t0;
+        if (e >= 3 && v.fairing) { v.fairing = false; hooks.event('fairingOpen', v); hooks.sound('fairing'); }
+        if (e < 8) return; }
       if (gate(v, m.dest === 'station' || m.dest === 'ark' ? 'dock' : m.dest.endsWith('_base') ? 'base' : 'deploy')) return;
       m.step = 'done';
       hooks.event(m.dest === 'station' || m.dest === 'ark' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest.endsWith('_base') ? 'mbase' : 'mdeploy', v);
@@ -1028,6 +1037,13 @@ function missionPilot(v, UT) {
     case 'return': {
       if (v.mode !== 'rails' || UT < (m.wait || 0)) return;
       if (gate(v, 'deorbit')) return;
+      // turn round on the thrusters first (slowly), then plan the burn
+      if (v.gentle) {
+        const s0 = vState(v, UT), retro = Math.atan2(-s0.vy, -s0.vx);
+        v.sas = 'retro';
+        if (Math.abs(O.wrapPi(retro - v.heading)) > 0.06) return;
+        v.gentle = false;
+      }
       const s = vState(v, UT), b = BODIES[v.body], sp = Math.hypot(s.vx, s.vy);
       const rp = b.atm ? b.R + b.atm.h * 0.3 : b.R * 0.6;            // aim the low point deep into the air (or the ground)
       const want = Math.sqrt(2 * b.mu * rp / (s.r * (s.r + rp)));

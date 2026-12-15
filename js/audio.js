@@ -123,6 +123,8 @@ export const sfx = {
     ring(186, 0.9, 0.035, 0.01);
     sweep(0.25, 900, 180, 0.12, 'lowpass', 0.01, 0.003, 0.8, false);
     sweep(0.9, 5200, 1400, 0.035, 'bandpass', 0.08, 0.05, 0.6); },
+  // fairing: a line of small pyro cracks down the seam, a creak as the halves hinge open, a soft hiss
+  fairing: () => { for (let i = 0; i < 4; i++) sweep(0.04, 6000, 2000, 0.09, 'lowpass', i * 0.05, 0.001); thump(140, 60, 0.25, 0.18); ring(150, 1.1, 0.018, 0.05, [1, 1.53, 2.71, 3.9]); sweep(1.2, 3500, 1200, 0.025, 'bandpass', 0.15, 0.2, 0.7); },
   rcs: () => noise(0.18, 3800, 1.2, 0.035, 'bandpass', 0, 0.01),
   touchdown: () => { noise(0.4, 140, 0.8, 0.2, 'lowpass'); tone(70, 0.3, 'sine', 0.08, -20); },
   // docking: the capture latches clunk home, the ring rings briefly, then the seal's hiss

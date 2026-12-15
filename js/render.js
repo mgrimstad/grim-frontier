@@ -1514,6 +1514,21 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const rate = v._rcsPrev == null || sc_rate > 4 ? 0 : O.wrapPi(rel - v._rcsPrev) / Math.min(0.1, dtR);
       v._rcsPrev = rel; v._rcsAt = nowR;
       v._rcsRate = (v._rcsRate || 0) * 0.7 + rate * 0.3;
+      if (v.backOff != null && UT - v.backOff < 4 && UT >= v.backOff && hpx > 6 && sc_rate <= 1.01) {
+        // backing away from what it just released: the nose thrusters fire forward in short pulses
+        const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.backOff;
+        if (Math.sin(e * 9) > -0.2) for (const side of [-1, 1]) {
+          const x = side * wpx * 0.32, y = -hpx * 0.97, L2 = Math.max(4, wpx * 1.2) * (0.8 + Math.random() * 0.2);
+          const g = ctx.createLinearGradient(x, y, x + side * L2 * 0.3, y - L2); g.addColorStop(0, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(225,232,245,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - L2 * 0.05, y); ctx.lineTo(x + side * L2 * 0.3 - L2 * 0.22, y - L2); ctx.lineTo(x + side * L2 * 0.3 + L2 * 0.22, y - L2); ctx.lineTo(x + L2 * 0.05, y); ctx.closePath(); ctx.fill();
+        }
+      }
+      // settling its attitude before a delivery: a few short pulses from the quads
+      if (v.mission && v.mission.seq && UT - v.mission.seq.t0 < 3 && hpx > 6 && sc_rate <= 1.01) {
+        const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.mission.seq.t0;
+        const pulse = (Math.floor(e * 2.2) % 2 === 0) ? 1 : -1;
+        if (Math.sin(e * 13) > 0.3) for (const [yy, side] of [[-hpx * 0.9, -pulse], [-hpx * 0.12, pulse]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 0.8));
+      }
       if (!burning && v.mode !== 'landed' && P < 0.01 && Math.abs(v._rcsRate) > 0.04 && hpx > 6) {
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS;
         const sd = Math.sign(v._rcsRate), str = Math.min(1, Math.abs(v._rcsRate) / 0.4), fl = 0.75 + Math.random() * 0.25;
@@ -1978,15 +1993,17 @@ export function addDebris(v, parts, UT) {
   debris.push({ kind: 'stage', parts: parts.map(p => p.id), body: v.body, owner: v.id, x: bx, y: by, vx: s.vx - ux * 3, vy: s.vy - uy * 3,
                 heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, born: performance.now(), life: 12, h: hD });
 }
-export function addFairing(v, UT) {
-  if (v.mode !== 'flight') return;
+export function addFairing(v, UT, open) {
+  if (v.mode !== 'flight' && !(open && v.mode === 'rails')) return;
   const s = V.vState(v, UT), ids = v.parts.map(p => p.id), fr = fairingRange(ids);
   if (fr < 0) return;
   const hF = ids.slice(0, fr + 1).reduce((h, id) => h + ph(id), 0) + 0.5, below = partsHeight(v.parts) - hF + 0.5 - (v.comH || 0);
   const ux = Math.cos(v.heading), uy = Math.sin(v.heading), rx = -uy, ry = ux;
   for (const side of [-1, 1]) {
+    // in space, at a delivery: the halves swing open slowly on their hinges and drift apart, turning gently
+    const sp = open ? 0.55 : 2.5, fw = open ? 0.12 : -1, spin = open ? side * -0.16 : side * -0.5;
     debris.push({ kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
-                  vx: s.vx + rx * side * 2.5 - ux * 1, vy: s.vy + ry * side * 2.5 - uy * 1, heading: v.heading, spin: side * -0.5, ut: UT, born: performance.now(), life: 9 });
+                  vx: s.vx + rx * side * sp + ux * fw, vy: s.vy + ry * side * sp + uy * fw, heading: v.heading, spin, ut: UT, born: performance.now(), life: open ? 40 : 9 });
   }
 }
 const sparks = [];
@@ -3423,16 +3440,20 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // radiators, a robotic arm, a visiting capsule at the end port, and once there are two habitats a spinning
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
+export const RING_HUB = 5;
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
-  let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
+  // a gravity ring turns on its own hub: a spun drum in the spine just forward of the core, never on a module
+  const habN = mods.filter(m => m === 'hab').length, ringN = habN >= 2 ? 1 + (habN >= 5 ? 1 : 0) : 0;
+  let right = MOD.core.L / 2 + (ringN ? RING_HUB : 0), left = -MOD.core.L / 2, side = 0;
   const chain = [{ x: 0, D: MOD.core.D }], used = new Set();
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
     if (m === 'hab') {
-      // habitats hang off radial ports: core first (up, then down), then the nearest spine modules
+      // habitats hang off the nadir (lower) radial ports: core first, then the nearest spine modules (the upper ports
+      // face the truss, which a habitat would run into)
       let placed = false;
-      for (const h of chain) for (const dir of [-1, 1]) {
+      for (const h of chain) for (const dir of [-1]) {
         const key = `${h.x}|${dir}`;
         if (placed || used.has(key)) continue;
         used.add(key); placed = true;
@@ -3443,9 +3464,8 @@ export function stationLayout(mods) {
     if (side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); right = x + d.L / 2; }
     else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); left = x - d.L / 2; }
   }
-  const habs = mods.filter(m => m === 'hab').length;
   const arrays = Math.min(6, 1 + Math.floor(mods.length / 2));     // wing pairs, split between both ends of the truss
-  return { mods: out, left, right, arrays, ring: habs >= 2 ? 1 + (habs >= 5 ? 1 : 0) : 0 };
+  return { mods: out, left, right, arrays, ring: ringN, ringX: MOD.core.L / 2 + RING_HUB / 2 };
 }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
@@ -3496,23 +3516,48 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const L = stationLayout(v.station.modules), mods = v.station.modules;
   const span = L.right - L.left, ty = -MOD.core.D / 2 - 5.5;
   const wingPairs = L.arrays, perSide = Math.ceil(wingPairs / 2);
-  const tl = L.left - 4 - perSide * 6, tr = L.right + (mods.length >= 2 ? 13 : 4) + Math.floor(wingPairs / 2) * 6;      // (the right end clears the docked capsule)
-  // gravity ring (back half) around the core
+  // a station just released from its rocket unfolds: the truss extends from the core, then the wings and radiators
+  const uf = v._born ? Math.max(0, Math.min(1, (performance.now() - v._born - 1500) / 10000)) : 1, ez = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const uT = ez(uf / 0.45), uW = ez((uf - 0.4) / 0.45), uR = ez((uf - 0.7) / 0.3);
+  const tl = (L.left - 4 - perSide * 6) * uT, tr = (L.right + (mods.length >= 2 ? 13 : 4) + Math.floor(wingPairs / 2) * 6) * uT;      // (the right end clears the docked capsule)
+  // gravity ring on its hub: the ring (a pressurised tube with windows) turns about the station's long axis, on spokes
+  // from a spun drum between two bearing collars. Seen nearly edge-on; it stays inside the truss's reach
+  const rX = (L.ringX || 0) * k, spinA = t * 0.12;
   const ring = (front) => {
     if (!L.ring) return;
     for (let q = 0; q < L.ring; q++) {
-      const ry = 15 + q * 6, rx = 3.2 + q * 0.6, a0 = front ? 0 : Math.PI;
-      ctx.strokeStyle = front ? '#d6d0c2' : '#6e6a60'; ctx.lineWidth = lwk(k, 1.6);
-      ctx.beginPath(); ctx.ellipse(0, 0, rx * k, ry * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke();
+      const ry = 6.1 + q * 1.1, rx = 1.5 + q * 0.3, a0 = front ? 0 : Math.PI, tube = 0.75;
+      // the tube: an outer and inner edge with the body between
+      ctx.strokeStyle = front ? '#d9d4c7' : '#6b675e'; ctx.lineWidth = lwk(k, tube);
+      ctx.beginPath(); ctx.ellipse(rX, 0, rx * k, ry * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke();
+      ctx.strokeStyle = front ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.4)'; ctx.lineWidth = lwk(k, 0.08);
+      for (const dr of [-tube / 2, tube / 2]) { ctx.beginPath(); ctx.ellipse(rX, 0, Math.max(0.1, rx + dr * 0.2) * k, (ry + dr) * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke(); }
       if (front) {
-        ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = lwk(k, 0.25);
-        ctx.beginPath(); for (let s = 0; s < 4; s++) { const a = t * 0.12 + s * O.TAU / 4; if (Math.cos(a) < 0) continue; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k); } ctx.stroke();
-        ctx.fillStyle = 'rgba(242,194,122,0.85)';
-        for (let s = 0; s < 18; s++) { const a = t * 0.12 + s * O.TAU / 18; if (Math.cos(a) < 0.15) continue; ctx.fillRect(Math.cos(a) * rx * k - lwk(k, 0.2), Math.sin(a) * ry * k - lwk(k, 0.2), lwk(k, 0.4), lwk(k, 0.4)); }
+        // spokes: three thin trusses from the drum, turning with the ring
+        ctx.strokeStyle = '#9097a1'; ctx.lineWidth = lwk(k, 0.18);
+        ctx.beginPath(); for (let sp = 0; sp < 3; sp++) { const a = spinA + sp * O.TAU / 3; if (Math.cos(a) < -0.2) continue;
+          const hx = rX + Math.cos(a) * 0.9 * k, hy = Math.sin(a) * (MOD.core.D / 2) * k, ex = rX + Math.cos(a) * rx * k, ey = Math.sin(a) * (ry - tube / 2) * k;
+          ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.moveTo(hx + lwk(k, 0.25), hy); ctx.lineTo(ex + lwk(k, 0.25), ey); } ctx.stroke();
+        // segment joints and lit windows along the visible half, moving round with the spin
+        for (let sg = 0; sg < 24; sg++) { const a = spinA + sg * O.TAU / 24, c = Math.cos(a); if (c < 0.1) continue;
+          const x = rX + c * rx * k, y = Math.sin(a) * ry * k;
+          ctx.fillStyle = 'rgba(40,42,46,0.6)'; ctx.fillRect(x - lwk(k, 0.38), y - lwk(k, 0.05), lwk(k, 0.76), lwk(k, 0.1));
+          if (sg % 2) { ctx.fillStyle = 'rgba(242,194,122,0.85)'; ctx.fillRect(x - lwk(k, 0.12), y + lwk(k, 0.12), lwk(k, 0.24), lwk(k, 0.18)); } }
       }
     }
   };
+  // the hub: two fixed bearing collars and the spun drum between them (its panel lines slide past as it turns)
+  const hub = () => {
+    if (!L.ring) return;
+    const x0 = MOD.core.L / 2 * k, w = RING_HUB * k, D = MOD.core.D * 0.82 * k;
+    cyl(ctx, x0, -D / 2, w, D, [196, 194, 188]);
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, -D / 2, w, D); ctx.clip();
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 0; i < 8; i++) { const yy = ((Math.sin(spinA + i * O.TAU / 8) + 1) / 2) * D - D / 2; ctx.fillRect(x0 + 0.9 * k, yy - lwk(k, 0.04), w - 1.8 * k, lwk(k, 0.08)); }
+    ctx.restore();
+    for (const cx of [x0, x0 + w - 0.8 * k]) { cyl(ctx, cx, -MOD.core.D * 0.5 * k, 0.8 * k, MOD.core.D * k, [92, 98, 106]); ctx.fillStyle = '#f06a2c'; ctx.fillRect(cx + 0.3 * k, -MOD.core.D * 0.5 * k, lwk(k, 0.15), MOD.core.D * k); }
+  };
   ring(false);
+  hub();
   // the truss: a box truss seen side-on, with its back face showing a little above and behind the front one; posts and
   // diagonals in each bay, a bulkhead every few bays, cable trays along it; a lattice pylon down to the core
   { const h = 0.7, off = 0.45, bay = 1.4, L0 = tl * k, L1 = tr * k, lwT = lwk(k, 0.14);
@@ -3547,25 +3592,26 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   }
   // radiators hanging off the truss, edge-on white panels
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
-  for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
+  if (uR > 0.02) for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
     const x = sd * (MOD.core.L / 2 + 2 + q * 3);
-    A.radiator(ctx, (x - 1.2) * k, (ty - 7.5) * k, 2.4 * k, 6.5 * k, k);
+    A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k);
   }
   // solar wing pairs at both ends of the truss
   for (let i = 0; i < wingPairs; i++) {
     const sd = i % 2 ? -1 : 1, n = Math.floor(i / 2);
     const x = sd > 0 ? tr - 2 - n * 6 : tl + 2 + n * 6;
     ctx.fillStyle = '#4a4f57'; ctx.fillRect((x - 0.8) * k, (ty - 0.9) * k, 1.6 * k, 1.8 * k);       // rotary joint
-    solarWing(ctx, x * k, (ty - 0.9) * k, 15, 2.1, k, -1);
-    solarWing(ctx, x * k, (ty + 0.9) * k, 15, 2.1, k, 1);
+    if (uW > 0.02) { solarWing(ctx, x * k, (ty - 0.9) * k, 15 * uW, 2.1, k, -1); solarWing(ctx, x * k, (ty + 0.9) * k, 15 * uW, 2.1, k, 1); }
   }
   // the robotic arm rides along the truss and works in the gap between it and the modules: its end moves to a target
   // inside that gap, and the elbow always bends up toward the truss, so neither the booms nor the joints ever cut
   // through a module
-  { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;          // (clear of the equipment on the modules' tops)
+  if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;          // (clear of the equipment on the modules' tops)
     const ax = (Math.sin(t * 0.05) * 0.35) * span + L.left * 0.15, Lb = 4.4;
     const ex = ax + Math.sin(t * 0.13) * 4.5 + Math.sin(t * 0.071) * 1.5, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
-    let dx = (Math.abs(ex) < 2.2 ? Math.sign(ex || 1) * 2.2 : ex) - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
+    let ex2 = Math.abs(ex) < 2.2 ? Math.sign(ex || 1) * 2.2 : ex;
+    if (L.ring && Math.abs(ex2 - L.ringX) < 3.2) ex2 = L.ringX + Math.sign(ex2 - L.ringX || 1) * 3.2;      // (and clear of the ring)
+    let dx = ex2 - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
     const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
     let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }                    // elbow up (y is down here)
     const ex1 = mx + nx * h, ey1 = Math.max(gapTop - 2.2, my + ny * h);

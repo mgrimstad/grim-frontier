@@ -97,7 +97,11 @@ export const sfx = {
   click: () => tone(720, 0.04, 'sine', 0.05),
   stage: () => sfx.sep(),
   deploy: () => { tone(500, 0.1, 'triangle', 0.07); tone(800, 0.12, 'triangle', 0.06, 0, 0.08); },
-  build: () => { tone(200, 0.15, 'square', 0.06, -60); tone(400, 0.15, 'triangle', 0.06, 0, 0.07); },
+  // build / upgrade: a solid clank of something set in place, then a bright rising chime (a major sixth up), warm
+  // and positive, with a little shimmer on top
+  build: () => { thump(150, 90, 0.12, 0.14); ring(420, 0.35, 0.02, 0.002);
+    for (const [f, d] of [[587.3, 0.05], [987.8, 0.13]]) { tone(f, 0.55, 'sine', 0.06, 0, d); tone(f * 2, 0.3, 'triangle', 0.012, 0, d); }
+    sweep(0.35, 7000, 4000, 0.012, 'bandpass', 0.12, 0.02, 1.5); },
   done: () => { tone(660, 0.1, 'sine', 0.07); tone(990, 0.15, 'sine', 0.07, 0, 0.09); },
   goal: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'sine', 0.07, 0, i * 0.09)),
   beep: () => { tone(880, 0.07, 'sine', 0.06); tone(880, 0.07, 'sine', 0.06, 0, 0.14); },

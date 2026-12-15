@@ -1372,7 +1372,7 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   ctx.save(); ctx.beginPath(); ctx.rect(-L * 8 - bw * 10, -Math.max(0.6, bw * 0.1), L * 16 + bw * 20, L * 4 + bw * 20); ctx.clip();
   // the air around it glows with the light of the flame (only in air)
   if (P > 0.05) {
-    const hr = Math.min(L * 0.5, bw * 9), hy = Math.max(L * 0.18, hr * 1.02), hg = ctx.createRadialGradient(0, hy, 0, 0, hy, hr);     // (wholly below the nozzle)
+    const hr = Math.min(L * 0.42, bw * 4), hy = L * 0.2, hg = ctx.createRadialGradient(0, hy, 0, 0, hy, hr);     // (around the hot upper flame; the clip keeps it off the rocket)
     hg.addColorStop(0, `rgba(255,170,90,${0.12 * P * th})`); hg.addColorStop(1, 'rgba(255,140,60,0)');
     ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, hy, hr, 0, O.TAU); ctx.fill();
   }
@@ -1538,7 +1538,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const wantLegs = (v.landing && V.altitude(v, UT) < 3000) || (v.mode === 'landed' && v._legs > 0);
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
-      if (burning && v.mode === 'flight' && P > 0.02 && isActive && !mapMode && !v.landing) exhaustColumn(ctx, v, kk, P, colDay, v.throttle || 0, !!v.landing);
+      // (no separate smoke column: the trail itself leaves along the flame's axis, and two read as two trails)
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       // the attitude thrusters sit on the upper stage's own structure: a pair just under the fairing (or payload adapter)
@@ -2336,7 +2336,7 @@ function drawTrail(ctx, UT, active, day) {
     // the column broadens slowly in thick air and balloons out once the air thins (high up the exhaust expands into a
     // vast, faint plume); it lingers for a minute or more like a real booster's trail
     const wv = p.bw * (0.7 + (7 + (1 - p.P) * 34) * Math.pow(e, 0.6)) * p.w;
-    pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * Math.max(fe, fm * 0.55)), al: 0.9 * Math.pow(1 - e, 1.15) * Math.min(1, p.P * 2.2 + 0.38) * Math.min(1, age / 0.12), seg: p.seg, id: p.born, P: p.P });
+    pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * Math.max(fe, fm * 0.55)), al: 0.42 * Math.pow(1 - e, 1.15) * Math.min(1, p.P * 2.2 + 0.38) * Math.min(1, age / 0.12), /* (a mostly see-through trail) */ seg: p.seg, id: p.born, P: p.P });
   }
   // lay soft billows densely along the path between points (spacing set on screen, so it never shows gaps or steps)
   let budget = 0;

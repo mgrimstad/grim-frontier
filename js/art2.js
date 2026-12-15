@@ -42,7 +42,7 @@ export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rock
 
 // ---------------------------------------------------------------- station modules and the joints between them
 // the station's layout keeps its own module sizes (a little larger than the design modules); scale to fit
-const GAME_L = { core: 9, lab: 8.5, hab: 7, depot: 7.5 };
+const GAME_L = { core: 9, lab: 8.5, hab: 7, depot: 7.5, bio: 8, air: 5, obs: 7.5 };
 export function stationModule(ctx, m, k, t, sel, seed, night) {
   const s = (GAME_L[m] || 8.5) / (MOD2[m] || MOD2.lab).L;
   return run('m:' + m, ctx, t, night, 1, () => {
@@ -183,7 +183,7 @@ export function rocketSkin(ctx, s) {
   ctx.restore();
 }
 // payloads riding in the stack (shown when the fairing is off): the new stowed payloads, scaled into the game's part size
-const DESIGN_H = { sat1: 3.4, sat2: 7.6, comm1: 4.6, stcore: 6.5, mlab: 6.1, mhab: 5.7, mdepot: 5.5, arkpod: 4.7, freighter: 3.9 };
+const DESIGN_H = { sat1: 3.4, sat2: 7.6, comm1: 4.6, stcore: 6.5, mlab: 6.1, mhab: 5.7, mdepot: 5.5, mbio: 5.9, mair: 3.9, mobs: 5.5, arkpod: 4.7, freighter: 3.9 };
 export function payload(ctx, id, hGame, k, t) {
   const dh = DESIGN_H[id] || 4.6, s = hGame / dh;
   return run('p:' + id, ctx, t, 0, 1, () => drawPayload2(ctx, id, k * s, t));

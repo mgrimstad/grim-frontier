@@ -106,7 +106,7 @@ function comm(ctx, k, t, f) {
 }
 
 // ================================================================ station modules (horizontal, centred; v2 sizes)
-export const MOD2 = { core: { L: 6, D: 3 }, lab: { L: 5.6, D: 2.8 }, hab: { L: 5.2, D: 4.2 }, depot: { L: 5, D: 2.8 } };
+export const MOD2 = { core: { L: 6, D: 3 }, lab: { L: 5.6, D: 2.8 }, hab: { L: 5.2, D: 4.2 }, depot: { L: 5, D: 2.8 }, bio: { L: 5.4, D: 3 }, air: { L: 3.4, D: 2.4 }, obs: { L: 5, D: 2.7 } };
 // a pressurised hull: bone, quilted micrometeoroid blankets in rows, handrails, berthing rings at both ends
 function hull(ctx, L, D, k, seed, col = C.bone) {
   // a barrel with conical end bulkheads (like the ISS's modules), quilted blankets, handrails, berthing rings
@@ -178,6 +178,79 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     for (const x of [-L / 4, L / 4]) { sphere(ctx, x, 0, D * 0.42, mix(C.silver, C.bone, 0.35), k); ctx.fillStyle = rgba(C.fuel, 0.85); ctx.fillRect((x - D * 0.42) * k, -0.05 * k, D * 0.84 * k, Math.max(1, 0.12 * k)); }
     pipe(ctx, -L / 2, 0.6, L / 2, 0.6, k, 0.08, C.steelD);
     for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? L / 2 - 0.3 : -L / 2) * k, -D * 0.38 * k, 0.3 * k, D * 0.76 * k); }
+  } else if (m === 'bio') {
+    // a biosphere: a hull with a long window band onto racks of plants under pink-violet grow-lights, and a greenhouse
+    // dome on its back (leaves inside it stir in the fans' air)
+    hull(ctx, L, D, k, seed, mix(C.bone, [214, 222, 206], 0.4));
+    const wx = -L * 0.34, ww = L * 0.68, wy = -D * 0.26, wh = D * 0.46, T = time();
+    ctx.fillStyle = 'rgba(26,22,34,0.95)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
+    const gl = ctx.createLinearGradient(0, wy * k, 0, (wy + wh) * k); gl.addColorStop(0, 'rgba(255,120,220,0.55)'); gl.addColorStop(1, 'rgba(140,60,200,0.15)');
+    ctx.fillStyle = gl; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
+    for (let r = 0; r < 3; r++) {                                     // three racks of plants, each on a lit shelf
+      const ry = wy + wh * (0.3 + r * 0.3);
+      ctx.fillStyle = 'rgba(200,190,210,0.6)'; ctx.fillRect(wx * k, ry * k, ww * k, Math.max(0.6, 0.05 * k));
+      for (let i = 0; i < 14; i++) { const x = wx + 0.2 + i * (ww - 0.4) / 13, h = 0.18 + hash(seed * 31 + r * 17 + i) * 0.16, sw = Math.sin(T * 0.8 + i + r) * 0.02;
+        ctx.fillStyle = rgba(mix([62, 150, 72], [120, 190, 90], hash(i * 7 + r)), 1); ctx.beginPath(); ctx.ellipse((x + sw) * k, (ry - h / 2) * k, 0.12 * k, h / 2 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.strokeStyle = 'rgba(40,40,46,0.8)'; ctx.lineWidth = lw(k, 0.06); for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo((wx + i * ww / 6) * k, wy * k); ctx.lineTo((wx + i * ww / 6) * k, (wy + wh) * k); ctx.stroke(); }
+    // the dome: glass over a planted bed, glinting
+    const dr = D * 0.42;
+    ctx.fillStyle = 'rgba(70,120,70,0.95)'; ctx.fillRect(-dr * k, (-D / 2 - 0.12) * k, 2 * dr * k, 0.14 * k);
+    for (let i = 0; i < 7; i++) { const x = -dr * 0.8 + i * dr * 0.27, h = 0.25 + hash(i * 3 + seed) * 0.35; ctx.fillStyle = rgba(mix([50, 130, 60], [110, 180, 80], hash(i)), 1); ctx.beginPath(); ctx.ellipse((x + Math.sin(T * 0.6 + i) * 0.02) * k, (-D / 2 - 0.12 - h / 2) * k, 0.16 * k, h / 2 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    const dg = ctx.createRadialGradient(-dr * 0.3 * k, (-D / 2 - dr * 0.6) * k, 0, 0, -D / 2 * k, dr * k); dg.addColorStop(0, 'rgba(255,255,255,0.45)'); dg.addColorStop(0.5, 'rgba(190,220,255,0.16)'); dg.addColorStop(1, 'rgba(160,200,240,0.28)');
+    ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(0, -D / 2 * k, dr * k, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,210,220,0.7)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.arc(0, -D / 2 * k, dr * k, Math.PI, 0); for (const a of [0.35, 0.65]) { ctx.moveTo(0, -D / 2 * k); ctx.lineTo(Math.cos(Math.PI + a * Math.PI) * dr * k, (-D / 2 + Math.sin(Math.PI + a * Math.PI) * dr) * k); } ctx.stroke();
+    stencil(ctx, 'BIO-' + (seed % 9 + 1), L * 0.36, D * 0.36, k, 0.24, [70, 80, 70], 0.75, 'right');
+  } else if (m === 'air') {
+    // an airlock: a short hull with a big round outer hatch, gold handrails, an EVA floodlight, and now and then a
+    // spacewalk: the hatch swings open, a crew member climbs out on a tether and works along the rails, then goes back in
+    hull(ctx, L, D, k, seed);
+    const T = time(), P = 96, ph = ((T + seed * 13) % P + P) % P, out = ph > 6 && ph < 72, open = Math.min(1, Math.max(0, Math.min((ph - 2) / 3, (78 - ph) / 3)));
+    const hx = 0, hy = -D * 0.08, hr = D * 0.3;
+    ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(hx * k, hy * k, (hr + 0.12) * k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(10,12,16,0.95)'; ctx.beginPath(); ctx.arc(hx * k, hy * k, hr * k, 0, Math.PI * 2); ctx.fill();          // the open doorway
+    if (open > 0.02) { ctx.fillStyle = 'rgba(255,236,200,0.35)'; ctx.beginPath(); ctx.arc(hx * k, hy * k, hr * 0.8 * k, 0, Math.PI * 2); ctx.fill(); }
+    ctx.save(); ctx.translate((hx + hr) * k, hy * k); ctx.scale(1 - open * 0.85, 1);                                                   // the hatch door on its hinge
+    ctx.fillStyle = rgba(mix(C.bone, C.steel, 0.3)); ctx.beginPath(); ctx.arc(-hr * k, 0, hr * k, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.arc(-hr * k, 0, hr * 0.6 * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = rgba(C.gold, 0.9); ctx.lineWidth = lw(k, 0.07); ctx.beginPath();
+    for (const y of [-D * 0.44, D * 0.44]) { ctx.moveTo(-L * 0.45 * k, y * k); ctx.lineTo(L * 0.45 * k, y * k); for (let x = -L * 0.4; x <= L * 0.42; x += L * 0.2) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y - Math.sign(y) * 0.12) * k); } }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,246,220,0.95)'; ctx.fillRect((L * 0.38) * k, (-D * 0.42) * k, 0.18 * k, 0.12 * k);
+    stencil(ctx, 'AIRLOCK', -L * 0.42, D * 0.3, k, 0.22, [80, 80, 84], 0.75, 'left');
+    if (out) {
+      // the spacewalker: out of the hatch, up onto the top rail, along it and back, tether paying out behind
+      const u = (ph - 6) / 66, along = Math.sin(Math.min(1, u * 1.15) * Math.PI), ax = hx + (u < 0.08 ? 0 : -L * 0.42 * along), ay = u < 0.08 ? hy - (u / 0.08) * (D * 0.5 + 0.35) + 0.0 : -D / 2 - 0.35;
+      ctx.strokeStyle = 'rgba(230,230,224,0.8)'; ctx.lineWidth = Math.max(0.6, 0.04 * k); ctx.beginPath(); ctx.moveTo(hx * k, hy * k); ctx.quadraticCurveTo(((hx + ax) / 2) * k, (Math.min(hy, ay) - 0.4) * k, ax * k, ay * k); ctx.stroke();
+      ctx.save(); ctx.translate(ax * k, ay * k); ctx.rotate(Math.sin(T * 0.7) * 0.15);
+      const s = 0.32;                                                                                  // a white suit, backpack, gold visor
+      ctx.fillStyle = '#ecebe6'; ctx.fillRect(-s * 0.55 * k, -s * 1.9 * k, s * 1.1 * k, s * 1.5 * k);
+      ctx.fillStyle = '#d4d2cc'; ctx.fillRect(-s * 0.95 * k, -s * 1.85 * k, s * 0.4 * k, s * 1.2 * k);
+      ctx.fillStyle = '#ecebe6'; ctx.beginPath(); ctx.arc(0, -s * 2.25 * k, s * 0.48 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc(s * 0.12 * k, -s * 2.25 * k, s * 0.3 * k, -1.2, 1.2); ctx.fill();
+      ctx.strokeStyle = '#ecebe6'; ctx.lineWidth = Math.max(0.7, s * 0.3 * k); ctx.lineCap = 'round'; ctx.beginPath();
+      const reach = Math.sin(T * 1.3) * 0.3; ctx.moveTo(s * 0.4 * k, -s * 1.6 * k); ctx.lineTo(s * 1.1 * k, (-s * 1.0 + reach * s) * k);
+      ctx.moveTo(-s * 0.2 * k, -s * 0.45 * k); ctx.lineTo(-s * 0.35 * k, s * 0.3 * k); ctx.moveTo(s * 0.2 * k, -s * 0.45 * k); ctx.lineTo(s * 0.4 * k, s * 0.25 * k); ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = 'rgba(255,250,230,0.9)'; ctx.fillRect(s * 0.3 * k, -s * 2.3 * k, s * 0.18 * k, s * 0.12 * k);           // helmet light
+      ctx.restore();
+    }
+  } else if (m === 'obs') {
+    // an observatory: a hull carrying a telescope on a yoke under it, looking down and slewing slowly between targets;
+    // its sunshade, the secondary's spider and the star tracker on the yoke
+    hull(ctx, L, D, k, seed);
+    ctx.fillStyle = rgba(C.sci, 0.9); ctx.fillRect((-L / 2 + 0.3) * k, -D * 0.3 * k, (L - 0.6) * k, Math.max(1, 0.1 * k));
+    windows(ctx, -L / 2 + 0.6, -D * 0.12, 2, 0.6, k, 0.3, 0.25, seed);
+    const T = time(), aim = Math.sin(T * 0.05 + seed) * 0.45 + Math.sin(T * 0.013) * 0.2;
+    block(ctx, -0.5, D / 2 - 0.05, 1, 0.45, C.graphite, k);                                            // the yoke's base
+    ctx.save(); ctx.translate(0, (D / 2 + 0.9) * k); ctx.rotate(aim);
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.16); ctx.beginPath(); ctx.moveTo(-0.85 * k, -0.6 * k); ctx.lineTo(-0.85 * k, 0.2 * k); ctx.moveTo(0.85 * k, -0.6 * k); ctx.lineTo(0.85 * k, 0.2 * k); ctx.stroke();
+    cylV(ctx, 0, 2.6, 1.4, 3.0, mix(C.silver, C.bone, 0.4), k, {});                                       // the tube, aperture down
+    ctx.fillStyle = 'rgba(8,10,16,0.95)'; ctx.beginPath(); ctx.ellipse(0, 2.6 * k, 0.62 * k, 0.16 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,200,200,0.5)'; ctx.lineWidth = Math.max(0.5, 0.03 * k); ctx.beginPath(); ctx.moveTo(-0.6 * k, 2.6 * k); ctx.lineTo(0.6 * k, 2.6 * k); ctx.stroke();
+    ctx.fillStyle = rgba(C.gold, 0.85); ctx.fillRect(-0.7 * k, 1.5 * k, 1.4 * k, 0.12 * k);
+    block(ctx, 0.75, -0.1, 0.35, 0.3, C.graphite, k);                                                    // star tracker
+    ctx.restore();
+    stencil(ctx, 'OBS-' + (seed % 9 + 1), L * 0.4, D * 0.36, k, 0.24, [70, 70, 74], 0.75, 'right');
   }
   if (style() >= 9) moduleDetail(ctx, m, L, D, k, t, seed);
 }
@@ -319,7 +392,7 @@ const PAY2 = {
   sat1: (ctx, k, t) => { ctx.save(); ctx.translate(0, -1.6 * k); drawSat2(ctx, 'sat1', k, t, 0); ctx.restore(); },
   sat2: (ctx, k, t) => { ctx.save(); ctx.translate(0, -3.4 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'sat2', k, t, 0); ctx.restore(); },
   comm1: (ctx, k, t) => { ctx.save(); ctx.translate(0, -2.2 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'comm1', k, t, 0); ctx.restore(); },
-  stcore: modStowed('core'), mlab: modStowed('lab', C.sci), mhab: modStowed('hab'), mdepot: modStowed('depot', C.fuel),
+  stcore: modStowed('core'), mlab: modStowed('lab', C.sci), mhab: modStowed('hab'), mdepot: modStowed('depot', C.fuel), mbio: modStowed('bio'), mair: modStowed('air'), mobs: modStowed('obs'),
   arkpod: (ctx, k) => { block(ctx, -1.15, -4.2, 2.3, 4.2, shade(C.bone, 0.95), k); ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 1; i < 4; i++) ctx.fillRect(-1.15 * k, -i * 1.05 * k, 2.3 * k, lw(k, 0.05)); stripe(ctx, -1.15, -3.6, 2.3, 0.12, k); ctx.fillStyle = rgba(C.carbon); ctx.fillRect(0.95 * k, -2.4 * k, 0.2 * k, 0.4 * k); stencil(ctx, 'ARK SUPPLY', 0, -1.6, k, 0.32, [60, 60, 60], 0.8, 'center'); },
   freighter: (ctx, k, t) => drawFreighter2(ctx, k * 0.55, t, { legs: 0 }),
   outpost: surfStowed('hub'), lmine: surfStowed('mine'), lhab: surfStowed('hab'), lice: surfStowed('ice', C.fuel), llab: surfStowed('lab', C.sci), lhe3: surfStowed('he3', C.he3),

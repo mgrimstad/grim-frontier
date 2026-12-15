@@ -3613,7 +3613,7 @@ export function stationLayout(mods) {
   // ring, every other module goes on the far side of the core, so the truss and the wings run unbroken that way
   const habN = mods.filter(m => m === 'hab').length, ringN = habN >= 2 ? 1 + (habN >= 5 ? 1 : 0) : 0;
   let right = MOD.core.L / 2, left = -MOD.core.L / 2 - (ringN ? RING_HUB : 0), side = 0;
-  const chain = [{ x: 0, D: MOD.core.D }], used = new Set();
+  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set();
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
     if (m === 'hab') {
@@ -3622,14 +3622,14 @@ export function stationLayout(mods) {
       let placed = false;
       for (const h of chain) for (const dir of [-1]) {
         const key = `${h.x}|${dir}`;
-        if (placed || used.has(key)) continue;
+        if (placed || used.has(key) || h.m === 'obs') continue;       // (the observatory's telescope hangs under it)
         used.add(key); placed = true;
         out.push({ m, x: h.x, y: dir * (h.D / 2 + 0.8 + d.L / 2), rot: Math.PI / 2 });
       }
       if (placed) continue;
     }
-    if (ringN || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); right = x + d.L / 2; }
-    else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); left = x - d.L / 2; }
+    if (ringN || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D, m }); right = x + d.L / 2; }
+    else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D, m }); left = x - d.L / 2; }
   }
   const arrays = Math.min(6, 1 + Math.floor(mods.length / 2));     // wing pairs, split between both ends of the truss
   return { mods: out, left, right, arrays, ring: ringN, ringX: -MOD.core.L / 2 - RING_HUB / 2 };

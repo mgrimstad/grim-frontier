@@ -287,15 +287,12 @@ export function drawPayload2(ctx, id, k, t) {
   ctx.restore();
 }
 const modStowed = (m, band) => (ctx, k, t) => {
-  // a station module stands on its berthing ring, a grapple fixture on its side for the arm
-  const d = MOD2[m], H = d.L, D = Math.min(2.4, m === 'hab' ? 2.3 : d.D);
-  ctx.save(); ctx.translate(0, -H / 2 * k); ctx.rotate(-Math.PI / 2);
-  if (m === 'hab') { cylH(ctx, -H / 2, 0, H, D, [214, 206, 188], k, { seg: H / 6 }); ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 1; i < 6; i++) ctx.fillRect((-H / 2 + i * H / 6) * k, -D / 2 * k, lw(k, 0.08), D * k); stencil(ctx, 'FOLDED · INFLATES', 0, 0.35, k, 0.28, [70, 70, 70], 0.7, 'center'); }
-  else if (m === 'depot') { cylH(ctx, -H / 2, 0, H, D, mix(C.silver, C.bone, 0.3), k, { seg: H / 3 }); ctx.fillStyle = rgba(C.fuel, 0.85); ctx.fillRect(-H / 2 * k, -0.05 * k, H * k, Math.max(1, 0.15 * k)); }
-  else { cylH(ctx, -H / 2, 0, H, D, C.bone, k, { seg: H / 4, stringers: true }); if (band) { ctx.fillStyle = rgba(band, 0.9); ctx.fillRect(-H * 0.45 * k, D * 0.28 * k, H * 0.9 * k, Math.max(1, 0.1 * k)); } }
-  ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-H / 2 * k, -D * 0.42 * k, 0.25 * k, D * 0.84 * k); ctx.fillRect((H / 2 - 0.25) * k, -D * 0.42 * k, 0.25 * k, D * 0.84 * k);
+  // a station module rides up looking exactly like the module that will dock (the same art, stood on end); a hab is
+  // inflatable, so it rides squeezed narrow and swells to full size at the station
+  const d = MOD2[m], H = d.L, sq = Math.min(1, 2.4 / d.D);
+  ctx.save(); ctx.translate(0, -H / 2 * k); ctx.rotate(-Math.PI / 2); ctx.scale(1, sq);
+  drawModule2(ctx, m, k, t, 1);
   ctx.restore();
-  ctx.fillStyle = rgba(C.carbon); ctx.fillRect((D / 2 - 0.05) * k, -H * 0.6 * k, 0.2 * k, 0.4 * k);   // grapple fixture
 };
 // a surface module rides folded on a little descent frame: legs tucked, the module's silhouette telling what it is
 const surfStowed = (kind, band) => (ctx, k, t) => {

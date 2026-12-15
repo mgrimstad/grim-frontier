@@ -1529,6 +1529,14 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (burning && v.mode === 'flight' && P > 0.02 && isActive && !mapMode && !v.landing) exhaustColumn(ctx, v, kk, P, colDay, v.throttle || 0, !!v.landing);
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
+      // the attitude thrusters sit on the upper stage's own structure: a pair just under the fairing (or payload adapter)
+      // and a pair at the bottom of its tank, above the engines; never on the fairing that falls away or on an engine
+      const an = LA.modelFor(v.parts.map(p => p.id), v.rocket) ? LA.lastAnchors() : null;
+      const wpxA = (LA.modelFor(v.parts.map(p => p.id), v.rocket) || { M: { w: 1.25 } }).M.w * kk * VIS;
+      const rcsTop = an && an.stTop != null ? an.stTop + wpxA * 0.35 - an.lift : -hpx * 0.72;
+      // (where the fairing sits, for the halves to start from exactly there when it opens)
+      if (an && an.stTop != null && v.fairing) v._fbOff = -an.stTop / (kk * VIS) - visCom(v, UT) / VIS;
+      const rcsBot = an && an.bodyBot != null ? Math.max(an.bodyBot - wpxA * 0.3, rcsTop + wpxA * 0.4) - an.lift : -hpx * 0.3;
       // attitude thrusters: turning in space with the main engine off fires a nose jet and a tail jet on opposite sides
       const nowR = performance.now(), dtR = Math.max(1e-3, (nowR - (v._rcsAt || nowR)) / 1000) || 0.016;
       // measured against the local horizon, so simply following the orbit round (or time warp) doesn't fire them
@@ -1540,7 +1548,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         // backing away from what it just released: the nose thrusters fire forward in short pulses
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.backOff;
         if (Math.sin(e * 9) > -0.2) for (const side of [-1, 1]) {
-          const x = side * wpx * 0.32, y = -hpx * 0.97, L2 = Math.max(4, wpx * 1.2) * (0.8 + Math.random() * 0.2);
+          const x = side * wpx / 2, y = rcsTop, L2 = Math.max(4, wpx * 1.2) * (0.8 + Math.random() * 0.2);
           const g = ctx.createLinearGradient(x, y, x + side * L2 * 0.3, y - L2); g.addColorStop(0, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(225,232,245,0)');
           ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - L2 * 0.05, y); ctx.lineTo(x + side * L2 * 0.3 - L2 * 0.22, y - L2); ctx.lineTo(x + side * L2 * 0.3 + L2 * 0.22, y - L2); ctx.lineTo(x + L2 * 0.05, y); ctx.closePath(); ctx.fill();
         }
@@ -1549,12 +1557,12 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (v.mission && v.mission.seq && UT - v.mission.seq.t0 < 3 && hpx > 6 && sc_rate <= 1.01) {
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.mission.seq.t0;
         const pulse = (Math.floor(e * 2.2) % 2 === 0) ? 1 : -1;
-        if (Math.sin(e * 13) > 0.3) for (const [yy, side] of [[-hpx * 0.9, -pulse], [-hpx * 0.12, pulse]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 0.8));
+        if (Math.sin(e * 13) > 0.3) for (const [yy, side] of [[rcsTop, -pulse], [rcsBot, pulse]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 0.8));
       }
       if (!burning && v.mode !== 'landed' && P < 0.01 && Math.abs(v._rcsRate) > 0.04 && hpx > 6) {
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS;
         const sd = Math.sign(v._rcsRate), str = Math.min(1, Math.abs(v._rcsRate) / 0.4), fl = 0.75 + Math.random() * 0.25;
-        for (const [yy, side] of [[-hpx * 0.9, -sd], [-hpx * 0.12, sd]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 1.1) * str * fl);
+        for (const [yy, side] of [[rcsTop, -sd], [rcsBot, sd]]) rcsJet(ctx, side * wpx / 2, yy, side, Math.max(3, wpx * 1.1) * str * fl);
         if (isActive && nowR - (v._rcsSnd || 0) > 420) { v._rcsSnd = nowR; sfx.rcs(); }
       }
       ctx.restore();
@@ -2017,6 +2025,17 @@ export function addDebris(v, parts, UT) {
                
                 heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, born: performance.now(), life: 12, h: hD });
 }
+// separation: a small burst of smoke from the pyro bolts and the cold-gas pushers, ringing the joint between stages
+export function sepPuff(v, UT) {
+  if (v.mode !== 'flight') return;
+  const s = V.vState(v, UT), b = BODIES[v.body], ra = O.rotAngle(v.body, UT), now = performance.now();
+  const ux = Math.cos(v.heading), uy = Math.sin(v.heading), back = (v.comH || 0) + 0.2, x = s.x - ux * back, y = s.y - uy * back;
+  for (let i = 0; i < 10; i++) {
+    const side = i % 2 ? 1 : -1, sp = 0.6 + Math.random() * 1.4, px = x - uy * side * 0.6, py = y + ux * side * 0.6;
+    smoke.push({ body: v.body, born: now, floor: 0, a: Math.atan2(py, px) - ra, r: Math.hypot(px, py), life: 2.5 + Math.random() * 2,
+                 s0: 0.6, s1: 3 + Math.random() * 3, da: (-uy * side * sp) / b.R, dr: ux * side * sp * 0 - 0.4, slow: 0.8, sep: true });
+  }
+}
 export function addFairing(v, UT, open) {
   if (v.mode !== 'flight' && !(open && v.mode === 'rails')) return;
   const s = V.vState(v, UT), ids = v.parts.map(p => p.id), fr = fairingRange(ids);
@@ -2028,7 +2047,9 @@ export function addFairing(v, UT, open) {
     // hinges at their base (a clamshell) while still riding with the stage, then release from the hinges and drift
     // clear, tumbling slowly; in the climb they are pushed off sideways and fall away
     const sp = open ? (v.mission && v.mission.dest === 'station' ? 1.4 : 0.6) : 2.5, fw = open ? 0.15 : -1;      // (faster apart when a module has to fly out past them)
-    const d = { kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
+    const info = LA.modelFor(ids, v.rocket), MF = info && info.M.fairing, off = MF && v._fbOff != null ? v._fbOff : below;
+    const d = { kind: 'fairing', side, w: MF ? MF.w : 1.25 * 1.14, h: MF ? MF.h : hF, liv: MF ? info.M.livery : null, body: v.body, owner: v.id,
+                x: s.x + ux * off + rx * side * (MF ? 0.02 : 0.3), y: s.y + uy * off + ry * side * (MF ? 0.02 : 0.3),
                 vx: s.vx, vy: s.vy, heading: v.heading, spin: side * -0.5, ut: UT, born: performance.now(), life: open ? 45 : 9 };
     // (next to the station they drift back behind the stage, not sideways into the station or the module's path)
     const toSt = v.mission && v.mission.dest === 'station', lat = toSt ? 0.35 : sp, fwd = toSt ? -1.1 : fw;
@@ -2084,8 +2105,8 @@ function drawDebris(ctx, UT, active, mapMode) {
     ctx.translate(x, y); ctx.rotate(screenAngle(d.heading)); ctx.translate(0, hM * k / 2);
     if (d.kind === 'fairing') {
       const w = d.w * k, h = d.h * k;
-      ctx.beginPath(); ctx.rect(d.side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip();
-      drawFairing(ctx, w, h, 0);
+      if (d.liv) LA.fairingHalf(ctx, d.liv, w, h, k, d.side);
+      else { ctx.beginPath(); ctx.rect(d.side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip(); drawFairing(ctx, w, h, 0); }
     } else drawRocket(ctx, d.parts, k, { heat: d.hot ? 0.8 * fade : 0 });
     ctx.restore();
   }

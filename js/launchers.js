@@ -219,13 +219,13 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
   const { M, bottom, top } = info, L = LIVERY[M.livery], W = M.w, wk = W * k;
   const fire = opts.throttle > 0, hang = engineHang(info, k);
   let y = -hang;                                    // a lone upper stage stands on its engine bells
-  ctx.save(); legLift = 0;
+  ctx.save(); legLift = 0; anchors = { stTop: null, bodyBot: null, lift: 0 };
   // standing on deployed legs: lift the whole vehicle so the feet, not the engines, touch the ground
   if (opts.legs != null) {
     const S0 = M.stages[bottom], engH = S0.kind === 'booster' ? W * k * (0.38 * 1.16) + Math.max(0.8, W * k * 0.07) + Math.max(0.8, W * k * 0.14) : hang;
     const Lp = (S0.kind === 'booster' ? W * 2.6 : W * 2.4) * k, psi = opts.legs * (Math.PI - 0.55);
     const footBelow = -engH - Math.cos(psi) * Lp + (S0.kind === 'booster' ? 0 : 0);
-    if (footBelow > 0) { ctx.translate(0, -footBelow); legLift = footBelow; }
+    if (footBelow > 0) { ctx.translate(0, -footBelow); legLift = footBelow; anchors.lift = footBelow; }
   }
   for (let s = bottom; s <= top; s++) {
     const S = M.stages[s], h = S.h * k, isBottom = s === bottom;
@@ -235,6 +235,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
       else { upperEngines(ctx, W, y, S.n, k, fire, S.kind === 'nuclear'); if (S.kind === 'nuclear') bodyBottom = y - W * 0.5 * k; }
     }
     const bh = h - (y - bodyBottom);
+    if (isBottom) anchors.bodyBot = bodyBottom;
     body(ctx, wk, bodyBottom, bh, L, k);
     const t0 = bodyBottom - bh;
     rings(ctx, wk, bodyBottom, bh, k, S.kind === 'booster' ? 2.6 : 2.2, M.livery === 'steel' ? 0.16 : 0.08);
@@ -263,6 +264,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
       y -= S.inter * k;
     }
   }
+  anchors.stTop = y;
   if (top === M.stages.length - 1) {
     if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L); y -= M.fairing.h * k; }
     else if (M.nose) {
@@ -282,6 +284,15 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
 // how far the last drawn vehicle was lifted to stand on its legs (its engines, and so its flames, sit that much higher)
 let legLift = 0;
 export const lastLegLift = () => legLift;
+// where the last drawn vehicle's structure is (px, upward negative, before the leg lift): the top of the highest stage
+// (just under the fairing or payload adapter) and the bottom of the lowest stage's tank body (just above its engines)
+let anchors = { stTop: null, bodyBot: null, lift: 0 };
+export const lastAnchors = () => anchors;
+// one half of a launcher's fairing, as drawn on the rocket (same size, shape and livery), standing on y = 0
+export function fairingHalf(ctx, livery, w, h, k, side) {
+  ctx.save(); ctx.beginPath(); ctx.rect(side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip();
+  fairingShape(ctx, w, h, 0, k, LIVERY[livery] || LIVERY.carbon); ctx.restore();
+}
 // how far below y = 0 the engines of an upper stage hang when it is the bottom stage (so it can stand on them / legs)
 export function engineHang(info, k) {
   const S = info.M.stages[info.bottom];

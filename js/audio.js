@@ -39,31 +39,91 @@ function tone(f, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
 }
+// ---- one-shot effects bus: a dry path plus a short generated room/space reverb, so hits have a tail instead of
+// stopping dead; white noise for cracks and hiss (the brown buffer above is for rumble)
+let fx = null, whiteBuf = null;
+function bus() {
+  if (fx && fx.ctx === ctx) return fx.in;
+  const inp = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), cv = ctx.createConvolver();
+  const n = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.2) * (t < 0.01 ? t / 0.01 : 1); } }
+  cv.buffer = ir; dry.gain.value = 0.85; wet.gain.value = 0.32;
+  inp.connect(dry).connect(ctx.destination); inp.connect(cv).connect(wet).connect(ctx.destination);
+  const len = ctx.sampleRate * 2; whiteBuf = ctx.createBuffer(1, len, ctx.sampleRate); const w = whiteBuf.getChannelData(0); for (let i = 0; i < len; i++) w[i] = Math.random() * 2 - 1;
+  fx = { ctx, in: inp }; return inp;
+}
+// soft clipping for weight on low hits
+let clipCurve = null;
+function clipper() { const ws = ctx.createWaveShaper(); if (!clipCurve) { clipCurve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; clipCurve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); } } ws.curve = clipCurve; return ws; }
+// filtered noise whose filter sweeps from f0 to f1 (a burst that closes down, a hiss that fades out)
+function sweep(dur, f0, f1, vol, type = 'lowpass', delay = 0, attack = 0.004, q = 0.7, white = true) {
+  if (!ctx || !audio.enabled) return;
+  const out = bus(), t0 = ctx.currentTime + delay, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = white ? whiteBuf : noiseBuf; f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(out); src.start(t0, Math.random() * 1.2); src.stop(t0 + dur + 0.05);
+}
+// a pitched thump falling in pitch, through a soft clipper
+function thump(f0, f1, dur, vol, delay = 0) {
+  if (!ctx || !audio.enabled) return;
+  const out = bus(), t0 = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain(), c = clipper();
+  o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.7);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(c).connect(g).connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+// struck metal: inharmonic partials, the high ones dying first
+function ring(base, dur, vol, delay = 0, ratios = [1, 2.32, 4.25, 6.63, 9.38]) {
+  if (!ctx || !audio.enabled) return;
+  const out = bus(), t0 = ctx.currentTime + delay;
+  ratios.forEach((r, i) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(), d = dur / (1 + i * 0.7);
+    o.type = 'sine'; o.frequency.value = base * r * (1 + (Math.random() - 0.5) * 0.004);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol / (1 + i * 0.6), t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(g).connect(out); o.start(t0); o.stop(t0 + d + 0.05);
+  });
+}
+// render one effect offline (for listening to it outside the game: dev tools)
+export async function renderSfx(name, secs = 3) {
+  const sr = 44100, off = new OfflineAudioContext(2, sr * secs, sr), save = { ctx, noiseBuf, fx, whiteBuf, en: audio.enabled };
+  ctx = off; fx = null; audio.enabled = true;
+  const len = sr * 2, buf = off.createBuffer(1, len, sr), d = buf.getChannelData(0); let last = 0;
+  for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+  noiseBuf = buf;
+  try { sfx[name](); } finally { ctx = save.ctx; noiseBuf = save.noiseBuf; fx = save.fx; whiteBuf = save.whiteBuf; audio.enabled = save.en; }
+  return off.startRendering();
+}
 export const sfx = {
   click: () => tone(720, 0.04, 'sine', 0.05),
-  stage: () => { tone(160, 0.25, 'square', 0.08, -100); tone(90, 0.3, 'sawtooth', 0.05, -40, 0.03); },
+  stage: () => sfx.sep(),
   deploy: () => { tone(500, 0.1, 'triangle', 0.07); tone(800, 0.12, 'triangle', 0.06, 0, 0.08); },
   build: () => { tone(200, 0.15, 'square', 0.06, -60); tone(400, 0.15, 'triangle', 0.06, 0, 0.07); },
   done: () => { tone(660, 0.1, 'sine', 0.07); tone(990, 0.15, 'sine', 0.07, 0, 0.09); },
   goal: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'sine', 0.07, 0, i * 0.09)),
   beep: () => { tone(880, 0.07, 'sine', 0.06); tone(880, 0.07, 'sine', 0.06, 0, 0.14); },
   tick: () => tone(1200, 0.03, 'sine', 0.04),
-  no: () => tone(140, 0.15, 'sawtooth', 0.05, -40),
-  // a crash: a sharp crack, a deep sine thump falling away, a long low rumble and a scatter of debris crackle
-  // (no sawtooth or square waves: those read as a buzzer, not an explosion)
-  boom: () => { noise(0.18, 3000, 0.5, 0.16, 'lowpass', 0, 0.002); tone(95, 0.9, 'sine', 0.32, -60);
-    noise(2.4, 220, 0.6, 0.3, 'lowpass', 0.02, 0.03); noise(1.4, 700, 0.5, 0.08, 'lowpass', 0.05, 0.02);
-    for (let i = 0; i < 7; i++) noise(0.06 + Math.random() * 0.08, 1500 + Math.random() * 2500, 1.5, 0.03 + Math.random() * 0.03, 'bandpass', 0.15 + Math.random() * 1.1, 0.002); },
+  no: () => { tone(220, 0.09, 'triangle', 0.05, -30); tone(165, 0.14, 'triangle', 0.05, -20, 0.08); },
+  // a crash: a hard crack, the fireball's roar closing down from bright to dull, a heavy low thud with weight, a long
+  // rolling rumble, and pieces clattering down in the seconds after
+  boom: () => { sweep(0.09, 9000, 2500, 0.32, 'lowpass', 0, 0.001);
+    sweep(1.1, 4200, 260, 0.42, 'lowpass', 0.005, 0.004, 0.5);
+    thump(85, 32, 1.1, 0.55, 0.0);
+    sweep(3.2, 260, 60, 0.38, 'lowpass', 0.05, 0.08, 0.6, false);
+    for (let i = 0; i < 9; i++) { const d = 0.35 + Math.random() * 1.8; sweep(0.05 + Math.random() * 0.07, 2500 + Math.random() * 3000, 900, 0.03 + Math.random() * 0.05, 'bandpass', d, 0.002, 1.2); if (Math.random() < 0.35) ring(300 + Math.random() * 500, 0.25, 0.012, d); } },
   count: () => tone(1000, 0.06, 'sine', 0.05),
   ignition: () => { noise(2.2, 120, 0.6, 0.18, 'lowpass', 0, 0.6); tone(55, 2.2, 'sine', 0.12, 20); },
-  // stage separation: a muffled pyro thump with a short low-passed burst, a faint metallic ring from the interstage,
-  // then the soft hiss of the pushers (no buzzy square wave)
-  sep: () => { tone(72, 0.22, 'sine', 0.2, -34); noise(0.14, 260, 0.7, 0.13, 'lowpass', 0, 0.003);
-    tone(523, 0.28, 'sine', 0.018, -20, 0.015); tone(1312, 0.18, 'sine', 0.009, -60, 0.015);
-    noise(0.55, 2400, 0.6, 0.022, 'bandpass', 0.06, 0.06); },
+  // stage separation: the pyro bolts fire (a sharp, muffled crack and a deep thud through the structure), the
+  // interstage rings like struck metal as it lets go, and the springs and cold-gas pushers hiss it apart
+  sep: () => { sweep(0.05, 6000, 1800, 0.2, 'lowpass', 0, 0.001);
+    thump(120, 48, 0.35, 0.38);
+    ring(186, 0.9, 0.035, 0.01);
+    sweep(0.25, 900, 180, 0.12, 'lowpass', 0.01, 0.003, 0.8, false);
+    sweep(0.9, 5200, 1400, 0.035, 'bandpass', 0.08, 0.05, 0.6); },
   rcs: () => noise(0.18, 3800, 1.2, 0.035, 'bandpass', 0, 0.01),
   touchdown: () => { noise(0.4, 140, 0.8, 0.2, 'lowpass'); tone(70, 0.3, 'sine', 0.08, -20); },
-  dock: () => { noise(0.12, 1600, 2, 0.12, 'bandpass'); tone(240, 0.12, 'square', 0.05, -80, 0.02); noise(0.6, 2600, 0.8, 0.04, 'bandpass', 0.15, 0.05); },
+  // docking: the capture latches clunk home, the ring rings briefly, then the seal's hiss
+  dock: () => { thump(160, 70, 0.22, 0.25); sweep(0.04, 5000, 1500, 0.12, 'lowpass', 0, 0.001); ring(240, 0.6, 0.025, 0.005);
+    thump(150, 70, 0.18, 0.16, 0.22); sweep(0.03, 5000, 1500, 0.08, 'lowpass', 0.22, 0.001); sweep(0.8, 4000, 1800, 0.03, 'bandpass', 0.35, 0.08); },
   arrive: () => [784, 988, 1175].forEach((f, i) => tone(f, 0.22, 'triangle', 0.05, 0, i * 0.08)),
   gate: () => { tone(660, 0.09, 'sine', 0.06); tone(880, 0.14, 'sine', 0.06, 0, 0.11); },
   section: () => { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.45, 'triangle', 0.06, 0, i * 0.12)); tone(98, 1.6, 'sine', 0.08, 0, 0.1); },

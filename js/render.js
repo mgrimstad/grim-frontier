@@ -435,71 +435,32 @@ function drawClouds(ctx, UT, sky, front) {
   // the upper deck: one continuous layer of cloud, not separate puffs. Thin cirrus on a fair day, a thick grey stratus
   // deck (the top of the storm) when it rains. From below it is a soft, textured ceiling; climbing into it the view goes
   // to fog with streamers racing past; above, it lies below as a cloud floor. Drawn in the local frame (flat up close)
-  const fadeHi = 1 - smooth(26e3, 48e3, sky.alt);
-  if (fadeHi > 0) {
-    const hb = 9500 + (1 - cov) * 600, thick = wet > 0.2 ? 2600 + wet * 900 : 700 + smooth(0.3, 1, cov) * 1500;
-    const dens = Math.min(0.95, 0.16 + 0.62 * smooth(0.3, 0.9, cov) + 0.2 * wet);
-    const ux = Math.cos(phc), uy = Math.sin(phc), rc = Math.hypot(wx - p.x, wy - p.y), hc = rc - b.R;       // the view's centre: its height
+  // a continuous layer of cloud between heights hb and hb + thick (soft textured underside, fog inside, a floor above)
+  const ux = Math.cos(phc), uy = Math.sin(phc), rc = Math.hypot(wx - p.x, wy - p.y), hc = rc - b.R;       // the view's centre: its height
+  const deck = (hb, thick, dens, fade, seedOff) => {
+    if (fade <= 0 || dens <= 0.01) return;
     const [bx, by] = w2s(p.x + ux * (b.R + hb), p.y + uy * (b.R + hb)), [tx2, ty2] = w2s(p.x + ux * (b.R + hb + thick), p.y + uy * (b.R + hb + thick));
     let upx = tx2 - bx, upy = ty2 - by; const thPx = Math.hypot(upx, upy); upx /= thPx || 1; upy /= thPx || 1;
     const inside = hc > hb && hc < hb + thick, D = Math.hypot(T.W, T.H) + thPx * 0.6;
-    // only draw the band when it crosses the screen
-    const dist = (T.W / 2 - bx) * upx + (T.H / 2 - by) * upy;                    // how far up from the base the view centre is
-    if (front ? inside : (dist > -D && dist < thPx + D)) {
-      const tex = deckTexture(litW, shW), tileM = 5200, tw = tileM * T.scale, off = ((O.wrapPi(phc - ra) * b.R * T.scale) % tw + tw) % tw;
-      ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.atan2(upy, upx) + Math.PI / 2);      // local frame: x along, -y up
-      // the band's body: soft base, dense middle, feathered top
-      const a0 = dens * fadeHi * (front ? 0.55 : 1);
-      const g = ctx.createLinearGradient(0, 0, 0, -thPx);
-      const lc = litW, sc = shW;
-      g.addColorStop(0, `rgba(${sc},0)`); g.addColorStop(0.12, `rgba(${sc},${0.55 * a0})`); g.addColorStop(0.45, `rgba(${lc},${0.62 * a0})`); g.addColorStop(0.85, `rgba(${lc},${0.4 * a0})`); g.addColorStop(1, `rgba(${lc},0)`);
-      const x0 = -D * 1.2, x1 = D * 1.2;
-      ctx.fillStyle = g; ctx.fillRect(x0, -thPx, x1 - x0, thPx);
-      // texture: rolls and lumps across the layer (the base ragged, the tops in billows), scrolling as the craft moves
-      if (thPx > 2) {
-        ctx.globalAlpha = Math.min(1, a0 * 1.1);
-        const th2 = Math.max(thPx * 1.35, 8);
-        for (let x = x0 - ((x0 + off) % tw + tw) % tw - tw; x < x1; x += tw) ctx.drawImage(tex, x, -thPx - th2 * 0.12, tw, th2);
-        ctx.globalAlpha = 1;
-      }
-      ctx.restore();
-      // inside it: streamers racing past, and a grey-white fog over everything
-      if (inside) {
-        const depth = Math.min(1, Math.min(hc - hb, hb + thick - hc) / (thick * 0.25));
-        if (front) { ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${lc},${0.32 * dens * depth * fadeHi})`; ctx.fillRect(0, 0, T.W, T.H); }
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-  const fadeAlt = 1 - smooth(18e3, 40e3, sky.alt);
-  if (fadeAlt <= 0) { ctx.globalAlpha = 1; return; }
-  // two kinds of low cloud: a cumulus layer the climb passes through (closely spaced, its bases on one level and its
-  // tops a band above, as fair-weather cumulus sit; denser and deeper the cloudier it is), and scattered taller ones
-  const cuBase = 1300 + (1 - cov) * 700 - wet * 400, cuDepth = 700 + cov * 1500 + wet * 800;
-  const stepC = 1300 / b.R, c0 = Math.floor((phc - ra - span) / stepC), c1 = Math.ceil((phc - ra + span) / stepC);
-  const layers = [[c0, c1, stepC, 200000, 0.08 + cov * 0.8 + wet * 0.12, true], [i0, i1, step, 0, (0.2 + cov * 0.55 + wet * 0.15) * 0.55, false]];
-  for (const [l0, l1, lstep, seed, keepLo, cu] of layers) if (l1 - l0 < 500) for (let i0s = l0; i0s <= l1; i0s++) {
-    const i = i0s + seed;
-    const h0 = hash(i * 3 + 1);
-    if (h0 > keepLo) continue;
-    const layerFront = hash(i * 13 + 7) < 0.3;
-    if (layerFront !== !!front) continue;
-    const ang = (i0s + hash(i * 5 + 2)) * lstep + ra;
-    const alt = cu ? cuBase + hash(i * 7 + 3) * cuDepth * 0.5 : 1800 + hash(i * 7 + 3) * 5200;
-    const wid = cu ? 900 + hash(i * 11 + 5) * 1900 : 1400 + hash(i * 11 + 5) * 4200, ht = cu ? 350 + hash(i * 17 + 9) * cuDepth * 0.6 : 500 + hash(i * 17 + 9) * 900;
-    const rr = b.R + alt, cx = p.x + rr * Math.cos(ang), cy = p.y + rr * Math.sin(ang);
-    const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale, hpx = Math.max(ht * T.scale, wpx * 0.32);
-    if (sx < -wpx || sx > T.W + wpx || sy < -hpx * 2 || sy > T.H + hpx) continue;
-    // a cloud that fills the view thins to a veil; up close its inside is drawn as wisps that stream past
-    const close = Math.min(1, (Math.max(T.W, T.H) * 1.6) / wpx);
-    const alpha = (front ? 0.6 : 0.92) * fadeAlt * (0.25 + 0.75 * close);
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
-    ctx.globalAlpha = alpha;
-    const spr = cloudSprite(i % 6, litW, shW);
-    ctx.drawImage(spr, -wpx / 2, -hpx * (118 / 150) * 1.0 - hpx * 0.05, wpx, hpx * 1.18);
+    const dist = (T.W / 2 - bx) * upx + (T.H / 2 - by) * upy;
+    if (!(front ? inside : (dist > -D && dist < thPx + D))) return;
+    const tex = deckTexture(litW, shW), tileM = 5200, tw = tileM * T.scale, off = ((O.wrapPi(phc - ra) * b.R * T.scale + seedOff * tw) % tw + tw) % tw;
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.atan2(upy, upx) + Math.PI / 2);
+    const a0 = dens * fade * (front ? 0.55 : 1), g = ctx.createLinearGradient(0, 0, 0, -thPx), lc = litW, sc = shW;
+    g.addColorStop(0, `rgba(${sc},0)`); g.addColorStop(0.12, `rgba(${sc},${0.55 * a0})`); g.addColorStop(0.45, `rgba(${lc},${0.62 * a0})`); g.addColorStop(0.85, `rgba(${lc},${0.4 * a0})`); g.addColorStop(1, `rgba(${lc},0)`);
+    const x0 = -D * 1.2, x1 = D * 1.2;
+    ctx.fillStyle = g; ctx.fillRect(x0, -thPx, x1 - x0, thPx);
+    if (thPx > 2) { ctx.globalAlpha = Math.min(1, a0 * 1.1); const th2 = Math.max(thPx * 1.35, 8);
+      for (let x = x0 - ((x0 + off) % tw + tw) % tw - tw; x < x1; x += tw) ctx.drawImage(tex, x, -thPx - th2 * 0.12, tw, th2); ctx.globalAlpha = 1; }
     ctx.restore();
-    if (close < 0.6) cloudWisps(ctx, i, b, p, ang, alt, wid, ht, wx, wy, fadeAlt * (front ? 0.7 : 1), dq * (1 - 0.65 * wet));
-  }
+    if (inside && front) { const depth = Math.min(1, Math.min(hc - hb, hb + thick - hc) / (thick * 0.25)); ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${lc},${0.32 * dens * depth * fade})`; ctx.fillRect(0, 0, T.W, T.H); }
+    ctx.globalAlpha = 1;
+  };
+  // the upper deck: thin cirrus on a fair day, a thick grey stratus deck (the top of the storm) when it rains
+  deck(9500 + (1 - cov) * 600, wet > 0.2 ? 2600 + wet * 900 : 700 + smooth(0.3, 1, cov) * 1500, Math.min(0.95, 0.16 + 0.62 * smooth(0.3, 0.9, cov) + 0.2 * wet), 1 - smooth(26e3, 48e3, sky.alt), 0);
+  // the low layer: broken stratocumulus at a couple of km when the sky is fairly cloudy, a solid grey deck in rain (one
+  // continuous layer like the one above it, never separate puffs)
+  deck(1300 + (1 - cov) * 700 - wet * 400, 500 + cov * 900 + wet * 700, Math.min(0.9, smooth(0.35, 0.95, cov) * 0.7 + wet * 0.3), 1 - smooth(18e3, 40e3, sky.alt), 0.37);
   ctx.globalAlpha = 1;
 }
 // inside or right next to a cloud: puffs on a grid in the cloud's own frame, denser toward its middle

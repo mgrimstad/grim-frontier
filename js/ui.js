@@ -1021,7 +1021,13 @@ function doLaunch(rk, pay, dest) {
   v.bill = cost;
   // landing at a base that already exists: come down on its pad (a freighter on its own pad), not just anywhere
   const tb = DESTS[dest] && DESTS[dest].body, base = tb && dest.endsWith('_surface') ? St.worldBase(tb) : null;
-  if (base && base.mode === 'landed') v.mission.site = base.surf + padX(base, pay === 'freighter' ? St.freighters(tb).length : 0, St.yardOpen()) / BODIES[tb].R;
+  // each lander gets a pad of its own: not one a freighter stands on, nor one another incoming lander has claimed
+  if (base && base.mode === 'landed') {
+    const busy = new Set(St.freighters(tb).map((f, i) => i));
+    for (const x of S.vessels) if (x.kind === 'ship' && x.mission && x.mission.padIdx != null && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === tb && !['done', 'failed'].includes(x.mission.step)) busy.add(x.mission.padIdx);
+    let idx = 0; while (busy.has(idx)) idx++;
+    v.mission.padIdx = idx; v.mission.site = base.surf + padX(base, idx, St.yardOpen()) / BODIES[tb].R;
+  }
   v.rocketCost = St.rocketMetal(rk);
   S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
@@ -1071,7 +1077,10 @@ export function finishMission(v, how) {
     if (!asset) {
       asset = V.newVessel('outpost', WORLDS[v.body] ? WORLDS[v.body].name : `${BODIES[v.body].name} Base`, v.body);
       const s = V.vState(v, UT);
-      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT)); asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
+      // the new colony is laid out beside the lander, not on top of it: the hub goes up a short way off and the
+      // lander is left standing on what becomes the colony's landing pad
+      asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
+      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT) - Rn.padX(asset, 0, St.yardOpen()) / BODIES[v.body].R);
       S.vessels.push(asset);
     } else asset.base.modules.push(mod === 'hub' ? 'mine' : mod);
     S.stats.outposts++;

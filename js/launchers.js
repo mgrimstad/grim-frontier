@@ -219,13 +219,13 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
   const { M, bottom, top } = info, L = LIVERY[M.livery], W = M.w, wk = W * k;
   const fire = opts.throttle > 0, hang = engineHang(info, k);
   let y = -hang;                                    // a lone upper stage stands on its engine bells
-  ctx.save();
+  ctx.save(); legLift = 0;
   // standing on deployed legs: lift the whole vehicle so the feet, not the engines, touch the ground
   if (opts.legs != null) {
     const S0 = M.stages[bottom], engH = S0.kind === 'booster' ? W * k * (0.38 * 1.16) + Math.max(0.8, W * k * 0.07) + Math.max(0.8, W * k * 0.14) : hang;
     const Lp = (S0.kind === 'booster' ? W * 2.6 : W * 2.4) * k, psi = opts.legs * (Math.PI - 0.55);
     const footBelow = -engH - Math.cos(psi) * Lp + (S0.kind === 'booster' ? 0 : 0);
-    if (footBelow > 0) ctx.translate(0, -footBelow);
+    if (footBelow > 0) { ctx.translate(0, -footBelow); legLift = footBelow; }
   }
   for (let s = bottom; s <= top; s++) {
     const S = M.stages[s], h = S.h * k, isBottom = s === bottom;
@@ -279,6 +279,9 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
   ctx.restore();
   return -y;
 }
+// how far the last drawn vehicle was lifted to stand on its legs (its engines, and so its flames, sit that much higher)
+let legLift = 0;
+export const lastLegLift = () => legLift;
 // how far below y = 0 the engines of an upper stage hang when it is the bottom stage (so it can stand on them / legs)
 export function engineHang(info, k) {
   const S = info.M.stages[info.bottom];

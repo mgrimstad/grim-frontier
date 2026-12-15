@@ -1179,7 +1179,8 @@ export function drawRocket(ctx, parts, k, opts = {}) {
     if (opts.throttle > 0) {
       const src = LA.plumeSources(info, k), hM = opts.hM || hpx / k;
       // several bells: a flame from each, a little shorter, so they read as separate engines that merge further down
-      for (const p of src) { ctx.save(); ctx.translate(p.x, 0); drawPlume(ctx, p.w, opts.throttle, opts.P ?? 1, k, src.length > 1 ? hM * 0.8 : hM); ctx.restore(); }
+      const lift = LA.lastLegLift ? LA.lastLegLift() : 0;     // (on deployed legs the engines sit higher: the flame stays on them)
+      for (const p of src) { ctx.save(); ctx.translate(p.x, -lift); drawPlume(ctx, p.w, opts.throttle, opts.P ?? 1, k, src.length > 1 ? hM * 0.8 : hM); ctx.restore(); }
     }
     if (opts.heat > 0.02) drawHeat(ctx, bw, hpx, opts.heat);
     return hpx;
@@ -1525,7 +1526,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const wantLegs = (v.landing && V.altitude(v, UT) < 3000) || (v.mode === 'landed' && v._legs > 0);
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
-      if (burning && v.mode === 'flight' && P > 0.02 && isActive && !mapMode) exhaustColumn(ctx, v, kk, P, colDay);
+      if (burning && v.mode === 'flight' && P > 0.02 && isActive && !mapMode && !v.landing) exhaustColumn(ctx, v, kk, P, colDay, v.throttle || 0, !!v.landing);
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       // attitude thrusters: turning in space with the main engine off fires a nose jet and a tail jet on opposite sides
@@ -2297,12 +2298,14 @@ function drawTrail(ctx, UT, active, day) {
 // tracking camera's view: billows stream back from the flame's tail, widening and thinning, shaded on the side away
 // from the sun; dense in thick air, fading out as the air thins. (The long trail behind it is laid in the world.)
 let colDay = 0.6;
-function exhaustColumn(ctx, v, kk, P, dayIn) {
+function exhaustColumn(ctx, v, kk, P, dayIn, thr = 1, landing = false) {
   if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
   const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), bw = (info ? info.M.w : 1.25) * kk * VIS, hM = partsHeight(v.parts) * kk * VIS;
-  const t = performance.now() / 1000, day = dayIn, start = Math.max(bw * 5, hM * 0.85) * 0.55, len = hM * 3.2 * (0.5 + 0.5 * Math.min(1, P * 2));
+  const th = Math.max(0.15, thr), flameL = Math.max(bw * 5, hM * 0.85) * (0.4 + th * 0.65) * (1 + (1 - P) * 0.55);
+  // it starts where the flame (at this throttle) ends, and a landing burn leaves only a short, thin wake
+  const t = performance.now() / 1000, day = dayIn, start = flameL * 0.72, len = hM * 3.2 * (0.5 + 0.5 * Math.min(1, P * 2)) * (landing ? 0.45 : 1);
   const sp = Math.max(bw * 0.28, 1.5), N = Math.min(120, Math.ceil(len / sp)), flow = (t * hM * 0.9) % sp;
-  const dens = Math.min(1, 0.25 + P * 1.4);
+  const dens = Math.min(1, 0.25 + P * 1.4) * (landing ? 0.6 : 1);
   for (let i = N - 1; i >= 0; i--) {
     const s0 = i * sp + flow, f = s0 / len; if (f > 1) continue;
     const y = start + s0, w = bw * (0.7 + f * 2.6) * (0.85 + hash(i * 7 + Math.floor((t * hM * 0.9) / sp)) * 0.3);
@@ -2314,6 +2317,7 @@ function exhaustColumn(ctx, v, kk, P, dayIn) {
     if (day < 0.8) { ctx.globalAlpha = a * 0.3 * (1 - day); ctx.drawImage(puffD, x - w, y - w, w * 2, w * 2); }
   }
   // the flame lights the near end of the column
+  if (landing) return;
   ctx.save(); ctx.beginPath(); ctx.rect(-bw * 20, 0, bw * 40, start + len + bw * 20); ctx.clip();
   const lg = ctx.createRadialGradient(0, start, 0, 0, start, bw * 3); lg.addColorStop(0, `rgba(255,190,120,${0.35 * P})`); lg.addColorStop(1, 'rgba(255,170,100,0)');
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.fillRect(-bw * 3, start - bw * 3, bw * 6, bw * 6); ctx.globalCompositeOperation = 'source-over';
@@ -4009,7 +4013,8 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(AW.metal, [0, 0, 0], 0.2), 0.05);
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L.left + 3; x < L.right; x += 3) ctx.fillRect(x * k, -2 * k, Math.max(0.4, 0.06 * k), 1.4 * k);
   // the cargo yard and the landing pads, beyond the right end: one pad per freighter based here
-  const fl = sc_freight.filter(x => x.world === world), nPads = Math.max(1, fl.length);
+  const fl = sc_freight.filter(x => x.world === world), claimed = (sc_vessels || []).reduce((m, x) => x.kind === 'ship' && x.mission && x.mission.padIdx != null && x.body === world ? Math.max(m, x.mission.padIdx + 1) : m, 0);
+  const nPads = Math.max(1, fl.length, claimed);      // (a pad for every incoming lander too)
   const yd = sc_yards[world];
   const yx = L.right + 8;
   if (yd) cargoYard(ctx, yx, k, yd, t);

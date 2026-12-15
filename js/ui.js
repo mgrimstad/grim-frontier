@@ -76,7 +76,11 @@ function why(c) {
 
 // ---------------------------------------------------------------- toast & modal
 let toastTimer = 0;
+// while missions catch up after time away, their toasts are collected for the welcome-back list instead of flashing by
+let toastSink = null;
+export function setToastSink(arr) { toastSink = arr; }
 export function toast(msg, kind) {
+  if (toastSink) { toastSink.push(msg); return; }
   const t = $('toast'); t.textContent = msg; t.className = 'show ' + (kind || '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, 3000);
 }

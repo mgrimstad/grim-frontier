@@ -684,15 +684,42 @@ function baseSun(now, dt) {
   bSunAt = now;
   return bSun;
 }
+// missions in flight while the app was closed carry on as they would have with it open on the Base tab: each second
+// away is a second of background flying (coasts warped on at the usual rates, unwatched burns as kicks or 10x physics).
+// It runs in one quick burst when you come back (never more than ~0.6 s of your time); anything it doesn't get through
+// simply carries on live. What happened is listed in the welcome-back note.
+const CATCH_MS = 600;
+function missionCatchUp(away) {
+  const S = G.S, live = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
+  if (away < 5 || !live().length) return [];
+  const log = [], tab = App.tab, aw = S.autoWarp, t0 = performance.now(); let i = 0;
+  UI.setToastSink(log); App.tab = 'base'; S.autoWarp = true;
+  try {
+    // coasting, a step can cover a lot of the time away at once (it warps to the next event anyway, at the same
+    // rates); anything flown under physics goes a second at a time
+    let left = away;
+    for (; left > 0 && performance.now() - t0 < CATCH_MS; i++) {
+      const powered = controlled().some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0) || (x.mode === 'rails' && x.throttle > 0));
+      const dt = powered ? 1 : Math.min(left, 30);
+      simulate(dt); left -= dt;
+      if (!live().length) break;
+    }
+  } catch (e) { console.error(e); }
+  finally { UI.setToastSink(null); App.tab = tab; S.autoWarp = aw; S.warp = 0; App.warpTo = null; }
+  return [...new Set(log)].slice(-8);
+}
 function catchUp(show) {
   const now = Date.now(), away = Math.min(St.OFFLINE_CAP, Math.max(0, (now - lastReal) / 1000));
   lastReal = now;
   if (away < 2) return;
+  const flown = missionCatchUp(away);
   const S = G.S, before = { ...S.res };
   St.recalc(); St.econTick(away);
   let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
   const d = k => S.res[k] - before[k], full = S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1;
   const gained = d('metal') >= 1 || d('fuel') >= 0.1 || d('science') >= 1 || d('he3') > 0.05 || runs > 0;
+  const flownHtml = flown.length ? `<br><br>While you were away:<br>${flown.map(x => `· ${x}`).join('<br>')}` : '';
+  if (show && flown.length && (away <= 60 || !gained)) { UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>.${flownHtml}`, [{ label: 'OK' }]); St.save(); return; }
   // nothing came in (storage was already full): a short nudge instead of a list of zeros, and only now and then
   if (show && away > 60 && !gained) { if (full && away > 1800) UI.toast('Storage was full while you were away: upgrade Storage Yards to bank more'); }
   else if (show && away > 60) {
@@ -700,6 +727,7 @@ function catchUp(show) {
     UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
       ${line('metal', 'c-metal', ' metal', 1)}${line('fuel', 'c-fuel', ' t fuel', 0.1)}${line('science', 'c-sci', ' science', 1)}${d('he3') > 0.05 ? `<b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
       ${full ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
+      ${flownHtml}
       ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
   }
   St.save();

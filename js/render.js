@@ -4285,7 +4285,6 @@ function moonwalks(ctx, L, k, t, world, pop, night, arrive) {
     // the hop: a floaty arc each stride on Selene, a small bob on Rubra
     const st = (t + seed) * (lowG ? 1.25 : 1.9), hop = walking ? Math.abs(Math.sin(st * Math.PI)) * (lowG ? 0.45 : 0.1) : 0;
     const s = 0.62, y = 0.45 - hop + kneel * 0.32 * s;
-    if (globalThis.__mwDebug) { const m = ctx.getTransform().multiply(new DOMMatrix().translate(x * k, y * k)); (globalThis.__mwPos ||= []).push([Math.round(m.e / devicePixelRatio), Math.round(m.f / devicePixelRatio), walking ? 'walk' : phase]); }
     ctx.save(); ctx.translate(x * k, y * k); ctx.scale(dir, 1); ctx.globalAlpha = fade;
     if (night > 0.2) {                                                    // the helmet lamp, a cone over the ground ahead
       const g = ctx.createLinearGradient(0, 0, 4.5 * k, 0); g.addColorStop(0, `rgba(255,246,220,${0.28 * night})`); g.addColorStop(1, 'rgba(255,246,220,0)');

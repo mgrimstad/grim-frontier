@@ -3746,7 +3746,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       return;
     }
     ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot);
-    drawModule(ctx, p.m, k, selIdx === i, t, i + 1);
+    sunModule(ctx, p, k, c => drawModule(c, p.m, k, selIdx === i, t, i + 1), sx, sy, ang);
     ctx.restore();
     if (hits) {
       const c = Math.cos(ang), s = Math.sin(ang), lx = p.x * k, ly = -p.y * k;
@@ -3761,6 +3761,31 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
+}
+// sunlight on a station module in space: no air to soften it, so the side away from the sun falls into deep shade
+// and the lit side catches a hard highlight. The module is drawn into a layer and shaded on its own pixels only.
+let mLayer = null;
+function sunModule(ctx, p, k, draw, sx, sy, ang) {
+  const tm = ctx.getTransform(), ds = Math.hypot(tm.a, tm.b) || 1;      // device pixels per drawing unit (sharp layer)
+  const d = MOD[p.m] || MOD.lab, Wu = (d.L + 3) * k, Hu = (d.D + 5) * k, Wl = Math.ceil(Wu * ds), Hl = Math.ceil(Hu * ds);
+  if (legacyArt || Wl * Hl > 4e6 || Wl < 6) return draw(ctx);
+  if (!mLayer) mLayer = document.createElement('canvas');
+  if (mLayer.width < Wl || mLayer.height < Hl) { mLayer.width = Math.max(mLayer.width, Wl); mLayer.height = Math.max(mLayer.height, Hl); }
+  const g = mLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, Wl, Hl);
+  g.setTransform(ds, 0, 0, ds, Wl / 2, Hl / 2);
+  let ok = true;
+  try { draw(g); } catch (e) { ok = false; }
+  if (!ok) return draw(ctx);
+  // where the sun is, in the module's own frame
+  const [ux, uy] = w2s(0, 0); let dx = ux - sx, dy = uy - sy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const a = -(ang - p.rot), lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop';
+  const cx = Wl / 2, cy = Hl / 2, R2 = Math.hypot(Wl, Hl) / 2;
+  const sg = g.createLinearGradient(cx + lx * R2, cy + ly * R2, cx - lx * R2, cy - ly * R2);
+  sg.addColorStop(0, 'rgba(255,250,236,0.10)'); sg.addColorStop(0.42, 'rgba(255,250,236,0)'); sg.addColorStop(0.55, 'rgba(4,6,12,0)'); sg.addColorStop(1, 'rgba(4,6,12,0.55)');
+  g.fillStyle = sg; g.fillRect(0, 0, Wl, Hl);
+  g.globalCompositeOperation = 'source-over';
+  ctx.drawImage(mLayer, 0, 0, Wl, Hl, -Wu / 2, -Hu / 2, Wu, Hu);
 }
 function crewCapsule(ctx, x0, k, t) {
   const m = v => v * k, lw = w => Math.max(0.5, w * k);

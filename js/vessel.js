@@ -72,6 +72,9 @@ export function stage(v) {
     v.comH = comHeight(v.parts);
     const sh = hD + v.comH - comOld;
     v.pos.x += ux * sh; v.pos.y += uy * sh;
+    // the real sequence: engine cutoff, the stages part on their pushers and coast apart for a moment, then the
+    // upper stage lights (not the instant it lets go)
+    v.coastLeft = 2.4;
   } else v.comH = comHeight(v.parts);
   hooks.sound('stage');
   hooks.event('separate', v, dropped);
@@ -300,6 +303,8 @@ export function physStep(v, h, UT) {
     ax += ux * need; ay += uy * need;
     ax -= vhx * 0.4; ay -= vhy * 0.4;                      // kill sideways drift
     v.thrusting = need > g * 0.5; v.throttle = Math.min(1, need / 30);
+  } else if (v.coastLeft > 0) {
+    v.coastLeft -= h;                                     // parting from the spent stage: engine off
   } else if (v.throttle > 0) {
     const st = activeStage(v, P);
     if (st.F > 0 && st.fuel > 0) {

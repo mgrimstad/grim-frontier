@@ -1438,7 +1438,12 @@ function rocketK(v, isActive, mapMode) {
   const hM = partsHeight(v.parts) || 1;
   // (true scale beside a station or the Ark, so the rocket, the module it brought and the station all match)
   const besideBig = v.mission && (v.mission.dest === 'station' || v.mission.dest === 'ark') && (v.mission.step === 'final' || v.mission.step === 'return');
-  return (isActive && !mapMode && !besideBig) ? Math.max(T.scale, 56 / (hM * VIS)) : T.scale;
+  if (!(isActive && !mapMode && !besideBig)) return T.scale;
+  // the drawing keeps a minimum size on screen; when the stack gets shorter (a stage drops away) that size eases over a
+  // couple of seconds instead of jumping, so the upper stage never visibly snaps bigger at separation
+  const tgt = 56 / (hM * VIS), now = performance.now();
+  if (v._rkAt !== now) { const dt = v._rkAt ? Math.min(0.1, (now - v._rkAt) / 1000) : 1; v._rk = v._rk == null || !isFinite(v._rk) ? tgt : v._rk + (tgt - v._rk) * Math.min(1, dt * 0.9); v._rkAt = now; }
+  return Math.max(T.scale, v._rk);
 }
 // how far the drawing's centre of mass sits above the simulated one: none on the ground (the base stays on the pad), full in the air
 const comLift = (v, UT) => v.mode === 'landed' ? 0 : smooth(0, 150, V.altitude(v, UT) - (v.comH || 0));
@@ -2007,7 +2012,8 @@ export function addDebris(v, parts, UT) {
   const ux = Math.cos(v.heading), uy = Math.sin(v.heading);
   // the dropped stage keeps the old bottom of the stack
   const bx = v.sepBottom ? v.sepBottom.x : s.x - ux * hD, by = v.sepBottom ? v.sepBottom.y : s.y - uy * hD;
-  debris.push({ kind: 'stage', parts: parts.map(p => p.id), body: v.body, owner: v.id, x: bx, y: by, vx: s.vx - ux * 3, vy: s.vy - uy * 3,
+  debris.push({ kind: 'stage', parts: parts.map(p => p.id), body: v.body, owner: v.id, x: bx, y: by, vx: s.vx - ux * 1.4, vy: s.vy - uy * 1.4,      // (pushed off gently; it falls behind as the upper stage lights)
+               
                 heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, born: performance.now(), life: 12, h: hD });
 }
 export function addFairing(v, UT, open) {

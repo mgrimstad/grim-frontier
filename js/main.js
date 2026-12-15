@@ -47,7 +47,7 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { /* the timeline shows it */ }
   else if (e === 'ignition') { if (isActive) sfx.ignition(); }
-  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
+  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); v._sepAt = performance.now(); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
@@ -363,7 +363,9 @@ function updateCamera(dt) {
   // transfer, a ship changing sphere of influence, a mission step that frames differently...) is a cut too, unless it
   // is the player's own pinch or wheel
   const tNow = performance.now();
-  if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 &&
+  // (a stage separation changes the framing too, but that is followed by easing, never a cut)
+  const sepEase = v && v._sepAt && tNow - v._sepAt < 5000;
+  if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 && !sepEase &&
       (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; c.fadeAt = tNow; }
   c.tgtScale = scale; c.tgtRot = rot;
   if (c.lastKey !== key && c.lastCx != null) {
@@ -377,7 +379,7 @@ function updateCamera(dt) {
   c.lastKey = key;
   const snapped = !!c.snap;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
-  const k = Math.min(1, dt * 4);
+  const k = Math.min(1, dt * (sepEase ? 0.9 : 4));
   c.lagX = (c.lagX || 0) * (1 - k); c.lagY = (c.lagY || 0) * (1 - k);
   // never trail more than a couple of screens behind the target (long jumps would otherwise show empty space)
   const lagMax = 1.5 * Math.max(App.W, App.H) / Math.max(1e-30, c.scale || scale), lagNow = Math.hypot(c.lagX, c.lagY);

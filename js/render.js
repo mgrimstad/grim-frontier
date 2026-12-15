@@ -776,6 +776,7 @@ function drawLaunchSite(ctx, UT, sky) {
   // the rest of your space center, on the low ground beside the pad: the same buildings as on the Base tab
   if (siteBase) {
     const u = 0.55, list = [{ b: 'hangar', l: siteBase.hangar }, { b: 'obs', l: siteBase.obs }, ...siteBase.plots];
+    baseSunS = siteSun(UT);
     list.forEach((p2, i) => {
       if (!p2) return;
       ctx.save(); ctx.translate(padGeom().foot + 70 + i * 80, PAD_DROP); ctx.scale(u, u);
@@ -2643,7 +2644,7 @@ export function drawBase(ctx, W, H, o) {
   const K = baseK, SW = BASE_SLOT_W * K;
   const gy = Math.round(H * 0.74);
   const sun = o.sun || { day: 0, dusk: 1 };
-  baseDay = sun.day;
+  baseDay = sun.day; baseSunS = sun;
   const wx = baseWx = o.weather || weatherNow();
   siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx);
   const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
@@ -2673,6 +2674,19 @@ export function drawBase(ctx, W, H, o) {
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx, y - 1.2); ctx.lineTo(hx + dir * 26, y - 3); ctx.lineTo(hx + dir * 26, y + 1.5); ctx.lineTo(hx, y - 0.4); ctx.fill();
         ctx.fillStyle = 'rgba(255,246,220,0.95)'; ctx.fillRect(hx - (dir > 0 ? 0.8 : 0), y - 1.2, 0.8, 0.7);
         ctx.fillStyle = 'rgba(255,60,40,0.9)'; ctx.fillRect(xx - dir * L2 / 2 - (dir > 0 ? 0 : 0.7), y - 1.2, 0.7, 0.6);
+      }
+    } }
+  // cloud shadows: soft dark patches drifting over the ground with the wind on a sunny, broken-cloud day
+  { const amt = sun.day * smooth(0.2, 0.45, wx.cloud) * (1 - smooth(0.7, 0.92, wx.cloud)) * smooth(0.04, 0.15, sun.elev || 0);
+    if (amt > 0.02) {
+      const span = W + 900, n = 4;
+      for (let i = 0; i < n; i++) {
+        const w = (160 + hash(i * 31 + 7) * 220) * K, sp = wx.wind * (0.6 + hash(i * 5) * 0.3);
+        const x = ((hash(i * 11 + 2) * span + time * sp - scroll) % span + span) % span - 450;
+        const g = ctx.createRadialGradient(x, gy + 14 * K, 0, x, gy + 14 * K, w / 2);
+        g.addColorStop(0, `rgba(10,14,24,${0.16 * amt})`); g.addColorStop(0.6, `rgba(10,14,24,${0.1 * amt})`); g.addColorStop(1, 'rgba(10,14,24,0)');
+        ctx.save(); ctx.beginPath(); ctx.rect(0, gy, W, H - gy); ctx.clip(); ctx.translate(x, gy + 14 * K); ctx.scale(1, 0.16); ctx.translate(-x, -(gy + 14 * K));
+        ctx.fillStyle = g; ctx.fillRect(x - w / 2, gy + 14 * K - w / 2, w, w); ctx.restore();
       }
     } }
   const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
@@ -2763,6 +2777,7 @@ export function drawBase(ctx, W, H, o) {
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(Math.max(rx0 - 2, v0), ry - 5, Math.min(vw, rx1 - rx0), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
+let baseSunS = null;
 let baseScrap = 0, baseDay = 0, baseCx = null, baseWx = { cloud: 0, rain: 0, wind: 8 };
 // (the developer gallery sets the light directly)
 export function setBaseLight(day) { baseDay = day; }
@@ -2943,6 +2958,22 @@ function roofKit(ctx, x, y, w, seed) {
   ctx.fillStyle = '#3c4552'; ctx.fillRect(x + w - 8, y - 9, 1.5, 9);
   ctx.strokeStyle = 'rgba(160,170,184,0.35)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x, y - 3); ctx.lineTo(x + w, y - 3); ctx.stroke();   // railing
 }
+// a soft shadow cast along the ground away from the sun, longer when the sun is low, gone under an overcast sky and
+// at night: the buildings sit on the ground instead of floating in front of it (kept faint on purpose)
+const SHADOW_H = { pad: 30, hangar: 60, obs: 16, mine: 32, fuel: 20, store: 22, solar: 9, wind: 45, track: 12, salvage: 12, complex: 40 };
+function castShadow(ctx, type, L) {
+  const sun = baseSunS; if (!sun || sun.elev == null || sun.elev < 0.03 || !sun.day) return;
+  const wx = baseWx || { cloud: 0, rain: 0 };
+  const a = 0.28 * sun.day * (1 - smooth(0.45, 0.85, wx.cloud)) * (1 - (wx.rain || 0)) * smooth(0.03, 0.12, sun.elev);
+  if (a < 0.01) return;
+  const hM = type === 'hangar' ? Math.min(90, 30 + Math.min(L, 10) * 6) : (SHADOW_H[type] || 18);
+  const dir = (sun.h || 0) >= 0 ? -1 : 1, len = Math.min(110, hM * A2.BK * 0.5 * Math.min(4, (0.25 + Math.abs(sun.h || 0)) / Math.max(0.1, sun.elev)));
+  const x0 = dir < 0 ? -52 : 52, x1 = x0 + dir * len, d = 5.5;
+  const g = ctx.createLinearGradient(dir < 0 ? 52 : -52, 0, x1, 0);
+  g.addColorStop(0, `rgba(8,12,20,${a})`); g.addColorStop(Math.min(0.95, 104 / (104 + len)), `rgba(8,12,20,${a})`); g.addColorStop(1, 'rgba(8,12,20,0)');
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(-x0, 0); ctx.lineTo(x1, 0); ctx.lineTo(x1 - dir * 6, d); ctx.lineTo(-x0, d); ctx.closePath(); ctx.fill();
+}
 export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   const lv = Math.min(L, 10);
   // contact shadow
@@ -2953,7 +2984,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
     const SITE = 0.55 * A2.BK, has = rocket && rocket.length, hM = has ? partsHeight(rocket) * VIS / SITE : 0;
     const dr = has ? (c, k) => drawRocket(c, rocket, k * VIS / SITE, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
     const towerArt = type === 'pad' ? Math.min(160, Math.max(24, padTowerRocketH(L) + 8)) / SITE - 8 : undefined;
-    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt)) return;
+    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt)) { castShadow(ctx, type, L); return; }
   }
   switch (type) {
     case 'pad': {
@@ -3651,9 +3682,20 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     if (it) padFreighter(ctx, px, k, it.r, t, opt.night || 0);
     else if (!fl.length && mods.length >= 3) { ctx.save(); ctx.translate(px * k, -0.4 * k); drawRocket(ctx, ['probe', 'tank_m', 'eng_wisp'], k * VIS * 0.9, { legs: 1 }); ctx.restore(); }
   }
+  // where the sun is, seen from the colony (in its own frame: x along the ground, y down)
+  let cSun = null;
+  { const [ux, uy] = w2s(0, 0), dx = ux - sx, dy = uy - sy, dl = Math.hypot(dx, dy) || 1, c = Math.cos(ang), sn = Math.sin(ang);
+    const h = (dx * c + dy * sn) / dl, e = -(-dx * sn + dy * c) / dl, a = (world === 'rubra' ? 0.22 : 0.34) * (1 - (opt.night || 0)) * smooth(0.02, 0.12, e);
+    if (a > 0.01) cSun = { h, e, a }; }
   L.mods.forEach((p, i) => {
     ctx.save(); ctx.translate(p.x * k, 0);
     if (legacyArt || !A2.colonyModule(ctx, p.m, LMOD_W[p.m] || 12, k, t, world, i, opt.night || 0)) A.colonyModule(ctx, p.m, k, t, i, world);
+    if (cSun) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
+      const w = (LMOD_W[p.m] || 12), len = Math.min(w * 2.2, w * 0.55 * Math.min(4, (0.25 + Math.abs(cSun.h)) / Math.max(0.1, cSun.e))), dir = cSun.h >= 0 ? -1 : 1;
+      const xa = -dir * w / 2, xb = dir * (w / 2 + len), g = ctx.createLinearGradient(xa * k, 0, xb * k, 0);
+      g.addColorStop(0, `rgba(0,0,0,${cSun.a})`); g.addColorStop(w / (w + len), `rgba(0,0,0,${cSun.a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(xa * k, 0); ctx.lineTo(xb * k, 0); ctx.lineTo((xb - dir * 1.5) * k, 1.2 * k); ctx.lineTo(xa * k, 1.2 * k); ctx.closePath(); ctx.fill();
+    }
     if (selIdx === i) { const w = (LMOD_W[p.m] || 12) * k; ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, 0.6 * k, w, Math.max(1.5, 0.4 * k)); }
     ctx.restore();
     if (hits) {

@@ -1830,7 +1830,9 @@ export function drawPatches(ctx, patches, UT, o = {}) {
       const mark = (nu, text) => {
         if (eA <= 0.01) return;
         // (a point a hair behind the path's start still counts: burning right at the apsis, it sits on that edge every frame)
-        let n2 = nu; while (n2 < nuS - 0.06) n2 += O.TAU;
+        // (the angle is brought into the same lap as the path's start, which flips between +pi and -pi when the ship
+        // sits right at apoapsis: otherwise the marker counted as a lap away on every other frame and flickered)
+        let n2 = nu; while (n2 < nuS - 0.06) n2 += O.TAU; while (n2 - O.TAU >= nuS - 0.06) n2 -= O.TAU;
         if (el.e < 1 ? n2 > nuE + 1e-6 : (nu < nuS - 0.06 || nu > nuE)) return;
         const s = O.stateFromNu(el, nu), [x, y] = w2s(ref.x + s.x, ref.y + s.y);
         ctx.globalAlpha = fa * eA; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();

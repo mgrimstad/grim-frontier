@@ -605,6 +605,9 @@ function skyClock(now, dt) {
   skyAt = now;
   const behind = UT - skyUT;
   if (behind <= 0) return skyUT;
+  // looking at the base while missions warp time in the background: the sky keeps an unhurried, real-time pace (no
+  // sudden quick sunsets); it catches up with the game clock when you next look at a flight (a cut anyway)
+  if (App.tab === 'base') { skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * Math.min(1.5, App.rate || 1)); return skyUT; }
   const fast = (App.rate || 1) > SKY_CAP;
   // back at a normal speed: go straight to the real time of day (baseSun eases the light over a moment). Running on
   // as a quick time-lapse looked like the sun racing round the sky during a countdown.

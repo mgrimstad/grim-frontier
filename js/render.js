@@ -1556,7 +1556,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const rate = v._rcsPrev == null || sc_rate > 4 ? 0 : O.wrapPi(rel - v._rcsPrev) / Math.min(0.1, dtR);
       v._rcsPrev = rel; v._rcsAt = nowR;
       v._rcsRate = (v._rcsRate || 0) * 0.7 + rate * 0.3;
-      if (v.backOff != null && UT - v.backOff < 4 && UT >= v.backOff && hpx > 6 && sc_rate <= 1.01) {
+      if (v.backOff != null && UT - v.backOff < 14 && UT >= v.backOff && hpx > 6 && sc_rate <= 1.01 && (UT - v.backOff < 4 || Math.sin((UT - v.backOff) * 1.3) > 0.6)) {      // (a long push, then trimming pulses)
         // backing away from what it just released: the nose thrusters fire forward in short pulses
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.backOff;
         if (Math.sin(e * 9) > -0.2) for (const side of [-1, 1]) {

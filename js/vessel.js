@@ -426,7 +426,7 @@ function autopilot(v, UT) {
     const aligned = Math.cos(O.wrapPi(targetHeading(v, UT) - v.heading));
     // the deorbit burn of a spent stage is unhurried: the engine comes up gently and stays at part throttle
     let cap = 1;
-    if (v.mission && v.mission.step === 'return_burn') { if (v._deorbitAt == null) v._deorbitAt = UT; cap = 0.12 + 0.33 * Math.min(1, (UT - v._deorbitAt) / 5); }
+    if (v.mission && v.mission.step === 'return_burn') { if (v._deorbitAt == null) v._deorbitAt = UT; cap = 0.04 + 0.41 * Math.pow(Math.min(1, (UT - v._deorbitAt) / 12), 1.5); }     // (lights softly, builds over 12 s)
     v.throttle = aligned < 0.97 ? 0 : Math.min(cap, Math.max(0.02, left / (acc * 1.2)));
     return;
   }

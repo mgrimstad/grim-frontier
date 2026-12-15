@@ -1109,8 +1109,11 @@ export function finishMission(v, how) {
   if (stays) {
     const pi = V.payloadIndex(v); if (pi >= 0 && how === 'dock') v.parts.splice(pi, 1);
     v.payload = null; v.assetId = asset ? asset.id : null; v.name += ' stage';
-    v.mission.step = 'return'; v.mission.wait = UT + (how === 'dock' && v.mission.dest === 'station' ? 14 : 8); v.backOff = UT;     // (watch it drift clear; the stage backs off on its thrusters)
-    if (v.mode === 'rails') { const s0 = V.vState(v, UT); V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * 0.22, vy: s0.vy - Math.sin(v.heading) * 0.22 }, UT); }     // (time to watch a new module fly over to its berth)
+    // the stage drifts clear on its thrusters for a good while (backward and down, so what it released ends up well
+    // above it, out of the way of its engine) before it turns round and, gently, burns for home
+    v.mission.step = 'return'; v.mission.wait = UT + 22; v.backOff = UT;
+    if (v.mode === 'rails') { const s0 = V.vState(v, UT), r0 = Math.hypot(s0.x, s0.y) || 1, back = how === 'dock' ? 0.4 : 0.6, down = how === 'dock' ? 0.9 : 1.4;
+      V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * back - s0.x / r0 * down, vy: s0.vy - Math.sin(v.heading) * back - s0.y / r0 * down }, UT); }     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
   } else if (how === 'land' && S.active === v.id && asset) {
     // let the lander stand on the pad for a moment before the base takes it in

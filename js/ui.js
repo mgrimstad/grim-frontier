@@ -633,7 +633,7 @@ function assetPanel(v) {
         st.innerHTML = h;
         const next = COLONY.tiers[ti + 1];
         col.querySelector('b').textContent = St.tierName(ti);
-        col.querySelector('small').textContent = next ? (pop >= cap - 0.01 ? `Needs room for ${next[0]}: launch habitats` : `${next[1]} at ${next[0]} colonists`) : 'Fully grown';
+        col.querySelector('small').textContent = next ? (pop >= cap - 0.01 && cap < next[0] ? `${Math.floor(pop)} of ${next[0]} for ${next[1]}: launch habitats for room` : `Next: ${next[1]} · ${Math.floor(pop)} of ${next[0]} colonists`) : 'Fully grown';
         col.querySelector('i').style.width = `${Math.round(tierFill(v) * 100)}%`;
         return;
       }

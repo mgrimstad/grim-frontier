@@ -1824,11 +1824,16 @@ export function drawPatches(ctx, patches, UT, o = {}) {
     if (o.markers !== false && (el.e >= 1 || O.apoR(el) * T.scale > 30)) {
       const B = BODIES[P.body];
       const showAp = el.e < 1 && O.apoR(el) < B.soi;
+      // near circular the apsides are ill-defined (they race round the orbit and swap as e -> 0 during a circularize burn):
+      // fade the markers out instead of letting them flicker about
+      const eA = el.e < 1 ? smooth(0.004, 0.015, el.e) : 1;
       const mark = (nu, text) => {
-        let n2 = nu; while (n2 < nuS) n2 += O.TAU;
-        if (el.e < 1 ? n2 > nuE + 1e-6 : (nu < nuS || nu > nuE)) return;
+        if (eA <= 0.01) return;
+        // (a point a hair behind the path's start still counts: burning right at the apsis, it sits on that edge every frame)
+        let n2 = nu; while (n2 < nuS - 0.06) n2 += O.TAU;
+        if (el.e < 1 ? n2 > nuE + 1e-6 : (nu < nuS - 0.06 || nu > nuE)) return;
         const s = O.stateFromNu(el, nu), [x, y] = w2s(ref.x + s.x, ref.y + s.y);
-        ctx.globalAlpha = fa; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
+        ctx.globalAlpha = fa * eA; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
         ctx.font = "500 10px 'GF Mono', ui-monospace, monospace"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7, y);
         placedLabels.push({ x: x + 7 + text.length * 3.2, y, w: text.length * 6.4 + 8 });       // vessel names keep clear of it

@@ -159,6 +159,19 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? L / 2 - 0.35 : -L / 2) * k, -D * 0.36 * k, 0.35 * k, D * 0.72 * k); }
     windows(ctx, -0.9, -0.45, 3, 0.65, k, 0.42, 0.42, seed + 3);
     stripe(ctx, -L * 0.3, D * 0.34, L * 0.6, 0.1, k);
+    if (detail(k) > 0.2) {
+      // restraint straps over the soft hull, gold handrails, a small cupola of windows, stowed payload boxes and an
+      // EVA floodlight; the name stencilled by the hatch
+      ctx.strokeStyle = 'rgba(120,112,96,0.45)'; ctx.lineWidth = lw(k, 0.05);
+      ctx.beginPath(); for (const y of [-D * 0.22, D * 0.12]) { ctx.moveTo(-L * 0.42 * k, y * k); ctx.lineTo(L * 0.42 * k, y * k); } ctx.stroke();
+      ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.06); ctx.beginPath();
+      for (const y of [-D * 0.42, D * 0.42]) { ctx.moveTo(-L * 0.28 * k, y * k); ctx.lineTo(L * 0.28 * k, y * k); for (let x = -L * 0.28; x <= L * 0.28; x += L * 0.14) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y + Math.sign(y) * -0.12) * k); } } ctx.stroke();
+      ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.ellipse(L * 0.22 * k, -D / 2 * k, 0.55 * k, 0.35 * k, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.8) : rgba(C.glass); for (const dx of [-0.3, 0, 0.3]) ctx.fillRect((L * 0.22 + dx - 0.1) * k, (-D / 2 - 0.25) * k, 0.18 * k, 0.16 * k);
+      for (let i = 0; i < 2; i++) block(ctx, -L * 0.3 + i * 0.9, -D / 2 - 0.35, 0.7, 0.35, i ? C.graphite : C.bone, k);
+      ctx.fillStyle = 'rgba(255,246,220,0.9)'; ctx.fillRect((-L * 0.42) * k, (D * 0.3) * k, 0.18 * k, 0.12 * k);
+      stencil(ctx, 'HAB-' + (seed % 9 + 1), -L * 0.36, D * 0.04, k, 0.26, [90, 84, 70], 0.75, 'left');
+    }
   } else if (m === 'depot') {
     // an open frame with two tanks and the transfer plumbing, berthing collars at both ends
     truss(ctx, -L / 2, -D / 2 + 0.1, L / 2, -D / 2 + 0.1, 0.3, k, C.steel); truss(ctx, -L / 2, D / 2 - 0.1, L / 2, D / 2 - 0.1, 0.3, k, C.steel);

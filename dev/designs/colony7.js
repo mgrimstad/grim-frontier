@@ -207,6 +207,14 @@ const M7 = {
     ctx.strokeStyle = rgba(C.bone, 0.8); ctx.lineWidth = lw(k, 0.1); for (let x = x0 + 1.6; x < x1 - 0.5; x += 1.8) { ctx.beginPath(); ctx.moveTo(x * k, -0.5 * k); ctx.lineTo(x * k, -h * k); ctx.stroke(); }
     ctx.strokeStyle = rgba(C.bone, 0.9); ctx.lineWidth = lw(k, 0.14); ctx.beginPath(); ctx.moveTo(x0 * k, -2.4 * k); ctx.quadraticCurveTo(x0 * k, -h * k, (x0 + 2) * k, -h * k); ctx.lineTo((x1 - 2) * k, -h * k); ctx.quadraticCurveTo(x1 * k, -h * k, x1 * k, -2.4 * k); ctx.stroke();
     cylV(ctx, w / 2 - 1.2, 0, 2, 3.4, mix(C.bone, C.steel, 0.3), k, { dome: 0.4 });
+    // grow-light glow inside, an airlock bulkhead at the near end, nutrient lines to the tank, a roof vent and a fan
+    const gl = ctx.createLinearGradient(0, -h * k, 0, -0.5 * k); gl.addColorStop(0, night() > 0.3 ? 'rgba(230,140,230,0.28)' : 'rgba(255,255,255,0.08)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.fillRect(x0 * k, -h * k, (x1 - x0) * k, (h - 0.5) * k);
+    block(ctx, x0 - 1.4, -3.2, 1.4, 3.2, shade(C.bone, 0.9), k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x0 - 1.1) * k, -2.4 * k, 0.8 * k, 2.4 * k);
+    pipe(ctx, x1 - 0.2, -1.2, w / 2 - 2.2, -1.2, k, 0.14, C.sci); pipe(ctx, x1 - 0.2, -0.8, w / 2 - 2.2, -0.8, k, 0.12, C.steel);
+    block(ctx, (x0 + x1) / 2 - 0.8, -h - 0.5, 1.6, 0.5, C.steelD, k);
+    ctx.save(); ctx.translate(((x0 + x1) / 2) * k, (-h - 0.25) * k); ctx.rotate(time() * 3); ctx.fillStyle = rgba(C.steel); ctx.fillRect(-0.5 * k, -0.05 * k, 1 * k, 0.1 * k); ctx.restore();
+    stencil(ctx, 'GREENHOUSE ' + (i + 1), x0 + 1, -0.15, k, 0.45, [200, 220, 200], 0.7, 'left');
   },
   garage(ctx, w, k, t, Wd, i) {
     // the rover garage: a low hangar with a suitport wall and a rover parked out front
@@ -224,6 +232,17 @@ const M7 = {
     ctx.fillStyle = rgba(C.sci, 0.85); ctx.fillRect((w * 0.12 - 1.7) * k, -3.6 * k, 3.4 * k, lw(k, 0.3));
     radiator(ctx, w * 0.3, -6, 2.4, 4.6, k);
     pipe(ctx, -w * 0.3, -1, w * 0.12 - 1.7, -1.4, k, 0.22, C.steel);
+    // the drill: a string down the derrick with a turning cutter at the foot, a hopper chute, insulated lines with
+    // frost bands, a smaller condensate tank, a vent and a floodlight on the derrick
+    const dx = -w * 0.3, T = time();
+    ctx.fillStyle = rgba(C.steel); ctx.fillRect((dx - 0.12) * k, -7.6 * k, 0.24 * k, 7.6 * k);
+    ctx.save(); ctx.translate(dx * k, -0.2 * k); ctx.rotate(T * 2); ctx.fillStyle = rgba(C.hazard); ctx.fillRect(-0.45 * k, -0.12 * k, 0.9 * k, 0.24 * k); ctx.fillRect(-0.12 * k, -0.45 * k, 0.24 * k, 0.9 * k); ctx.restore();
+    ctx.fillStyle = rgba(shade(C.steel, 0.8)); ctx.beginPath(); ctx.moveTo((dx + 0.6) * k, -3.6 * k); ctx.lineTo((dx + 2.2) * k, -3.6 * k); ctx.lineTo((dx + 1.6) * k, -2.4 * k); ctx.lineTo((dx + 1.0) * k, -2.4 * k); ctx.fill();
+    if (detail(k) > 0.2) { ctx.fillStyle = 'rgba(225,236,248,0.7)'; for (let f = 0.15; f < 0.9; f += 0.2) { const x = dx + (w * 0.12 - 1.7 - dx) * f; ctx.fillRect(x * k, (-1.0 - 0.4 * f - 0.18) * k, 0.18 * k, 0.36 * k); } }
+    cylV(ctx, w * 0.12 + 2.4, 0, 1.4, 2.6, mix(C.bone, C.steel, 0.2), k, { dome: 0.5 }); ctx.fillStyle = rgba(C.sci, 0.85); ctx.fillRect((w * 0.12 + 1.7) * k, -1.6 * k, 1.4 * k, lw(k, 0.18));
+    vapor(ctx, w * 0.12, -6.2, k, 0.4, i, 0.5, 3);
+    ctx.fillStyle = night() > 0.3 ? 'rgba(255,246,220,0.95)' : rgba([200, 200, 196]); ctx.fillRect((dx + 0.4) * k, -6.6 * k, 0.5 * k, 0.3 * k);
+    stencil(ctx, 'H2O', w * 0.12, -2.4, k, 0.55, [70, 70, 70], 0.8, 'center');
   },
   he3(ctx, w, k, t, Wd, i) {
     // a regolith harvester crawling back and forth, a processing box and the He-3 dewars
@@ -234,6 +253,18 @@ const M7 = {
     truss(ctx, cx - 3.4, -2.6, cx - 5.8, -0.2, 0.7, k, C.hazard);
     block(ctx, w * 0.12, -4.6, 3.2, 4.6, shade(C.bone, 0.9), k);
     for (const dx of [w * 0.34, w * 0.46]) { cylV(ctx, dx, 0, 1.6, 3.6, mix(C.silver, C.bone, 0.3), k, { dome: 0.5 }); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 0.8) * k, -2.4 * k, 1.6 * k, lw(k, 0.26)); }
+    // the harvester's bucket wheel turning at its front and a plume of fines behind; the plant's vents, window and
+    // a cryo line with frost to the dewars; a small radiator
+    const T = time(); ctx.save(); ctx.translate((cx - 5.8) * k, -0.4 * k); ctx.rotate(-T * 1.2);
+    ctx.strokeStyle = rgba(C.hazard); ctx.lineWidth = lw(k, 0.18); ctx.beginPath(); ctx.arc(0, 0, 0.9 * k, 0, Math.PI * 2);
+    for (let s2 = 0; s2 < 8; s2++) { const a = s2 * Math.PI / 4; ctx.moveTo(Math.cos(a) * 0.9 * k, Math.sin(a) * 0.9 * k); ctx.lineTo(Math.cos(a) * 1.15 * k, Math.sin(a) * 1.15 * k); } ctx.stroke(); ctx.restore();
+    for (let q = 0; q < 6; q++) { const f = ((T * 0.6 + q / 6) % 1); ctx.fillStyle = rgba(shade(Wd.dust, 0.95), 0.25 * (1 - f)); ctx.beginPath(); ctx.ellipse((cx + 3.6 + f * 3) * k, (-0.4 - f * 1.4) * k, (0.4 + f) * k, (0.3 + f * 0.5) * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = rgba(C.graphite); for (const vx of [0.6, 1.4, 2.2]) ctx.fillRect((w * 0.12 + vx) * k, -4.9 * k, 0.4 * k, 0.3 * k);
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect((w * 0.12 + 0.5) * k, -3.6 * k, 1.2 * k, 0.6 * k);
+    pipe(ctx, w * 0.12 + 3.2, -1.6, w * 0.34 - 0.8, -1.6, k, 0.18, C.steel);
+    if (detail(k) > 0.2) { ctx.fillStyle = 'rgba(225,236,248,0.7)'; for (let x = w * 0.12 + 3.4; x < w * 0.34 - 0.9; x += 0.6) ctx.fillRect(x * k, -1.78 * k, 0.15 * k, 0.36 * k); }
+    radiator(ctx, w * 0.12 + 0.4, -7.4, 2.4, 2.6, k, { root: 'bottom' });
+    stencil(ctx, 'He-3', w * 0.4, -3.2, k, 0.5, [70, 70, 70], 0.8, 'center');
   },
   isru(ctx, w, k, t, Wd, i) {
     // methalox plant (Sabatier + electrolysis): a process skid, two tall tanks, a cold box, a vent
@@ -292,6 +323,18 @@ const M7 = {
       ctx.fillStyle = g; ctx.fillRect(-1.9 * k, -0.18 * k, 3.8 * k, 0.36 * k); ctx.fillStyle = 'rgba(225,232,245,0.35)'; ctx.fillRect(-1.9 * k, -0.18 * k, 3.8 * k, lw(k, 0.05)); ctx.restore();
     }
     ctx.fillStyle = rgba(shade(C.bone, 0.9)); block(ctx, w / 2 - 2.4, -2.2, 2.2, 2.2, shade(C.bone, 0.9), k);   // inverter
+    // a second, taller row behind on masts that track the sun through the day, a cable tray along the ground and
+    // cooling fins on the inverter
+    const tr = Math.sin(time() * 0.02 + i) * 0.25;
+    for (let x = -w / 2 + 2.6; x < w / 2 - 3; x += 4.2) {
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.12) * k, -4.2 * k, 0.24 * k, 4.2 * k);
+      ctx.save(); ctx.translate(x * k, -4.3 * k); ctx.rotate(-0.55 + tr);
+      ctx.fillStyle = rgba(mix(C.cell, [70, 90, 140], 0.25)); ctx.fillRect(-1.7 * k, -0.15 * k, 3.4 * k, 0.3 * k);
+      if (detail(k) > 0.2) { ctx.fillStyle = 'rgba(200,215,240,0.3)'; for (let c = -1.3; c < 1.7; c += 0.85) ctx.fillRect(c * k, -0.15 * k, lw(k, 0.04), 0.3 * k); }
+      ctx.restore();
+    }
+    ctx.fillStyle = rgba(C.carbon); ctx.fillRect((-w / 2 + 1) * k, -0.25 * k, (w - 3.4) * k, 0.25 * k);
+    ctx.fillStyle = rgba(C.steelD); for (let f = 0; f < 4; f++) ctx.fillRect((w / 2 - 2.3 + f * 0.5) * k, -2.6 * k, 0.15 * k, 0.4 * k);
   },
 };
 function hazardSign(ctx, x, k) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.06) * k, -2 * k, 0.12 * k, 2 * k); ctx.fillStyle = rgba(C.hazard); ctx.beginPath(); ctx.moveTo((x - 0.5) * k, -1.6 * k); ctx.lineTo(x * k, -2.5 * k); ctx.lineTo((x + 0.5) * k, -1.6 * k); ctx.fill(); }

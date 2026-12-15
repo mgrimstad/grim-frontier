@@ -2799,7 +2799,8 @@ export function drawBase(ctx, W, H, o) {
       ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(-30, -10); ctx.lineTo(42, -10); ctx.lineTo(30, 0); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '200 20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, -28);
-    } else { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, p.b === 'pad' ? (padParts || ghostParts) : null, !padParts, survey); shadeOn = false; }
+    } else { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, p.b === 'pad' ? (padParts || (o.climb ? null : ghostParts)) : null, !padParts, survey); shadeOn = false; }
+    if (p && p.b === 'pad' && o.climb) baseClimb(ctx, o.climb);
     ctx.restore();
     // a quiet "+n" drifts up from producing buildings now and then
     const y = o.yields && o.yields[i];
@@ -3085,6 +3086,30 @@ function litBuilding(ctx, type, draw) {
   return true;
 }
 let shadeOn = false;
+// the Base tab while a rocket climbs away from the pad: drawn at the pad's own scale (the launch site shows this base
+// at 0.55; 1 m of flight is 1/0.55 base units), rising and pitching over as it really does, with the column of
+// exhaust it leaves; the view stays on the base, so in a few seconds it is gone off the top of the screen
+const climbTrail = [];
+function baseClimb(ctx, c) {
+  const U = 1 / 0.55, deck = 5.2 * A2.BK, now = performance.now();
+  const ab = Math.max(0, c.alt - c.comH - 0.3), x = c.down * U, y = -deck - ab * U;
+  if (!climbTrail.length || climbTrail[climbTrail.length - 1].id !== c.id) climbTrail.length = 0;
+  const L = climbTrail[climbTrail.length - 1];
+  if (c.throttle > 0 && (!L || Math.hypot(L.x - x, L.y - y) > 3)) climbTrail.push({ id: c.id, x, y, t: now });
+  while (climbTrail.length > 220 || (climbTrail.length && now - climbTrail[0].t > 40000)) climbTrail.shift();
+  // the exhaust column: soft puffs that widen and fade with age
+  if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
+  for (const q of climbTrail) {
+    const age = (now - q.t) / 1000, r = 6 + age * 2.2, a = 0.55 * Math.max(0, 1 - age / 40) * Math.min(1, age * 4);
+    if (a < 0.01) continue;
+    ctx.globalAlpha = a * (0.4 + 0.6 * baseDay); ctx.drawImage(puffW, q.x - r, q.y - r * 0.8, r * 2, r * 1.6);
+    if (baseDay < 0.9) { ctx.globalAlpha = a * (1 - baseDay) * 0.6; ctx.drawImage(puffD, q.x - r, q.y - r * 0.8, r * 2, r * 1.6); }
+  }
+  ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(c.tilt);
+  drawRocket(ctx, c.parts, VIS * U, { throttle: c.throttle, P: c.P, fairing: c.fairing });
+  ctx.restore();
+}
 // a soft shadow cast along the ground away from the sun, longer when the sun is low, gone under an overcast sky and
 // at night: the buildings sit on the ground instead of floating in front of it (kept faint on purpose)
 const SHADOW_H = { pad: 30, hangar: 60, obs: 16, mine: 32, fuel: 20, store: 22, solar: 9, wind: 45, track: 12, salvage: 12, complex: 40 };

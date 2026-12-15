@@ -1,5 +1,5 @@
 // Grim Frontier — boot, main loop, camera, touch input.
-import { BODIES, HOME, bstats, WORLDS, DESTS } from './data.js';
+import { BODIES, HOME, bstats, WORLDS, DESTS, LAUNCH_SITE } from './data.js';
 import { runState } from './runs.js';
 import * as D from './data.js';
 import * as O from './orbit.js';
@@ -700,11 +700,17 @@ function frame(now) {
   if (App.tab === 'base') {
     if (App.baseScrollTo != null) { App.baseScrollTo = clampScroll(App.baseScrollTo); const d = App.baseScrollTo - App.baseScroll; App.baseScroll += d * Math.min(1, realDt * 7); if (Math.abs(d) < 0.5) App.baseScrollTo = null; }
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
+    // a rocket that has just left the pad keeps climbing away on the Base tab (the view stays on the base)
+    let climb = null;
+    { const UT = G.S.ut, cv2 = G.S.vessels.find(x => x.kind === 'ship' && x.body === HOME && x.mode === 'flight' && x.mission && x.mission.step === 'ascent');
+      if (cv2) { const s = V.vState(cv2, UT), up = Math.atan2(s.y, s.x), alt = V.altitude(cv2, UT);
+        const down = O.wrapPi(up - O.rotAngle(HOME, UT) - LAUNCH_SITE) * BODIES[HOME].R;
+        if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
       survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
-      padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
+      climb, padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
   } else if (App.tab === 'flight') {

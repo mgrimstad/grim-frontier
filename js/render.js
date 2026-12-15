@@ -500,16 +500,18 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     ctx.fillStyle = g; ctx.fillRect(sx - rpx, sy - rpx, rpx * 2, rpx * 2);
     // city lights on the night side of home
     if (tex.lights && rpx > 18 && rpx < 900) {
-      const n = Math.ceil(rpx * 2 + 2);
+      // drawn into a small offscreen canvas (the lights are soft points anyway) and scaled up: at full size this was
+      // the most expensive thing in a station close-up
+      const N0 = Math.ceil(rpx * 2 + 2), q = Math.min(1, 380 / N0), n = Math.max(8, Math.ceil(N0 * q)), r2 = rpx * q;
       const lc = lightCanvas(n), lg = lc.getContext('2d');
       lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, n, n);
-      lg.save(); lg.translate(n / 2, n / 2); lg.rotate(T.rot + ra + Math.PI); lg.scale(rpx / half, -rpx / half); lg.drawImage(tex.lights, -half, -half, tex.N, tex.N); lg.restore();
+      lg.save(); lg.translate(n / 2, n / 2); lg.rotate(T.rot + ra + Math.PI); lg.scale(r2 / half, -r2 / half); lg.drawImage(tex.lights, -half, -half, tex.N, tex.N); lg.restore();
       lg.globalCompositeOperation = 'destination-in';
-      const m = lg.createLinearGradient(n / 2 + ux * rpx, n / 2 + uy * rpx, n / 2 - ux * rpx, n / 2 - uy * rpx);
+      const m = lg.createLinearGradient(n / 2 + ux * r2, n / 2 + uy * r2, n / 2 - ux * r2, n / 2 - uy * r2);
       m.addColorStop(0.5, 'rgba(0,0,0,0)'); m.addColorStop(0.62, 'rgba(0,0,0,0.9)'); m.addColorStop(1, 'rgba(0,0,0,1)');
       lg.fillStyle = m; lg.fillRect(0, 0, n, n);
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.85;
-      ctx.drawImage(lc, 0, 0, n, n, sx - n / 2, sy - n / 2, n, n);
+      ctx.drawImage(lc, 0, 0, n, n, sx - N0 / 2, sy - N0 / 2, N0, N0);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
     ctx.restore();
@@ -2635,7 +2637,7 @@ export function drawBase(ctx, W, H, o) {
     if (p) {
       ctx.save(); ctx.font = "600 11.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.8px';
       ctx.fillStyle = sel === i ? '#ece7dc' : 'rgba(236,231,220,0.55)'; ctx.fillText(BASE_NAMES[p.b].toUpperCase(), x, gy + 21);
-      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.3)'; ctx.font = "500 9.5px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(`LV ${String(p.l).padStart(2, '0')}`, x, gy + 33); ctx.restore();
+      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.3)'; ctx.font = "500 9.5px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', x, gy + 33); ctx.restore();
     }
   });
   // traffic on the service road: ore trucks and a crawler

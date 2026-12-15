@@ -396,7 +396,9 @@ function autoWarp() {
   if (!S.autoWarp) return;
   if (v && v.gone) { S.warp = 0; App.warpTo = null; return; }      // watching a stage break up: real time
   const flying = controlled();
-  if (!v || v.kind !== 'ship' || !v.mission) {
+  // a rocket sitting on the pad before its countdown is not flying: missions already under way keep their time warp
+  const onPad = v && v.kind === 'ship' && v.mission && v.mission.step === 'launch' && v.mission.t0 == null && v.mode === 'landed';
+  if (!v || v.kind !== 'ship' || !v.mission || (onPad && flying.some(x => x !== v))) {
     // watching something else: keep real time unless a mission is under way in the background
     if (flying.some(x => x.mode === 'flight')) S.warp = 3;
     else if (flying.length && App.warpTo == null) { const t = nextEvent(); S.warp = 0; if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
@@ -407,14 +409,14 @@ function autoWarp() {
   const alt = V.altitude(v, S.ut);
   let w;
   if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || m.gate) { w = 0; App.warpTo = null; }
-  else if (v.landing) w = alt > 400 ? 2 : 0;
+  else if (v.landing) w = alt > 4000 ? 3 : alt > 400 ? 2 : 0;        // the high part of a powered descent is a long, slow drop
   else if (m.dest === 'sub') {
     // a sounding hop is short: watch the climb, then glide quickly over the top
     w = v.mode !== 'flight' ? 0 : alt < 3e3 ? 0 : alt < 25e3 ? 1 : 2;
     if (v.mode === 'rails' && App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
   }
   else if (v.mode === 'flight') {
-    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.35 ? 1 : alt < edge * 0.7 ? 2 : v.manual ? 2 : 3;
+    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.2 ? 1 : alt < edge * 0.55 ? 2 : v.manual ? 2 : 3;
     else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
     else w = 3;                                         // burns in space
   } else if (m.step === 'reentry') {
@@ -590,11 +592,15 @@ function catchUp(show) {
   const S = G.S, before = { ...S.res };
   St.recalc(); St.econTick(away);
   let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
-  if (show && away > 60) {
-    const d = k => S.res[k] - before[k];
+  const d = k => S.res[k] - before[k], full = S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1;
+  const gained = d('metal') >= 1 || d('fuel') >= 0.1 || d('science') >= 1 || d('he3') > 0.05 || runs > 0;
+  // nothing came in (storage was already full): a short nudge instead of a list of zeros, and only now and then
+  if (show && away > 60 && !gained) { if (full && away > 1800) UI.toast('Storage was full while you were away: upgrade Storage Yards to bank more'); }
+  else if (show && away > 60) {
+    const line = (k, cls, unit, min) => d(k) >= min ? `<b class="${cls}">+${UI.fmt(d(k))}${unit}</b><br>` : '';
     UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
-      <b class="c-metal">+${UI.fmt(d('metal'))} metal</b><br><b class="c-fuel">+${UI.fmt(d('fuel'))} t fuel</b><br><b class="c-sci">+${UI.fmt(d('science'))} science</b>${d('he3') > 0.05 ? `<br><b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
-      ${(S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1) ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
+      ${line('metal', 'c-metal', ' metal', 1)}${line('fuel', 'c-fuel', ' t fuel', 0.1)}${line('science', 'c-sci', ' science', 1)}${d('he3') > 0.05 ? `<b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
+      ${full ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
       ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
   }
   St.save();

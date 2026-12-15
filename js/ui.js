@@ -639,6 +639,9 @@ export function updateHUD() {
   $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[G.S.warp] + '×');
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
   $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
+  // other rockets held at a step until you give the go: a count on the Fleet button so they are never forgotten
+  { const nW = G.S.vessels.filter(x => x !== v && x.kind === 'ship' && !x.gone && ((x.mission && x.mission.gate) || x.stageReady)).length, fb = $('fleetn');
+    const t = nW ? `${nW} WAITING` : ''; if (fb.textContent !== t) { fb.textContent = t; fb.classList.toggle('wait', nW > 0); } }
   const tel = $('hud-tel'), cnt = $('hud-count'), stg = $('hud-stage');
   // one action button: STAGE when a stage is spent, otherwise whatever step the mission is waiting on
   const gate = v && v.mission && v.mission.gate, ready = !!(v && (v.stageReady || gate));
@@ -789,7 +792,7 @@ export function openVessels() {
     const ships = S.vessels.filter(v => v.kind === 'ship');
     if (ships.length) {
       sec('In flight', ships.length);
-      for (const v of ships) box.appendChild(fleetRow('ship', v.name, v.mission ? `${DESTS[v.mission.dest].short} · ${(V.GATES && V.GATES[v.mission.step]) || v.mission.step.replace(/_/g, ' ')}` : 'Rocket', '', () => jumpTo(v), v.id === S.active));
+      for (const v of [...ships].sort((a, b) => !!(b.mission && b.mission.gate) - !!(a.mission && a.mission.gate))) box.appendChild(fleetRow('ship', v.name, v.mission ? `${DESTS[v.mission.dest].short}${v.mission.gate ? `<br><b class="c-wait">waiting for your go: ${((V.GATES[v.mission.gate] || [v.mission.gate])[0]).toLowerCase()}</b>` : ' · ' + ((V.GATES && V.GATES[v.mission.step] && V.GATES[v.mission.step][0].toLowerCase()) || v.mission.step.replace(/_/g, ' '))}` : 'Rocket', '', () => jumpTo(v), v.id === S.active));
     }
     const cols = S.vessels.filter(v => v.kind === 'outpost');
     if (cols.length) { sec('Colonies', cols.length); const g = el('div', 'ctiles'); for (const v of cols) g.appendChild(colonyTile(v)); box.appendChild(g); }
@@ -818,14 +821,18 @@ let runFollow = null;
 export function followRun(f) { runFollow = f; App.cam.focus = { type: 'run', run: f }; setCamMode('map'); App.cam.focus = { type: 'run', run: f }; }
 export function followedRun() { return runFollow; }
 // a freighter reached the station, or got home
+const freightToastAt = {};
 export function freightEvent(e, f, got, c) {
   const st = St.homeStation();
   if (e === 'unload') {
     const parts = [got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.he3 >= 0.05 ? `+${fmt(got.he3)} He-3` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : '', ...EXO_ORDER.map(e => got[e] >= 0.05 ? `+${fmt(got[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean);
     const lost = c && c.metal - got.metal > 1 ? ` · storage full: ${fmt(c.metal - got.metal)} metal rides back to the yard` : '';
     const what = parts.length ? ' · ' + parts.join(' · ') : lost ? '' : ' · the yard was empty';
-    if (!document.hidden) toast(`${f.name} docked at ${st ? st.name : 'the station'}${what}${lost}`, parts.length ? 'good' : undefined);
-    sfx.arrive && sfx.arrive();
+    // with several freighters on standing routes these would never stop: a plain delivery shows at most every 20 s,
+    // and a "nothing came" (empty yard, storage full) one at most every 3 min
+    const now = performance.now(), quiet = parts.length ? now - (freightToastAt.good || -1e9) < 20000 : now - (freightToastAt.none || -1e9) < 180000;
+    if (!document.hidden && !quiet) { toast(`${f.name} docked at ${st ? st.name : 'the station'}${what}${lost}`, parts.length ? 'good' : undefined); freightToastAt[parts.length ? 'good' : 'none'] = now; if (lost) freightToastAt.none = now; }
+    if (!quiet) sfx.arrive && sfx.arrive();
   }
   invalidatePanel();
 }
@@ -905,8 +912,10 @@ export function renderLaunch(page) {
     page.appendChild(f);
   }
   const sc = St.launchCost('sounding', null);
-  const snd = el('div', 'quick', `<div><b>Sounding rocket</b><small>Quick hop to space · +${St.soundingSci()} science · ${fmtCost(sc)}</small></div>`);
-  const sb = btn('Roll out', 'sm', () => doLaunch('sounding', null, 'sub'));
+  // the very first mission is a sounding hop: make it the obvious thing on the page until it has flown
+  const sndGoal = (St.goalProgress() || {}).text === 'Fly a sounding rocket';
+  const snd = el('div', 'quick' + (sndGoal ? ' goal' : ''), `<div>${sndGoal ? '<i class="qtag">CURRENT MISSION</i>' : ''}<b>Sounding rocket</b><small>Quick hop to space · +${St.soundingSci()} science · ${fmtCost(sc)}</small></div>`);
+  const sb = btn('Roll out', sndGoal ? 'sm hot' : 'sm', () => doLaunch('sounding', null, 'sub'));
   sb.disabled = !St.canAfford(sc) || !!flying;
   snd.appendChild(sb); page.appendChild(snd);
 

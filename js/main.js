@@ -294,6 +294,9 @@ function updateCamera(dt) {
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
     const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && (v.mission.step === 'final' || v.mission.step === 'return') && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? (v.mission.dest === 'station' ? 1.5 : 5) : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 3.7 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
+    // on the ground at home, before and just after liftoff: no zooming far out (the base would shrink to nothing
+    // next to the rocket) or far in
+    if (v.kind === 'ship' && v.body === HOME && v.onPad !== false && padAlt < 400 && (v.mode === 'landed' || v.mode === 'flight')) c.closeMul = Math.min(4, Math.max(0.7, c.closeMul));
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
     // base size), so the pad, tower and rocket look the same size in both views; the tracking zoom takes over in the climb

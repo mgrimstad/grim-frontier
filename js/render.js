@@ -2109,10 +2109,12 @@ export function addDebris(v, parts, UT) {
   const s = V.vState(v, UT), hD = partsHeight(parts);
   const ux = Math.cos(v.heading), uy = Math.sin(v.heading);
   // the dropped stage keeps the old bottom of the stack
-  const bx = v.sepBottom ? v.sepBottom.x : s.x - ux * hD, by = v.sepBottom ? v.sepBottom.y : s.y - uy * hD;
-  debris.push({ kind: 'stage', parts: parts.map(p => p.id), body: v.body, owner: v.id, x: bx, y: by, vx: s.vx - ux * 1.4, vy: s.vy - uy * 1.4,      // (pushed off gently; it falls behind as the upper stage lights)
+  // placed by what is drawn, not by the simulated parts: its top meets the drawn bottom of the stage that carries on
+  // (the craft is drawn with its base comH/VIS below its centre of mass), so they part from touching, with no jump
+  const back = (v.comH || 0) / VIS + hD, bx = s.x - ux * back, by = s.y - uy * back;
+  debris.push({ kind: 'stage', parts: parts.map(p => p.id), body: v.body, owner: v.id, x: bx, y: by, vx: s.vx - ux * 2.4, vy: s.vy - uy * 2.4,      // (pushed straight back off the joint; it only starts to tumble once it is well clear)
                
-                heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, born: performance.now(), life: 12, h: hD });
+                heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, t0: UT, born: performance.now(), life: 12, h: hD });
 }
 // separation: a small burst of smoke from the pyro bolts and the cold-gas pushers, ringing the joint between stages
 export function sepPuff(v, UT) {
@@ -2166,9 +2168,9 @@ function stepBody(d, UT) {
     const h = dt / steps, r = Math.hypot(d.x, d.y), alt = r - b.R;
     let ax = -b.mu * d.x / (r * r * r), ay = -b.mu * d.y / (r * r * r);
     const P = V.pressure(d.body, Math.max(0, alt));
-    if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = (d.kind === 'fairing' ? 0.02 : d.hot ? 0.0012 : 0.004) * P * sv; ax -= kk * avx; ay -= kk * avy; }
+    if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = (d.kind === 'fairing' ? 0.02 : d.hot ? 0.0012 : 0.004) * P * sv * (d.kind === 'stage' && d.t0 != null ? 0.05 + 0.95 * smooth(1.5, 7, UT - d.t0) : 1); ax -= kk * avx; ay -= kk * avy; }      // (a dropped stage parts slowly first, then the air takes it)
     d.vx += ax * h; d.vy += ay * h; d.x += d.vx * h; d.y += d.vy * h;
-    if (d.heading != null) d.heading += (d.spin || 0) * h;
+    if (d.heading != null) d.heading += (d.spin || 0) * h * (d.kind === 'stage' && d.t0 != null ? smooth(3.5, 7, UT - d.t0) : 1);
     if (d.hinge && d.ut - dt + (k + 1) * h >= d.hinge.until) { d.vx += d.hinge.kx; d.vy += d.hinge.ky; d.spin = d.hinge.spin; d.hinge = null; }
   }
 }

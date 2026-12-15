@@ -47,7 +47,7 @@ export function rain(level) {
     const low = ctx.createBiquadFilter(); low.type = 'bandpass'; low.frequency.value = 520; low.Q.value = 0.7; const lg = ctx.createGain(); lg.gain.value = 0.5;
     src.connect(hp).connect(lp).connect(rainG); src.connect(low).connect(lg).connect(rainG); src.start();
   }
-  rainG.gain.setTargetAtTime(audio.enabled ? Math.min(1, level) * 0.055 : 0, ctx.currentTime, 0.8);
+  rainG.gain.setTargetAtTime(audio.enabled ? Math.min(1, level) * 0.035 : 0, ctx.currentTime, 0.8);
 }
 function tone(f, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   if (!ctx || !audio.enabled) return;

@@ -126,7 +126,7 @@ export const BUILDINGS = {
   salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from crashed rocket stages and turn it into metal.' },
 };
 // each plot takes one specific building (plots 9-12 are found by observatory surveys)
-export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'fuel', 'salvage', 'track', 'mine', 'wind', 'track'];
+export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'wind', 'salvage', 'track', 'mine', 'fuel', 'track'];      // (a wind farm on the base's own ground: it used to be zoned for the 11th plot, which few players ever reach)
 export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
 export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'track', 'store'];
 // output doubles at levels 10, 25 and 50

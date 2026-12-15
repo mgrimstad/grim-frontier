@@ -507,7 +507,7 @@ function waterTower(ctx, x, k, t) {
 }
 B.pad = (ctx, L, k, t, o) => {
   // the tower is fixed: sized by the pad's level (towerH), never by the rocket standing there (rh only aims the arms)
-  const rh = o.rocketH || 30, th = Math.min(120, (o.towerH || rh) + 8);
+  const rh = o.rocketH || 30, th = Math.min(160, (o.towerH || rh) + 8);
   // the hardstand and flame trench
   ctx.fillStyle = rgba(shade(C.concrete, 0.95)); ctx.beginPath(); ctx.moveTo(-31 * k, 0); ctx.lineTo(-24 * k, -4 * k); ctx.lineTo(24 * k, -4 * k); ctx.lineTo(31 * k, 0); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-5 * k, -4 * k, 10 * k, 4 * k);

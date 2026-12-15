@@ -785,7 +785,9 @@ function drawLaunchSite(ctx, UT, sky) {
   }
   // the deluge water tower: an off-white sphere on four tubular legs with X-bracing, a ring girder and catwalk at the
   // equator, a central riser and the feed line running along the ground to the pad. Same palette as the rest of the site.
+  // (drawn at 0.55, like the base's other buildings here, so it matches the water tower on the Base tab)
   { const wx = -padGeom().foot - 30, R = 8.5, cy = -36, top = cy - R, legY = cy + R * 0.55;
+    ctx.save(); ctx.translate(wx, PAD_DROP); ctx.scale(0.55, 0.55); ctx.translate(-wx, -PAD_DROP);
     const dk = (a, b) => rgba(mixC(a, b, C.day), 1);
     const steel = dk([26, 28, 32], [92, 98, 106]), steelLt = dk([40, 42, 46], [150, 156, 162]), steelDk = dk([16, 18, 21], [58, 62, 68]);
     // feed line to the pad, on low supports
@@ -835,6 +837,10 @@ function drawLaunchSite(ctx, UT, sky) {
     ctx.strokeStyle = steelLt; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(wx - R * 0.55 - 0.9, legY); ctx.lineTo(wx - R * 0.55 - 0.9 - R * 0.42, foot); ctx.stroke();
     ctx.fillStyle = steel; ctx.fillRect(wx - 0.4, top - 1.2, 0.8, 1.3);
     ctx.fillStyle = (Math.floor(UT * 0.9) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(wx - 0.35, top - 1.8, 0.7, 0.6);
+    ctx.restore();
+    // the feed line still runs all the way to the pad
+    ctx.fillStyle = steelDk; ctx.fillRect(wx, PAD_DROP - 1.2, -wx - padGeom().D + 2, 0.8);
+    for (let x = wx + 6; x < -padGeom().D - 2; x += 7) ctx.fillRect(x, PAD_DROP - 1.2, 0.5, 1.2);
   }
   // fixed service tower sized to the rocket on the pad; its umbilical arms reach the vehicle and swing clear at T-3
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null;
@@ -2894,9 +2900,12 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   // contact shadow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, 1, 62, 3.2, 0, 0, O.TAU); ctx.fill();
   if (!legacyArt) {
-    const has = rocket && rocket.length, hM = has ? partsHeight(rocket) : 0;
-    const dr = has ? (c, k) => drawRocket(c, rocket, k, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
-    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, type === 'pad' ? padTowerRocketH(L) / VIS : undefined)) return;
+    // the pad, its tower and the rocket on it are drawn at the launch site's own scale (the flight view shows this base
+    // at 0.55 of its size, and the art works in metres of BK units), so the Base tab and the launch view match
+    const SITE = 0.55 * A2.BK, has = rocket && rocket.length, hM = has ? partsHeight(rocket) * VIS / SITE : 0;
+    const dr = has ? (c, k) => drawRocket(c, rocket, k * VIS / SITE, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
+    const towerArt = type === 'pad' ? Math.min(160, Math.max(24, padTowerRocketH(L) + 8)) / SITE - 8 : undefined;
+    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt)) return;
   }
   switch (type) {
     case 'pad': {

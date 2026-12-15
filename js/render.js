@@ -1352,14 +1352,14 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   const fl = 0.93 + (plumeN(t * 23) - 0.5) * 0.12;
   const L = Math.max(bw * 5, hM * k * 0.85) * (0.4 + th * 0.65) * (1 + vac * 0.55) * fl;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  // the air around it glows with the light of the flame (only in air)
-  if (P > 0.05) {
-    const hr = Math.min(L * 0.5, bw * 9), hg = ctx.createRadialGradient(0, L * 0.18, 0, 0, L * 0.18, hr);
-    hg.addColorStop(0, `rgba(255,170,90,${0.12 * P * th})`); hg.addColorStop(1, 'rgba(255,140,60,0)');
-    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, L * 0.18, hr, 0, O.TAU); ctx.fill();
-  }
   // the flame only exists downstream of the nozzle exit: nothing of it is drawn over the bells or the stage
   ctx.save(); ctx.beginPath(); ctx.rect(-L * 8 - bw * 10, -Math.max(0.6, bw * 0.1), L * 16 + bw * 20, L * 4 + bw * 20); ctx.clip();
+  // the air around it glows with the light of the flame (only in air)
+  if (P > 0.05) {
+    const hr = Math.min(L * 0.5, bw * 9), hy = Math.max(L * 0.18, hr * 1.02), hg = ctx.createRadialGradient(0, hy, 0, 0, hy, hr);     // (wholly below the nozzle)
+    hg.addColorStop(0, `rgba(255,170,90,${0.12 * P * th})`); hg.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, hy, hr, 0, O.TAU); ctx.fill();
+  }
   // the turbulent flame
   const hot = [255, 248, 228], mid = mixC([255, 190, 92], [215, 226, 255], vac), cool = mixC([250, 108, 36], [140, 165, 235], vac), end = mixC([170, 52, 24], [100, 120, 200], vac);
   const N = 16;
@@ -2303,8 +2303,10 @@ function exhaustColumn(ctx, v, kk, P, dayIn) {
     if (day < 0.8) { ctx.globalAlpha = a * 0.3 * (1 - day); ctx.drawImage(puffD, x - w, y - w, w * 2, w * 2); }
   }
   // the flame lights the near end of the column
+  ctx.save(); ctx.beginPath(); ctx.rect(-bw * 20, 0, bw * 40, start + len + bw * 20); ctx.clip();
   const lg = ctx.createRadialGradient(0, start, 0, 0, start, bw * 3); lg.addColorStop(0, `rgba(255,190,120,${0.35 * P})`); lg.addColorStop(1, 'rgba(255,170,100,0)');
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.fillRect(-bw * 3, start - bw * 3, bw * 6, bw * 6); ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 }
 function drawPuff(ctx, x, y, size, age, e, p, day) {
   {

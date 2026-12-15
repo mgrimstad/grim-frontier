@@ -1026,7 +1026,7 @@ function doLaunch(rk, pay, dest) {
     const busy = new Set(St.freighters(tb).map((f, i) => i));
     for (const x of S.vessels) if (x.kind === 'ship' && x.mission && x.mission.padIdx != null && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === tb && !['done', 'failed'].includes(x.mission.step)) busy.add(x.mission.padIdx);
     let idx = 0; while (busy.has(idx)) idx++;
-    v.mission.padIdx = idx; v.mission.site = base.surf + padX(base, idx, St.yardOpen()) / BODIES[tb].R;
+    v.mission.padIdx = idx; v.mission.site = base.surf + Rn.BASE_DIR * padX(base, idx, St.yardOpen()) / BODIES[tb].R;     // (the colony's +x runs against the turn)
   }
   v.rocketCost = St.rocketMetal(rk);
   S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
@@ -1080,9 +1080,16 @@ export function finishMission(v, how) {
       // the new colony is laid out beside the lander, not on top of it: the hub goes up a short way off and the
       // lander is left standing on what becomes the colony's landing pad
       asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
-      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT) - Rn.padX(asset, 0, St.yardOpen()) / BODIES[v.body].R);
+      asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT) - Rn.BASE_DIR * Rn.padX(asset, 0, St.yardOpen()) / BODIES[v.body].R);
       S.vessels.push(asset);
-    } else asset.base.modules.push(mod === 'hub' ? 'mine' : mod);
+      // the hub comes off the lander: lowered from its bay, driven over to its plot on a crawler, then unfolded
+      const fx = Rn.padX(asset, 0, St.yardOpen());
+      asset._arrive = { idx: 0, at: performance.now(), fromX: fx, pad0: fx };
+    } else {
+      const pIdx = (v.mission && v.mission.padIdx) || 0, fx = Rn.padX(asset, pIdx, St.yardOpen());
+      asset.base.modules.push(mod === 'hub' ? 'mine' : mod);
+      asset._arrive = { idx: asset.base.modules.length - 1, at: performance.now(), fromX: fx, pad0: fx - pIdx * 24 };
+    }
     S.stats.outposts++;
   }
   if (freighter && !St.byId(asset ? asset.id : -1)) asset = null;
@@ -1098,7 +1105,9 @@ export function finishMission(v, how) {
   } else if (how === 'land' && S.active === v.id && asset) {
     // let the lander stand on the pad for a moment before the base takes it in
     const id = asset.id;
-    setTimeout(() => { if (St.byId(v.id)) St.removeVessel(v); if (G.S.active === v.id || G.S.active == null) G.S.active = id; ping(id); invalidatePanel(); St.save(); }, 2600);
+    // (then the view moves to the colony to watch the module come off; the lander stays on its pad until that's done)
+    setTimeout(() => { if (G.S.active === v.id || G.S.active == null) G.S.active = id; ping(id); invalidatePanel(); St.save(); }, 2600);
+    setTimeout(() => { if (St.byId(v.id)) { if (G.S.active === v.id) G.S.active = id; St.removeVessel(v); invalidatePanel(); St.save(); } }, Rn.ARRIVE_MS + 400);
   } else {
     const was = S.active === v.id;
     St.removeVessel(v);

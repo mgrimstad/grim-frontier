@@ -1612,7 +1612,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
         const ang = O.rotAngle(v.body, UT) + v.surf, sa = screenAngle(ang);
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
-        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - surfDay(v, UT) }); }
+        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - surfDay(v, UT), arrive: v._arrive }); }
         else { const s = 4 + Math.min(4, n); const g = ctx.createLinearGradient(-s, 0, s, 0); g.addColorStop(0, '#8d9198'); g.addColorStop(0.4, '#f2f3f5'); g.addColorStop(1, '#7a7e85'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-1, -s - 3, 2, 3); }
         ctx.restore();
       }
@@ -4036,6 +4036,16 @@ function cargoYard(ctx, x0, k, yd, t) {
   ctx.fillStyle = '#f06a2c'; ctx.fillRect((x0 + u) * k, -8.3 * k, 1.6 * k, 0.6 * k);
   ctx.strokeStyle = 'rgba(160,164,170,0.7)'; ctx.lineWidth = Math.max(0.3, 0.06 * k); ctx.beginPath(); ctx.moveTo((x0 + u + 0.8) * k, -7.7 * k); ctx.lineTo((x0 + u + 0.8) * k, -6.6 * k); ctx.stroke();
 }
+// a module coming off a lander: [0, 2] s the lander settles; [2, 4.2] it is lowered from the bay; [4.2, 10] a crawler drives
+// it over to its plot; [10, 12] it unfolds to full size, kicking up a little dust
+export const ARRIVE_MS = 12000;
+function arrivalPose(arr, i, x1) {
+  if (!arr || arr.idx !== i) return null;
+  const u = (performance.now() - arr.at) / 1000; if (u >= ARRIVE_MS / 1000 || u < 0) return null;
+  const ez = q => { q = Math.max(0, Math.min(1, q)); return q * q * (3 - 2 * q); };
+  const low = ez((u - 2) / 2.2), drive = ez((u - 4.2) / 5.8), open = ez((u - 10) / 2);
+  return { u, x: arr.fromX + (x1 - arr.fromX) * drive, y: -6.5 * (1 - low), s: 0.62 + 0.38 * open, cart: u >= 3.6 && u < 11, cartA: 1 - ez((u - 10.3) / 0.7), driving: u > 4.2 && u < 10, open, hidden: u < 2 };
+}
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
@@ -4065,7 +4075,9 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   const yd = sc_yards[world];
   const yx = L.right + 8;
   if (yd) cargoYard(ctx, yx, k, yd, t);
-  const pad0 = L.right + (yd ? 34 : 16);
+  let pad0 = L.right + (yd ? 34 : 16);
+  // while a module comes off a lander the pads stay where they were (the lander is standing on one), then ease over
+  if (opt.arrive) { const u = (performance.now() - opt.arrive.at) / 1000; if (u >= 0 && u < ARRIVE_MS / 1000 + 1.5) pad0 = opt.arrive.pad0 + (pad0 - opt.arrive.pad0) * smooth(ARRIVE_MS / 1000, ARRIVE_MS / 1000 + 1.5, u); }
   for (let i = 0; i < nPads; i++) {
     const px = pad0 + i * 24;
     ctx.fillStyle = '#4e5056'; ctx.fillRect((px - 9) * k, -0.4 * k, 18 * k, 0.4 * k);
@@ -4081,9 +4093,36 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     const h = (dx * c + dy * sn) / dl, e = -(-dx * sn + dy * c) / dl, a = (world === 'rubra' ? 0.22 : 0.34) * (1 - (opt.night || 0)) * smooth(0.02, 0.12, e);
     if (a > 0.01) cSun = { h, e, a }; }
   L.mods.forEach((p, i) => {
-    ctx.save(); ctx.translate(p.x * k, 0);
+    const ap = arrivalPose(opt.arrive, i, p.x);
+    if (ap && ap.hidden) return;
+    if (ap) {
+      // the crawler: a low flatbed on two bogies, with its own little shadow, and dust kicked up behind it as it drives
+      const W = (LMOD_W[p.m] || 12) * 0.62;
+      ctx.save(); ctx.translate(ap.x * k, 0); ctx.globalAlpha = ap.cart ? ap.cartA : 0;
+      if (ap.cart) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, (W / 2 + 1) * k, 0.25 * k, 0, 0, O.TAU); ctx.fill();
+        ctx.fillStyle = '#3a3d43'; ctx.fillRect((-W / 2 - 0.6) * k, -1.1 * k, (W + 1.2) * k, 0.45 * k);
+        ctx.fillStyle = '#f06a2c'; ctx.fillRect((-W / 2 - 0.6) * k, -1.15 * k, (W + 1.2) * k, Math.max(0.6, 0.08 * k));
+        for (const bx of [-W / 2 + 0.6, W / 2 - 0.6]) for (let w2 = -1; w2 <= 1; w2 += 2) {
+          const wx = bx + w2 * 0.55, rot = ap.driving ? (ap.x * 2) : 0;
+          ctx.fillStyle = '#1d1f23'; ctx.beginPath(); ctx.arc(wx * k, -0.42 * k, 0.42 * k, 0, O.TAU); ctx.fill();
+          ctx.strokeStyle = '#6a6f77'; ctx.lineWidth = Math.max(0.5, 0.08 * k); ctx.beginPath(); ctx.moveTo(wx * k, -0.42 * k); ctx.lineTo((wx + Math.cos(rot) * 0.3) * k, (-0.42 + Math.sin(rot) * 0.3) * k); ctx.stroke();
+        }
+        if (ap.driving) {
+          const dir = Math.sign(p.x - opt.arrive.fromX) || 1;
+          for (let q = 0; q < 5; q++) { const ph = ((t * 1.6 + q * 0.2) % 1), dx = -dir * (W / 2 + 0.5 + ph * 4), r = (0.4 + ph * 1.6);
+            ctx.fillStyle = `rgba(150,140,130,${0.22 * (1 - ph)})`; ctx.beginPath(); ctx.arc(dx * k, (-0.4 - ph * 0.8) * k, r * k, 0, O.TAU); ctx.fill(); }
+        }
+      }
+      ctx.restore();
+      // unfolding: a ring of dust settling round its feet
+      if (ap.open > 0 && ap.open < 1) { const W2 = (LMOD_W[p.m] || 12);
+        ctx.fillStyle = `rgba(150,140,130,${0.25 * (1 - ap.open)})`; ctx.beginPath(); ctx.ellipse(p.x * k, -0.3 * k, (W2 / 2 + 3 * ap.open) * k, (0.6 + ap.open) * k, 0, Math.PI, 0); ctx.fill(); }
+    }
+    ctx.save(); ctx.translate((ap ? ap.x : p.x) * k, (ap ? ap.y - (ap.cart ? 1.15 * ap.cartA : 0) : 0) * k);
+    if (ap) ctx.scale(ap.s, ap.s);
     if (legacyArt || !A2.colonyModule(ctx, p.m, LMOD_W[p.m] || 12, k, t, world, i, opt.night || 0)) A.colonyModule(ctx, p.m, k, t, i, world);
-    if (cSun) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
+    if (cSun && !ap) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
       const w = (LMOD_W[p.m] || 12), len = Math.min(w * 2.2, w * 0.55 * Math.min(4, (0.25 + Math.abs(cSun.h)) / Math.max(0.1, cSun.e))), dir = cSun.h >= 0 ? -1 : 1;
       const xa = -dir * w / 2, xb = dir * (w / 2 + len), g = ctx.createLinearGradient(xa * k, 0, xb * k, 0);
       g.addColorStop(0, `rgba(0,0,0,${cSun.a})`); g.addColorStop(w / (w + len), `rgba(0,0,0,${cSun.a})`); g.addColorStop(1, 'rgba(0,0,0,0)');

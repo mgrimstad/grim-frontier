@@ -79,7 +79,7 @@ export function load() {
   } catch (e) { console.warn('load failed', e); if (raw) keepUnreadable(raw, 'damaged'); }
   return freshState();
 }
-const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone']);
+const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone', '_arrive']);
 // another tab took over the game: this one stops writing so it can't overwrite that tab's progress
 let savingPaused = false;
 export function pauseSaving(v) { savingPaused = !!v; }

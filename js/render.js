@@ -97,12 +97,15 @@ function samplerFor(id) {
   const col = (u, v, fine = 0) => {
     const rr = Math.hypot(u, v);
     let c;
-    const n = nz(u * 3 + 10, v * 3 + 10, 5 + fine), m = nz2(u * 7, v * 7, 4 + fine);
+    // the shapes (where land and sea are) always come from the same octaves, so a sharper patch never moves a coastline;
+    // the extra octave of a close-up only adds texture on top
+    const n = nz(u * 3 + 10, v * 3 + 10, 5), m = nz2(u * 7, v * 7, 4);
+    const nf = fine ? nz(u * 3 + 10, v * 3 + 10, 5 + fine) - n : 0;
     let land = 0;
     if (id === 'terra') {
       land = n + (m - 0.5) * 0.18 - 0.04 * smooth(0.7, 1, rr);
       if (land > 0.53) {
-        const h = smooth(0.53, 0.75, land), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
+        const h = smooth(0.53, 0.75, land + nf * 0.5), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
         c = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);
         c = mixC(c, [190, 180, 140], smooth(0.545, 0.53, land) * 0.4);                 // soft beaches
       } else {
@@ -145,7 +148,9 @@ function samplerFor(id) {
     const limb = 1 - 0.38 * Math.pow(Math.min(1, rr), 3);
     return [c[0] * limb, c[1] * limb, c[2] * limb, land];
   };
-  const cloud = (u, v, fine = 0) => smooth(0.5, 0.75, nz2(u * 4 + 50 + Math.sin(v * 3) * 0.6, v * 4 - 20, 5 + fine));
+  // (cloud shapes from fixed octaves too; a close-up only roughens their edges a little)
+  const cloud = (u, v, fine = 0) => { const x = u * 4 + 50 + Math.sin(v * 3) * 0.6, y = v * 4 - 20, b = nz2(x, y, 5);
+    return smooth(0.5, 0.75, fine ? b + (nz2(x, y, 5 + fine) - b) * 0.5 : b); };
   return (SAMP[id] = { col, cloud });
 }
 // build the planet textures in the background after start-up, one world at a time, so the first look at a planet

@@ -113,8 +113,33 @@ B.hangar = (ctx, L, k, t) => {
   for (let i = 0; i < nd; i++) {
     const dx = x0 + (nd === 1 ? W / 2 - dw / 2 : 5 + i * (W - 10 - dw));
     ctx.fillStyle = night() > 0.3 ? 'rgba(255,214,160,0.55)' : 'rgba(40,46,54,0.95)'; ctx.fillRect(dx * k, -dh * k, dw * k, dh * k);
-    // a stage standing inside, glimpsed through the opening
-    cylV(ctx, dx + dw / 2, 0, 3.2, dh * 0.75, C.bone, k, {}); ctx.fillStyle = rgba(C.carbon); ctx.fillRect((dx + dw / 2 - 1.6) * k, -dh * 0.75 * k, 3.2 * k, dh * 0.08 * k);
+    // inside: a stage being built in its stand, work platforms at each level, an overhead bridge crane travelling with
+    // its hook, two robot arms working the stage (weld sparks now and then) and a lit work zone
+    { const T1 = time(), cx = dx + dw / 2, sh = dh * 0.75;
+      ctx.save(); ctx.beginPath(); ctx.rect(dx * k, -dh * k, dw * k, dh * k); ctx.clip();
+      if (night() < 0.3) { const wl = ctx.createLinearGradient(0, -dh * k, 0, 0); wl.addColorStop(0, 'rgba(255,236,200,0.12)'); wl.addColorStop(1, 'rgba(255,236,200,0)'); ctx.fillStyle = wl; ctx.fillRect(dx * k, -dh * k, dw * k, dh * k); }
+      // platforms either side of the stage
+      for (let y = 4; y < sh; y += 5) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect(dx * k, -y * k, (dw / 2 - 1.9) * k, lw(k, 0.22)); ctx.fillRect((cx + 1.9) * k, -y * k, (dw / 2 - 1.9) * k, lw(k, 0.22));
+        ctx.strokeStyle = rgba(C.hazard, 0.7); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo(dx * k, -(y + 0.8) * k); ctx.lineTo((cx - 1.9) * k, -(y + 0.8) * k); ctx.moveTo((cx + 1.9) * k, -(y + 0.8) * k); ctx.lineTo((dx + dw) * k, -(y + 0.8) * k); ctx.stroke(); }
+      // the stage, its stand, and a section waiting to be stacked on top
+      cylV(ctx, cx, 0, 3.2, sh, C.bone, k, {}); ctx.fillStyle = rgba(C.carbon); ctx.fillRect((cx - 1.6) * k, -sh * k, 3.2 * k, sh * 0.08 * k);
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((cx - 2.2) * k, -1.2 * k, 4.4 * k, 1.2 * k);
+      // bridge crane: a girder across the top, the trolley moving along it, the hook block and a lifted section
+      const ct = (Math.sin(T1 * 0.11 + i) + 1) / 2, tx = dx + 1 + ct * (dw - 2), hookY = dh - 1.8 - (dh - sh - 4) * (0.5 + 0.5 * Math.sin(T1 * 0.07 + i));
+      ctx.fillStyle = rgba(C.hazard); ctx.fillRect(dx * k, -(dh - 1.2) * k, dw * k, 0.6 * k);
+      ctx.fillStyle = rgba(C.graphite); ctx.fillRect((tx - 0.6) * k, -(dh - 0.6) * k, 1.2 * k, 0.9 * k);
+      ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo(tx * k, -(dh - 1.2) * k); ctx.lineTo(tx * k, -hookY * k); ctx.stroke();
+      cylV(ctx, tx, -hookY + 2.2, 2.6, 2.2, mix(C.bone, C.steel, 0.2), k, {});
+      // robot arms on rails, one each side, welding
+      for (const sd of [-1, 1]) {
+        const by = 1.2 + ((Math.sin(T1 * 0.2 + sd) + 1) / 2) * (sh - 4), bx = cx + sd * (dw / 2 - 0.4);
+        const ex = cx + sd * 1.7, ey = by + 1.2 + Math.sin(T1 * 1.3 + sd) * 0.6, ax2 = (bx + ex) / 2 + sd * 0.4, ay2 = (by + ey) / 2 + 1.2;
+        ctx.strokeStyle = rgba(C.orange); ctx.lineWidth = lw(k, 0.3); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(bx * k, -by * k); ctx.lineTo(ax2 * k, -ay2 * k); ctx.lineTo(ex * k, -ey * k); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = rgba(C.graphite); ctx.fillRect((bx - 0.3) * k, -(by + 0.3) * k, 0.6 * k, 0.6 * k);
+        if (Math.sin(T1 * 7 + sd * 3) > 0.55) { const sg = ctx.createRadialGradient(ex * k, -ey * k, 0, ex * k, -ey * k, 0.9 * k); sg.addColorStop(0, 'rgba(255,250,230,0.95)'); sg.addColorStop(0.3, 'rgba(180,210,255,0.6)'); sg.addColorStop(1, 'rgba(180,210,255,0)'); ctx.fillStyle = sg; ctx.fillRect((ex - 0.9) * k, -(ey + 0.9) * k, 1.8 * k, 1.8 * k); }
+      }
+      ctx.restore(); }
     // the door works now and then: mostly shut, it telescopes up (amber beacons turning while it moves), stays open a
     // while, and comes back down
     const T0 = time(), cyc = ((T0 / 95 + i * 0.41) % 1 + 1) % 1, ez = x => x * x * (3 - 2 * x);

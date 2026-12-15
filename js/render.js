@@ -1532,7 +1532,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       }
     } else if (v.kind === 'sat') {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
-      if (k * 9 > 22) { A.setUnfold(v._born ? (performance.now() - v._born - 900) / 7000 : 1); drawSat(ctx, v.sat.part, k, t); A.setUnfold(1); }
+      if (k * 9 * SAT_SCALE > 22) { A.setUnfold(v._born ? (performance.now() - v._born - 900) / 7000 : 1); drawSat(ctx, v.sat.part, k, t); A.setUnfold(1); }
       else {
         const s = 4, comm = PARTS[v.sat.part].comm;
         ctx.fillStyle = 'rgba(70,96,170,0.9)'; ctx.fillRect(-s * 2.3, -s * 0.18, s * 1.7, s * 0.36); ctx.fillRect(s * 0.6, -s * 0.18, s * 1.7, s * 0.36);
@@ -3257,7 +3257,7 @@ export function stationLayout(mods) {
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
   if (v.kind === 'ark') return 780;
-  if (v.kind === 'sat') return PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5;
+  if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
   if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {
     if (v.mode === 'rails') return 30 + (v.base ? v.base.modules.length : 1) * 5;
@@ -3437,7 +3437,10 @@ function robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng) {
   ctx.restore();
 }
 // drawn at 0.8: a satellite has to have fitted inside the fairing of the rocket it rode up on
-export function drawSat(ctx, part, k, t) { if (legacyArt || !A2.satellite(ctx, part, k, t, A.getUnfold ? A.getUnfold() : 1, 0)) A.satellite(ctx, part, PARTS[part], k * 0.8, t); }
+// satellites are drawn to the same scale as the rockets that carry them: the bus fits inside the fairing it rode up in
+// (the drawings are in metres for a ~1.9 m bus; the payload bay is about 1.25 m across in the simulation)
+const SAT_SCALE = 0.62;
+export function drawSat(ctx, part, k, t) { if (legacyArt || !A2.satellite(ctx, part, k * SAT_SCALE, t, A.getUnfold ? A.getUnfold() : 1, 0)) A.satellite(ctx, part, PARTS[part], k * 0.8 * SAT_SCALE, t); }
 // the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
 const LMOD_W = A.COLONY_W;
 export function baseLayout(mods) {

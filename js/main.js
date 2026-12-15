@@ -292,9 +292,15 @@ function updateCamera(dt) {
     // a tracking camera on the climb: it stays on the rocket (pulling back only a little), so the pad and the ground fall
     // away below it within seconds; the planet comes back into view as a curved horizon once the rocket is high up
     const hvAir = Math.max(size * 1.45, 14) * Math.pow(1 + alt / 5000, 0.33);
-    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && (v.mission.step === 'final' || v.mission.step === 'return') && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? (v.mission.dest === 'station' ? 1.5 : 5) : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 6 : v.kind === 'outpost' ? 30 : 12);
+    const hvSpace = Math.max(size * (v.kind === 'ship' ? (v.mission && (v.mission.step === 'final' || v.mission.step === 'return') && (v.mission.dest === 'station' || v.mission.dest === 'ark') ? (v.mission.dest === 'station' ? 1.5 : 5) : v.mission && (v.mission.step === 'final' || v.mission.step === 'return') ? 1.6 : 2.4) : v.kind === 'ark' ? 0.56 : v.kind === 'station' ? 0.85 : v.kind === 'outpost' ? (v.mode === 'rails' ? 0.7 : 0.42) : 1.1), v.kind === 'sat' ? 3.7 : v.kind === 'outpost' ? 30 : 12);
     const hv = Math.exp(Math.log(hvSpace) + (Math.log(hvAir) - Math.log(hvSpace)) * airF);
     scale = App.H * 0.42 / hv * c.closeMul;
+    // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
+    // base size), so the pad, tower and rocket look the same size in both views; the tracking zoom takes over in the climb
+    if (v.kind === 'ship' && v.body === HOME && (v.mode === 'landed' || v.mode === 'flight') && v.onPad !== false && padAlt < 400 && v.mission && (v.mission.step === 'launch' || v.mission.step === 'ascent')) {
+      const padScale = Math.max(Rn.baseK / 0.55, 56 / Math.max(1, size)) * c.closeMul, f = smooth01(padAlt / 400);
+      scale = Math.exp(Math.log(padScale) + (Math.log(scale) - Math.log(padScale)) * f);
+    }
     rot = Math.PI / 2 - up;
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
     const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4 / Math.max(1, c.closeMul)) : 0;     // (zooming into a base keeps its ground where it was on screen)

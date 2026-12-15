@@ -1358,18 +1358,22 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
     hg.addColorStop(0, `rgba(255,170,90,${0.12 * P * th})`); hg.addColorStop(1, 'rgba(255,140,60,0)');
     ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, L * 0.18, hr, 0, O.TAU); ctx.fill();
   }
+  // the flame only exists downstream of the nozzle exit: nothing of it is drawn over the bells or the stage
+  ctx.save(); ctx.beginPath(); ctx.rect(-L * 8 - bw * 10, -Math.max(0.6, bw * 0.1), L * 16 + bw * 20, L * 4 + bw * 20); ctx.clip();
   // the turbulent flame
   const hot = [255, 248, 228], mid = mixC([255, 190, 92], [215, 226, 255], vac), cool = mixC([250, 108, 36], [140, 165, 235], vac), end = mixC([170, 52, 24], [100, 120, 200], vac);
   const N = 16;
   for (let i = 0; i < N; i++) {
     const f = i / (N - 1), y = f * L * 0.92;
-    const wob = (plumeN(t * 11 + i * 1.73) - 0.5) * bw * (0.12 + f * 0.5), pulse = 0.82 + plumeN(t * 17 + i * 3.1) * 0.36;
-    const w = bw * (0.5 + f * (0.8 + vac * 1.9)) * pulse, h = Math.max(w * (1.6 + f * 0.6), L / N * 1.6);
+    const wob = (plumeN(t * 11 + i * 1.73) - 0.5) * bw * (f < 0.12 ? 0 : 0.12 + f * 0.5), pulse = 0.82 + plumeN(t * 17 + i * 3.1) * 0.36;
+    const w = bw * (0.5 + f * (0.8 + vac * 1.9)) * (f < 0.12 ? 1 : pulse), h = Math.max(w * (1.6 + f * 0.6), L / N * 1.6);
     const col = f < 0.18 ? mixC(hot, mid, f / 0.18) : f < 0.55 ? mixC(mid, cool, (f - 0.18) / 0.37) : mixC(cool, end, (f - 0.55) / 0.45);
     const al = Math.min(1, Math.pow(1 - f, 1.1) * (0.95 - vac * 0.7) * (0.55 + th * 0.45) * (0.85 + pulse * 0.15));
     if (al < 0.01) continue;
     const g = ctx.createRadialGradient(wob, y, 0, wob, y, h);
-    g.addColorStop(0, rgba(col, al)); g.addColorStop(0.45, rgba(col, al * 0.45)); g.addColorStop(1, rgba(col, 0));
+    // near the nozzle the flame is a solid column the width of the bell; further down it softens and spreads
+    const hard = 1 - smooth(0.05, 0.35, f);
+    g.addColorStop(0, rgba(col, al)); g.addColorStop(0.45 + hard * 0.4, rgba(col, al * (0.45 + hard * 0.45))); g.addColorStop(1, rgba(col, 0));
     ctx.fillStyle = g; ctx.save(); ctx.translate(wob, y); ctx.scale(w / h, 1); ctx.translate(-wob, -y);
     ctx.beginPath(); ctx.arc(wob, y, h, 0, O.TAU); ctx.fill(); ctx.restore();
   }
@@ -1383,7 +1387,10 @@ function drawPlume(ctx, bw, thr, P, k, hM) {
   const cl = bw * (1.1 + P * 1.4) * (0.7 + th * 0.4) * (1 - vac * 0.35);
   const cg = ctx.createLinearGradient(0, 0, 0, cl);
   cg.addColorStop(0, 'rgba(255,255,250,0.95)'); cg.addColorStop(0.6, 'rgba(255,240,200,0.55)'); cg.addColorStop(1, 'rgba(255,220,160,0)');
-  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.34, 0); ctx.quadraticCurveTo(-bw * 0.3, cl * 0.55, 0, cl); ctx.quadraticCurveTo(bw * 0.3, cl * 0.55, bw * 0.34, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-bw * 0.5, 0); ctx.bezierCurveTo(-bw * 0.48, cl * 0.3, -bw * 0.3, cl * 0.7, 0, cl); ctx.bezierCurveTo(bw * 0.3, cl * 0.7, bw * 0.48, cl * 0.3, bw * 0.5, 0); ctx.closePath(); ctx.fill();
+  // the exit plane: a bright disc exactly the bell's width, so the flame starts at the nozzle lip
+  ctx.fillStyle = 'rgba(255,252,240,0.9)'; ctx.beginPath(); ctx.ellipse(0, 0, bw * 0.5, Math.max(0.6, bw * 0.1), 0, 0, O.TAU); ctx.fill();
+  ctx.restore();
   // heat shimmer round the exhaust in thick air (at the pad and low down)
   if (P > 0.85 && thr > 0.05) shimmer(ctx, -bw * 1.4, L * 0.1, bw * 2.8, L * 0.9, 1.2 / Math.max(0.2, Math.hypot(ctx.getTransform().a, ctx.getTransform().b)), t);
   // shock diamonds: a few bright knots in the core, fading as the air thins

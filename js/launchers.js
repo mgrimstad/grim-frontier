@@ -370,5 +370,5 @@ export function plumeSources(info, k) {
   const S = info.M.stages[info.bottom], W = info.M.w;
   if (S.kind === 'booster') return [{ x: 0, w: W * k * 0.9 }];
   const B = upperBells(W, S.n, S.kind === 'nuclear');
-  return B.xs.map(x => ({ x: x * k, w: B.bw * k * 0.92 }));
+  return B.xs.map(x => ({ x: x * k, w: B.bw * k }));
 }

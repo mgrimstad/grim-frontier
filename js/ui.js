@@ -1034,7 +1034,7 @@ function doLaunch(rk, pay, dest) {
   // each lander gets a pad of its own: not one a freighter stands on, nor one another incoming lander has claimed
   if (base && base.mode === 'landed') {
     const busy = new Set(St.freighters(tb).map((f, i) => i));
-    for (const x of S.vessels) if (x.kind === 'ship' && x.mission && x.mission.padIdx != null && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === tb && !['done', 'failed'].includes(x.mission.step)) busy.add(x.mission.padIdx);
+    for (const x of S.vessels) if (x.kind === 'ship' && x.mission && x.mission.padIdx != null && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === tb && (x.scrap || !['done', 'failed'].includes(x.mission.step))) busy.add(x.mission.padIdx);     // (a lander still being scrapped keeps its pad)
     let idx = 0; while (busy.has(idx)) idx++;
     v.mission.padIdx = idx; v.mission.site = base.surf + padX(base, idx, St.yardOpen()) / BODIES[tb].R;     // (the colony's local +x runs the way the ground angle grows)
   }
@@ -1120,8 +1120,10 @@ export function finishMission(v, how) {
     const id = asset.id;
     // (then the view moves to the colony to watch the module come off; the lander stays on its pad until that's done)
     setTimeout(() => { if (G.S.active === v.id || G.S.active == null) G.S.active = id; ping(id); invalidatePanel(); St.save(); }, 2600);
-    setTimeout(() => { if (St.byId(v.id)) { if (G.S.active === v.id) G.S.active = id; St.removeVessel(v); invalidatePanel(); St.save(); } }, Rn.ARRIVE_MS + 400);
+    // then robots scrap the lander on its pad (no crew needed); its metal is salvaged into the colony's yard
+    v.scrap = { t0: UT + Rn.ARRIVE_MS / 1000 + 1, dur: 45, base: id };
   } else {
+    if (how === 'land' && asset) St.salvageLander(v, asset);       // (nobody watching: scrapped straight away)
     const was = S.active === v.id;
     St.removeVessel(v);
     if (asset) { if (was) S.active = asset.id; ping(asset.id); }

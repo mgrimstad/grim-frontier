@@ -1576,9 +1576,13 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
       // (no separate smoke column: the trail itself leaves along the flame's axis, and two read as two trails)
+      // being scrapped at a colony: robots cut it down from the top; only what is left below the cut is drawn
+      const scrapP = v.scrap ? Math.max(0, Math.min(1, (UT - v.scrap.t0) / v.scrap.dur)) : 0, hEst = partsHeight(v.parts, v.rocket) * kk * VIS;
+      if (v.scrap) { ctx.save(); ctx.beginPath(); ctx.rect(-hEst, -hEst * (1 - scrapP * 0.93), hEst * 2, hEst * 2); ctx.clip(); }
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         gimbal: v.landing === 'powered' && v.gimbal ? O.wrapPi(screenAngle(v.heading + v.gimbal) - screenAngle(v.heading)) : 0,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
+      if (v.scrap) { ctx.restore(); scrapWork(ctx, v, kk, hEst, scrapP, UT); }
       // the attitude thrusters sit on the upper stage's own structure: a pair just under the fairing (or payload adapter)
       // and a pair at the bottom of its tank, above the engines; never on the fairing that falls away or on an engine
       const an = LA.modelFor(v.parts.map(p => p.id), v.rocket) ? LA.lastAnchors() : null;
@@ -2118,6 +2122,34 @@ export function addDebris(v, parts, UT) {
                 heading: v.heading, spin: (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), ut: UT, t0: UT, born: performance.now(), life: 12, h: hD });
 }
 // separation: a small burst of smoke from the pyro bolts and the cold-gas pushers, ringing the joint between stages
+// robotic scrapping at a colony (no crew needed): a tracked robot beside the pad reaches its cutting arm up to the cut
+// line and works across it in a shower of sparks; cut sections drop to the pad and a little hauler drives each away
+function scrapWork(ctx, v, kk, hEst, p, UT) {
+  if (p <= 0 || p >= 1) return;
+  const t = performance.now() / 1000, cutY = -hEst * (1 - p * 0.93), w = Math.max(6, hEst * 0.09), u = Math.max(1, hEst / 90);
+  // the robot: a tracked base to the side, an elbowed arm up to the cut, a cutting head sweeping across it
+  const bx = w * 1.6, sweep = Math.sin(t * 1.7) * w * 0.45;
+  ctx.fillStyle = '#2c2f35'; ctx.fillRect(bx - 5 * u, -2.6 * u, 10 * u, 2.6 * u);
+  ctx.fillStyle = '#f06a2c'; ctx.fillRect(bx - 4.4 * u, -5.4 * u, 8.8 * u, 2.9 * u);
+  ctx.fillStyle = '#1a1c20'; for (const dx of [-3.4, 0, 3.4]) { ctx.beginPath(); ctx.arc((bx + dx * u), -1.2 * u, 1.1 * u, 0, O.TAU); ctx.fill(); }
+  const sx0 = bx, sy0 = -5.4 * u, hx = sweep, hy = cutY, ex = (sx0 + hx) / 2 + w * 0.9, ey = (sy0 + hy) / 2;
+  ctx.strokeStyle = '#d8d4c8'; ctx.lineWidth = Math.max(1.2, 1.3 * u); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(ex, ey); ctx.lineTo(hx + w * 0.55, hy); ctx.stroke(); ctx.lineCap = 'butt';
+  ctx.fillStyle = '#f06a2c'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.2, 1.2 * u), 0, O.TAU); ctx.fill();
+  // the cut: a glowing seam and sparks spraying off it
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, w * 0.9); g.addColorStop(0, 'rgba(255,220,150,0.9)'); g.addColorStop(1, 'rgba(255,140,60,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, w * 0.9, 0, O.TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,200,120,0.9)'; ctx.lineWidth = Math.max(0.6, 0.35 * u);
+  for (let i = 0; i < 10; i++) { const a = -Math.PI * (0.1 + 0.8 * hash(i * 7 + Math.floor(t * 12))), L = w * (0.4 + hash(i * 3 + Math.floor(t * 12)) * 1.1);
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * L * (hash(i) < 0.5 ? -1 : 1), hy - Math.sin(a) * L * -0.6 + L * 0.5); ctx.stroke(); }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(255,180,90,0.9)'; ctx.fillRect(-w * 0.55, hy - Math.max(0.6, 0.25 * u), w * 1.1, Math.max(1, 0.5 * u));
+  // the hauler carrying the last cut section away across the pad, then back for the next
+  const cyc = ((t * 0.12) % 1), hxv = -w * 1.2 - cyc * hEst * 0.8, fade = Math.min(1, (1 - cyc) * 4, cyc * 8);
+  ctx.globalAlpha *= fade; ctx.fillStyle = '#2c2f35'; ctx.fillRect(hxv - 4 * u, -2.2 * u, 8 * u, 2.2 * u);
+  ctx.fillStyle = '#c9c6bc'; ctx.fillRect(hxv - 3.4 * u, -5.4 * u, 6.8 * u, 3.2 * u); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(hxv - 3.4 * u, -3.4 * u, 6.8 * u, 0.6 * u);
+  ctx.globalAlpha /= fade || 1;
+}
 export function sepPuff(v, UT) {
   if (v.mode !== 'flight') return;
   const s = V.vState(v, UT), b = BODIES[v.body], ra = O.rotAngle(v.body, UT), now = performance.now();

@@ -321,6 +321,14 @@ export function rocketFor(payload, dest) {
 }
 export function rocketDiscount() { return 1 - HANGAR.disc * (G.S.hangar - 1); }
 export const rocketMetal = rocket => Math.round(rocketStack(rocket, null).reduce((s, id) => s + PARTS[id].cost, 0) * rocketDiscount());
+// a lander scrapped at a colony: about a third of its metal is salvaged, into the colony's cargo yard if there is one
+// (for a freighter to bring home), otherwise straight into stores
+export function salvageLander(v, base) {
+  const m = Math.round((v.rocketCost || 0) * 0.33); if (m <= 0) return 0;
+  if (yardOpen() && base && base.base) { const y = yard(base), cap = yardCap(base).metal; y.metal = Math.min(cap, y.metal + m); }
+  else gain('metal', m);
+  return m;
+}
 export function launchCost(rocket, payload) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {

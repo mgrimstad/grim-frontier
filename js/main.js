@@ -504,6 +504,12 @@ function autoWarp() {
 const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
   autoWarp();
+  // landers being scrapped at a colony: when the robots are done, the metal is salvaged and the lander is gone
+  for (const x of G.S.vessels.slice()) if (x.scrap && G.S.ut >= x.scrap.t0 + x.scrap.dur) {
+    const base = St.byId(x.scrap.base) || St.worldBase(x.body), m = St.salvageLander(x, base);
+    if (G.S.active === x.id && base) G.S.active = base.id;
+    St.removeVessel(x); UI.toast(`${x.name} scrapped at the ${base ? base.name : BODIES[x.body].name}${m ? ` · +${m} metal ${St.yardOpen() ? 'in its yard' : 'salvaged'}` : ''}`, 'good'); UI.invalidatePanel(); St.save();
+  }
   const S = G.S, v = St.active();
   // (not while it is in the close-up next to what you are watching: it would visibly jump)
   for (const x of S.vessels) if (x.spread && S.ut >= x.spreadAt) {

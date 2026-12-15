@@ -1160,19 +1160,24 @@ function renderTech(page) {
     const hidden = all.length - list.length;
     // finished research folds away at the end of its group, so what you can still buy stays at the top
     const done = list.filter(t => St.techState(t) === 'done'), todo = list.filter(t => St.techState(t) !== 'done');
-    const shown = techShowDone[g] ? list : todo;
+    const shown = techShowDone[g] ? list : list.filter(t => St.techState(t) !== 'done' || canUndoTech(t));      // (the one just researched stays while it can be undone)
     for (const t of shown) {
       const st = St.techState(t);
       const c = el('div', 'tech ' + st, `<div><b>${t.name}</b><small>${t.unlocks}</small>${st === 'locked' ? `<small class="req">After ${t.req.filter(r => !S.tech[r]).map(r => TECH.find(x => x.id === r).name).join(' and ')}</small>` : ''}</div>`);
-      if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
+      if (st === 'done' && canUndoTech(t)) {
+        // a misclick can be taken back for a couple of minutes, as long as nothing has been built on it yet
+        const u = btn('Undo<small>refund</small>', 'sm ghost', () => { if (!canUndoTech(t)) { toast('Too late to undo that one'); refreshPage(); return; } undoTech(t); sfx.click(); toast(`${t.name} undone · cost refunded`); refreshPage(); });
+        c.appendChild(u);
+      } else if (st === 'done') c.appendChild(el('span', 'tag', 'DONE'));
       else {
         const tc = St.techCost(t), can = st === 'open' && St.canAfford(tc);
         const wt = waitTime(tc);
         const eta = (st === 'open' && !can && isFinite(wt) ? fmtT(wt) : 'science') + (t.he3 ? ` · ${fmt(t.he3)} He-3` : '');
         const b = btn(`${fmt(t.cost)}<small>${eta}</small>`, can ? '' : 'ghost', () => {
           if (!can) { sfx.no(); return; }
-          St.pay(tc); S.tech[t.id] = true; St.recalc(); St.save(); sfx.goal(); buzz(25);
-          toast(`Researched ${t.name}`, 'good'); refreshPage();
+          St.pay(tc); S.tech[t.id] = true; S.lastTech = { id: t.id, at: Date.now(), cost: tc, auto: t.id === 'autoroute' ? S.freighters.map(f => [f.id, f.auto]) : null };
+          St.recalc(); St.save(); sfx.goal(); buzz(25);
+          toast(`Researched ${t.name} · undo on its card for 2 min`, 'good'); refreshPage();
         });
         b.disabled = !can;
         c.appendChild(b);
@@ -1184,6 +1189,30 @@ function renderTech(page) {
   }
 }
 const techShowDone = { program: false, upgrade: false };
+// undoing the last research: only that one, within two minutes, and only while nothing depends on it (no later
+// research needs it, and what it unlocked has not been used: no Ark sections started, no launch complex built...)
+const UNDO_MS = 120000;
+function canUndoTech(t) {
+  const S = G.S, L = S.lastTech;
+  if (!L || L.id !== t.id || Date.now() - L.at > UNDO_MS || !S.tech[t.id]) return false;
+  if (TECH.some(x => S.tech[x.id] && x.req.includes(t.id))) return false;
+  if (t.id === 'exodus' && (S.ark.sec > 0 || Object.keys(S.ark.got || {}).length)) return false;
+  if (t.id === 'complex' && S.complex.level > 0) return false;
+  if (t.id === 'logistics' && S.freighters.length) return false;
+  // anything launched or on its way that needed it
+  const uses = new Set(); for (const id in PAYLOADS) if (PAYLOADS[id].tech === t.id) uses.add(id);
+  for (const id in PARTS) if (PARTS[id].tech === t.id) uses.add(id);
+  if (S.vessels.some(v => (v.parts || []).some(p => uses.has(p.id)) || (v.sat && uses.has(v.sat.part)))) return false;
+  return true;
+}
+function undoTech(t) {
+  const S = G.S, L = S.lastTech; if (!canUndoTech(t)) return;
+  delete S.tech[t.id];
+  for (const k in L.cost) S.res[k] = (S.res[k] || 0) + (L.cost[k] || 0);
+  if (t.id === 'autoroute' && L.auto) for (const [id, a] of L.auto) { const f = S.freighters.find(x => x.id === id); if (f) f.auto = a; }
+  if (t.id === 'exodus') { const a = St.arkVessel(); if (a) St.removeVessel(a); }
+  S.lastTech = null; St.recalc(); St.save();
+}
 
 // ---------------------------------------------------------------- MISSIONS (goals) + program overview
 // ---------------------------------------------------------------- EXODUS: the long goal, shown from the very start

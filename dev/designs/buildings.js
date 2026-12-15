@@ -124,9 +124,10 @@ B.hangar = (ctx, L, k, t) => {
   greeble(ctx, x0 + 4, -H - 3, 10, 2.2, k, 3, C.steelD);
   stripe(ctx, x0, -H + 3, W, 0.5, k);
   // the mark: a small orange chevron over the door
-  ctx.fillStyle = rgba(C.orange); ctx.beginPath(); const mx = x0 + W / 2, my = -H + 6.5;
-  ctx.moveTo((mx - 2.4) * k, my * k); ctx.lineTo(mx * k, (my - 2) * k); ctx.lineTo((mx + 2.4) * k, my * k); ctx.lineTo((mx + 1.6) * k, my * k); ctx.lineTo(mx * k, (my - 1.2) * k); ctx.lineTo((mx - 1.6) * k, my * k); ctx.closePath(); ctx.fill();
-  stencil(ctx, 'ASSEMBLY', mx, -H + 9.6, k, 1.4, [80, 80, 80], 0.75, 'center');
+  ctx.fillStyle = rgba(C.orange); ctx.beginPath(); const mx = x0 + W / 2, my = -H + 5.4;          // in the strip of wall above the door(s), clear of the frame
+  ctx.moveTo((mx - 1.8) * k, my * k); ctx.lineTo(mx * k, (my - 1.45) * k); ctx.lineTo((mx + 1.8) * k, my * k); ctx.lineTo((mx + 1.2) * k, my * k); ctx.lineTo(mx * k, (my - 0.85) * k); ctx.lineTo((mx - 1.2) * k, my * k); ctx.closePath(); ctx.fill();
+  // the name on clear wall: beside a single door, between two
+  stencil(ctx, 'ASSEMBLY', nd === 1 ? x0 + 6.4 : mx, -H + 9.6, k, nd === 1 ? 1.2 : 1.4, [80, 80, 80], 0.75, 'center');
   avlight(ctx, x0 + 0.5, -H - 1.2, k, t, 0); avlight(ctx, x0 + W - 0.5, -H - 1.2, k, t, 1);
   lamp(ctx, -29, 8, k); fence(ctx, 18, 32, k);
   // v9 detail: a big painted program mark high on the facade, a stair tower up the left side, roof plant, door rails,
@@ -153,7 +154,7 @@ B.hangar = (ctx, L, k, t) => {
       ctx.fillStyle = rgba(C.steelD); ctx.fillRect((dx - 0.5) * k, -(dh + 0.6) * k, 0.4 * k, (dh + 0.6) * k); ctx.fillRect((dx + dw + 0.1) * k, -(dh + 0.6) * k, 0.4 * k, (dh + 0.6) * k);
       block(ctx, dx + dw / 2 - 2, -H - 1.4, 4, 1.4, shade(C.steel, 0.85), k);
     }
-    { const px = x0 + W - 7.5, py = -H + 11, pw = 5.2, ph = 5.6;          // the program's mark, big, on a painted panel
+    { const pw = 5.2, ph = 5.6, px = nd === 1 ? x0 + W - 7.5 : x0 + W / 2 - pw / 2, py = nd === 1 ? -H + 11 : -H + 12.5;          // the program's mark, big, on a painted panel
       ctx.fillStyle = rgba(mix(C.bone, [255, 255, 255], 0.35)); ctx.fillRect(px * k, py * k, pw * k, ph * k);
       ctx.fillStyle = rgba(C.orange); ctx.fillRect(px * k, (py + ph - 0.7) * k, pw * k, 0.7 * k);
       mark(ctx, px + pw / 2, py + ph * 0.45, 3.4, k); }

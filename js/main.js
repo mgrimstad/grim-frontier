@@ -333,7 +333,10 @@ function updateCamera(dt) {
       cx += Math.cos(up - Math.PI / 2) * c.pan; cy += Math.sin(up - Math.PI / 2) * c.pan;
     }
     key = 'close' + v.id;
-    App.closeSpace = alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
+    // coming down to land: no stand-in planet far below (it showed as an outline in the upper air, then vanished); the
+    // real ground simply comes into view on the way down
+    const landingDown = v.kind === 'ship' && v.mission && /^land/.test(v.mission.step || '');
+    App.closeSpace = landingDown ? null : alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
     if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); return updateCamera(dt); }
   } else {

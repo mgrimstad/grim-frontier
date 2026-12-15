@@ -1,6 +1,6 @@
 // Grim Frontier — canvas rendering: flight view (sky, clouds, smoke), orbit/system map, textured planets,
 // rockets with fairings and plumes, effects, and the base panorama.
-import { BODIES, PARTS, HOME, LAUNCH_SITE } from './data.js';
+import { BODIES, PARTS, HOME, LAUNCH_SITE, ROCKETS } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as A from './art.js';
@@ -739,6 +739,13 @@ function siteCols(sky) {
            lite: rgba(mixC([52, 56, 62], [196, 198, 200], day), 1), conc: mixC([40, 42, 46], [170, 168, 162], day) };
 }
 let siteBase = null;
+const towerCache = {};
+function padTowerRocketH(pad) {
+  if (towerCache[pad] != null) return towerCache[pad];
+  let h = 30;
+  for (const id in ROCKETS) { const R = ROCKETS[id]; if ((R.pad || 1) > (pad || 1)) continue; try { h = Math.max(h, partsHeight(R.stack.map(x => x === 'PAYLOAD' ? 'sat1' : x), id) * VIS); } catch (e) { /* keep the default */ } }
+  return (towerCache[pad] = h);
+}
 function drawLaunchSite(ctx, UT, sky) {
   if (!siteFrame(ctx, UT)) return;
   const C = siteCols(sky);
@@ -807,7 +814,10 @@ function drawLaunchSite(ctx, UT, sky) {
   }
   // fixed service tower sized to the rocket on the pad; its umbilical arms reach the vehicle and swing clear at T-3
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null;
-  const rh = pv ? partsHeight(pv.parts, pv.rocket) * VIS : 30, th = Math.min(160, Math.max(24, rh + 8));
+  // (a fixed structure: its height comes from the pad's level, the tallest rocket that pad can launch, never from
+  // whatever happens to stand on it, so it does not jump when a rocket lifts off or a different one rolls out)
+  const rh = padTowerRocketH(siteBase ? siteBase.pad : 1), th = Math.min(160, Math.max(24, rh + 8));
+  if (globalThis.__probe) globalThis.__probe.push({ k: 'tower', UT, v: th });      // test hook: fixed scenery must keep its size
   let retract = 1;
   if (pv) { const m = pv.mission, left = m && m.t0 != null ? m.t0 - UT : 99; retract = smooth(3.2, 0.6, left); }
   const steel = rgba(mixC([30, 34, 40], [66, 72, 80], C.day), 1), steelD = rgba(mixC([18, 20, 24], [40, 44, 50], C.day), 1);

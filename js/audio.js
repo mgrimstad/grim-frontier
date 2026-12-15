@@ -99,8 +99,8 @@ export const sfx = {
   deploy: () => { tone(500, 0.1, 'triangle', 0.07); tone(800, 0.12, 'triangle', 0.06, 0, 0.08); },
   // build / upgrade: a solid clank of something set in place, then a bright rising chime (a major sixth up), warm
   // and positive, with a little shimmer on top
-  build: () => { thump(150, 90, 0.12, 0.14); ring(420, 0.35, 0.02, 0.002);
-    for (const [f, d] of [[587.3, 0.05], [987.8, 0.13]]) { tone(f, 0.55, 'sine', 0.06, 0, d); tone(f * 2, 0.3, 'triangle', 0.012, 0, d); }
+  build: () => { thump(110, 60, 0.16, 0.2); ring(300, 0.4, 0.022, 0.002);
+    for (const [f, d] of [[392, 0.05], [659.3, 0.13]]) { tone(f, 0.6, 'sine', 0.065, 0, d); tone(f / 2, 0.5, 'sine', 0.03, 0, d); tone(f * 2, 0.25, 'triangle', 0.008, 0, d); }
     sweep(0.35, 7000, 4000, 0.012, 'bandpass', 0.12, 0.02, 1.5); },
   done: () => { tone(660, 0.1, 'sine', 0.07); tone(990, 0.15, 'sine', 0.07, 0, 0.09); },
   goal: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'sine', 0.07, 0, i * 0.09)),
@@ -109,21 +109,25 @@ export const sfx = {
   no: () => { tone(220, 0.09, 'triangle', 0.05, -30); tone(165, 0.14, 'triangle', 0.05, -20, 0.08); },
   // a crash: a hard crack, the fireball's roar closing down from bright to dull, a heavy low thud with weight, a long
   // rolling rumble, and pieces clattering down in the seconds after
-  boom: () => { sweep(0.09, 9000, 2500, 0.32, 'lowpass', 0, 0.001);
-    sweep(1.1, 4200, 260, 0.42, 'lowpass', 0.005, 0.004, 0.5);
-    thump(85, 32, 1.1, 0.55, 0.0);
-    sweep(3.2, 260, 60, 0.38, 'lowpass', 0.05, 0.08, 0.6, false);
-    for (let i = 0; i < 9; i++) { const d = 0.35 + Math.random() * 1.8; sweep(0.05 + Math.random() * 0.07, 2500 + Math.random() * 3000, 900, 0.03 + Math.random() * 0.05, 'bandpass', d, 0.002, 1.2); if (Math.random() < 0.35) ring(300 + Math.random() * 500, 0.25, 0.012, d); } },
+  boom: () => { sweep(0.12, 4500, 1500, 0.12, 'lowpass', 0, 0.006);
+    sweep(1.3, 2600, 220, 0.2, 'lowpass', 0.01, 0.02, 0.5);
+    thump(70, 30, 1.2, 0.3, 0.0);
+    sweep(3.4, 220, 55, 0.24, 'lowpass', 0.05, 0.12, 0.6, false);
+    for (let i = 0; i < 7; i++) { const d = 0.4 + Math.random() * 1.8; sweep(0.05 + Math.random() * 0.07, 2000 + Math.random() * 2000, 800, 0.02 + Math.random() * 0.03, 'bandpass', d, 0.002, 1.2); if (Math.random() < 0.35) ring(300 + Math.random() * 500, 0.25, 0.012, d); } },
   count: () => tone(1000, 0.06, 'sine', 0.05),
   ignition: () => { noise(2.2, 120, 0.6, 0.18, 'lowpass', 0, 0.6); tone(55, 2.2, 'sine', 0.12, 20); },
   // stage separation: the pyro bolts fire (a sharp, muffled crack and a deep thud through the structure), the
   // interstage rings like struck metal as it lets go, and the springs and cold-gas pushers hiss it apart
-  sep: () => { sweep(0.05, 6000, 1800, 0.2, 'lowpass', 0, 0.001);
-    thump(120, 48, 0.35, 0.38);
-    ring(186, 0.9, 0.035, 0.01);
-    sweep(0.25, 900, 180, 0.12, 'lowpass', 0.01, 0.003, 0.8, false);
-    sweep(0.9, 5200, 1400, 0.035, 'bandpass', 0.08, 0.05, 0.6); },
-  // fairing: a line of small pyro cracks down the seam, a creak as the halves hinge open, a soft hiss
+  sep: () => {
+    // mechanical: the separation nuts fire as a tight double click, the clamp band snaps open with a metallic clank
+    // and a short spring twang, the pushers shove (a low knock), and the latches rattle as the stages part
+    sweep(0.03, 7000, 2500, 0.16, 'highpass', 0, 0.001); sweep(0.03, 7000, 2500, 0.13, 'highpass', 0.045, 0.001);
+    ring(312, 0.45, 0.05, 0.05, [1, 1.47, 2.09, 2.83, 3.71]);
+    thump(95, 55, 0.22, 0.26, 0.06);
+    { const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + 0.08, out = bus(); o.type = 'triangle'; o.frequency.setValueAtTime(420, t0); o.frequency.exponentialRampToValueAtTime(180, t0 + 0.35);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.025, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4); o.connect(g).connect(out); o.start(t0); o.stop(t0 + 0.45); }
+    for (let i = 0; i < 5; i++) sweep(0.02, 4000, 2000, 0.03, 'bandpass', 0.14 + i * 0.035 + Math.random() * 0.01, 0.001, 2);
+    sweep(0.5, 3000, 900, 0.018, 'bandpass', 0.2, 0.05, 0.8); },
   fairing: () => { for (let i = 0; i < 4; i++) sweep(0.04, 6000, 2000, 0.09, 'lowpass', i * 0.05, 0.001); thump(140, 60, 0.25, 0.18); ring(150, 1.1, 0.018, 0.05, [1, 1.53, 2.71, 3.9]); sweep(1.2, 3500, 1200, 0.025, 'bandpass', 0.15, 0.2, 0.7); },
   rcs: () => noise(0.18, 3800, 1.2, 0.035, 'bandpass', 0, 0.01),
   touchdown: () => { noise(0.4, 140, 0.8, 0.2, 'lowpass'); tone(70, 0.3, 'sine', 0.08, -20); },

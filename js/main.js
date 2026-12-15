@@ -401,6 +401,9 @@ function updateCamera(dt) {
   const sepEase = v && v._sepAt && tNow - v._sepAt < 5000;
   if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 && !sepEase &&
       (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; c.fadeAt = tNow; }
+  // the same view turning steadily (a colony carried round as its world spins, quickly under time warp): the camera
+  // turns with it frame by frame instead of easing after it, so the ground never tilts and swings in view
+  const dRot = c.lastKey === key && c.tgtRot != null ? O.wrapPi(rot - c.tgtRot) : 0;
   c.tgtScale = scale; c.tgtRot = rot;
   if (c.lastKey !== key && c.lastCx != null) {
     const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
@@ -412,6 +415,7 @@ function updateCamera(dt) {
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
   c.lastKey = key;
   const snapped = !!c.snap;
+  if (!snapped && Math.abs(dRot) < 0.5) c.rot += dRot;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
   const k = Math.min(1, dt * (sepEase ? 0.9 : 4));
   c.lagX = (c.lagX || 0) * (1 - k); c.lagY = (c.lagY || 0) * (1 - k);
@@ -466,9 +470,16 @@ function autoWarp() {
   // a rocket sitting on the pad before its countdown is not flying: missions already under way keep their time warp
   const onPad = v && v.kind === 'ship' && v.mission && v.mission.step === 'launch' && v.mission.t0 == null && v.mode === 'landed';
   if (!v || v.kind !== 'ship' || !v.mission || App.tab !== 'flight' || (onPad && flying.some(x => x !== v))) {
-    // watching something else (another craft, the base, the station): a mission flying in the background never warps
-    // time for it, so nothing you are looking at races or spins; it carries on in real time until you go back to it
-    S.warp = 0; App.warpTo = null;
+    // watching something else (another craft, the base, the station): missions in the background still get on with it.
+    // Their short powered parts (a climb, a burn, a landing) run in real time; their long coasts warp on to the next
+    // event at the usual gentle rates (autoRate), so a trip finishes in about the time it would if you watched it.
+    // (Whatever you are looking at runs its own motion on real time or an eased clock, so nothing in view races or spins.)
+    S.warp = 0;
+    const bg = flying.filter(x => x.mission && !x.mission.gate && !x.stageReady);
+    if (!bg.length) { App.warpTo = null; return; }
+    // a burn or a landing that has to be flown under physics: the usual physics cap (10x); nobody is watching it
+    if (flying.some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0))) { App.warpTo = null; S.warp = St.PHYS_WARP_MAX; return; }
+    if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
     return;
   }
   const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;
@@ -524,7 +535,7 @@ function simulate(realDt) {
   for (const x of ships) {
     V.control(x, S.ut, realDt);
     // a ship you are not watching makes its burns as instant kicks on rails, so your own flight keeps its time warp
-    if (x.mode === 'rails' && x.throttle > 0 && x !== v && V.impulseBurn(x, S.ut)) continue;
+    if (x.mode === 'rails' && x.throttle > 0 && (x !== v || App.tab !== 'flight') && V.impulseBurn(x, S.ut)) continue;     // (on the Base tab nothing is watched)
     if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut);
   }
   const isPowered = x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0);
@@ -639,12 +650,12 @@ let lastReal = Date.now();
 // The sky runs on its own clock: at normal speeds it is the game clock, but when time flies faster than a day per
 // ~24 s it becomes a steady time-lapse (the sun sweeps the sky smoothly instead of strobing or spiralling); when the
 // warp ends it runs on, a little faster, to the right time of day and then locks back on.
-let bSun = null, bSunAt = 0, skyUT = null, skyAt = 0;
+let bSun = null, bSunAt = 0, skyUT = null, skyAt = 0, skyCut = false;
 const SKY_CAP = 900;
 function skyClock(now, dt) {
   const UT = G.S.ut;
   if (skyUT != null && now === skyAt) return skyUT;
-  if (skyUT == null || now - skyAt > 5000 || UT < skyUT) skyUT = UT;
+  if (skyUT == null || now - skyAt > 5000 || UT < skyUT) { skyUT = UT; skyCut = true; }
   skyAt = now;
   const behind = UT - skyUT;
   if (behind <= 0) return skyUT;
@@ -653,20 +664,22 @@ function skyClock(now, dt) {
   if (App.tab === 'base') {
     if ((App.rate || 1) > 1.01) { skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 1.5); return skyUT; }
     // warp over: a small gap closes gently, a big one (back from offline, a long background warp) is simply taken up
-    if (behind > 1800) skyUT = UT; else skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 25);
+    if (behind > 1800) { skyUT = UT; skyCut = true; } else skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 25);
     return skyUT;
   }
   const fast = (App.rate || 1) > SKY_CAP;
   // back at a normal speed: go straight to the real time of day (baseSun eases the light over a moment). Running on
   // as a quick time-lapse looked like the sun racing round the sky during a countdown.
-  if (!fast) { skyUT = UT; return skyUT; }
+  if (!fast) { if (behind > 1800) skyCut = true; skyUT = UT; return skyUT; }
   const step = SKY_CAP * Math.min(0.1, dt);
   skyUT = behind <= step ? UT : skyUT + step;
   return skyUT;
 }
 function baseSun(now, dt) {
   const tgt = Rn.siteSun(skyClock(now, dt));
-  if (!bSun || now - bSunAt > 500) bSun = { ...tgt };
+  // (a big jump of the sky clock, like coming to the base after a fast flight, is a clean cut to the new time of day,
+  // never a sunset squeezed into a third of a second)
+  if (!bSun || now - bSunAt > 500 || skyCut) { bSun = { ...tgt }; skyCut = false; }
   else { const a = 1 - Math.exp(-dt / 0.35); for (const k of ['elev', 'day', 'dusk', 'h', 'mElev', 'mH', 'mLit']) bSun[k] += (tgt[k] - bSun[k]) * a; bSun.rising = tgt.rising; }
   bSunAt = now;
   return bSun;

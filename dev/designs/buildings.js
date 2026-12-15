@@ -4,7 +4,7 @@
 // boneyards. The language: concrete aprons and fences ground every building; structure is graphite steel; the
 // program's off-white is kept for the hero buildings (Assembly Hall, Observatory dome, tanks); one orange stripe per
 // building at most; warm windows and red aviation lights at night; everything grows visibly with its level.
-import { mark, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time, route, vehicle, hose } from '../kit.js';
+import { mark, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, navLight, windows, stencil, stripe, ring, pipe, cable, greeble, hash, night, bell, hazard, style, vapor, truck, person, time, route, vehicle, hose, glow as glowC } from '../kit.js';
 
 // ---------------------------------------------------------------- shared ground dressing
 function apron(ctx, x0, x1, k) {
@@ -115,9 +115,14 @@ B.hangar = (ctx, L, k, t) => {
     ctx.fillStyle = night() > 0.3 ? 'rgba(255,214,160,0.55)' : 'rgba(40,46,54,0.95)'; ctx.fillRect(dx * k, -dh * k, dw * k, dh * k);
     // a stage standing inside, glimpsed through the opening
     cylV(ctx, dx + dw / 2, 0, 3.2, dh * 0.75, C.bone, k, {}); ctx.fillStyle = rgba(C.carbon); ctx.fillRect((dx + dw / 2 - 1.6) * k, -dh * 0.75 * k, 3.2 * k, dh * 0.08 * k);
-    const open = 0.35 + 0.05 * Math.sin(t * 0.1 + i);
+    // the door works now and then: mostly shut, it telescopes up (amber beacons turning while it moves), stays open a
+    // while, and comes back down
+    const T0 = time(), cyc = ((T0 / 95 + i * 0.41) % 1 + 1) % 1, ez = x => x * x * (3 - 2 * x);
+    const open = cyc < 0.5 ? 0.06 : cyc < 0.62 ? 0.06 + 0.84 * ez((cyc - 0.5) / 0.12) : cyc < 0.84 ? 0.9 : cyc < 0.96 ? 0.9 - 0.84 * ez((cyc - 0.84) / 0.12) : 0.06;
+    const moving = (cyc > 0.5 && cyc < 0.62) || (cyc > 0.84 && cyc < 0.96);
     for (let q = 0; q < 7; q++) { const yy = -dh + q * dh / 7 * (1 - open) ; ctx.fillStyle = rgba(shade(C.steel, 0.95 - (q % 2) * 0.08)); ctx.fillRect(dx * k, yy * k, dw * k, (dh / 7) * (1 - open) * k); }
     ctx.strokeStyle = rgba(C.graphite); ctx.lineWidth = lw(k, 0.3); ctx.strokeRect(dx * k, -dh * k, dw * k, dh * k);
+    if (moving) for (const bx of [dx - 0.5, dx + dw + 0.5]) { const on = Math.sin(T0 * 9 + bx) > 0; ctx.fillStyle = on ? glowC([255, 170, 40]) : rgba([120, 80, 20]); ctx.fillRect((bx - 0.35) * k, -(dh + 1.4) * k, 0.7 * k, 0.6 * k); }
   }
   // roof: parapet, crane rail, plant, two aviation lights; the program mark high on the face and one stripe
   ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x0 - 0.4) * k, (-H - 0.8) * k, (W + 0.8) * k, 0.8 * k);
@@ -134,8 +139,33 @@ B.hangar = (ctx, L, k, t) => {
   // girts, a crawlerway in the apron, a lit loading dock in the low bay
   if (style() >= 9) {
     const T = time();
-    block(ctx, x0 - 3, -H + 2, 3, H - 2, mix(C.graphite, C.bone, 0.35), k);
-    if (detail(k) > 0.2) { ctx.strokeStyle = 'rgba(200,200,196,0.4)'; ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); for (let y = 2; y < H - 3; y += 3) { ctx.moveTo((x0 - 2.8) * k, -y * k); ctx.lineTo((x0 - 0.2) * k, -(y + 3) * k); } ctx.stroke(); }
+    // the stair tower up the side: a steel frame with a landing at every floor, switchback flights between them with
+    // handrails, a lit slit window at each landing, a door at the foot and a small machine room and beacon on top
+    { const sx0 = x0 - 3.4, sw = 3.4, sh = H - 2;
+      block(ctx, sx0, -sh, sw, sh, mix(C.graphite, C.bone, 0.28), k);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx0 * k, -sh * k, 0.5 * k, sh * k);                    // shaded edge
+      if (detail(k) > 0.12) {
+        const fl = 3;
+        for (let y = fl, n = 0; y < sh - 1; y += fl, n++) {
+          ctx.fillStyle = rgba(C.steelD); ctx.fillRect((sx0 + 0.3) * k, -y * k, (sw - 0.5) * k, lw(k, 0.16));         // landing
+          const l2r = n % 2 === 0, xa = l2r ? sx0 + 0.5 : sx0 + sw - 0.4, xb = l2r ? sx0 + sw - 0.4 : sx0 + 0.5;
+          ctx.strokeStyle = rgba(shade(C.steel, 0.9)); ctx.lineWidth = lw(k, 0.14);
+          ctx.beginPath(); ctx.moveTo(xa * k, -(y - fl) * k); ctx.lineTo(xb * k, -y * k); ctx.stroke();            // flight
+          if (detail(k) > 0.3) {
+            ctx.strokeStyle = 'rgba(210,210,206,0.45)'; ctx.lineWidth = lw(k, 0.05);
+            ctx.beginPath(); ctx.moveTo(xa * k, -(y - fl + 0.9) * k); ctx.lineTo(xb * k, -(y + 0.9) * k); ctx.stroke();   // handrail
+            for (let q = 0; q <= 4; q++) { const f = q / 4, x = xa + (xb - xa) * f, yy = (y - fl) + fl * f; ctx.beginPath(); ctx.moveTo(x * k, -yy * k); ctx.lineTo(x * k, -(yy + 0.9) * k); ctx.stroke(); }
+          }
+          ctx.fillStyle = night() > 0.3 && hash(n * 7 + 3) < 0.7 ? rgba(C.warm, 0.85) : rgba(C.glass);
+          ctx.fillRect((sx0 + sw - 0.9) * k, -(y + 1.2) * k, 0.45 * k, 1.1 * k);                                 // slit window
+        }
+        ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.beginPath();
+        for (const x of [sx0 + 0.15, sx0 + sw - 0.15]) { ctx.moveTo(x * k, 0); ctx.lineTo(x * k, -sh * k); } ctx.stroke();   // frame columns
+      }
+      ctx.fillStyle = rgba(C.graphite); ctx.fillRect((sx0 + 0.8) * k, -2.3 * k, 1.2 * k, 2.3 * k);                          // door
+      block(ctx, sx0 + 0.3, -sh - 1.4, sw - 0.6, 1.4, shade(C.steel, 0.8), k);                                                 // machine room
+      avlight(ctx, sx0 + sw / 2, -sh - 1.8, k, t, 2);
+    }
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 0.5) * k, -H * k, (W + 1) * k, 0.7 * k);                        // parapet cap
     for (const fx of [x0 + 6, x0 + 13]) { block(ctx, fx, -H - 1.6, 3, 1.6, shade(C.steel, 0.9), k); vapor(ctx, fx + 1.5, -H - 2, k, 0.5, fx, 0.5, 3); }
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + W - 3) * k, (-H - 9) * k, 0.3 * k, 9 * k); avlight(ctx, x0 + W - 2.85, -H - 9.4, k, t, 1);

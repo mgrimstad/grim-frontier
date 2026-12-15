@@ -3,7 +3,7 @@
 import { BODIES, PARTS, G0, HOME, LAUNCH_SITE } from './data.js';
 import * as O from './orbit.js';
 
-export const hooks = { toast: () => {}, event: () => {}, sound: () => {} };
+export const hooks = { toast: () => {}, event: () => {}, sound: () => {}, dockRank: () => 0 };
 const TAU = O.TAU;
 
 // ---------------------------------------------------------------- parts & stages
@@ -79,7 +79,7 @@ export function stage(v) {
     v.pos.x += ux * sh; v.pos.y += uy * sh;
     // the real sequence: engine cutoff, the stages part on their pushers and coast apart for a moment, then the
     // upper stage lights (not the instant it lets go)
-    v.coastLeft = 2.4; v.igniteRamp = 0;
+    v.coastLeft = 3.2; v.igniteRamp = 0;
   } else v.comH = comHeight(v.parts);
   hooks.sound('stage', v);
   hooks.event('separate', v, dropped);
@@ -879,7 +879,9 @@ function missionPilot(v, UT) {
         const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy);
         // (a little behind and below it, clear of its truss and wings, so the module can be seen flying up to its port)
         const r2 = Math.hypot(s2.x, s2.y), ux = s2.x / r2, uy = s2.y / r2;
-        setOrbitState(v, { x: s2.x - s2.vx / sp * 14 - ux * 34, y: s2.y - s2.vy / sp * 14 - uy * 34, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
+        // (a craft already waiting there: this one takes the next place in the queue, further back and a little higher)
+        m.qAt = UT; const rk = hooks.dockRank(v), qb = 14 + rk * 70, qd = 34 - rk * 14; v._qb = qb; v._qd = qd; v._qT = UT;
+        setOrbitState(v, { x: s2.x - s2.vx / sp * qb - ux * qd, y: s2.y - s2.vy / sp * qb - uy * qd, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
         v.heading = Math.atan2(s2.vy, s2.vx);
       }
       m.step = 'final'; m.wait = UT + (m.dest === 'station' || m.dest === 'ark' ? 20 : 3);
@@ -1032,12 +1034,19 @@ function missionPilot(v, UT) {
       return;
     }
     case 'final':
+      if (m.qAt == null) m.qAt = UT;                 // (its place in the queue at the station: when it got here)
       if (m.dockT0 != null && m.stId != null && v.mode === 'rails') {
         // close the last few metres to the docking port
         const st = hooks.station && hooks.station(v.body, v);
         if (st && st.mode === 'rails') {
           // station-keeping a little behind and below it (the module flies itself the rest of the way)
-          const f = Math.min(1, (UT - m.dockT0) / Math.max(1, m.wait - m.dockT0)), back = 14 - 4 * f, down = 34 - 6 * f;
+          // its place in the queue: only the first in line closes in and delivers; the others hold well clear, and each
+          // eases forward into the next place when the one ahead has docked (never through it)
+          const rk = hooks.dockRank(v), tb = 14 + rk * 70, td = 34 - rk * 14;
+          if (v._qb == null) { v._qb = tb; v._qd = td; v._qT = UT; }
+          const qk = Math.min(1, Math.max(0, UT - v._qT) * 0.25); v._qT = UT; v._qb += (tb - v._qb) * qk; v._qd += (td - v._qd) * qk;
+          if (rk > 0) { m.dockT0 = UT; m.wait = Math.max(m.wait, UT + 20); }
+          const f = Math.min(1, (UT - m.dockT0) / Math.max(1, m.wait - m.dockT0)), back = v._qb - 4 * f, down = v._qd - 6 * f;
           const s2 = O.stateAt(st.el, UT), sp = Math.hypot(s2.vx, s2.vy), r2 = Math.hypot(s2.x, s2.y);
           setOrbitState(v, { x: s2.x - s2.vx / sp * back - s2.x / r2 * down, y: s2.y - s2.vy / sp * back - s2.y / r2 * down, vx: s2.vx, vy: s2.vy }, UT);
           v.heading = Math.atan2(s2.vy, s2.vx);

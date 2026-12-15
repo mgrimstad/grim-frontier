@@ -32,6 +32,12 @@ St.recalc();
 V.hooks.toast = m => UI.toast(m);
 // a craft's own sounds (staging, a fairing, a burn ending...) only play while you are watching that craft; anything
 // that happens elsewhere arrives as a notification with its own sound, so no sound ever comes out of nowhere
+// the docking queue at a station (or the Ark): how many craft got there first and are still waiting or delivering
+V.hooks.dockRank = v => { const m = v.mission; if (!m || m.stId == null) return 0;
+  const key = x => x.mission.qAt ?? x.mission.dockT0 ?? 1e18, mk = key(v);
+  // (a stage still drifting clear of the station after its delivery counts as ahead too, until it burns for home)
+  return G.S.vessels.filter(x => x !== v && x.mission && (x.mission.step === 'final' || x.mission.step === 'return') && x.mission.stId === m.stId && x.body === v.body &&
+    (key(x) < mk || (key(x) === mk && x.id < v.id))).length; };
 V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
 V.hooks.event = (e, v, x) => {

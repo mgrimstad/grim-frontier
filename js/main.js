@@ -693,6 +693,7 @@ function missionCatchUp(away) {
   const S = G.S, live = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
   if (away < 5 || !live().length) return [];
   const log = [], tab = App.tab, aw = S.autoWarp, t0 = performance.now(); let i = 0;
+  const before = controlled().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body }));
   UI.setToastSink(log); App.tab = 'base'; S.autoWarp = true;
   try {
     // coasting, a step can cover a lot of the time away at once (it warps to the next event anyway, at the same
@@ -706,7 +707,22 @@ function missionCatchUp(away) {
     }
   } catch (e) { console.error(e); }
   finally { UI.setToastSink(null); App.tab = tab; S.autoWarp = aw; S.warp = 0; App.warpTo = null; }
-  return [...new Set(log)].slice(-8);
+  // one line per flight that got somewhere: where it ended up, not every event on the way
+  const where = id => BODIES[id] ? BODIES[id].name : id;
+  const lines = [];
+  for (const b0 of before) {
+    const x = St.byId(b0.id), m = x && x.mission, dest = D.DESTS[b0.dest], to = dest ? dest.short : b0.dest;
+    let st;
+    if (!x || m.step === 'done' || St.RETURNING.has(m.step)) st = /_surface$/.test(b0.dest) ? 'landed' : 'arrived';
+    else if (m.step === 'failed') st = 'failed';
+    else if (m.step === b0.step && x.body === b0.body) continue;          // (no further along: not worth a line)
+    else if (m.gate) st = 'waiting for your go';
+    else if (['window', 'phase_wait'].includes(m.step)) st = 'waiting for its window';
+    else if (x.body !== b0.body) st = `now at ${where(x.body)}`;
+    else st = 'on its way';
+    lines.push(`${b0.name} → ${to}: ${st}`);
+  }
+  return lines.length > 8 ? [...lines.slice(0, 7), `+${lines.length - 7} more flights`] : lines;
 }
 function catchUp(show) {
   const now = Date.now(), away = Math.min(St.OFFLINE_CAP, Math.max(0, (now - lastReal) / 1000));
@@ -718,7 +734,7 @@ function catchUp(show) {
   let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
   const d = k => S.res[k] - before[k], full = S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1;
   const gained = d('metal') >= 1 || d('fuel') >= 0.1 || d('science') >= 1 || d('he3') > 0.05 || runs > 0;
-  const flownHtml = flown.length ? `<br><br>While you were away:<br>${flown.map(x => `· ${x}`).join('<br>')}` : '';
+  const flownHtml = flown.length ? `<br><br>Flights while you were away:<br>${flown.map(x => `· ${x}`).join('<br>')}` : '';
   if (show && flown.length && (away <= 60 || !gained)) { UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>.${flownHtml}`, [{ label: 'OK' }]); St.save(); return; }
   // nothing came in (storage was already full): a short nudge instead of a list of zeros, and only now and then
   if (show && away > 60 && !gained) { if (full && away > 1800) UI.toast('Storage was full while you were away: upgrade Storage Yards to bank more'); }

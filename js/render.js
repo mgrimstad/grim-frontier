@@ -1509,7 +1509,10 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   const a = V.vAbs(v, UT);
   const [sx, sy] = w2s(a.x, a.y);
   hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });
-  if (sx < -400 || sx > T.W + 400 || sy < -400 || sy > T.H + 400) return;
+  // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
+  // of it fills the view, so the margin grows with its size on screen)
+  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 900 : vesselSize(v) * 2.5) * T.scale);
+  if (sx < -cullM || sx > T.W + cullM || sy < -cullM || sy > T.H + cullM) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
   // the map is a clean schematic: small glyphs for everything that is not the active craft, grouped where they overlap

@@ -3555,12 +3555,13 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // radiators, a robotic arm, a visiting capsule at the end port, and once there are two habitats a spinning
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
-export const RING_HUB = 5;
+export const RING_HUB = 10;
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
-  // a gravity ring turns on its own hub: a spun drum in the spine just forward of the core, never on a module
+  // a gravity ring turns on its own hub: a spun drum on the end of the spine past the core, never on a module. With a
+  // ring, every other module goes on the far side of the core, so the truss and the wings run unbroken that way
   const habN = mods.filter(m => m === 'hab').length, ringN = habN >= 2 ? 1 + (habN >= 5 ? 1 : 0) : 0;
-  let right = MOD.core.L / 2 + (ringN ? RING_HUB : 0), left = -MOD.core.L / 2, side = 0;
+  let right = MOD.core.L / 2, left = -MOD.core.L / 2 - (ringN ? RING_HUB : 0), side = 0;
   const chain = [{ x: 0, D: MOD.core.D }], used = new Set();
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
@@ -3576,17 +3577,27 @@ export function stationLayout(mods) {
       }
       if (placed) continue;
     }
-    if (side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); right = x + d.L / 2; }
+    if (ringN || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); right = x + d.L / 2; }
     else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D }); left = x - d.L / 2; }
   }
   const arrays = Math.min(6, 1 + Math.floor(mods.length / 2));     // wing pairs, split between both ends of the truss
-  return { mods: out, left, right, arrays, ring: ringN, ringX: MOD.core.L / 2 + RING_HUB / 2 };
+  return { mods: out, left, right, arrays, ring: ringN, ringX: -MOD.core.L / 2 - RING_HUB / 2 };
 }
+// a station's drawn extent along its spine, in layout units (ring edge or truss end, to the far end of the truss)
+function stationSpan(v) {
+  const L = stationLayout(v.station.modules), n = v.station.modules.length, wp = L.arrays;
+  const tr = L.right + (n >= 2 ? 13 : 4) + (L.ring ? wp : Math.floor(wp / 2)) * 6;
+  const tl = L.ring ? L.ringX - 3.4 - (L.ring - 1) * 0.6 - 1.6 : L.left - 4 - Math.ceil(wp / 2) * 6;
+  return [tl, tr];
+}
+// how far the middle of a station's drawing is from its core, in world units along the spine (for framing it)
+export function stationMid(v) { const E = stationSpan(v); return (E[0] + E[1]) / 2 * STATION_VIS; }
+export function stationLen(v) { const E = stationSpan(v); return (E[1] - E[0] + 6) * STATION_VIS; }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
   if (v.kind === 'ark') return 780;
   if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
-  if (v.kind === 'station') { const L = stationLayout(v.station.modules); return Math.max(30, (L.right - L.left) + 24 + Math.ceil(L.arrays / 2) * 8) * 0.55 * STATION_VIS; }
+  if (v.kind === 'station') { const E = stationSpan(v); return Math.max(30, E[1] - E[0] + 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {
     if (v.mode === 'rails') return 30 + (v.base ? v.base.modules.length : 1) * 5;
     const E = baseExtent(v), pop = (v.base && v.base.pop) || 0;
@@ -3634,17 +3645,18 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // a station just released from its rocket unfolds: the truss extends from the core, then the wings and radiators
   const uf = v._born ? Math.max(0, Math.min(1, (performance.now() - v._born - 1500) / 10000)) : 1, ez = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const uT = ez(uf / 0.45), uW = ez((uf - 0.4) / 0.45), uR = ez((uf - 0.7) / 0.3);
-  const tl = (L.left - 4 - perSide * 6) * uT, tr = (L.right + (mods.length >= 2 ? 13 : 4) + Math.floor(wingPairs / 2) * 6) * uT;      // (the right end clears the docked capsule)
+  // ring geometry: a pressurised tube a crew can walk through (about as thick as a module) on a radius big enough
+  // for spin gravity, seen nearly edge-on
+  const TUBE = 3.2, ringR = L.ring ? 30 + (L.ring - 1) * 4.2 : 0, ringRx = L.ring ? 3.4 + (L.ring - 1) * 0.6 : 0;
+  const gapB = L.ring ? L.ringX + ringRx + TUBE / 2 + 1.2 : null;
+  const tl = (L.ring ? gapB : L.left - 4 - perSide * 6) * uT, tr = (L.right + (mods.length >= 2 ? 13 : 4) + (L.ring ? wingPairs : Math.floor(wingPairs / 2)) * 6) * uT;      // (the right end clears the docked capsule)
   // gravity ring on its hub: the ring (a pressurised tube with windows) turns about the station's long axis, on spokes
   // from a spun drum between two bearing collars. Seen nearly edge-on; it stays inside the truss's reach
-  const ringR = L.ring ? 15 + (L.ring - 1) * 2.5 : 0, ringRx = L.ring ? 3.2 + (L.ring - 1) * 0.5 : 0;
-  const gapA = L.ring ? L.ringX - ringRx - 1.8 : null, gapB = L.ring ? L.ringX + ringRx + 1.8 : null;
-  const rightMod = L.ring ? L.mods.filter(q => q.y === 0 && q.x > L.ringX).sort((a2, b2) => a2.x - b2.x)[0] : null;
   const rX = (L.ringX || 0) * k, spinA = t * 0.12;
   const ring = (front) => {
     if (!L.ring) return;
     for (let q = 0; q < L.ring; q++) {
-      const ry = ringR + q * 2.5 - (L.ring - 1) * 2.5, rx = ringRx - (L.ring - 1 - q) * 0.5, a0 = front ? 0 : Math.PI, tube = 1.1;
+      const ry = ringR + q * 4.2 - (L.ring - 1) * 4.2, rx = ringRx - (L.ring - 1 - q) * 0.6, a0 = front ? 0 : Math.PI, tube = TUBE;
       // the tube: an outer and inner edge with the body between
       ctx.strokeStyle = front ? '#d9d4c7' : '#6b675e'; ctx.lineWidth = lwk(k, tube);
       ctx.beginPath(); ctx.ellipse(rX, 0, rx * k, ry * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke();
@@ -3667,7 +3679,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // the hub: two fixed bearing collars and the spun drum between them (its panel lines slide past as it turns)
   const hub = () => {
     if (!L.ring) return;
-    const x0 = MOD.core.L / 2 * k, w = RING_HUB * k, D = MOD.core.D * 0.82 * k;
+    const x0 = (-MOD.core.L / 2 - RING_HUB) * k, w = RING_HUB * k, D = MOD.core.D * 0.82 * k;
     cyl(ctx, x0, -D / 2, w, D, [196, 194, 188]);
     ctx.save(); ctx.beginPath(); ctx.rect(x0, -D / 2, w, D); ctx.clip();
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 0; i < 8; i++) { const yy = ((Math.sin(spinA + i * O.TAU / 8) + 1) / 2) * D - D / 2; ctx.fillRect(x0 + 0.9 * k, yy - lwk(k, 0.04), w - 1.8 * k, lwk(k, 0.08)); }
@@ -3710,18 +3722,17 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     // the rail the arm's cart rides on
     ctx.fillStyle = '#3e434a'; ctx.fillRect(L0 + 4 * k, (ty + h + 0.3) * k, L1 - L0 - 8 * k, lwk(k, 0.16));
   };
-  if (L.ring) { trussSeg(tl, Math.min(tr, gapA), [0]); trussSeg(Math.max(tl, gapB), tr, rightMod ? [rightMod.x] : []); }
-  else trussSeg(tl, tr, [0]);
+  trussSeg(tl, tr, [0]);
   // radiators hanging off the truss, edge-on white panels
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   if (uR > 0.02) for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
-    const x = L.ring && sd > 0 ? gapB + 2 + q * 3 : sd * (MOD.core.L / 2 + 2 + q * 3);
+    const x = L.ring ? gapB + 2 + (q * 2 + (sd > 0 ? 1 : 0)) * 3 : sd * (MOD.core.L / 2 + 2 + q * 3);
     A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k);
   }
   // solar wing pairs at both ends of the truss
   for (let i = 0; i < wingPairs; i++) {
     const sd = i % 2 ? -1 : 1, n = Math.floor(i / 2);
-    const x = sd > 0 ? tr - 2 - n * 6 : tl + 2 + n * 6;
+    const x = L.ring ? tr - 2 - i * 6 : sd > 0 ? tr - 2 - n * 6 : tl + 2 + n * 6;
     ctx.fillStyle = '#4a4f57'; ctx.fillRect((x - 0.8) * k, (ty - 0.9) * k, 1.6 * k, 1.8 * k);       // rotary joint
     if (uW > 0.02) { solarWing(ctx, x * k, (ty - 0.9) * k, 15 * uW, 2.1, k, -1); solarWing(ctx, x * k, (ty + 0.9) * k, 15 * uW, 2.1, k, 1); }
   }
@@ -3732,8 +3743,8 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // motion is a smooth function of time, its end always stays on the same side of its base (so the elbow never flips
   // over), and the elbow bends up toward the truss: nothing jumps and nothing cuts through the station
   if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;
-    let z0 = tl + 3, z1 = L.ring ? gapA - 2 : -2.2;
-    if (z1 - z0 < 8) { z0 = (L.ring ? gapB + 2 : 2.2); z1 = tr - 3; if (rightMod) z0 = Math.max(z0, rightMod.x + 2.2); }
+    let z0 = tl + 3, z1 = -2.2;
+    if (z1 - z0 < 8) { z0 = 2.2; z1 = L.ring ? Math.min(tr - 3, L.right) : tr - 3; }
     if (z1 - z0 >= 8) {
       const Lb = 4.4, ax = z0 + (0.5 + 0.5 * Math.sin(t * 0.045)) * (z1 - z0 - 7.5);
       const ex = ax + 2.2 + (0.5 + 0.5 * Math.sin(t * 0.13 + 1)) * 4.2, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);

@@ -253,6 +253,7 @@ function computeRuns() {
   }
   runStates = out; App.runStates = out;
 }
+const STSIGN = -1;
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -321,6 +322,8 @@ function updateCamera(dt) {
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     // (a long base opens a little closer in: drag sideways to look along it)
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
+    // a station is framed on its whole length (a ring at one end, the truss and wings at the other), not on its core
+    if (v.kind === 'station') { scale = Math.min(scale, App.W * 0.94 / Rn.stationLen(v) * c.closeMul); const m = Rn.stationMid(v); cx += Math.cos(up - Math.PI / 2) * m * STSIGN; cy += Math.sin(up - Math.PI / 2) * m * STSIGN; }
     // a sideways look along a station, base or the Ark (dragged with a finger), kept within the thing itself
     if (v.kind !== 'ship') {
       if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }

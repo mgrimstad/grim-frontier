@@ -76,7 +76,14 @@ function resize() {
   const r = cv.getBoundingClientRect();
   App.dpr = Math.min(window.devicePixelRatio || 1, 2);
   App.W = Math.max(1, r.width); App.H = Math.max(1, r.height);
-  cv.width = Math.round(App.W * App.dpr); cv.height = Math.round(App.H * App.dpr);
+  const w = Math.round(App.W * App.dpr), h = Math.round(App.H * App.dpr);
+  if (cv.width === w && cv.height === h) return;
+  // resizing wipes the canvas, and the resize lands after this frame was drawn but before it is shown: keep the old
+  // picture (unscaled, top-aligned) so a panel changing height never flashes a blank frame
+  let keep = null;
+  if (cv.width > 1 && cv.height > 1) { keep = document.createElement('canvas'); keep.width = cv.width; keep.height = cv.height; keep.getContext('2d').drawImage(cv, 0, 0); }
+  cv.width = w; cv.height = h;
+  if (keep) cv.getContext('2d').drawImage(keep, 0, 0);
 }
 window.addEventListener('resize', () => { resize(); UI.invalidatePanel(); });
 // the canvas area changes height when the bottom panel changes: keep the backing store in sync (no stretching)

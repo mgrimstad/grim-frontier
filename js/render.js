@@ -1670,8 +1670,12 @@ function icon(ctx, x, y, ang, color, burning) {
 
 // ---------------------------------------------------------------- trajectories
 const PATCH_COLORS = ['rgba(236,231,220,0.9)', '#f06a2c', '#8fa8d0', '#d8a44a'];
+// a part of a predicted path that has just appeared (an encounter found, a new sphere of influence) fades in, rather
+// than popping up or sweeping across the map
+const PATCH_SEEN = new Map();
 export function drawPatches(ctx, patches, UT, o = {}) {
   if (!patches) return;
+  const now = performance.now();
   ctx.save();
   ctx.lineWidth = o.width || 1.1;
   if (o.dash) ctx.setLineDash(o.dash);
@@ -1683,9 +1687,21 @@ export function drawPatches(ctx, patches, UT, o = {}) {
     else if (el.e < 1) nuE = nuS + O.TAU;
     else nuE = O.nuAt(el, P.t1);
     if (el.e < 1 && nuE <= nuS) nuE += O.TAU;
-    const ref = O.bodyAbs(P.body, k === 0 ? UT : P.t0);
+    // the path around a moon you are heading for is drawn round the moon where it is now (as the map shows it), not
+    // where it will be at the encounter: that spot keeps moving as time passes and the path would sweep across the map
+    const enc = k > 0 && P.body !== patches[0].body && BODIES[P.body].parent === patches[0].body;
+    const ref = O.bodyAbs(P.body, k === 0 || enc ? UT : P.t0);
     const col = o.color || PATCH_COLORS[k % PATCH_COLORS.length];
-    ctx.strokeStyle = col; ctx.globalAlpha = o.alpha ?? (k === 0 ? 0.95 : 0.8);
+    let fa = 1;
+    if (o.fadeKey != null) {
+      const key = o.fadeKey + ':' + k + ':' + P.body, s0 = PATCH_SEEN.get(key);
+      const first = !s0 || now - s0.last > 600 ? now : s0.first;
+      PATCH_SEEN.set(key, { first, last: now });
+      fa = smooth(0, 700, now - first);
+      if (PATCH_SEEN.size > 200) for (const [kk, vv] of PATCH_SEEN) if (now - vv.last > 5000) PATCH_SEEN.delete(kk);
+    }
+    if (fa <= 0.001) return;
+    ctx.strokeStyle = col; ctx.globalAlpha = (o.alpha ?? (k === 0 ? 0.95 : 0.8)) * fa;
     ctx.beginPath();
     const N = 180;
     let started = false;
@@ -1707,7 +1723,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         let n2 = nu; while (n2 < nuS) n2 += O.TAU;
         if (el.e < 1 ? n2 > nuE + 1e-6 : (nu < nuS || nu > nuE)) return;
         const s = O.stateFromNu(el, nu), [x, y] = w2s(ref.x + s.x, ref.y + s.y);
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
+        ctx.globalAlpha = fa; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
         ctx.font = "500 10px 'GF Mono', ui-monospace, monospace"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7, y);
         placedLabels.push({ x: x + 7 + text.length * 3.2, y, w: text.length * 6.4 + 8 });       // vessel names keep clear of it
@@ -1716,7 +1732,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         mark(0, `Pe ${fmtDist(O.periR(el) - B.R)}`);
         if (showAp) mark(Math.PI, `Ap ${fmtDist(O.apoR(el) - B.R)}`);
       }
-      if (k > 0 && P.body !== patches[k - 1].body && B.kind !== 'star') {
+      if (k > 0 && P.body !== patches[k - 1].body && B.kind !== 'star' && !enc) {
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.setLineDash([3, 4]);
         const [bx, by] = w2s(ref.x, ref.y);
         ctx.beginPath(); ctx.arc(bx, by, Math.max(3, B.R * T.scale), 0, O.TAU); ctx.stroke();
@@ -1793,7 +1809,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
       const P = v.kind === 'ship' && v.pred ? v.pred[0] : { body: v.body, el: v.el, t0: UT, t1: UT + (isFinite(per) ? per : 1e6), end: null };
       drawPatches(ctx, [P], UT, { color: '#8b9099', alpha: v.kind === 'ship' ? 0.35 : 0.16, width: 1, markers: false });
     }
-    if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: true });
+    if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: true, fadeKey: active.id });
   }
   sc_vessels = vessels; sc_sel = sc.selModule; siteBase = sc.base || null;
   updateSmoke(active, UT, sc.realDt || 0, sky);

@@ -213,8 +213,23 @@ function basePanel() {
     buildingCard(p, i, slot);
   });
 }
+// Terra's own standing, the way colonies have theirs: the space center grows in rank with the total of its buildings'
+// levels (cosmetic: a sense of how far home has come, next to the colonies' tiers)
+const HOME_RANKS = [[0, 'Launch Site'], [12, 'Test Range'], [30, 'Spaceport'], [60, 'Space Center'], [110, 'Cosmodrome'], [190, 'Star Port']];
+function homeLevels() { const S = G.S; return (S.pad || 0) + (S.hangar || 0) + (S.obs || 0) + S.plots.reduce((a, q) => a + (q ? q.l : 0), 0) + (S.complex && S.complex.level || 0); }
+function homeRank() {
+  const n = homeLevels(); let i = 0; while (i < HOME_RANKS.length - 1 && n >= HOME_RANKS[i + 1][0]) i++;
+  const next = HOME_RANKS[i + 1];
+  return { n, i, name: HOME_RANKS[i][1], next, fill: next ? (n - HOME_RANKS[i][0]) / (next[0] - HOME_RANKS[i][0]) : 1 };
+}
+function homeRankBox() {
+  const box = el('div', 'colony', `<div class="tier"><span class="k">Rank</span><b></b><small></small></div><div class="progress"><i></i></div>`);
+  const up = () => { const r = homeRank(); box.querySelector('b').textContent = r.name; box.querySelector('small').textContent = r.next ? `${r.next[1]} at ${r.next[0]} building levels · ${r.n} now` : `Top rank · ${r.n} building levels`; box.querySelector('i').style.width = `${Math.round(r.fill * 100)}%`; };
+  up(); updaters.push(up); return box;
+}
 function overview(p) {
-  head(p, 'Space Center', 'income');
+  head(p, 'Space Center', 'Terra · homeworld');
+  p.appendChild(homeRankBox());
   const box = el('div', 'ledger'); p.appendChild(box);
   p.appendChild(el('p', 'tip', 'Tap a building to upgrade it, or an empty plot to build. Swipe sideways to see the whole base. Production continues while you\'re away (up to 12 hours).'));
   updaters.push(() => {
@@ -787,7 +802,16 @@ export function openVessels() {
     const sec = (title, n) => box.appendChild(el('h4', 'fsec', `${title}${n != null ? ` <span>${n}</span>` : ''}`));
     // home: the Space Center, the station, the Ark
     sec('Terra');
-    box.appendChild(fleetRow('base', 'Space Center', `Pad ${S.pad} · Assembly ${S.hangar} · ${S.plots.filter(Boolean).length} buildings`, `+${perMin(G.R.metal || 0)}`, () => { closeModal(); setTab('base'); }));
+    { // the home tile, laid out like a colony's: rank, buildings, and what home makes
+      const R = G.R, src = R.src || { metal: {}, science: {} }, r = homeRank(), t = el('button', 'ctile');
+      const out = [`<span><i style="background:var(--metal,#ece7dc)"></i>${perMin(src.metal.base != null ? src.metal.base : R.metal || 0)}</span>`];
+      if (R.fuel > 0) out.push(`<span><i style="background:#d8a44a"></i>${fmt(R.fuel * 60)} t/min</span>`);
+      if (R.science > 0) out.push(`<span><i style="background:#8fa8d0"></i>${perHour(R.science)}</span>`);
+      t.innerHTML = `<div class="ch"><span class="vi base"></span><b>Space Center</b><small>Terra · homeworld</small><em>${r.name}</em></div>
+        <div class="cout">${out.join('')}</div><div class="cyard"><span>Rank</span><div class="progress"><i style="width:${Math.round(r.fill * 100)}%"></i></div><small>Pad ${S.pad} · Assembly ${S.hangar} · ${S.plots.filter(Boolean).length} buildings${r.next ? ` · ${r.next[1]} at ${r.next[0]} levels` : ''}</small></div>`;
+      t.addEventListener('click', () => { closeModal(); setTab('base'); });
+      const g = el('div', 'ctiles'); g.appendChild(t); box.appendChild(g);
+    }
     for (const v of S.vessels.filter(v => v.kind === 'station' || v.kind === 'ark'))
       box.appendChild(fleetRow(v.kind, v.name, v.kind === 'ark' ? `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections` : `${v.station.modules.length} modules · ${BODIES[v.body].name} orbit`,
         v.kind === 'station' ? `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}` : '', () => jumpTo(v), v.id === S.active));

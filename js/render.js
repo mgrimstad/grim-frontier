@@ -1810,6 +1810,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
       drawPatches(ctx, [P], UT, { color: '#8b9099', alpha: v.kind === 'ship' ? 0.35 : 0.16, width: 1, markers: false });
     }
     if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: true, fadeKey: active.id });
+    drawSiteMark(ctx, UT);
   }
   sc_vessels = vessels; sc_sel = sc.selModule; siteBase = sc.base || null;
   updateSmoke(active, UT, sc.realDt || 0, sky);
@@ -1843,6 +1844,31 @@ export function drawScene(ctx, W, H, dpr, sc) {
 }
 
 // on the map: a small cross where each wreck lies, with how much scrap is left
+// on the map: where the space center is on Terra (turning with the planet as it is drawn), a small orange marker on
+// the surface with a short tick outward, and its name once the planet is big enough on screen
+function drawSiteMark(ctx, UT) {
+  const b = BODIES[HOME], rpx = b.R * T.scale;
+  if (rpx < 5 || rpx > 40000) return;
+  const p = O.bodyAbs(HOME, UT), ra = rpx < 1500 ? visRot(HOME, UT) : O.rotAngle(HOME, UT), u = LAUNCH_SITE + ra;
+  const [x, y] = w2s(p.x + b.R * Math.cos(u), p.y + b.R * Math.sin(u)), [cx, cy] = w2s(p.x, p.y);
+  if (x < -20 || x > T.W + 20 || y < -20 || y > T.H + 20) return;
+  let nx = x - cx, ny = y - cy; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+  const tl = Math.min(10, 4 + rpx * 0.05), tx = x + nx * tl, ty = y + ny * tl;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.fillStyle = '#f06a2c'; ctx.strokeStyle = 'rgba(10,12,16,0.85)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(tx, ty - 3.2); ctx.lineTo(tx + 3.2, ty); ctx.lineTo(tx, ty + 3.2); ctx.lineTo(tx - 3.2, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (rpx > 22) {
+    ctx.font = "500 9px 'GF Mono', ui-monospace, monospace"; ctx.textBaseline = 'middle';
+    const right = nx >= -0.2; ctx.textAlign = right ? 'left' : 'right';
+    const lx = tx + (right ? 6 : -6), ly = ty + ny * 2;
+    if (!placedLabels.some(r => Math.abs(r.x - lx) < (r.w + 80) / 2 && Math.abs(r.y - ly) < 12)) {
+      ctx.fillStyle = 'rgba(236,231,220,0.8)'; ctx.fillText('SPACE CENTER', lx, ly);
+      placedLabels.push({ x: lx + (right ? 36 : -36), y: ly, w: 76 });
+    }
+  }
+  ctx.restore();
+}
 function drawWreckMarks(ctx, UT, wrecks) {
   if (!wrecks || !wrecks.length) return;
   const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), ra = O.rotAngle(HOME, UT);

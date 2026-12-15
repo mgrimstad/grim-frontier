@@ -393,6 +393,25 @@ function cloudSprite(variant, lit, shade) {
   cloudCache.set(key, c);
   return c;
 }
+// a tileable strip of cloud texture for the upper deck: lumpy billows along the top, a ragged base, lighter on top and
+// shaded underneath; cached by its light
+const deckCache = new Map();
+function deckTexture(lit, shade) {
+  const key = lit + '|' + shade; if (deckCache.has(key)) return deckCache.get(key);
+  const W = 512, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 170; i++) {
+    const x = hash(i * 3 + 1) * W, yy = H * (0.25 + hash(i * 5 + 2) * 0.6), r = 10 + hash(i * 7 + 3) * 26;
+    const col = pass ? lit : shade, oy = pass ? -r * 0.25 : r * 0.2;
+    for (const dx of [-W, 0, W]) { const gr = g.createRadialGradient(x + dx, yy + oy, 0, x + dx, yy + oy, r);
+      gr.addColorStop(0, `rgba(${col},${pass ? 0.5 : 0.35})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x + dx - r, yy + oy - r, 2 * r, 2 * r); }
+  }
+  // feathered top and bottom, so the layer never shows a hard edge
+  g.globalCompositeOperation = 'destination-in'; const fm = g.createLinearGradient(0, 0, 0, H);
+  fm.addColorStop(0, 'rgba(0,0,0,0)'); fm.addColorStop(0.25, 'rgba(0,0,0,1)'); fm.addColorStop(0.75, 'rgba(0,0,0,1)'); fm.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fm; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+  deckCache.set(key, c); if (deckCache.size > 40) deckCache.delete(deckCache.keys().next().value);
+  return c;
+}
 function drawClouds(ctx, UT, sky, front) {
   if (!sky || sky.id !== 'terra' || T.scale < 0.0015 || siteF > 0.98) return;
   // (clouds ride the wind: the whole field drifts slowly east, so what lies over the pad changes from launch to launch)
@@ -413,28 +432,43 @@ function drawClouds(ctx, UT, sky, front) {
   const wxn = weatherNow(), cov = wxn.cloud, wet = wxn.rain || 0;
   const litW = mixC(lit.split(',').map(Number), [118, 124, 136], q(Math.min(0.7, wet * 0.6 + smooth(0.6, 1, cov) * 0.25))).map(Math.round).join(',');
   const shW = mixC(shade.split(',').map(Number), [44, 48, 58], q(Math.min(0.7, wet * 0.6 + smooth(0.6, 1, cov) * 0.3))).map(Math.round).join(',');
-  // the upper deck: thin cirrus on a fair day, a thick grey deck (the tops of the storm) when it rains; climbing out
-  // you pass through the low clouds first and this a few kilometres higher
+  // the upper deck: one continuous layer of cloud, not separate puffs. Thin cirrus on a fair day, a thick grey stratus
+  // deck (the top of the storm) when it rains. From below it is a soft, textured ceiling; climbing into it the view goes
+  // to fog with streamers racing past; above, it lies below as a cloud floor. Drawn in the local frame (flat up close)
   const fadeHi = 1 - smooth(26e3, 48e3, sky.alt);
   if (fadeHi > 0) {
-    const stepH = 9000 / b.R, spanH = Math.min(0.6, diag / b.R * 0.75 + stepH * 2);
-    const j0 = Math.floor((phc - ra - spanH) / stepH), j1 = Math.ceil((phc - ra + spanH) / stepH);
-    const keep = 0.18 + smooth(0.3, 0.9, cov) * 0.62 + wet * 0.2;
-    if (j1 - j0 < 300) for (let j = j0; j <= j1; j++) {
-      if (hash(j * 5 + 101) > keep) continue;
-      if ((hash(j * 19 + 3) < 0.25) !== !!front) continue;
-      const ang = (j + hash(j * 7 + 11)) * stepH + ra;
-      const alt = 9500 + hash(j * 13 + 5) * 3500, wid = 7000 + hash(j * 23 + 9) * 13000, ht = (wet > 0.2 ? 1500 : 500) + hash(j * 29 + 1) * 900;
-      const rr = b.R + alt, cx = p.x + rr * Math.cos(ang), cy = p.y + rr * Math.sin(ang);
-      const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale, hpx = Math.max(ht * T.scale, wpx * 0.12);
-      if (sx < -wpx || sx > T.W + wpx || sy < -hpx * 2 || sy > T.H + hpx) continue;
-      const close = Math.min(1, (Math.max(T.W, T.H) * 1.6) / wpx);
-      const thick = 0.35 + 0.45 * smooth(0.4, 1, cov) + 0.2 * wet;
-      ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
-      ctx.globalAlpha = (front ? 0.45 : 0.75) * fadeHi * thick * (0.3 + 0.7 * close);
-      ctx.drawImage(cloudSprite(3 + (j % 3), litW, shW), -wpx / 2, -hpx, wpx, hpx * 1.2);
+    const hb = 9500 + (1 - cov) * 600, thick = wet > 0.2 ? 2600 + wet * 900 : 700 + smooth(0.3, 1, cov) * 1500;
+    const dens = Math.min(0.95, 0.16 + 0.62 * smooth(0.3, 0.9, cov) + 0.2 * wet);
+    const ux = Math.cos(phc), uy = Math.sin(phc), rc = Math.hypot(wx - p.x, wy - p.y), hc = rc - b.R;       // the view's centre: its height
+    const [bx, by] = w2s(p.x + ux * (b.R + hb), p.y + uy * (b.R + hb)), [tx2, ty2] = w2s(p.x + ux * (b.R + hb + thick), p.y + uy * (b.R + hb + thick));
+    let upx = tx2 - bx, upy = ty2 - by; const thPx = Math.hypot(upx, upy); upx /= thPx || 1; upy /= thPx || 1;
+    const inside = hc > hb && hc < hb + thick, D = Math.hypot(T.W, T.H) + thPx * 0.6;
+    // only draw the band when it crosses the screen
+    const dist = (T.W / 2 - bx) * upx + (T.H / 2 - by) * upy;                    // how far up from the base the view centre is
+    if (front ? inside : (dist > -D && dist < thPx + D)) {
+      const tex = deckTexture(litW, shW), tileM = 5200, tw = tileM * T.scale, off = ((O.wrapPi(phc - ra) * b.R * T.scale) % tw + tw) % tw;
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.atan2(upy, upx) + Math.PI / 2);      // local frame: x along, -y up
+      // the band's body: soft base, dense middle, feathered top
+      const a0 = dens * fadeHi * (front ? 0.55 : 1);
+      const g = ctx.createLinearGradient(0, 0, 0, -thPx);
+      const lc = litW, sc = shW;
+      g.addColorStop(0, `rgba(${sc},0)`); g.addColorStop(0.12, `rgba(${sc},${0.55 * a0})`); g.addColorStop(0.45, `rgba(${lc},${0.62 * a0})`); g.addColorStop(0.85, `rgba(${lc},${0.4 * a0})`); g.addColorStop(1, `rgba(${lc},0)`);
+      const x0 = -D * 1.2, x1 = D * 1.2;
+      ctx.fillStyle = g; ctx.fillRect(x0, -thPx, x1 - x0, thPx);
+      // texture: rolls and lumps across the layer (the base ragged, the tops in billows), scrolling as the craft moves
+      if (thPx > 2) {
+        ctx.globalAlpha = Math.min(1, a0 * 1.1);
+        const th2 = Math.max(thPx * 1.35, 8);
+        for (let x = x0 - ((x0 + off) % tw + tw) % tw - tw; x < x1; x += tw) ctx.drawImage(tex, x, -thPx - th2 * 0.12, tw, th2);
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
-      if (close < 0.6) cloudWisps(ctx, 5000 + j, b, p, ang, alt, wid, ht, wx, wy, fadeHi * thick * (front ? 0.6 : 0.9), dq * (1 - 0.65 * wet));
+      // inside it: streamers racing past, and a grey-white fog over everything
+      if (inside) {
+        const depth = Math.min(1, Math.min(hc - hb, hb + thick - hc) / (thick * 0.25));
+        if (front) { ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${lc},${0.32 * dens * depth * fadeHi})`; ctx.fillRect(0, 0, T.W, T.H); }
+      }
+      ctx.globalAlpha = 1;
     }
   }
   const fadeAlt = 1 - smooth(18e3, 40e3, sky.alt);

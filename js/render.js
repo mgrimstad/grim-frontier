@@ -395,11 +395,40 @@ function drawClouds(ctx, UT, sky, front) {
   const dq = q(day), kq = q(dusk);
   const lit = mixC(mixC([70, 80, 104], [252, 252, 255], dq), [255, 200, 156], kq * 0.6).join(',');
   const shade = mixC(mixC([34, 40, 56], [178, 190, 208], dq), [156, 116, 124], kq * 0.5).join(',');
+  // the weather over the site sets how much cloud there is (and how dark it is), low and high
+  const wxn = weatherNow(), cov = wxn.cloud, wet = wxn.rain || 0;
+  const litW = mixC(lit.split(',').map(Number), [118, 124, 136], q(Math.min(0.7, wet * 0.6 + smooth(0.6, 1, cov) * 0.25))).map(Math.round).join(',');
+  const shW = mixC(shade.split(',').map(Number), [44, 48, 58], q(Math.min(0.7, wet * 0.6 + smooth(0.6, 1, cov) * 0.3))).map(Math.round).join(',');
+  // the upper deck: thin cirrus on a fair day, a thick grey deck (the tops of the storm) when it rains; climbing out
+  // you pass through the low clouds first and this a few kilometres higher
+  const fadeHi = 1 - smooth(26e3, 48e3, sky.alt);
+  if (fadeHi > 0) {
+    const stepH = 9000 / b.R, spanH = Math.min(0.6, diag / b.R * 0.75 + stepH * 2);
+    const j0 = Math.floor((phc - ra - spanH) / stepH), j1 = Math.ceil((phc - ra + spanH) / stepH);
+    const keep = 0.18 + smooth(0.3, 0.9, cov) * 0.62 + wet * 0.2;
+    if (j1 - j0 < 300) for (let j = j0; j <= j1; j++) {
+      if (hash(j * 5 + 101) > keep) continue;
+      if ((hash(j * 19 + 3) < 0.25) !== !!front) continue;
+      const ang = (j + hash(j * 7 + 11)) * stepH + ra;
+      const alt = 9500 + hash(j * 13 + 5) * 3500, wid = 7000 + hash(j * 23 + 9) * 13000, ht = (wet > 0.2 ? 1500 : 500) + hash(j * 29 + 1) * 900;
+      const rr = b.R + alt, cx = p.x + rr * Math.cos(ang), cy = p.y + rr * Math.sin(ang);
+      const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale, hpx = Math.max(ht * T.scale, wpx * 0.12);
+      if (sx < -wpx || sx > T.W + wpx || sy < -hpx * 2 || sy > T.H + hpx) continue;
+      const close = Math.min(1, (Math.max(T.W, T.H) * 1.6) / wpx);
+      const thick = 0.35 + 0.45 * smooth(0.4, 1, cov) + 0.2 * wet;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
+      ctx.globalAlpha = (front ? 0.45 : 0.75) * fadeHi * thick * (0.3 + 0.7 * close);
+      ctx.drawImage(cloudSprite(3 + (j % 3), litW, shW), -wpx / 2, -hpx, wpx, hpx * 1.2);
+      ctx.restore();
+      if (close < 0.6) cloudWisps(ctx, 5000 + j, b, p, ang, alt, wid, ht, wx, wy, fadeHi * thick * (front ? 0.6 : 0.9), dq * (1 - 0.65 * wet));
+    }
+  }
   const fadeAlt = 1 - smooth(18e3, 40e3, sky.alt);
-  if (fadeAlt <= 0) return;
+  if (fadeAlt <= 0) { ctx.globalAlpha = 1; return; }
+  const keepLo = 0.2 + cov * 0.55 + wet * 0.15;
   for (let i = i0; i <= i1; i++) {
     const h0 = hash(i * 3 + 1);
-    if (h0 > 0.55) continue;
+    if (h0 > keepLo) continue;
     const layerFront = hash(i * 13 + 7) < 0.3;
     if (layerFront !== !!front) continue;
     const ang = (i + hash(i * 5 + 2)) * step + ra;
@@ -412,10 +441,10 @@ function drawClouds(ctx, UT, sky, front) {
     const alpha = (front ? 0.6 : 0.92) * fadeAlt * (0.25 + 0.75 * close);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang));
     ctx.globalAlpha = alpha;
-    const spr = cloudSprite(i % 6, lit, shade);
+    const spr = cloudSprite(i % 6, litW, shW);
     ctx.drawImage(spr, -wpx / 2, -hpx * (118 / 150) * 1.0 - hpx * 0.05, wpx, hpx * 1.18);
     ctx.restore();
-    if (close < 0.6) cloudWisps(ctx, i, b, p, ang, alt, wid, ht, wx, wy, fadeAlt * (front ? 0.7 : 1), dq);
+    if (close < 0.6) cloudWisps(ctx, i, b, p, ang, alt, wid, ht, wx, wy, fadeAlt * (front ? 0.7 : 1), dq * (1 - 0.65 * wet));
   }
   ctx.globalAlpha = 1;
 }
@@ -1769,6 +1798,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
     }
   }
   drawSky(ctx, W, H, dpr, sky, UT);
+  // under a heavy overcast (the upper deck closed over a storm) the sky is grey all the way up to it
+  if (sky && sky.id === 'terra' && sky.alt < 13000) {
+    const w = weatherNow(), oc = smooth(0.55, 0.95, w.cloud) * 0.6 + (w.rain || 0) * 0.3, a = Math.min(0.75, oc) * (1 - smooth(9000, 13000, sky.alt));
+    if (a > 0.01) { ctx.fillStyle = `rgba(${sky.day > 0.5 ? '120,128,140' : '20,24,32'},${a})`; ctx.fillRect(0, 0, W, H); }
+  }
   if (siteDraw) {
     ctx.save(); ctx.globalAlpha = siteF;
     siteScenery(ctx, W, H, siteDraw.gy, siteDraw.scroll, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
@@ -1845,7 +1879,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // the same weather as the space center while a rocket is low over Terra (on the pad, and the first few km)
   if (!mapMode && active && active.body === HOME && active.kind === 'ship') {
     const alt = V.altitude(active, UT), wx = baseWx = weatherNow();
-    if (alt < 6000 && wx.rain > 0.01) { const f = 1 - alt / 6000, t = performance.now() / 1000; ctx.save(); ctx.globalAlpha = f; baseRain(ctx, W, H, H + 40, t, wx, siteSun(UT)); ctx.restore(); }
+    if (alt < 9500 && wx.rain > 0.01) { const f = 1 - smooth(5000, 9500, alt), t = performance.now() / 1000; ctx.save(); ctx.globalAlpha = f; baseRain(ctx, W, H, H + 40, t, wx, siteSun(UT)); ctx.restore(); }
   }
   drawPings(ctx, UT, vessels);
   return hits;

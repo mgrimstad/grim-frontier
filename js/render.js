@@ -2014,10 +2014,15 @@ export function addFairing(v, UT, open) {
   const hF = ids.slice(0, fr + 1).reduce((h, id) => h + ph(id), 0) + 0.5, below = partsHeight(v.parts) - hF + 0.5 - (v.comH || 0);
   const ux = Math.cos(v.heading), uy = Math.sin(v.heading), rx = -uy, ry = ux;
   for (const side of [-1, 1]) {
-    // in space, at a delivery: the halves swing open slowly on their hinges and drift apart, turning gently
-    const sp = open ? 0.55 : 2.5, fw = open ? 0.12 : -1, spin = open ? side * -0.16 : side * -0.5;
-    debris.push({ kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
-                  vx: s.vx + rx * side * sp + ux * fw, vy: s.vy + ry * side * sp + uy * fw, heading: v.heading, spin, ut: UT, born: performance.now(), life: open ? 40 : 9 });
+    // in space, at a delivery, the way real ones come off: the seam lets go, the two halves swing outward together on
+    // hinges at their base (a clamshell) while still riding with the stage, then release from the hinges and drift
+    // clear, tumbling slowly; in the climb they are pushed off sideways and fall away
+    const sp = open ? 0.6 : 2.5, fw = open ? 0.15 : -1;
+    const d = { kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
+                vx: s.vx, vy: s.vy, heading: v.heading, spin: side * -0.5, ut: UT, born: performance.now(), life: open ? 45 : 9 };
+    if (open) { d.spin = side * 0.3; d.hinge = { until: UT + 1.8, kx: rx * side * sp + ux * fw, ky: ry * side * sp + uy * fw, spin: side * 0.1 }; }
+    else { d.vx += rx * side * sp + ux * fw; d.vy += ry * side * sp + uy * fw; }
+    debris.push(d);
   }
 }
 const sparks = [];
@@ -2042,6 +2047,7 @@ function stepBody(d, UT) {
     if (P > 0) { const w = O.omega(d.body), avx = d.vx + w * d.y, avy = d.vy - w * d.x, sv = Math.hypot(avx, avy), kk = (d.kind === 'fairing' ? 0.02 : d.hot ? 0.0012 : 0.004) * P * sv; ax -= kk * avx; ay -= kk * avy; }
     d.vx += ax * h; d.vy += ay * h; d.x += d.vx * h; d.y += d.vy * h;
     if (d.heading != null) d.heading += (d.spin || 0) * h;
+    if (d.hinge && d.ut - dt + (k + 1) * h >= d.hinge.until) { d.vx += d.hinge.kx; d.vy += d.hinge.ky; d.spin = d.hinge.spin; d.hinge = null; }
   }
 }
 function drawDebris(ctx, UT, active, mapMode) {

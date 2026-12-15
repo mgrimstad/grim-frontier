@@ -109,6 +109,8 @@ function samplerFor(id) {
         const deep = smooth(0.53, 0.3, land);
         c = mixC([34, 92, 140], [10, 34, 70], deep);
         c = mixC(c, [60, 130, 150], smooth(0.5, 0.53, land) * 0.5);                    // shallows
+        // open water is never one flat colour: faint swells and darker current lines, finer the closer you look
+        if (fine) { const sw = nz2(u * 40 + 1, v * 40 - 3, 2 + fine); c = mixC(c, sw > 0.5 ? [70, 128, 168] : [8, 28, 58], Math.abs(sw - 0.5) * 0.35); }
       }
     } else if (id === 'selene' || id === 'ignis') {
       const base = id === 'selene' ? [150, 150, 152] : [104, 92, 80];
@@ -202,7 +204,7 @@ function surfacePatch(id, layer, u0, v0, u1, v1, res) {
   // or is far too coarse (left over from another zoom level, like the map), is never drawn: resample now
   if (covers && P.span < span * 8 && now - P.at < 250) return P;
   // pad the region so small moves stay inside it
-  const pad = span * 0.35; u0 -= pad; v0 -= pad; u1 += pad; v1 += pad;
+  const pad = span * 0.25; u0 -= pad; v0 -= pad; u1 += pad; v1 += pad;
   const W = Math.max(8, Math.min(320, Math.round(res * (u1 - u0) / Math.max(u1 - u0, v1 - v0)))), H = Math.max(8, Math.min(320, Math.round(res * (v1 - v0) / Math.max(u1 - u0, v1 - v0))));
   const cv = P && P.cv.width === W && P.cv.height === H ? P.cv : Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data, S = samplerFor(id);
@@ -213,7 +215,28 @@ function surfacePatch(id, layer, u0, v0, u1, v1, res) {
     else { const c = S.col(u, v, fine); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; }
   }
   g.putImageData(img, 0, 0);
-  return (PATCH[key] = { cv, u0, v0, u1, v1, span: Math.max(u1 - u0, v1 - v0), at: now });
+  return (PATCH[key] = { cv, u0, v0, u1, v1, span: Math.max(u1 - u0, v1 - v0), at: now, layer, id, fine });
+}
+// The quick patch above is soft when the planet fills the screen (a climb, orbit insertion). A sharper version, with
+// 2.4x the samples and one more octave of detail, is built a few rows per frame within a small time budget (so it never
+// stutters) and swapped in when done.
+function refinePatch(P, budgetMs) {
+  if (!P || P.hi) return;
+  const t0 = performance.now(), S = samplerFor(P.id);
+  if (!P.job) {
+    const W2 = Math.round(P.cv.width * 2.4), H2 = Math.round(P.cv.height * 2.4), c2 = Object.assign(document.createElement('canvas'), { width: W2, height: H2 });
+    P.job = { c2, W2, H2, y: 0, img: c2.getContext('2d').createImageData(W2, H2) };
+  }
+  const J = P.job, d = J.img.data, fine = P.fine + 1, clouds = P.layer === 'clouds';
+  while (J.y < J.H2 && performance.now() - t0 < budgetMs) {
+    const y = J.y++, v = P.v0 + (P.v1 - P.v0) * (y + 0.5) / J.H2;
+    for (let x = 0; x < J.W2; x++) {
+      const u = P.u0 + (P.u1 - P.u0) * (x + 0.5) / J.W2, i = (y * J.W2 + x) * 4;
+      if (clouds) { d[i] = 250; d[i + 1] = 252; d[i + 2] = 255; d[i + 3] = S.cloud(u, v, fine) * 235; }
+      else { const c = S.col(u, v, fine); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; }
+    }
+  }
+  if (J.y >= J.H2) { J.c2.getContext('2d').putImageData(J.img, 0, 0); P.cv = J.c2; P.job = null; P.hi = true; }
 }
 
 // ---------------------------------------------------------------- stars
@@ -255,6 +278,7 @@ function skyState(UT) {
   return null;
 }
 function drawSky(ctx, W, H, dpr, sky, UT) {
+  skySunAt = skyMoonAt = null;          // (set again below only if they are in this sky this frame)
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   if (!sky) { stars(ctx, W, H, dpr, 1); return; }
   const C = SKYDEF[sky.id], { a, day, dusk } = sky;
@@ -280,7 +304,7 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
     const sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     const warm = mixC([255, 250, 235], [255, 170, 90], dusk), sa = a * (1 - siteF);
     sg.addColorStop(0, rgba(warm, 0.9 * sa)); sg.addColorStop(0.08, rgba(warm, 0.55 * sa)); sg.addColorStop(1, rgba(warm, 0));
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
+    if (siteF <= 0.001) { ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill(); }      // (the landscape draws the one sun while it shows)
   }
   // Selene, where it really is (seen from the middle of the screen), when it is above the horizon
   if (moonUp && a > 0.05) {
@@ -290,7 +314,7 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
       const lit = (1 - Math.cos(ma - Math.atan2(-T.cy, -T.cx))) / 2;
       ctx.globalAlpha = Math.min(1, a * 1.2) * (1 - siteF);
       skyMoonAt = { x: W / 2 + dx * R0, y: Math.max(118, H / 2 + dy * R0) };
-      if (siteF < 0.999) skyMoon(ctx, skyMoonAt.x, skyMoonAt.y, 9, lit, sdx, sdy, day);     // kept clear of the telemetry
+      if (siteF <= 0.001) skyMoon(ctx, skyMoonAt.x, skyMoonAt.y, 9, lit, sdx, sdy, day);     // kept clear of the telemetry (and drawn by the landscape while it shows)
       ctx.globalAlpha = 1;
     }
   }
@@ -483,7 +507,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
           u0 = Math.min(u0, pt.x / half); u1 = Math.max(u1, pt.x / half); v0 = Math.min(v0, pt.y / half); v1 = Math.max(v1, pt.y / half);
         }
         u0 = Math.max(-1.02, u0); v0 = Math.max(-1.02, v0); u1 = Math.min(1.02, u1); v1 = Math.min(1.02, v1);
-        if (u1 > u0 && v1 > v0 && Math.max(u1 - u0, v1 - v0) * half < 200) P = surfacePatch(id, layer, u0, v0, u1, v1, 200);   // only when sharper than the texture
+        if (u1 > u0 && v1 > v0 && Math.max(u1 - u0, v1 - v0) * half < 200) { P = surfacePatch(id, layer, u0, v0, u1, v1, 200); refinePatch(P, layer === 'clouds' ? 1.5 : 2.5); }   // only when sharper than the texture
         void dpr;
       }
       // the whole-planet texture is only drawn where the sharp patch does not cover the screen: magnified, one texel of
@@ -2154,10 +2178,11 @@ function skyMoon(ctx, x, y, r, lit, sdx, sdy, day) {
   const mg = ctx.createRadialGradient(x, y, 0, x, y, r * 4); mg.addColorStop(0, `rgba(230,226,215,${0.14 * (1 - day * 0.7)})`); mg.addColorStop(1, 'rgba(230,226,215,0)');
   ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, O.TAU); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.clip();
-  ctx.fillStyle = `rgba(40,44,52,${0.55 + 0.35 * (1 - day)})`; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  // by day the unlit side disappears into the blue and the lit part is a pale, washed-out shape (as the real one looks)
+  ctx.fillStyle = `rgba(40,44,52,${(0.55 + 0.35 * (1 - day)) * (1 - day * 0.92)})`; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
   // the lit part: a disc shifted toward the sun; fully over the moon when full, off it when new
   const sl = Math.hypot(sdx, sdy) || 1, off = 2 * r * (1 - lit);
-  ctx.fillStyle = '#e6e2d6'; ctx.beginPath(); ctx.arc(x + sdx / sl * off, y + sdy / sl * off, r, 0, O.TAU); ctx.fill();
+  ctx.fillStyle = `rgba(232,232,236,${1 - day * 0.62})`; ctx.beginPath(); ctx.arc(x + sdx / sl * off, y + sdy / sl * off, r, 0, O.TAU); ctx.fill();
   ctx.restore();
 }
 function baseBackdrop(W, gy, dpr, sun, H) {
@@ -2467,14 +2492,16 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     if (o.sunTo) { const f = o.blend; px = o.sunTo.x + (px - o.sunTo.x) * f; py = o.sunTo.y + (py - o.sunTo.y) * f; }
     const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill();
+    const ga = ctx.globalAlpha; if (o.flight && o.sunTo) ctx.globalAlpha = 1;          // one sun, sliding to its place in the flight sky
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill(); ctx.globalAlpha = ga;
     sunPx = [px, py];
   } else sunPx = null;
   if (sun.mElev != null && sun.mElev > 0.02) {
     const gS = o.flight ? Math.min(gy, H * 0.74) : gy;
     let mx = W * (0.5 + 0.45 * sun.mH), my = gS - sun.mElev * gS * 0.9;
     if (o.moonTo) { const f = o.blend; mx = o.moonTo.x + (mx - o.moonTo.x) * f; my = o.moonTo.y + (my - o.moonTo.y) * f; }
-    skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day);
+    const ga = ctx.globalAlpha; if (o.flight && o.moonTo) ctx.globalAlpha = 1;
+    skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day); ctx.globalAlpha = ga;
   }
   const ridge = (par, top, bot, amp, base, seed, snow) => {
     const g = ctx.createLinearGradient(0, gy - base - amp * 1.4, 0, gy);
@@ -2717,7 +2744,10 @@ function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   if (grow > 0.05 && grow < 0.95) for (let j = 0; j < 2; j++) {
     const x = ((900 + j * 1100 - scroll * par) % spanW + spanW) % spanW - 300; if (x < -60 || x > W + 60) continue;
     const ch = 52 + j * 10, c = rgba(far, 1);
-    ctx.fillStyle = c; ctx.fillRect(x, gy - 40 - ch, 1.5, ch); ctx.fillRect(x - 10, gy - 40 - ch, 34, 1.5);
+    // (the mast runs all the way down to the ground: it used to stop in mid-air, and where the near hills dip it showed
+    // as a floating grey "T" with a blinking light)
+    ctx.fillStyle = c; ctx.fillRect(x, gy - 40 - ch, 1.5, ch + 40); ctx.fillRect(x - 10, gy - 40 - ch, 34, 1.5);
+    ctx.fillRect(x - 10, gy - 40 - ch + 1.5, 4, 3);                 // counterweight on the short arm
     ctx.fillStyle = '#ff5a3c'; if (Math.sin(time * 1.7 + j) > 0.5) ctx.fillRect(x + 23, gy - 41 - ch, 2, 2);
   }
 }

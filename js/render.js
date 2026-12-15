@@ -2736,7 +2736,7 @@ export function drawBase(ctx, W, H, o) {
       ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(-30, -10); ctx.lineTo(42, -10); ctx.lineTo(30, 0); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '200 20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, -28);
-    } else drawBuilding(ctx, p.b, p.l, time, eff, p.b === 'pad' ? (padParts || ghostParts) : null, !padParts, survey);
+    } else { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, p.b === 'pad' ? (padParts || ghostParts) : null, !padParts, survey); shadeOn = false; }
     ctx.restore();
     // a quiet "+n" drifts up from producing buildings now and then
     const y = o.yields && o.yields[i];
@@ -2968,6 +2968,41 @@ function roofKit(ctx, x, y, w, seed) {
   ctx.fillStyle = '#3c4552'; ctx.fillRect(x + w - 8, y - 9, 1.5, 9);
   ctx.strokeStyle = 'rgba(160,170,184,0.35)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x, y - 3); ctx.lineTo(x + w, y - 3); ctx.stroke();   // railing
 }
+// sunlight on the building itself: it is drawn into a layer, then the side facing the sun is warmed a touch (more at
+// dusk) and the far side falls into shade, only on the building's own pixels. Faint under cloud, off at night (the
+// art kit darkens everything at night by itself). Only where the view is not rotated (the Base tab).
+let bLayer = null;
+function litBuilding(ctx, type, draw) {
+  const sun = baseSunS, m = ctx.getTransform();
+  const wx = baseWx || { cloud: 0, rain: 0 };
+  const str = sun && sun.day ? sun.day * (1 - 0.75 * smooth(0.45, 0.9, wx.cloud)) * smooth(0.0, 0.1, sun.elev || 0) : 0;
+  if (str < 0.03 || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || !shadeOn) return draw(ctx);
+  const sx = m.a, top = type === 'pad' ? 330 : 190, X = 78, W = Math.ceil(2 * X * sx), H = Math.ceil((top + 14) * sx);
+  if (W < 4 || H < 4 || W * H > 4e6) return draw(ctx);
+  if (!bLayer) bLayer = document.createElement('canvas');
+  if (bLayer.width < W || bLayer.height < H) { bLayer.width = Math.max(bLayer.width, W); bLayer.height = Math.max(bLayer.height, H); }
+  const g = bLayer.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+  g.setTransform(sx, 0, 0, m.d, X * sx, top * m.d);
+  const ok = draw(g);
+  if (!ok) return false;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop';
+  const dir = (sun.h || 0) >= 0 ? 1 : -1, dusk = sun.dusk || 0, side = Math.min(1, 0.35 + Math.abs(sun.h || 0));
+  const lg = g.createLinearGradient(dir > 0 ? W : 0, 0, dir > 0 ? 0 : W, 0);
+  lg.addColorStop(0, `rgba(255,${Math.round(214 - 50 * dusk)},${Math.round(170 - 70 * dusk)},${(0.07 + 0.18 * dusk) * str})`);
+  lg.addColorStop(0.4, 'rgba(255,220,180,0)');
+  lg.addColorStop(0.55, 'rgba(14,20,36,0)');
+  lg.addColorStop(1, `rgba(14,20,36,${(0.3 + 0.18 * dusk) * str * side})`);
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  // a little darker where walls meet the ground
+  const og = g.createLinearGradient(0, top * m.d - 9 * m.d, 0, top * m.d);
+  og.addColorStop(0, 'rgba(0,0,0,0)'); og.addColorStop(1, `rgba(0,0,0,${0.14 * str})`);
+  g.fillStyle = og; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, m.e - X * sx, m.f - top * m.d); ctx.drawImage(bLayer, 0, 0, W, H, 0, 0, W, H); ctx.restore();
+  return true;
+}
+let shadeOn = false;
 // a soft shadow cast along the ground away from the sun, longer when the sun is low, gone under an overcast sky and
 // at night: the buildings sit on the ground instead of floating in front of it (kept faint on purpose)
 const SHADOW_H = { pad: 30, hangar: 60, obs: 16, mine: 32, fuel: 20, store: 22, solar: 9, wind: 45, track: 12, salvage: 12, complex: 40 };
@@ -2994,7 +3029,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
     const SITE = 0.55 * A2.BK, has = rocket && rocket.length, hM = has ? partsHeight(rocket) * VIS / SITE : 0;
     const dr = has ? (c, k) => drawRocket(c, rocket, k * VIS / SITE, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
     const towerArt = type === 'pad' ? Math.min(160, Math.max(24, padTowerRocketH(L) + 8)) / SITE - 8 : undefined;
-    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt)) { castShadow(ctx, type, L); return; }
+    if (litBuilding(ctx, type, c => A2.building(c, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt))) { castShadow(ctx, type, L); return; }
   }
   switch (type) {
     case 'pad': {

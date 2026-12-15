@@ -40,7 +40,14 @@ export function setTime(t) { T = t; }
 export const time = () => T;
 export function setStyle(n) { STYLE = n; const P = n >= 9 ? PAL9 : n >= 6 ? PAL6 : n >= 5 ? PAL5 : PAL3; for (const k in P) C[k] = P[k].slice(); }
 export const style = () => STYLE;
-export const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+// at night every surface colour sinks toward a cool, dim ambient (the base is lit by its lamps and the sky glow, not
+// the sun); light sources keep their colour: warm windows (C.warm) and anything drawn with glow()
+let NIGHT_F = 0;
+const AMB = [20, 28, 46];
+export const rgba = (c, a = 1) => NIGHT_F && c !== C.warm
+  ? `rgba(${(c[0] + (AMB[0] - c[0]) * NIGHT_F) | 0},${(c[1] + (AMB[1] - c[1]) * NIGHT_F) | 0},${(c[2] + (AMB[2] - c[2]) * NIGHT_F) | 0},${a})`
+  : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+export const glow = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 export const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 export const shade = (c, f) => c.map(x => Math.max(0, Math.min(255, x * f)));
 export const hash = n => { let t = (n | 0) * 0x9E3779B1; t ^= t >>> 15; t = Math.imul(t, 0x85EBCA77); t ^= t >>> 13; t = Math.imul(t, 0xC2B2AE3D); t ^= t >>> 16; return (t >>> 0) / 4294967296; };
@@ -50,7 +57,7 @@ let BIAS = 1;
 export function setDetailBias(b) { BIAS = b; }
 export const detail = k => Math.max(0, Math.min(1, (k * BIAS - 1.5) / 4.5));
 let NIGHT = 0;
-export function setNight(n) { NIGHT = n; }
+export function setNight(n) { NIGHT = n; NIGHT_F = Math.max(0, Math.min(1, n)) * 0.78; }
 export const night = () => NIGHT;
 
 // ---------------------------------------------------------------- surfaces
@@ -293,7 +300,7 @@ export function navLight(ctx, x, y, k, kind, t, ph = 0) {
   const on = kind === 'strobe' ? ((t + ph) % 1.4) < 0.08 : Math.sin(t * 2.2 + ph) > 0.2;
   const c = kind === 'red' ? [255, 90, 60] : kind === 'green' ? [80, 210, 120] : [255, 255, 250];
   const s = Math.max(1.4, 0.22 * k);
-  ctx.fillStyle = on ? rgba(c) : rgba(shade(c, 0.28)); ctx.fillRect(x * k - s / 2, y * k - s / 2, s, s);
+  ctx.fillStyle = on ? glow(c) : rgba(shade(c, 0.28)); ctx.fillRect(x * k - s / 2, y * k - s / 2, s, s);
 }
 // a strip of windows; lit warm at night, dark glass with a sky glint by day
 export function windows(ctx, x, y, n, step, k, w = 0.45, h = 0.3, seed = 1) {

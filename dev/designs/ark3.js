@@ -141,6 +141,14 @@ function rings(ctx, k, t, f) {
     ringBand(ctx, x, rx, ry, 11, k, spin, true);
   });
   mark(ctx, 36, 5.4, 4, k); stencil(ctx, 'EXODUS', 47, 5.4, k, 4, [60, 62, 66], 0.8, 'center');
+  // now and then a spacewalk on the hub drum: a crew member on a tether works along it from the airlock and back
+  if (f > 0.3 && detail(k) > 0.02) {
+    const P = 110, ph = ((t % P) + P) % P;
+    if (ph < 70) { const u = ph / 70, ax = 120 - Math.sin(u * Math.PI) * 60, ay = -11.5;
+      ctx.strokeStyle = 'rgba(230,230,224,0.8)'; ctx.lineWidth = lw(k, 0.15); ctx.beginPath(); ctx.moveTo(120 * k, -10 * k); ctx.quadraticCurveTo(((120 + ax) / 2) * k, -13 * k, ax * k, ay * k); ctx.stroke();
+      ctx.fillStyle = '#ecebe6'; ctx.fillRect((ax - 0.5) * k, (ay - 2) * k, 1 * k, 1.6 * k); ctx.beginPath(); ctx.arc(ax * k, (ay - 2.5) * k, 0.55 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc((ax + 0.15) * k, (ay - 2.5) * k, 0.33 * k, -1.2, 1.2); ctx.fill(); }
+  }
 }
 // a habitat ring as a band with depth: inner and outer edges, deck segments, cryo-bay windows on the near side
 function ringBand(ctx, x, rx, ry, th, k, spin, front) {
@@ -158,6 +166,13 @@ function ringBand(ctx, x, rx, ry, th, k, spin, front) {
     const a = spin + j / 36 * Math.PI * 2, c = Math.cos(a); if (c <= 0.08) continue;
     const px = x + c * rx, py = Math.sin(a) * ry;
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(px * k - lw(k, th * 0.5), py * k - lw(k, 0.15), lw(k, th), lw(k, 0.3));
+    if (j % 6 === 2) {
+      // a greenhouse bay: crops under pink grow-lights, the farms that feed the crossing
+      ctx.fillStyle = `rgba(30,24,36,${0.9 * c})`; ctx.fillRect(px * k - lw(k, th * 0.34), py * k - lw(k, 2.2), lw(k, th * 0.68), lw(k, 5));
+      ctx.fillStyle = `rgba(255,120,220,${0.6 * c})`; ctx.fillRect(px * k - lw(k, th * 0.3), py * k - lw(k, 1.9), lw(k, th * 0.6), lw(k, 2.6));
+      ctx.fillStyle = `rgba(90,170,80,${0.95 * c})`; ctx.fillRect(px * k - lw(k, th * 0.3), py * k + lw(k, 0.7), lw(k, th * 0.6), lw(k, 1.8));
+      continue;
+    }
     ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9 * c) : rgba(C.glass, 0.85);
     ctx.fillRect(px * k - lw(k, th * 0.18), py * k + lw(k, 0.6), lw(k, th * 0.36), lw(k, 1.2));
   }

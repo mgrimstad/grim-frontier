@@ -456,11 +456,12 @@ function autoWarp() {
     if (v.mode === 'rails' && App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
   }
   else if (v.mode === 'flight') {
-    if (m.step === 'ascent') w = alt < 2500 ? 0 : alt < edge * 0.2 ? 1 : alt < edge * 0.55 ? 2 : v.manual ? 2 : 3;
+    // the climb is the show: real time up through the clouds, then only gently faster (2x in the air, 4x above it)
+    if (m.step === 'ascent') w = alt < 12000 ? 0 : alt < edge * 0.6 ? 1 : 2;
+    else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
+    else w = 2;                                         // burns in space (4x)
     // staging is watched in real time: from a few seconds before the stage runs dry until the next engine is up to thrust
     if (V.stageSecondsLeft(v) < 4 || (v._sepAt && performance.now() - v._sepAt < 6500)) w = 0;
-    else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
-    else w = 3;                                         // burns in space
   } else if (m.step === 'reentry') {
     // falling into the air: a steady 10x, watched in the close view, rather than a jump to the atmosphere edge
     App.warpTo = null; w = alt > edge ? 4 : 3;

@@ -35,30 +35,30 @@ V.hooks.toast = m => UI.toast(m);
 V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
 V.hooks.event = (e, v, x) => {
-  const S = G.S, isActive = v.id === S.active;
+  const S = G.S, isActive = v.id === S.active, hears = isActive && App.tab === 'flight';     // (no sound you can't see the cause of)
   if (e === 'crash') {
     sfx.boom(); UI.buzz(250);
     UI.toast(`${v.name} crashed into ${BODIES[v.body].name} at ${Math.round(x)} m/s`, 'bad');
     St.removeVessel(v); UI.invalidatePanel(); St.save();
   } else if (e === 'landed') {
-    S.stats.landings++; if (isActive) sfx.touchdown();
+    S.stats.landings++; if (hears) sfx.touchdown();
     if (isActive) UI.toast(`${v.name} touched down on ${BODIES[v.body].name}`, 'good');
     UI.invalidatePanel();
   } else if (e === 'soi') {
     S.stats.soi[x] = true;
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { /* the timeline shows it */ }
-  else if (e === 'ignition') { if (isActive) sfx.ignition(); }
-  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); v._sepAt = performance.now(); if (isActive) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
+  else if (e === 'ignition') { if (hears) sfx.ignition(); }
+  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); v._sepAt = performance.now(); if (hears) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
-    if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; sfx.beep && sfx.beep(); UI.buzz(15); }
+    if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; if (hears) { sfx.beep && sfx.beep(); UI.buzz(15); } }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
   else if (e === 'fairingOpen') { Rn.addFairing(v, S.ut, true); }
   // a delivery starts: watch it up close, in real time
   else if (e === 'seq') { if (isActive && !App.cam.warpMap) { S.warp = 0; App.warpTo = null; UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
-  else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); else if (isActive) sfx.touchdown(); UI.stageReturned(v, x); }
+  else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); else if (hears) sfx.touchdown(); UI.stageReturned(v, x); }
   else if (e === 'meco') {
     if (isActive) { UI.toast(x == null ? 'Engine cutoff · coasting up to the high point' : `Engine cutoff · ascent accuracy ${x}%`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'flameout') {
@@ -77,8 +77,8 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'mcoast') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mdeploy') { if (isActive && !App.cam.warpMap) { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } UI.finishMission(v, 'deploy'); }
-  else if (e === 'mdock') { if (isActive) sfx.dock(); UI.finishMission(v, 'dock'); }
-  else if (e === 'mland') { if (isActive) sfx.touchdown(); UI.finishMission(v, 'land'); }
+  else if (e === 'mdock') { if (hears) sfx.dock(); UI.finishMission(v, 'dock'); }
+  else if (e === 'mland') { if (hears) sfx.touchdown(); UI.finishMission(v, 'land'); }
   else if (e === 'mbase') UI.finishMission(v, 'orbitbase');
   else if (e === 'msounding') UI.finishMission(v, 'sounding');
   else if (e === 'mrecover') UI.finishMission(v, 'recover');

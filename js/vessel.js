@@ -286,7 +286,9 @@ export function physStep(v, h, UT) {
       const tx = -uy, ty = ux, vt = svx * tx + svy * ty;
       const d = O.wrapPi(v.landSite - (Math.atan2(y, x) - O.rotAngle(v.body, UT))) * b.R;
       v.landErr = d;
-      const vtDes = Math.sign(d) * Math.min(Math.sqrt(2 * 5 * Math.abs(d)), Math.abs(d) * 0.35 + 0.5 * Math.sqrt(Math.abs(d)));
+      // (never asks for more along-ground speed than it already has, or a 300 m/s cruise: it brakes onto the pad, it
+      // doesn't fly off after one far away)
+      const vtDes = Math.sign(d) * Math.min(Math.sqrt(2 * 5 * Math.abs(d)), Math.abs(d) * 0.35 + 0.5 * Math.sqrt(Math.abs(d)), Math.max(Math.abs(vt), 300));
       const aT = Math.max(-18, Math.min(18, (vtDes - vt) * 0.7));
       axH = tx * aT; ayH = ty * aT;
       if (Math.abs(d) > 120) vdDes = Math.min(vdDes, hAlt > 600 ? vdDes : (hAlt - 120) / 5);   // can be negative: climb back up a little
@@ -1002,6 +1004,9 @@ function missionPilot(v, UT) {
       deorbitNow(v, UT); m.step = 'land_coast'; hooks.event('mreturning', v);
       return;
     case 'land_coast':
+      // airless: if the deorbit burn left us flying high above the ground, coast on rails to the descent window (lighting
+      // the landing engine up here would chase the pad from thousands of km away)
+      if (v.mode === 'flight' && !BODIES[v.body].atm && altitude(v, UT) > 15000 && m.landT == null) { toRails(v, UT); return; }
       if (v.mode === 'rails' && !BODIES[v.body].atm) {
         // airless: light the engine early enough to kill the orbital speed before the ground
         if (m.landT == null) {

@@ -1517,6 +1517,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const wantLegs = (v.landing && V.altitude(v, UT) < 3000) || (v.mode === 'landed' && v._legs > 0);
       if (wantLegs) v._legs = Math.min(1, (v._legs || 0) + ldt * 0.6); else if (v.mode !== 'landed') v._legs = 0;
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
+      if (burning && v.mode === 'flight' && P > 0.02 && isActive && !mapMode) exhaustColumn(ctx, v, kk, P, colDay);
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       // attitude thrusters: turning in space with the main engine off fires a nose jet and a tail jet on opposite sides
@@ -1810,6 +1811,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   shimmerBudget = 3;
   const { UT, vessels, active, mapMode } = sc;
   const sky = mapMode ? null : skyState(UT);
+  colDay = sky ? sky.day : 0.6;
   placedLabels = [];
   // low over the space center, the landscape behind the pad is the base's own: the same sky, sun, weather, hills and
   // town. It fades out as the camera climbs, handing over to the flight sky.
@@ -2183,7 +2185,7 @@ function updateSmoke(v, UT, dt, sky) {
     if (!L) trailSeg++;
     if (!L || Math.hypot((a - L.a) * b.R, r - L.r) >= gap) {
       if (trail.length > 900) trail.splice(0, trail.length - 900);
-      trail.push({ body: v.body, seg: trailSeg, a, r, born: now, life: 22 + Math.random() * 6, bw, P, w: 0.8 + Math.random() * 0.45,
+      trail.push({ body: v.body, seg: trailSeg, a, r, born: now, life: 70 + Math.random() * 20, bw, P, w: 0.8 + Math.random() * 0.45,
                    da: (Math.random() * 0.8 + 0.6) * (1.5 + 2.5 * P) / b.R, dr: (Math.random() - 0.3) * 0.8 });       // the wind carries it off downrange
       trailLast = { id: v.id, a, r };
     }
@@ -2233,21 +2235,26 @@ function drawTrail(ctx, UT, active, day) {
   for (const p of trail) {
     const age = (now - p.born) / 1000, e = Math.min(1, age / p.life);
     const aa = p.a + ra + p.da * age, rr = p.r + p.dr * age;
-    let [x, y, , fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
+    let [x, y, fm, fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
     { const dx = x - rx0, dy = y - ry0, dl = Math.hypot(dx, dy);
       if (dl > 0.5 && active.mode === 'flight') {
         const wgt = Math.exp(-dl / Math.max(20, lamS)), ang = Math.atan2(bx * dy - by * dx, bx * dx + by * dy) * wgt, c = Math.cos(-ang), sn = Math.sin(-ang);
         x = rx0 + dx * c - dy * sn; y = ry0 + dx * sn + dy * c;
       } }
     // width in the rocket's own (visual) metres: about an engine skirt at the nozzle, many times that once it has spread
-    const wv = p.bw * (0.6 + (9 + (1 - p.P) * 10) * Math.sqrt(e)) * p.w;
-    pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * fe), al: 0.78 * Math.pow(1 - e, 1.5) * Math.min(1, p.P * 1.8 + 0.15) * Math.min(1, age / 0.12), seg: p.seg, id: p.born });
+    // the column broadens slowly in thick air and balloons out once the air thins (high up the exhaust expands into a
+    // vast, faint plume); it lingers for a minute or more like a real booster's trail
+    const wv = p.bw * (0.7 + (7 + (1 - p.P) * 34) * Math.pow(e, 0.6)) * p.w;
+    pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * Math.max(fe, fm * 0.55)), al: 0.9 * Math.pow(1 - e, 1.15) * Math.min(1, p.P * 2.2 + 0.38) * Math.min(1, age / 0.12), seg: p.seg, id: p.born, P: p.P });
   }
   // lay soft billows densely along the path between points (spacing set on screen, so it never shows gaps or steps)
   let budget = 0;
   for (let k = 1; k < pts.length; k++) { const a = pts[k - 1], b = pts[k]; if (a.seg === b.seg) budget += Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, 0.32 * (a.w + b.w) / 2); }
   const stretch = Math.max(1, budget / 1800);
   const night = 1 - day;
+  // the side of the column away from the sun is in shade; at twilight, high exhaust still in sunlight glows
+  let shx = 0, shy = 0; if (skySunAt) { const d0 = Math.hypot(skySunAt.x - T.W / 2, skySunAt.y - T.H / 2) || 1; shx = -(skySunAt.x - T.W / 2) / d0; shy = -(skySunAt.y - T.H / 2) / d0; } else shy = 1;
+  const tw = smooth(0.2, 0.7, night);
   for (let k = 1; k < pts.length; k++) {
     const a = pts[k - 1], b = pts[k];
     if (a.seg !== b.seg) continue;
@@ -2259,12 +2266,39 @@ function drawTrail(ctx, UT, active, day) {
       if (al < 0.01 || x < -w || x > T.W + w || y < -w || y > T.H + w) continue;
       const hsh = hash(Math.floor(a.id) * 13 + j * 7), sz = w * (0.62 + hsh * 0.3);
       const ox = (hash(j * 31 + Math.floor(a.id)) - 0.5) * w * 0.25, oy = (hsh - 0.5) * w * 0.25;
-      ctx.globalAlpha = al * 0.32 * Math.min(1.6, stretch) * (0.35 + 0.65 * day);
+      ctx.globalAlpha = Math.min(1, al * 0.44 * Math.min(1.6, stretch) * (0.4 + 0.6 * day));
       ctx.drawImage(pw(j + Math.floor(a.id)), x + ox - sz, y + oy - sz, sz * 2, sz * 2);
+      if (day > 0.2) { ctx.globalAlpha = al * 0.16 * day; ctx.drawImage(puffD, x + ox + shx * sz * 0.22 - sz * 0.9, y + oy + shy * sz * 0.22 - sz * 0.9, sz * 1.8, sz * 1.8); }
       if (night > 0.1) { ctx.globalAlpha = al * 0.2 * night; ctx.drawImage(puffD, x + ox - sz, y + oy - sz, sz * 2, sz * 2); }
+      const hi = 1 - Math.min(1, (a.P || 0) * 6);
+      if (tw > 0.02 && hi > 0.05) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * 0.22 * tw * hi; ctx.drawImage(puffW, x + ox - sz * 1.3, y + oy - sz * 1.3, sz * 2.6, sz * 2.6); ctx.globalCompositeOperation = 'source-over'; }
     }
   }
   ctx.globalAlpha = 1;
+}
+// the exhaust column right behind a climbing rocket, drawn at the rocket's own (magnified) scale so it reads like a
+// tracking camera's view: billows stream back from the flame's tail, widening and thinning, shaded on the side away
+// from the sun; dense in thick air, fading out as the air thins. (The long trail behind it is laid in the world.)
+let colDay = 0.6;
+function exhaustColumn(ctx, v, kk, P, dayIn) {
+  if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
+  const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), bw = (info ? info.M.w : 1.25) * kk * VIS, hM = partsHeight(v.parts) * kk * VIS;
+  const t = performance.now() / 1000, day = dayIn, start = Math.max(bw * 5, hM * 0.85) * 0.55, len = hM * 3.2 * (0.5 + 0.5 * Math.min(1, P * 2));
+  const sp = Math.max(bw * 0.28, 1.5), N = Math.min(120, Math.ceil(len / sp)), flow = (t * hM * 0.9) % sp;
+  const dens = Math.min(1, 0.25 + P * 1.4);
+  for (let i = N - 1; i >= 0; i--) {
+    const s0 = i * sp + flow, f = s0 / len; if (f > 1) continue;
+    const y = start + s0, w = bw * (0.7 + f * 2.6) * (0.85 + hash(i * 7 + Math.floor((t * hM * 0.9) / sp)) * 0.3);
+    const x = (hash(i * 13 + Math.floor((t * hM * 0.9) / sp)) - 0.5) * w * 0.14;
+    const a = dens * Math.pow(1 - f, 1.4) * Math.min(1, f * 6 + 0.2);
+    if (a < 0.01) continue;
+    ctx.globalAlpha = a * 0.34 * (0.4 + 0.6 * day); ctx.drawImage(puffW, x - w, y - w, w * 2, w * 2);
+    if (day > 0.2) { ctx.globalAlpha = a * 0.18 * day; ctx.drawImage(puffD, x + w * 0.2 - w * 0.9, y + w * 0.1 - w * 0.9, w * 1.8, w * 1.8); }
+    if (day < 0.8) { ctx.globalAlpha = a * 0.3 * (1 - day); ctx.drawImage(puffD, x - w, y - w, w * 2, w * 2); }
+  }
+  // the flame lights the near end of the column
+  const lg = ctx.createRadialGradient(0, start, 0, 0, start, bw * 3); lg.addColorStop(0, `rgba(255,190,120,${0.35 * P})`); lg.addColorStop(1, 'rgba(255,170,100,0)');
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.fillRect(-bw * 3, start - bw * 3, bw * 6, bw * 6); ctx.globalCompositeOperation = 'source-over';
 }
 function drawPuff(ctx, x, y, size, age, e, p, day) {
   {

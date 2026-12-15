@@ -3286,21 +3286,36 @@ let shadeOn = false;
 // the Base tab while a rocket climbs away from the pad: drawn at the pad's own scale (the launch site shows this base
 // at 0.55; 1 m of flight is 1/0.55 base units), rising and pitching over as it really does, with the column of
 // exhaust it leaves; the view stays on the base, so in a few seconds it is gone off the top of the screen
-const climbTrail = [];
+const climbTrail = [], climbGround = [];
 function baseClimb(ctx, c) {
-  const U = 1 / 0.55, deck = 5.2 * A2.BK, now = performance.now();
+  const U = 1 / 0.55, deck = 5.2 * A2.BK, now = performance.now(), wind = ((baseWx && baseWx.wind) || 5) * 0.35;
   const ab = Math.max(0, c.alt - c.comH - 0.3), x = c.down * U, y = -deck - ab * U;
-  if (!climbTrail.length || climbTrail[climbTrail.length - 1].id !== c.id) climbTrail.length = 0;
+  if (!climbTrail.length || climbTrail[climbTrail.length - 1].id !== c.id) { climbTrail.length = 0; climbGround.length = 0; }
   const L = climbTrail[climbTrail.length - 1];
-  if (c.throttle > 0 && (!L || Math.hypot(L.x - x, L.y - y) > 3)) climbTrail.push({ id: c.id, x, y, t: now });
-  while (climbTrail.length > 220 || (climbTrail.length && now - climbTrail[0].t > 40000)) climbTrail.shift();
-  // the exhaust column: soft puffs that widen and fade with age
+  // the trail: many faint puffs close together, so they merge into a soft column that widens, drifts and thins (no
+  // single puff stands out as a bead, and it never reads as a solid tube)
+  if (c.throttle > 0 && (!L || Math.hypot(L.x - x, L.y - y) > 2.2)) climbTrail.push({ id: c.id, x, y, t: now, i: climbTrail.length });
+  // at liftoff the exhaust hits the deck and billows out sideways both ways, low and wide, then drifts and thins
+  if (c.throttle > 0 && ab < 60 && (!climbGround.length || now - climbGround[climbGround.length - 1].t > 90))
+    for (const sd of [-1, 1]) climbGround.push({ x: x + sd * 4, y: -deck + 2, vx: sd * (18 + Math.random() * 16), t: now, i: climbGround.length });
+  while (climbTrail.length > 600 || (climbTrail.length && now - climbTrail[0].t > 32000)) climbTrail.shift();
+  while (climbGround.length > 120 || (climbGround.length && now - climbGround[0].t > 14000)) climbGround.shift();
   if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
-  for (const q of climbTrail) {
-    const age = (now - q.t) / 1000, r = 6 + age * 2.2, a = 0.55 * Math.max(0, 1 - age / 40) * Math.min(1, age * 4);
+  const lit = 0.4 + 0.6 * baseDay;
+  const puff = (img, px, py, r, a) => { ctx.globalAlpha = a; ctx.drawImage(img, px - r, py - r * 0.85, r * 2, r * 1.7); };
+  for (const q of climbGround) {
+    const age = (now - q.t) / 1000, k = 1 - Math.exp(-age * 0.9), px = q.x + q.vx * k * 2.2 + wind * age, r = 8 + 26 * k, a = 0.3 * Math.max(0, 1 - age / 14) * Math.min(1, age * 3);
     if (a < 0.01) continue;
-    ctx.globalAlpha = a * (0.4 + 0.6 * baseDay); ctx.drawImage(puffW, q.x - r, q.y - r * 0.8, r * 2, r * 1.6);
-    if (baseDay < 0.9) { ctx.globalAlpha = a * (1 - baseDay) * 0.6; ctx.drawImage(puffD, q.x - r, q.y - r * 0.8, r * 2, r * 1.6); }
+    puff(pw(q.i), px, q.y - r * 0.35 - age * 0.8, r, a * lit);
+    if (baseDay < 0.9) puff(puffD, px, q.y - r * 0.35 - age * 0.8, r, a * (1 - baseDay) * 0.5);
+  }
+  for (const q of climbTrail) {
+    const age = (now - q.t) / 1000, r = 4 + Math.min(34, age * 3.2), a = 0.14 * Math.max(0, 1 - age / 32) * Math.min(1, age * 5);
+    if (a < 0.01) continue;
+    const px = q.x + wind * age;                                          // carried off by the wind as it ages
+    puff(pw(q.i), px, q.y, r, a * lit);
+    if (baseDay < 0.9) puff(puffD, px, q.y, r, a * (1 - baseDay) * 0.55);
+    if (age < 0.6) puff(puffF, q.x, q.y, r * 0.9, 0.25 * (1 - age / 0.6));     // still glowing from the flame
   }
   ctx.globalAlpha = 1;
   ctx.save(); ctx.translate(x, y); ctx.rotate(c.tilt);

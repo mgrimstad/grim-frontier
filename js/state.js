@@ -506,7 +506,10 @@ export function routeBlock(r) {
   if (r.kind === 'ark') {
     if (!arkVessel()) return 'No Ark in orbit yet';
     const sec = arkSection(); if (!sec || !sec.need.metal || (G.S.ark.got.metal || 0) >= sec.need.metal) return 'The Ark needs no metal right now';
-    if (arkLift() < 1000) return 'Waiting for metal above the reserve';
+    // (a run flies for less than 1000 only to finish off the last few units of a section, or it could never complete)
+    const want = sec.need.metal - (G.S.ark.got.metal || 0) - G.S.complex.routes.reduce((n, q) => n + (q.kind === 'ark' && q.t1 && !q.done ? (q.cargo && q.cargo.metal) || 0 : 0), 0);
+    if (want <= 0) return 'Waiting for the runs under way';
+    if (arkLift() < Math.min(1000, want - 1e-6)) return 'Waiting for metal above the reserve';
   } else {
     const b = worldBase(r.world); if (!b) return 'Its colony is gone';
     if (!yardOpen()) return 'Needs Lunar Logistics';
@@ -514,11 +517,12 @@ export function routeBlock(r) {
   if (!G.S.dev && G.S.res.fuel < routeFuel(r)) return `Needs ${Math.ceil(routeFuel(r))} t fuel`;
   return null;
 }
-// a supply run never takes your metal below half your storage, and only what the section still needs
+// a supply run never takes your metal below half your storage (but never holds back more than 200K: with big storage
+// that reserve could never be reached and the Ark's supply runs would wait forever), and only what the section still needs
 export function arkLift() {
   const sec = arkSection(); if (!sec || !sec.need.metal) return 0;
   const want = sec.need.metal - (G.S.ark.got.metal || 0) - G.S.complex.routes.reduce((n, r) => n + (r.kind === 'ark' && r.t1 && !r.done ? (r.cargo && r.cargo.metal) || 0 : 0), 0);
-  return Math.max(0, Math.min(COMPLEX.arkLift * (G.S.tech.bulk ? 1.5 : 1), want, (G.S.res.metal || 0) - (G.R.metalCap || 0) * COMPLEX.reserve));
+  return Math.max(0, Math.min(COMPLEX.arkLift * (G.S.tech.bulk ? 1.5 : 1), want, (G.S.res.metal || 0) - Math.min((G.R.metalCap || 0) * COMPLEX.reserve, COMPLEX.reserveMax)));
 }
 export function startRoute(r, at = Date.now()) {
   if (routeBlock(r)) return false;

@@ -263,6 +263,7 @@ export const COMPLEX = {
   arkTime: 480, arkFuel: 60,     // seconds per round trip, propellant per run
   fetchTime: 1.25, fetchFuel: 2, // colony runs: times a freighter's trip and fuel
   reserve: 0.5,                  // a supply run never takes your metal below this share of storage
+  reserveMax: 200000,            // ...and never holds back more than this
 };
 export const MOD_NAMES = { hub: 'Base Hub', mine: 'Mine', hab: 'Habitat', ice: 'Ice Extractor', lab: 'Lab', he3: 'He-3 Extractor', farm: 'Greenhouse', solar: 'Solar Field', skimmer: 'Gas Skimmer', depot: 'Fuel Depot' };
 export const MOD_TEXT = {

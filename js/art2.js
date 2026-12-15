@@ -14,6 +14,7 @@ import { drawJovus3, jovusLayout3, drawSkyhook3 } from '../dev/designs/orbital3.
 
 export { ARK_BOX };
 let failed = new Set();                 // anything that threw once is not tried again this session
+export const failedArt = () => [...failed];      // (for tests)
 const dpr = () => (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
 function run(key, ctx, t, night, bias, fn) {
   if (failed.has(key)) return false;
@@ -29,12 +30,12 @@ function run(key, ctx, t, night, bias, fn) {
 // ---------------------------------------------------------------- base buildings
 // the base draws each plot at 140 units wide; the designs are 64 m wide plots, so 1 m = 1.875 units
 export const BK = 2.1;
-export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rocketH) {
+export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rocketH, towerH) {
   if (type === 'complex') return false;                 // the launch complex keeps its own art (its lifters fly)
   return run('b:' + type, ctx, t, night, 1.4, () => {
     if (type === 'solar') drawSolarTower(ctx, L, BK, t);
     else if (type === 'wind') drawWindFarm(ctx, L, BK, t);
-    else if (type === 'pad') drawBuilding2(ctx, 'pad', L, BK, t, { rocketH: rocketH || 30, drawRocket: rocket && !ghost ? drawRocket : null });
+    else if (type === 'pad') drawBuilding2(ctx, 'pad', L, BK, t, { rocketH: rocketH || 30, towerH, drawRocket: rocket && !ghost ? drawRocket : null });
     else drawBuilding3(ctx, type, L, BK, t, {});
   });
 }

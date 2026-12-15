@@ -2866,7 +2866,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   if (!legacyArt) {
     const has = rocket && rocket.length, hM = has ? partsHeight(rocket) : 0;
     const dr = has ? (c, k) => drawRocket(c, rocket, k, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
-    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM)) return;
+    if (A2.building(ctx, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, type === 'pad' ? padTowerRocketH(L) / VIS : undefined)) return;
   }
   switch (type) {
     case 'pad': {

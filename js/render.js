@@ -1942,7 +1942,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   if (mapMode) { drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
     const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
-    if (inSpace && active.kind === 'outpost' && active.body === 'aurelia' && active.base && active.base.modules.includes('skimmer')) {
+    if (legacyArt && inSpace && active.kind === 'outpost' && active.body === 'aurelia' && active.base && active.base.modules.includes('skimmer')) {      // (the current art draws its own tether and scoop)
       // the skyhook's tether reaches far outside the lit close-up of the base, so it is drawn straight onto the scene
       const s0 = V.vState(active, UT), a0 = V.vAbs(active, UT), [tx, ty] = w2s(a0.x, a0.y);
       ctx.save(); ctx.translate(tx, ty); ctx.rotate(screenAngle(Math.atan2(s0.y, s0.x))); skyhookTether(ctx, T.scale, performance.now() / 1000); ctx.restore();

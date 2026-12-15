@@ -49,7 +49,11 @@ export const sfx = {
   beep: () => { tone(880, 0.07, 'sine', 0.06); tone(880, 0.07, 'sine', 0.06, 0, 0.14); },
   tick: () => tone(1200, 0.03, 'sine', 0.04),
   no: () => tone(140, 0.15, 'sawtooth', 0.05, -40),
-  boom: () => { tone(120, 0.6, 'sawtooth', 0.12, -90); tone(60, 0.8, 'square', 0.08, -30, 0.05); noise(1.2, 180, 0.7, 0.25, 'lowpass'); },
+  // a crash: a sharp crack, a deep sine thump falling away, a long low rumble and a scatter of debris crackle
+  // (no sawtooth or square waves: those read as a buzzer, not an explosion)
+  boom: () => { noise(0.18, 3000, 0.5, 0.16, 'lowpass', 0, 0.002); tone(95, 0.9, 'sine', 0.32, -60);
+    noise(2.4, 220, 0.6, 0.3, 'lowpass', 0.02, 0.03); noise(1.4, 700, 0.5, 0.08, 'lowpass', 0.05, 0.02);
+    for (let i = 0; i < 7; i++) noise(0.06 + Math.random() * 0.08, 1500 + Math.random() * 2500, 1.5, 0.03 + Math.random() * 0.03, 'bandpass', 0.15 + Math.random() * 1.1, 0.002); },
   count: () => tone(1000, 0.06, 'sine', 0.05),
   ignition: () => { noise(2.2, 120, 0.6, 0.18, 'lowpass', 0, 0.6); tone(55, 2.2, 'sine', 0.12, 20); },
   // stage separation: a muffled pyro thump with a short low-passed burst, a faint metallic ring from the interstage,

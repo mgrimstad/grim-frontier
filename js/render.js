@@ -1794,7 +1794,14 @@ export function drawScene(ctx, W, H, dpr, sc) {
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.stroke(); ctx.setLineDash([]);
   }
   drawClouds(ctx, UT, sky, false);
-  if (sc.closeSpace && !mapMode) { ctx.globalAlpha = sc.closeSpace.fade ?? 1; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
+  if (sc.closeSpace && !mapMode) {
+    // the backdrop planet (drawn smaller, to stand for a world far below) only once the real one's edge has left the
+    // screen: with both on screen their two horizons showed as hard bands across the sky in the climb
+    const cb = O.bodyAbs(sc.closeSpace.body, UT), [bx, by] = w2s(cb.x, cb.y), rr = BODIES[sc.closeSpace.body].R * T.scale;
+    const gap = Math.hypot(bx - W / 2, by - H / 2) - rr - Math.hypot(W, H) / 2, vis = smooth(0, H * 0.6, gap);
+    const a = (sc.closeSpace.fade ?? 1) * vis;
+    if (a > 0.005) { ctx.globalAlpha = a; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
+  }
   sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }

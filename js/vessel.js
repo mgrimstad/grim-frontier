@@ -76,7 +76,7 @@ export function stage(v) {
     // upper stage lights (not the instant it lets go)
     v.coastLeft = 2.4;
   } else v.comH = comHeight(v.parts);
-  hooks.sound('stage');
+  hooks.sound('stage', v);
   hooks.event('separate', v, dropped);
   return true;
 }
@@ -445,7 +445,7 @@ function ascentPilot(v, UT) {
     else if (!v.stageReady) { v.stageReady = true; hooks.event('stageready', v); }
   }
   // (a payload going to orbit keeps its fairing until it is delivered: it opens there, slowly, to let it out)
-  if (v.fairing && (!v.mission || v.mission.dest.endsWith('_surface') || v.mission.dest === 'sub') && alt > (b.atm ? edge * 0.72 : 8e3)) { v.fairing = false; hooks.event('fairing', v); hooks.sound('stage'); }
+  if (v.fairing && (!v.mission || v.mission.dest.endsWith('_surface') || v.mission.dest === 'sub') && alt > (b.atm ? edge * 0.72 : 8e3)) { v.fairing = false; hooks.event('fairing', v); hooks.sound('stage', v); }
   const st = activeStage(v, pressure(v.body, alt)), m = massOf(v.parts);
   const acc = st.fuel > 1e-6 ? st.F / m : 0;
   const vr = s.vx * ux + s.vy * uy, vh = s.vx * hx + s.vy * hy;
@@ -470,7 +470,7 @@ function ascentPilot(v, UT) {
   const el = currentElements(v, UT), pe = O.periR(el) - b.R;
   // cut the engine once the high point is set, coast up to it and circularize there (by hand before the Flight Computer)
   if (b.atm && el.e < 1 && alt > edge * 0.6 && O.apoR(el) - b.R >= target * 0.98 && pe < edge) {
-    v.throttle = 0; v.auto = null; v.sas = 'pro'; v.cmdHeading = null; v.meco = true; hooks.sound('done');
+    v.throttle = 0; v.auto = null; v.sas = 'pro'; v.cmdHeading = null; v.meco = true; hooks.sound('done', v);
     return;
   }
   const safe = edge + 4e3;
@@ -479,7 +479,7 @@ function ascentPilot(v, UT) {
     // horizontal speed reached: trim any leftover climb or sink so the orbit comes out round
     if (Math.abs(vr) < 30 && pe > safe && alt > safe) {
       v.throttle = 0; v.auto = null; v.sas = 'pro'; v.cmdHeading = null;
-      hooks.sound('done');
+      hooks.sound('done', v);
       return;
     }
     if (acc <= 0) { v.throttle = 0; return; }
@@ -521,7 +521,7 @@ function capturePilot(v, UT) {
   const el = currentElements(v, UT);
   if (el.e < 0.06 || (el.e < 1 && O.apoR(el) < r * 1.15 && Math.abs(vr) < 15)) {
     v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; v.sas = 'pro'; v.circHeading = null;
-    hooks.toast(O.periR(el) > b.hitR ? 'Captured into orbit' : 'Capture burn ended low'); hooks.sound('done');
+    hooks.toast(O.periR(el) > b.hitR ? 'Captured into orbit' : 'Capture burn ended low'); hooks.sound('done', v);
     return;
   }
   if (st.fuel <= 1e-6) { if (!autoStage(v)) { v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; hooks.toast('Out of fuel'); } return; }
@@ -577,7 +577,7 @@ function circPilot(v, UT) {
     v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; v.sas = 'pro'; v.circHeading = null;
     const el = currentElements(v, UT);
     hooks.toast(O.periR(el) > b.hitR ? 'Orbit circularized' : 'Burn ended, but the orbit is still too low');
-    hooks.sound('done');
+    hooks.sound('done', v);
     return;
   }
   c.sign = c.sign ?? (need < 0);
@@ -594,7 +594,7 @@ function circPilot(v, UT) {
 function finishNode(v, UT, ok, quiet) {
   v.throttle = 0; v.node = null; v.auto = null; v.burnPlan = null; v.burning = false; v.sas = 'pro';
   if (ok && !quiet) hooks.toast('Burn complete');
-  hooks.sound('done');
+  hooks.sound('done', v);
 }
 
 // ---------------------------------------------------------------- rails events (SOI changes, atmosphere)
@@ -673,7 +673,7 @@ export function deployPayload(v, UT, ctx) {
   else n.station = { modules: ['core'], fuel: 0 };
   n.heading = v.heading;
   v.parts.splice(i, 1); v.ver++;
-  hooks.sound('deploy');
+  hooks.sound('deploy', v);
   return n;
 }
 // a few minutes after release, a satellite trims into its own slightly different orbit (so they don't all share one)
@@ -1035,7 +1035,7 @@ function missionPilot(v, UT) {
       // and the halves drift away, a pause, then the release (springs for a satellite; a module flies itself over)
       if (!m.seq) { m.seq = { t0: UT }; v.gentle = true; hooks.event('seq', v); }
       { const e = UT - m.seq.t0;
-        if (e >= 3 && v.fairing) { v.fairing = false; hooks.event('fairingOpen', v); hooks.sound('fairing'); }
+        if (e >= 3 && v.fairing) { v.fairing = false; hooks.event('fairingOpen', v); hooks.sound('fairing', v); }
         if (e < (m.dest === 'station' ? 12 : 8)) return; }       // (a module waits until the fairing halves are well clear of its path)
       if (gate(v, m.dest === 'station' || m.dest === 'ark' ? 'dock' : m.dest.endsWith('_base') ? 'base' : 'deploy')) return;
       m.step = 'done';

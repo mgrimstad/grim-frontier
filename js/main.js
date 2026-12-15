@@ -30,7 +30,9 @@ audio.enabled = G.S.settings.sound;
 St.recalc();
 
 V.hooks.toast = m => UI.toast(m);
-V.hooks.sound = n => sfx[n] && sfx[n]();
+// a craft's own sounds (staging, a fairing, a burn ending...) only play while you are watching that craft; anything
+// that happens elsewhere arrives as a notification with its own sound, so no sound ever comes out of nowhere
+V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
 V.hooks.event = (e, v, x) => {
   const S = G.S, isActive = v.id === S.active;

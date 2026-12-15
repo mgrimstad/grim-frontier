@@ -14,7 +14,9 @@ import { sfx, audio, initAudio, music } from './audio.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
-function btn(label, cls, fn) { const b = el('button', 'btn ' + (cls || ''), label); b.addEventListener('click', e => { initAudio(); fn && fn(e); }); return b; }
+// (an accidental double tap lands twice on the same button within a moment: only the first one counts, so a purchase
+// is never made twice; deliberate repeated taps are slower than this)
+function btn(label, cls, fn) { const b = el('button', 'btn ' + (cls || ''), label); b.addEventListener('click', e => { const t = performance.now(); if (b._t && t - b._t < 250) return; b._t = t; initAudio(); fn && fn(e); }); return b; }
 const stat = (k, val) => `<div class="stat">${k}<b>${val}</b></div>`;
 let userActed = false;
 document.addEventListener('pointerdown', () => { userActed = true; initAudio(); }, { capture: true });
@@ -419,7 +421,7 @@ function missionPanel(v) {
     if (m.step === 'launch' && m.gate === 'launch' && v.bill) {
       // still on the pad: you can stand the launch down and get the rocket's cost back
       p.appendChild(btn('Scrub launch<small>roll it back, full refund</small>', 'ghost sm', () => {
-        const b = v.bill; St.gain('metal', b.metal || 0); St.gain('fuel', b.fuel || 0); if (b.depot) St.depotAdd(b.depot);
+        const b = v.bill, S = G.S; S.res.metal += b.metal || 0; S.res.fuel += b.fuel || 0; if (b.depot) St.depotAdd(b.depot);      // (a full refund, even past full storage: it was yours a moment ago)
         St.removeVessel(v); St.save(); toast('Launch scrubbed · rocket rolled back'); setTab('launch');
       }));
     }

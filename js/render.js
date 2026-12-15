@@ -395,7 +395,8 @@ function cloudSprite(variant, lit, shade) {
 }
 function drawClouds(ctx, UT, sky, front) {
   if (!sky || sky.id !== 'terra' || T.scale < 0.0015 || siteF > 0.98) return;
-  const b = BODIES.terra, p = sky.p, ra = O.rotAngle('terra', UT);
+  // (clouds ride the wind: the whole field drifts slowly east, so what lies over the pad changes from launch to launch)
+  const b = BODIES.terra, p = sky.p, ra = O.rotAngle('terra', UT) + ((UT * 9) % (b.R * O.TAU)) / b.R;
   const [wx, wy] = s2w(T.W / 2, T.H / 2);
   const phc = Math.atan2(wy - p.y, wx - p.x);
   const diag = Math.hypot(T.W, T.H) / T.scale;
@@ -438,14 +439,20 @@ function drawClouds(ctx, UT, sky, front) {
   }
   const fadeAlt = 1 - smooth(18e3, 40e3, sky.alt);
   if (fadeAlt <= 0) { ctx.globalAlpha = 1; return; }
-  const keepLo = 0.2 + cov * 0.55 + wet * 0.15;
-  for (let i = i0; i <= i1; i++) {
+  // two kinds of low cloud: a cumulus layer the climb passes through (closely spaced, its bases on one level and its
+  // tops a band above, as fair-weather cumulus sit; denser and deeper the cloudier it is), and scattered taller ones
+  const cuBase = 1300 + (1 - cov) * 700 - wet * 400, cuDepth = 700 + cov * 1500 + wet * 800;
+  const stepC = 1300 / b.R, c0 = Math.floor((phc - ra - span) / stepC), c1 = Math.ceil((phc - ra + span) / stepC);
+  const layers = [[c0, c1, stepC, 200000, 0.08 + cov * 0.8 + wet * 0.12, true], [i0, i1, step, 0, (0.2 + cov * 0.55 + wet * 0.15) * 0.55, false]];
+  for (const [l0, l1, lstep, seed, keepLo, cu] of layers) if (l1 - l0 < 500) for (let i0s = l0; i0s <= l1; i0s++) {
+    const i = i0s + seed;
     const h0 = hash(i * 3 + 1);
     if (h0 > keepLo) continue;
     const layerFront = hash(i * 13 + 7) < 0.3;
     if (layerFront !== !!front) continue;
-    const ang = (i + hash(i * 5 + 2)) * step + ra;
-    const alt = 1800 + hash(i * 7 + 3) * 5200, wid = 1400 + hash(i * 11 + 5) * 4200, ht = 500 + hash(i * 17 + 9) * 900;
+    const ang = (i0s + hash(i * 5 + 2)) * lstep + ra;
+    const alt = cu ? cuBase + hash(i * 7 + 3) * cuDepth * 0.5 : 1800 + hash(i * 7 + 3) * 5200;
+    const wid = cu ? 900 + hash(i * 11 + 5) * 1900 : 1400 + hash(i * 11 + 5) * 4200, ht = cu ? 350 + hash(i * 17 + 9) * cuDepth * 0.6 : 500 + hash(i * 17 + 9) * 900;
     const rr = b.R + alt, cx = p.x + rr * Math.cos(ang), cy = p.y + rr * Math.sin(ang);
     const [sx, sy] = w2s(cx, cy), wpx = wid * T.scale, hpx = Math.max(ht * T.scale, wpx * 0.32);
     if (sx < -wpx || sx > T.W + wpx || sy < -hpx * 2 || sy > T.H + hpx) continue;

@@ -2335,6 +2335,10 @@ function drawTrail(ctx, UT, active, day) {
 // from the sun; dense in thick air, fading out as the air thins. (The long trail behind it is laid in the world.)
 let colDay = 0.6;
 function exhaustColumn(ctx, v, kk, P, dayIn, thr = 1, landing = false) {
+  // (all its alpha changes stay inside: the rocket is drawn right after it)
+  ctx.save(); try { exhaustColumn0(ctx, v, kk, P, dayIn, thr, landing); } finally { ctx.restore(); }
+}
+function exhaustColumn0(ctx, v, kk, P, dayIn, thr = 1, landing = false) {
   if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
   const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), bw = (info ? info.M.w : 1.25) * kk * VIS, hM = partsHeight(v.parts) * kk * VIS;
   const th = Math.max(0.15, thr), flameL = Math.max(bw * 5, hM * 0.85) * (0.4 + th * 0.65) * (1 + (1 - P) * 0.55);

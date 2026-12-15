@@ -505,8 +505,11 @@ function shipPanel(v) {
 }
 const MOD_INFO = {
   core: ['Station Core', 'Command, power and docking ports. Everything else docks to it.'],
-  lab: ['Lab Module', 'Runs experiments around the clock. Each extra lab adds a little less.'],
-  hab: ['Habitat Module', 'Crew quarters. Each habitat lifts station science by 15%.'],
+  lab: ['Lab Module', 'Runs experiments around the clock with a crew of 3. Each extra lab adds a little less, and an understaffed lab only does part of its work.'],
+  hab: ['Habitat Module', 'Crew quarters for 4 (1 until Life Support). Each habitat lifts station science by 15%.'],
+  bio: ['Biosphere', 'A hydroponic greenhouse under grow-lights. Feeds 4 more crew and lifts station science by 10%.'],
+  air: ['Airlock', 'Where spacewalks start: the crew goes out to service the experiments on the hull. +15% station science.'],
+  obs: ['Observatory', 'A space telescope on a turning mount. Its science grows with every lab aboard.'],
   depot: ['Fuel Depot', `Holds ${PARTS.mdepot.fuelCap} t of propellant. Freighters unload colony fuel here and refuel for the trip back; rockets bound beyond Terra orbit top up here.`],
 };
 const BASE_INFO = new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, MOD_TEXT[m] || ''] });
@@ -630,6 +633,10 @@ function assetPanel(v) {
         if (o.he3) h += stat('He-3', perHour(o.he3));
         if (ti >= 2) h += stat('Self-sufficient', `+${Math.round(COLONY.selfBonus * 100)}%`);
         h += stat('Colonists', `${Math.floor(pop)} / ${cap}`);
+        // working modules need crews: show how many posts are filled, or what to launch when nothing is working yet
+        const need = v.base.modules.reduce((n, m) => n + ((COLONY.crew || {})[m] || 0), 0);
+        if (need > 0) h += stat('Crew posts', `${Math.min(need, Math.floor(pop))} of ${need} filled`);
+        if (!o.metal && !o.fuel && !o.sci && !o.he3 && !Object.keys(o.exo || {}).length) h += `<p class="tip" style="grid-column:1/-1;margin:4px 0 0">Nothing is being made yet: a hub only houses people. Launch working modules (a mine, an extractor, a lab) for the colonists to run.</p>`;
         st.innerHTML = h;
         const next = COLONY.tiers[ti + 1];
         col.querySelector('b').textContent = St.tierName(ti);
@@ -642,7 +649,7 @@ function assetPanel(v) {
       const sm = 1 + (fx.space || 0);
       if (v.kind === 'sat' && PARTS[v.sat.part].comm) h += stat('Base bonus', `+${Math.round(COMM_BONUS * 100)}%`) + stat('Network', `${G.R.comms} / 10`);
       else if (v.kind === 'sat') h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Coverage', v.share != null && v.share < 0.999 ? `${Math.round(v.share * 100)}% (overlap)` : '100%');
-      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '');
+      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); return c.need ? stat('Crew', `${Math.min(c.have, c.need)} of ${c.need} lab posts`) : stat('Crew', `${c.have} aboard`); })() + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '');
       st.innerHTML = h;
     });
   });
@@ -878,8 +885,11 @@ const PAYLOAD_TEXT = {
   comm1: () => `+${Math.round(COMM_BONUS * 100)}% to all base production`,
   sat2: () => '3× the science of a survey satellite',
   stcore: () => 'Founds your space station',
-  mlab: () => 'Station science laboratory',
-  mhab: () => '+15% station science',
+  mlab: () => 'Station science lab · needs 3 crew',
+  mhab: () => 'Crew quarters · +15% station science',
+  mbio: () => 'Greenhouse · feeds 4 more crew · +10% science',
+  mair: () => 'Spacewalks · +15% station science',
+  mobs: () => 'Space telescope · more science per lab',
   outpost: () => 'Founds your base on Selene: metal and a little fuel',
   lmine: () => 'More metal from the Selene base',
   lhab: () => '+15% to everything the Selene base makes',
@@ -911,7 +921,7 @@ function payloadBlock(id) {
   if (!St.payloadUnlocked(id)) return `Found the ${WORLDS[P.world || 'selene'].name} first`;
   if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
   if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
-  if ((id === 'mlab' || id === 'mhab' || id === 'mdepot') && !St.stations().length) return 'Needs a Station Core in orbit';
+  if (PAYLOADS[id].dests.includes('station') && !St.stations().length) return 'Needs a Station Core in orbit';
   if (id === 'arkpod' && !St.arkVessel()) return 'No Ark in orbit yet';
   if (id === 'freighter' && !St.depotCap()) return 'Dock a Fuel Depot to your station first: freighters refuel there';
   return null;
@@ -1063,9 +1073,9 @@ export function finishMission(v, how) {
     if (!asset) {
       asset = V.newVessel('outpost', WORLDS[v.body].name, v.body);
       asset.el = Object.assign({}, v.el); asset.mode = 'rails'; asset.heading = v.heading;
-      asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
+      asset.base = { modules: ['hub'], pop: COLONY.arrive || 0, founded: Date.now() };
       S.vessels.push(asset);
-    } else asset.base.modules.push(mod === 'hub' ? 'hab' : mod);
+    } else { asset.base.modules.push(mod === 'hub' ? 'hab' : mod); }
     if (pi >= 0) { v.parts.splice(pi, 1); v.ver++; }
     S.stats.outposts++;
   } else if (how === 'land' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'freighter') {
@@ -1079,7 +1089,7 @@ export function finishMission(v, how) {
       const s = V.vState(v, UT);
       // the new colony is laid out beside the lander, not on top of it: the hub goes up a short way off and the
       // lander is left standing on what becomes the colony's landing pad
-      asset.base = { modules: ['hub'], pop: 0, founded: Date.now() };
+      asset.base = { modules: ['hub'], pop: COLONY.arrive || 0, founded: Date.now() };
       asset.mode = 'landed'; asset.surf = O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(v.body, UT) - Rn.BASE_DIR * Rn.padX(asset, 0, St.yardOpen()) / BODIES[v.body].R);
       S.vessels.push(asset);
       // the hub comes off the lander: lowered from its bay, driven over to its plot on a crawler, then unfolded

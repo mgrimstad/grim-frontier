@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 
 // ?sandbox in the address keeps a separate save, for testing without touching the real game
@@ -137,15 +137,27 @@ export function recalc() {
           metal: sum(src.metal), fuel: sum(src.fuel), science: sum(src.science), he3,
           metalCap: (BASE_CAP.metal + metalCap) * store, fuelCap: (BASE_CAP.fuel + fuelCap) * store };
 }
+// a station's science: labs only run at full strength with the crew to staff them (habitat room, and biospheres to feed
+// more), the observatory gains with every lab aboard, and airlocks (spacewalks to service the outside experiments) and
+// biospheres lift everything
+export function stationCrew(m) {
+  const c = k => m.filter(x => x === k).length, life = !!G.S.tech.lifesup;
+  return { have: STATION_CREW.core + c('hab') * (life ? STATION_CREW.hab : STATION_CREW.habNoLife) + c('bio') * STATION_CREW.bio, need: c('lab') * STATION_CREW.lab };
+}
+export function stationSci(m) {
+  const c = k => m.filter(x => x === k).length, labs = c('lab'), cr = stationCrew(m);
+  const run = labs ? Math.min(labs, cr.have / STATION_CREW.lab) : 0;                     // labs' worth that can be staffed
+  const labSum = (1 - Math.pow(LAB_FALLOFF, run)) / (1 - LAB_FALLOFF);
+  const obs = Math.min(2, c('obs')) * STSCI.obs * (1 + 0.5 * labs);
+  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * c('hab')) * (1 + 0.1 * c('bio')) * (1 + 0.15 * Math.min(2, c('air')));
+}
 export function vesselScience(v) {
   if (v.mode === 'flight') return 0;
   const mult = BODIES[v.body].sci || 0;
   if (v.kind === 'sat' && v.sat) return SAT_SCI * (v.sat.sci || (PARTS[v.sat.part] && PARTS[v.sat.part].sci) || 0) * worldSci(v.body) * (v.share ?? 1);
   if (v.kind === 'station' && v.station) {
     const m = v.station.modules;
-    const labs = m.filter(x => x === 'lab').length, habs = m.filter(x => x === 'hab').length;
-    const labSum = (1 - Math.pow(LAB_FALLOFF, labs)) / (1 - LAB_FALLOFF);
-    return (STATION_SCI.core + STATION_SCI.lab * labSum) * mult * (1 + 0.15 * habs);
+    return stationSci(m) * mult;
   }
   return 0;
 }
@@ -156,9 +168,11 @@ export function baseOutput(v, fx = (G.R && G.R.fx) || {}) {
   const mods = v.base ? v.base.modules : ['hub'];
   const out = { metal: 0, fuel: 0, sci: 0, he3: 0, exo: {} }, seen = {};
   let boost = 0;
+  // working modules need colonists: output scales with how many of their posts are filled
+  const need = mods.reduce((n, m) => n + ((COLONY.crew || {})[m] || 0), 0), staffed = need > 0 ? Math.min(1, colonyPop(v) / need) : 1;
   for (const m of mods) {
     const d = W.mods[m]; if (!d) continue;
-    const n = seen[m] = (seen[m] || 0) + 1, k = Math.pow(LUNAR.falloff, n - 1);      // each extra of a kind adds a bit less
+    const n = seen[m] = (seen[m] || 0) + 1, k = Math.pow(LUNAR.falloff, n - 1) * ((COLONY.crew || {})[m] ? staffed : 1);      // each extra of a kind adds a bit less
     out.metal += (d.metal || 0) * k; out.fuel += (d.fuel || 0) * k; out.he3 += (d.he3 || 0) * k;
     out.sci += (d.sci || 0) * k * worldSci(v.body);
     if (d.exo) for (const e in d.exo) out.exo[e] = (out.exo[e] || 0) + d.exo[e] * k;
@@ -283,7 +297,7 @@ export const enRoute = () => G.S.vessels.filter(v => v.mission && v.mission.step
 // ---------------------------------------------------------------- catalog & pricing
 export function owned(payload) {
   const S = G.S;
-  if (payload === 'mlab' || payload === 'mhab') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
+  if (PARTS[payload] && PARTS[payload].payload === 'module' && PAYLOADS[payload] && PAYLOADS[payload].dests.includes('station') && payload !== 'mdepot') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === PARTS[payload].mod).length, 0);
   if (payload === 'stcore') return stations().length;
   if (payload === 'mdepot') return stations().reduce((n, s) => n + s.station.modules.filter(m => m === 'depot').length, 0);
   if (payload === 'freighter') return S.freighters.length;

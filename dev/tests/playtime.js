@@ -12,7 +12,7 @@
   window.__playtime = async function (prof) {
     const { G, St, V, O, BODIES } = window.__gf;
     const D = await import('/js/data.js');
-    const { PARTS, PAYLOADS, ROCKETS, TECH, PROJECTS, PLOT_PLAN, PAD, HANGAR, OBS, COMPLEX, WORLDS, ARK } = D;
+    const { PARTS, PAYLOADS, ROCKETS, TECH, PROJECTS, PLOT_PLAN, PAD, HANGAR, OBS, COMPLEX, WORLDS, ARK, COLONY } = D;
     const S = G.S; S.dev = false; S.autoWarp = true;
     let now = 1.8e12;
     const HUM = prof.human || null;           // { every: s between decisions, launchGap: s between launches, pick: top-N random choice }
@@ -40,8 +40,8 @@
       if (pl === 'freighter') { St.addFreighter(body); return; }
       if (pl === 'arkpod') { const left = St.arkDeliver('metal', PARTS.arkpod.cargo); if (left > 0) St.gain('metal', left); return; }
       const w = body, mod = PARTS[pl].mod, b = St.worldBase(w);
-      if (!b) { const a = V.newVessel('outpost', WORLDS[w].name, w); a.mode = WORLDS[w].where === 'orbit' ? 'rails' : 'landed'; a.surf = 0.4; a.base = { modules: ['hub'], pop: 0, founded: now }; S.vessels.push(a); }
-      else b.base.modules.push(mod);
+      if (!b) { const a = V.newVessel('outpost', WORLDS[w].name, w); a.mode = WORLDS[w].where === 'orbit' ? 'rails' : 'landed'; a.surf = 0.4; a.base = { modules: ['hub'], pop: COLONY.arrive || 0, founded: now }; S.vessels.push(a); }
+      else { b.base.modules.push(mod); }
       S.stats.outposts++;
     }
     function launchable(pl, dest) {
@@ -72,7 +72,8 @@
       for (const [w, d] of [['selene', 'selene'], ['rubra', 'rubra'], ['aurelia', 'aurelia'], ['ignis', 'ignis'], ['jovus', 'jovus']]) if (!St.satsAt(w)) push(S.tech.science ? 'sat2' : 'sat1', d);
       if (!St.stations().length) push('stcore', 'leo');
       else { const m = St.stations()[0].station.modules, c = k => m.filter(x => x === k).length;
-        if (c('lab') + fly('mlab') < 3) push('mlab', 'station'); if (c('hab') + fly('mhab') < 1) push('mhab', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station'); }
+        if (c('lab') + fly('mlab') < 3) push('mlab', 'station'); if (c('hab') + fly('mhab') < 2) push('mhab', 'station');
+        if (c('bio') + fly('mbio') < 1) push('mbio', 'station'); if (c('air') + fly('mair') < 1) push('mair', 'station'); if (c('obs') + fly('mobs') < 1) push('mobs', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station'); }
       if (!St.worldBase('selene') && !fly('outpost')) push('outpost', 'selene_surface');
       const sid = { he3: 'lhe3', hab: 'lhab', mine: 'lmine', ice: 'lice', lab: 'llab' };
       for (const w of ['selene', 'rubra', 'ignis', 'jovus', 'aurelia']) {

@@ -41,6 +41,9 @@ export const PARTS = {
   llab:    { name: 'Lunar Lab', cat: 'payload', mass: 2.2, cost: 160, w: 1.25, h: 2.4, payload: 'module', mod: 'lab', desc: 'Joins the Selene base: low-gravity science around the clock.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
   mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
+  mbio:    { name: 'Biosphere Module', cat: 'payload', mass: 2.6, cost: 90, w: 1.25, h: 2.6, payload: 'module', mod: 'bio', tech: 'lifesup', desc: 'Dock to a station: hydroponic greenhouse. Feeds 4 more crew and +10% station science.' },
+  mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
+  mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 60, tech: 'depots', desc: 'Dock to a station: holds 60 t of propellant. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
   arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can full of structural metal (40K) for the Ark. Docks, unloads, and the empty can is scrapped into the build.' },
   freighter: { name: 'Cargo Freighter', cat: 'payload', mass: 3.0, cost: 900, w: 1.25, h: 2.8, payload: 'freighter', tech: 'logistics', desc: 'A reusable cargo lander. Based at a colony, it hauls the colony\'s surplus up to your station and flies back for more.' },
@@ -106,10 +109,13 @@ export const PAYLOADS = {
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
   mdepot:  { dests: ['station'], tech: 'depots', grow: 1.9 },
+  mbio:    { dests: ['station'], tech: 'lifesup', grow: 1.7 },
+  mair:    { dests: ['station'], tech: 'eva', max: 2, grow: 1.8 },
+  mobs:    { dests: ['station'], tech: 'telescope', max: 2, grow: 2 },
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mdepot', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -178,11 +184,18 @@ export const TECH = [
   { id: 'heavy',   g: 'program', name: 'Heavy Rocketry', cost: 80, req: [], unlocks: 'Workhorse heavy launcher (needs Launch Pad Lv 2).' },
   { id: 'orbital', g: 'program', name: 'Orbital Construction', cost: 1500, req: ['heavy'], unlocks: 'Station Core, Lab and Habitat modules.' },
   { id: 'science', g: 'program', name: 'Advanced Sensors', cost: 800, req: ['comms'], unlocks: 'Science Satellite: 3x the science of a survey satellite.' },
-  { id: 'lunar',   g: 'program', name: 'Lunar Mining', cost: 5000, req: ['heavy'], unlocks: 'Lunar Outpost: mines metal and ice on Selene.' },
+  { id: 'legs',    g: 'program', name: 'Landing Legs', cost: 2500, req: ['heavy'], unlocks: 'Deployable legs and throttleable engines: powered landings on airless worlds. Needed for Lunar Mining.' },
+  { id: 'heatshield', g: 'program', name: 'Heat Shields', cost: 3000, req: ['heavy'], unlocks: 'Stages survive coming back through the air. Needed for Stage Recovery.' },
+  { id: 'lifesup', g: 'program', name: 'Life Support', cost: 4000, req: ['orbital'], unlocks: 'Biosphere module (a hydroponic greenhouse), and habitats can hold a full crew of 4.' },
+  { id: 'eva',     g: 'program', name: 'EVA Systems', cost: 7000, req: ['orbital'], unlocks: 'Airlock module: spacewalks to service the station\'s outside experiments.' },
+  { id: 'telescope', g: 'program', name: 'Space Telescope', cost: 12000, req: ['orbital', 'science'], unlocks: 'Observatory module: science that grows with every lab aboard.' },
+  { id: 'precision', g: 'program', name: 'Precision Landing', cost: 20000, req: ['legs', 'lunar'], unlocks: 'Landers put down on their own colony pads. Needed for the Colonial Program.' },
+  { id: 'radshield', g: 'program', name: 'Radiation Shielding', cost: 60000, req: ['interplanetary'], unlocks: 'Crews survive the long crossings. Needed for the Colonial Program.' },
+  { id: 'lunar',   g: 'program', name: 'Lunar Mining', cost: 5000, req: ['heavy', 'legs'], unlocks: 'Lunar Outpost: mines metal and ice on Selene.' },
   { id: 'interplanetary', g: 'program', name: 'Interplanetary Flight', cost: 25000, req: ['lunar', 'science'], unlocks: 'Workhorse missions to Aurelia and Rubra.' },
   { id: 'nuclear', g: 'program', name: 'Nuclear Propulsion', cost: 350000, he3: 20, req: ['interplanetary', 'lunarhe3'], unlocks: 'Voyager launcher (needs Launch Pad Lv 3): Ignis and Jovus. Fuelled by helium-3 from Selene.' },
   { id: 'lunarhe3', g: 'program', name: 'Helium-3 Mining', cost: 15000, req: ['lunar'], needBase: true, unlocks: 'He-3 Extractors for the Selene base. Helium-3 is what the outer system runs on.' },
-  { id: 'colonial', g: 'program', name: 'Colonial Program', cost: 150000, he3: 60, req: ['interplanetary', 'lunarhe3'], unlocks: 'The Colossus launcher (Pad Lv 4) and a permanent colony on Rubra. Needs a satellite there first.' },
+  { id: 'colonial', g: 'program', name: 'Colonial Program', cost: 150000, he3: 60, req: ['interplanetary', 'lunarhe3', 'precision', 'radshield'], unlocks: 'The Colossus launcher (Pad Lv 4) and a permanent colony on Rubra. Needs a satellite there first.' },
   { id: 'foundry', g: 'program', name: 'Ignis Foundry', cost: 600000, he3: 300, req: ['colonial', 'nuclear'], unlocks: 'A metal foundry on scorching Ignis. Needs a satellite there first.' },
   { id: 'refinery', g: 'program', name: 'Jovus Refinery', cost: 1200000, he3: 800, req: ['foundry'], unlocks: 'An orbital refinery skimming helium-3 from Jovus. Needs a satellite there first.' },
   { id: 'drills1', g: 'upgrade', name: 'Automated Drills', cost: 40, req: [], fx: { metal: 0.25 }, unlocks: '+25% metal from mines.' },
@@ -190,7 +203,7 @@ export const TECH = [
   { id: 'labs1',   g: 'upgrade', name: 'Signal Processing', cost: 100, req: [], fx: { space: 0.25 }, unlocks: '+25% science from satellites.' },
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 2000, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
-  { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
+  { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 6000, req: ['heavy', 'heatshield'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
   { id: 'depots', g: 'program', name: 'Orbital Refuelling', cost: 9000, req: ['orbital', 'lunar'], unlocks: 'Fuel Depot modules for the station. Missions beyond Terra orbit top up there and need up to half as much fuel from the ground.' },
   { id: 'logistics', g: 'program', name: 'Lunar Logistics', cost: 40000, req: ['depots', 'lunarice'], needBase: true, unlocks: 'Cargo Freighters. Colonies stockpile their surplus in a cargo yard; a freighter based there hauls it up to your station: extra metal, He-3 and depot fuel.' },
   { id: 'autoroute', g: 'upgrade', name: 'Cargo Automation', cost: 150000, req: ['logistics'], unlocks: 'Standing routes: freighters fly run after run on their own, even while the app is closed.' },
@@ -219,21 +232,24 @@ export const TECH = [
 
 // ---------------------------------------------------------------- space income
 export const SAT_SCI = 0.03;                       // per second, x payload sci x body multiplier
-export const STATION_SCI = { core: 0.01, lab: 0.05 };
+export const STATION_SCI = { core: 0.01, lab: 0.05, obs: 0.03 };
+// a station's crew: the core holds 2, each habitat 4 (with life support for more than one), each biosphere feeds 4 more;
+// a lab needs 3 to run at full strength
+export const STATION_CREW = { core: 2, hab: 4, bio: 4, lab: 3, habNoLife: 1 };
 export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
 // ---------------------------------------------------------------- world bases (one per world, grown module by module)
 // per module and second; pop = how many colonists it houses; boost = +x to everything the base makes
 export const WORLDS = {
   selene: { name: 'Selene Base', where: 'surface', dest: 'selene_surface', needSat: false,
-            mods: { hub: { metal: 0.6, fuel: 0.02, pop: 4 }, mine: { metal: 1.3 }, hab: { pop: 10, boost: 0.15 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, he3: { he3: 0.004 } } },
+            mods: { hub: { pop: 4 }, mine: { metal: 1.3 }, hab: { pop: 10, boost: 0.15 }, ice: { fuel: 0.08 }, lab: { sci: 0.03 }, he3: { he3: 0.004 } } },
   rubra:  { name: 'Rubra Colony', where: 'surface', dest: 'rubra_surface', needSat: true, tech: 'colonial', price: 3,
-            mods: { hub: { metal: 0.9, fuel: 0.06, pop: 8 }, mine: { metal: 2.2 }, hab: { pop: 24, boost: 0.15 }, ice: { fuel: 0.25 }, lab: { sci: 0.06 }, farm: { pop: 40, boost: 0.05, exo: { biomass: 0.005 } } } },
+            mods: { hub: { pop: 8 }, mine: { metal: 2.2 }, hab: { pop: 24, boost: 0.15 }, ice: { fuel: 0.25 }, lab: { sci: 0.06 }, farm: { pop: 40, boost: 0.05, exo: { biomass: 0.005 } } } },
   ignis:  { name: 'Ignis Foundry', where: 'surface', dest: 'ignis_surface', needSat: true, tech: 'foundry', price: 6,
-            mods: { hub: { metal: 1.6, pop: 4 }, mine: { metal: 5, exo: { iridium: 0.0035 } }, hab: { pop: 12, boost: 0.15 }, solar: { boost: 0.25 }, he3: { he3: 0.012 }, lab: { sci: 0.08 } } },
+            mods: { hub: { pop: 4 }, mine: { metal: 5, exo: { iridium: 0.0035 } }, hab: { pop: 12, boost: 0.15 }, solar: { boost: 0.25 }, he3: { he3: 0.012 }, lab: { sci: 0.08 } } },
   jovus:  { name: 'Jovus Refinery', where: 'orbit', dest: 'jovus_base', needSat: true, tech: 'refinery', price: 10,
-            mods: { hub: { fuel: 0.12, pop: 6 }, skimmer: { he3: 0.05, exo: { mhyd: 0.004 } }, hab: { pop: 16, boost: 0.15 }, lab: { sci: 0.12 }, depot: { fuel: 0.4 } } },
+            mods: { hub: { pop: 6 }, skimmer: { he3: 0.05, exo: { mhyd: 0.004 } }, hab: { pop: 16, boost: 0.15 }, lab: { sci: 0.12 }, depot: { fuel: 0.4 } } },
   aurelia: { name: 'Aurelia Skyhook', where: 'orbit', dest: 'aurelia_base', needSat: true, tech: 'skyhook', price: 7,
-            mods: { hub: { sci: 0.04, pop: 6 }, skimmer: { exo: { aerogel: 0.004 } }, hab: { pop: 14, boost: 0.15 }, lab: { sci: 0.14 }, depot: { fuel: 0.3 } } },
+            mods: { hub: { pop: 6 }, skimmer: { exo: { aerogel: 0.004 } }, hab: { pop: 14, boost: 0.15 }, lab: { sci: 0.14 }, depot: { fuel: 0.3 } } },
 };
 // exotic materials: one from each outer world's colony, gathered in its cargo yard, needed only for the Ark
 export const EXO = {
@@ -273,7 +289,10 @@ export const MOD_TEXT = {
 };
 export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab' }, ice: { selene: 'lunarice' }, he3: { selene: 'lunarhe3' } };
 // colonisation: colonists arrive and grow up to the housing the base has; more people, more output, and the base looks it
-export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200, selfBonus: 0.2, localPerTier: 3 };
+export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200, selfBonus: 0.2, localPerTier: 3,
+  // how many colonists each working module needs to run at full strength (the hub and habitats just house people); the
+  // lander that founds a colony brings its first couple of colonists down with the hub
+  crew: { mine: 3, ice: 2, lab: 4, he3: 2, skimmer: 3, depot: 1, farm: 2, solar: 0 }, arrive: 2 };
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
 for (const w of ['rubra', 'ignis', 'jovus', 'aurelia']) {
   const W = WORLDS[w];

@@ -3599,11 +3599,14 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const tl = (L.left - 4 - perSide * 6) * uT, tr = (L.right + (mods.length >= 2 ? 13 : 4) + Math.floor(wingPairs / 2) * 6) * uT;      // (the right end clears the docked capsule)
   // gravity ring on its hub: the ring (a pressurised tube with windows) turns about the station's long axis, on spokes
   // from a spun drum between two bearing collars. Seen nearly edge-on; it stays inside the truss's reach
+  const ringR = L.ring ? 15 + (L.ring - 1) * 2.5 : 0, ringRx = L.ring ? 3.2 + (L.ring - 1) * 0.5 : 0;
+  const gapA = L.ring ? L.ringX - ringRx - 1.8 : null, gapB = L.ring ? L.ringX + ringRx + 1.8 : null;
+  const rightMod = L.ring ? L.mods.filter(q => q.y === 0 && q.x > L.ringX).sort((a2, b2) => a2.x - b2.x)[0] : null;
   const rX = (L.ringX || 0) * k, spinA = t * 0.12;
   const ring = (front) => {
     if (!L.ring) return;
     for (let q = 0; q < L.ring; q++) {
-      const ry = 6.1 + q * 1.1, rx = 1.5 + q * 0.3, a0 = front ? 0 : Math.PI, tube = 0.75;
+      const ry = ringR + q * 2.5 - (L.ring - 1) * 2.5, rx = ringRx - (L.ring - 1 - q) * 0.5, a0 = front ? 0 : Math.PI, tube = 1.1;
       // the tube: an outer and inner edge with the body between
       ctx.strokeStyle = front ? '#d9d4c7' : '#6b675e'; ctx.lineWidth = lwk(k, tube);
       ctx.beginPath(); ctx.ellipse(rX, 0, rx * k, ry * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke();
@@ -3637,12 +3640,14 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   hub();
   // the truss: a box truss seen side-on, with its back face showing a little above and behind the front one; posts and
   // diagonals in each bay, a bulkhead every few bays, cable trays along it; a lattice pylon down to the core
-  { const h = 0.7, off = 0.45, bay = 1.4, L0 = tl * k, L1 = tr * k, lwT = lwk(k, 0.14);
+  // with a big gravity ring the truss is two segments, each on its own pylon, ending short of the ring's plane so the
+  // ring turns freely between them
+  const trussSeg = (tl, tr, pyl) => { if (tr - tl < 0.5) return; const h = 0.7, off = 0.45, bay = 1.4, L0 = tl * k, L1 = tr * k, lwT = lwk(k, 0.14);
     // pylon: two posts with cross bracing
     ctx.strokeStyle = '#7d848d'; ctx.lineWidth = lwk(k, 0.18); ctx.beginPath();
     const pt = (ty + h) * k, pb = (-MOD.core.D / 2) * k;
-    for (const px of [-0.55, 0.55]) { ctx.moveTo(px * k, pt); ctx.lineTo(px * k, pb); }
-    for (let y = ty + h; y < -MOD.core.D / 2 - 0.5; y += 1.1) { ctx.moveTo(-0.55 * k, y * k); ctx.lineTo(0.55 * k, (y + 1.1) * k); ctx.moveTo(0.55 * k, y * k); ctx.lineTo(-0.55 * k, (y + 1.1) * k); }
+    for (const P0 of pyl) { for (const px of [P0 - 0.55, P0 + 0.55]) { ctx.moveTo(px * k, pt); ctx.lineTo(px * k, pb); }
+      for (let y = ty + h; y < -MOD.core.D / 2 - 0.5; y += 1.1) { ctx.moveTo((P0 - 0.55) * k, y * k); ctx.lineTo((P0 + 0.55) * k, (y + 1.1) * k); ctx.moveTo((P0 + 0.55) * k, y * k); ctx.lineTo((P0 - 0.55) * k, (y + 1.1) * k); } }
     ctx.stroke();
     // back face (darker, offset up and right)
     ctx.strokeStyle = '#555b63'; ctx.lineWidth = lwT; ctx.beginPath();
@@ -3666,11 +3671,13 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     }
     // the rail the arm's cart rides on
     ctx.fillStyle = '#3e434a'; ctx.fillRect(L0 + 4 * k, (ty + h + 0.3) * k, L1 - L0 - 8 * k, lwk(k, 0.16));
-  }
+  };
+  if (L.ring) { trussSeg(tl, Math.min(tr, gapA), [0]); trussSeg(Math.max(tl, gapB), tr, rightMod ? [rightMod.x] : []); }
+  else trussSeg(tl, tr, [0]);
   // radiators hanging off the truss, edge-on white panels
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   if (uR > 0.02) for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
-    const x = sd * (MOD.core.L / 2 + 2 + q * 3);
+    const x = L.ring && sd > 0 ? gapB + 2 + q * 3 : sd * (MOD.core.L / 2 + 2 + q * 3);
     A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k);
   }
   // solar wing pairs at both ends of the truss
@@ -3684,10 +3691,11 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // inside that gap, and the elbow always bends up toward the truss, so neither the booms nor the joints ever cut
   // through a module
   if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;          // (clear of the equipment on the modules' tops)
-    const ax = (Math.sin(t * 0.05) * 0.35) * span + L.left * 0.15, Lb = 4.4;
+    let ax = (Math.sin(t * 0.05) * 0.35) * span + L.left * 0.15; const Lb = 4.4;
+    if (L.ring) ax = Math.min(ax, gapA - 5);
     const ex = ax + Math.sin(t * 0.13) * 4.5 + Math.sin(t * 0.071) * 1.5, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
     let ex2 = Math.abs(ex) < 2.2 ? Math.sign(ex || 1) * 2.2 : ex;
-    if (L.ring && Math.abs(ex2 - L.ringX) < 3.2) ex2 = L.ringX + Math.sign(ex2 - L.ringX || 1) * 3.2;      // (and clear of the ring)
+    if (L.ring) ex2 = Math.min(ex2, gapA - 2.5);      // (it works on the near segment, clear of the ring)
     let dx = ex2 - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
     const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
     let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }                    // elbow up (y is down here)

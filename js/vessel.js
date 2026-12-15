@@ -409,7 +409,10 @@ function autopilot(v, UT) {
     if (st.fuel <= 1e-6) { if (!autoStage(v)) { finishNode(v, UT, false); hooks.toast('Out of fuel: burn incomplete'); } return; }
     const acc = st.F / massOf(v.parts);
     const aligned = Math.cos(O.wrapPi(targetHeading(v, UT) - v.heading));
-    v.throttle = aligned < 0.97 ? 0 : Math.min(1, Math.max(0.02, left / (acc * 1.2)));
+    // the deorbit burn of a spent stage is unhurried: the engine comes up gently and stays at part throttle
+    let cap = 1;
+    if (v.mission && v.mission.step === 'return_burn') { if (v._deorbitAt == null) v._deorbitAt = UT; cap = 0.12 + 0.33 * Math.min(1, (UT - v._deorbitAt) / 5); }
+    v.throttle = aligned < 0.97 ? 0 : Math.min(cap, Math.max(0.02, left / (acc * 1.2)));
     return;
   }
   if (v.auto === 'ascent') return ascentPilot(v, UT);
@@ -1028,7 +1031,7 @@ function missionPilot(v, UT) {
       if (!m.seq) { m.seq = { t0: UT }; v.gentle = true; hooks.event('seq', v); }
       { const e = UT - m.seq.t0;
         if (e >= 3 && v.fairing) { v.fairing = false; hooks.event('fairingOpen', v); hooks.sound('fairing'); }
-        if (e < 8) return; }
+        if (e < (m.dest === 'station' ? 12 : 8)) return; }       // (a module waits until the fairing halves are well clear of its path)
       if (gate(v, m.dest === 'station' || m.dest === 'ark' ? 'dock' : m.dest.endsWith('_base') ? 'base' : 'deploy')) return;
       m.step = 'done';
       hooks.event(m.dest === 'station' || m.dest === 'ark' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest.endsWith('_base') ? 'mbase' : 'mdeploy', v);

@@ -2020,10 +2020,12 @@ export function addFairing(v, UT, open) {
     // in space, at a delivery, the way real ones come off: the seam lets go, the two halves swing outward together on
     // hinges at their base (a clamshell) while still riding with the stage, then release from the hinges and drift
     // clear, tumbling slowly; in the climb they are pushed off sideways and fall away
-    const sp = open ? 0.6 : 2.5, fw = open ? 0.15 : -1;
+    const sp = open ? (v.mission && v.mission.dest === 'station' ? 1.4 : 0.6) : 2.5, fw = open ? 0.15 : -1;      // (faster apart when a module has to fly out past them)
     const d = { kind: 'fairing', side, w: 1.25 * 1.14, h: hF, body: v.body, owner: v.id, x: s.x + ux * below + rx * side * 0.3, y: s.y + uy * below + ry * side * 0.3,
                 vx: s.vx, vy: s.vy, heading: v.heading, spin: side * -0.5, ut: UT, born: performance.now(), life: open ? 45 : 9 };
-    if (open) { d.spin = side * 0.3; d.hinge = { until: UT + 1.8, kx: rx * side * sp + ux * fw, ky: ry * side * sp + uy * fw, spin: side * 0.1 }; }
+    // (next to the station they drift back behind the stage, not sideways into the station or the module's path)
+    const toSt = v.mission && v.mission.dest === 'station', lat = toSt ? 0.35 : sp, fwd = toSt ? -1.1 : fw;
+    if (open) { d.spin = side * 0.3; d.hinge = { until: UT + 1.8, kx: rx * side * lat + ux * fwd, ky: ry * side * lat + uy * fwd, spin: side * 0.1 }; }
     else { d.vx += rx * side * sp + ux * fw; d.vy += ry * side * sp + uy * fw; }
     debris.push(d);
   }

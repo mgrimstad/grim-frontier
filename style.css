@@ -345,6 +345,12 @@ body.tab-page #toast.show { transform: translate(-50%, 0); }
 /* on the base the panel keeps one height whatever it shows, so the street never rescales (and jumps) as you tap plots */
 body.tab-base #panel { height: 48%; }
 #fleetbtn b.wait { color: var(--sig); font-weight: 600; letter-spacing: .06em; }
+/* a rocket is waiting for your go: the Fleet button blinks (a slow, soft pulse in the signal orange) */
+#fleetbtn.waiting { animation: fleetblink 1.1s ease-in-out infinite; }
+@keyframes fleetblink { 0%,100% { background: rgba(13,14,16,.78); border-top-color: var(--line2); border-right-color: var(--line2); border-bottom-color: var(--line2); box-shadow: none; }
+  50% { background: rgba(240,106,44,.32); border-top-color: var(--sig); border-right-color: var(--sig); border-bottom-color: var(--sig); box-shadow: 0 0 10px rgba(240,106,44,.55); } }
+#fleetbtn.waiting { border-left-color: var(--sig); }
+@media (prefers-reduced-motion: reduce) { #fleetbtn.waiting { animation: none; background: rgba(240,106,44,.25); border-color: var(--sig); } }
 .c-wait { color: #f06a2c; font-weight: 600; }
 .quick.goal { border-left: 3px solid var(--sig); padding-left: 10px; background: linear-gradient(90deg, rgba(240,106,44,0.08), transparent 70%); }
 .quick .qtag { display: block; font: 600 10px var(--mono); letter-spacing: .12em; color: var(--sig); font-style: normal; margin-bottom: 3px; }

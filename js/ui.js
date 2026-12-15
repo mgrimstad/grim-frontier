@@ -106,6 +106,10 @@ function pulse(node, cls = 'pulse') {
 }
 export function tickTop(dt) {
   const S = G.S;
+  // a rocket waiting for your go (other than the one you are watching, whose own button pulses): the Fleet button blinks
+  { const watched = App.tab === 'flight' ? S.active : null;
+    const waiting = S.vessels.some(x => x.kind === 'ship' && !x.gone && x.id !== watched && ((x.mission && x.mission.gate) || x.stageReady));
+    const fb = $('fleetbtn'); if (fb.classList.contains('waiting') !== waiting) fb.classList.toggle('waiting', waiting); }
   for (const k of ['metal', 'fuel', 'science', 'he3']) {
     const target = S.res[k] || 0;
     if (!topInit) shown[k] = target;

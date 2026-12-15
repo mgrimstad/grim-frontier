@@ -1598,18 +1598,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
       const cv = ctx.canvas, tm = ctx.getTransform();
       if (!legacyArt && isActive && !mapMode && cv.width * cv.height < 1.2e7) {
-        if (!arkLayer) arkLayer = document.createElement('canvas');
-        if (arkLayer.width !== cv.width || arkLayer.height !== cv.height) { arkLayer.width = cv.width; arkLayer.height = cv.height; }
-        const g = arkLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cv.width, cv.height);
-        g.setTransform(tm); g.globalAlpha = ctx.globalAlpha;
-        if (!A2.ark(g, k, ao)) A.drawArk(g, k, ao);
-        const [ux, uy] = w2s(0, 0); let dx = ux - sx, dy = uy - sy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
-        const ds = Math.hypot(tm.a, tm.b) / k || 1, R = 140 * k * ds, cx = tm.e, cy = tm.f;
-        g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1;
-        const sg = g.createLinearGradient(cx + dx * R, cy + dy * R, cx - dx * R, cy - dy * R);
-        sg.addColorStop(0, 'rgba(255,244,226,0.10)'); sg.addColorStop(0.42, 'rgba(0,0,0,0)'); sg.addColorStop(0.62, 'rgba(4,6,12,0.22)'); sg.addColorStop(1, 'rgba(4,6,12,0.5)');
-        g.fillStyle = sg; g.fillRect(0, 0, cv.width, cv.height);
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(arkLayer, 0, 0); ctx.restore();
+        sunShaded(ctx, sx, sy, 140 * k, g => { if (!A2.ark(g, k, ao)) A.drawArk(g, k, ao); });
       } else if (legacyArt || !A2.ark(ctx, k, ao)) A.drawArk(ctx, k, ao);
     }
     else { ctx.strokeStyle = '#d6d0c2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(7, -3, 2, 6); }
@@ -1628,7 +1617,11 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (anc === v && v.mode === 'rails') {
         const mods = v.base ? v.base.modules : ['hub'];
         ctx.save(); ctx.translate(sx, sy); const sa = screenAngle(up); ctx.rotate(sa);
-        if (k * (40 + mods.length * 8) > 40) drawOrbitalBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0, v.body);
+        if (k * (40 + mods.length * 8) > 40) {
+          const ob = c2 => drawOrbitalBase(c2, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0, v.body);
+          // up close it is shaded by the sun across its whole length, like the station's modules and the Ark
+          if (!legacyArt && isActive && !mapMode && ctx.canvas.width * ctx.canvas.height < 1.2e7) sunShaded(ctx, sx, sy, (30 + mods.length * 4) * k, ob); else ob(ctx);
+        }
         else { ctx.strokeStyle = '#c7ccd3'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, O.TAU); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-4, -1, 8, 2); }
         // the Aurelia Skyhook trails its scoop on a long tether down toward the cloud tops (what makes it a skyhook)
         if (legacyArt && v.body === 'aurelia' && v.base && v.base.modules.includes('skimmer') && k * 700 > 30 && !(isActive && !mapMode)) skyhookTether(ctx, k, t);
@@ -2055,6 +2048,24 @@ function relScreen(active, UT, wx, wy) {
   return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f, fe];
 }
 let arkLayer = null;
+// draw something big (the Ark, an orbital colony) into a layer, then shade the layer by the sun across its whole
+// extent: the side facing the sun a little bright, the far side in deep shade, so it has form instead of lying flat.
+// R: its half-size in screen px; (sx, sy): its centre on screen
+function sunShaded(ctx, sx, sy, R0, draw) {
+  const cv = ctx.canvas, tm = ctx.getTransform();
+  if (!arkLayer) arkLayer = document.createElement('canvas');
+  if (arkLayer.width !== cv.width || arkLayer.height !== cv.height) { arkLayer.width = cv.width; arkLayer.height = cv.height; }
+  const g = arkLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cv.width, cv.height);
+  g.setTransform(tm); g.globalAlpha = ctx.globalAlpha;
+  draw(g);
+  const [ux, uy] = w2s(0, 0); let dx = ux - sx, dy = uy - sy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const ds = Math.hypot(tm.a, tm.b) || 1, R = R0 * ds, cx = tm.e, cy = tm.f;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1;
+  const sg = g.createLinearGradient(cx + dx * R, cy + dy * R, cx - dx * R, cy - dy * R);
+  sg.addColorStop(0, 'rgba(255,244,226,0.10)'); sg.addColorStop(0.42, 'rgba(0,0,0,0)'); sg.addColorStop(0.62, 'rgba(4,6,12,0.22)'); sg.addColorStop(1, 'rgba(4,6,12,0.5)');
+  g.fillStyle = sg; g.fillRect(0, 0, cv.width, cv.height);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(arkLayer, 0, 0); ctx.restore();
+}
 const debris = [];
 export function addDebris(v, parts, UT) {
   if (v.mode !== 'flight' || !parts.length) return;

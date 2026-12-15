@@ -3,6 +3,58 @@
 import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
+// ---------------------------------------------------------------- shared structure, as on the main station
+// a box truss seen from the side: two chords top and bottom, a nearer face of lacing and a farther, darker one, node
+// plates at the bays, lit on top and in shade underneath
+function boxTruss(ctx, x0, x1, y, k) {
+  const h = 1.5, bay = 1.6, top = y - h / 2, bot = y + h / 2;
+  ctx.fillStyle = 'rgba(20,22,26,0.35)'; ctx.fillRect(x0 * k, top * k, (x1 - x0) * k, h * k);                     // depth behind
+  ctx.strokeStyle = rgba(shade(C.steel, 0.62)); ctx.lineWidth = lw(k, 0.07); ctx.beginPath();                         // far face
+  for (let x = x0; x < x1 - 0.01; x += bay) { const x2 = Math.min(x1, x + bay); ctx.moveTo((x + 0.25) * k, bot * k); ctx.lineTo((x2 + 0.25) * k, top * k); }
+  ctx.stroke();
+  ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.09); ctx.beginPath();                                       // near face
+  let up = true;
+  for (let x = x0; x < x1 - 0.01; x += bay) { const x2 = Math.min(x1, x + bay);
+    ctx.moveTo(x * k, (up ? bot : top) * k); ctx.lineTo(x2 * k, (up ? top : bot) * k); ctx.moveTo(x2 * k, top * k); ctx.lineTo(x2 * k, bot * k); up = !up; }
+  ctx.stroke();
+  ctx.fillStyle = rgba(shade(C.steel, 1.15)); ctx.fillRect(x0 * k, (top - 0.12) * k, (x1 - x0) * k, lw(k, 0.24));    // lit top chord
+  ctx.fillStyle = rgba(shade(C.steel, 0.55)); ctx.fillRect(x0 * k, (bot - 0.12) * k, (x1 - x0) * k, lw(k, 0.24));    // shaded bottom chord
+  if (detail(k) > 0.3) { ctx.fillStyle = rgba(C.steelD); for (let x = x0; x <= x1 + 0.01; x += bay) { ctx.fillRect((x - 0.12) * k, (top - 0.14) * k, 0.24 * k, 0.28 * k); ctx.fillRect((x - 0.12) * k, (bot - 0.14) * k, 0.24 * k, 0.28 * k); } }
+  // a cable tray and a utility line along the bottom chord
+  ctx.strokeStyle = 'rgba(60,62,66,0.8)'; ctx.lineWidth = lw(k, 0.1); ctx.beginPath(); ctx.moveTo(x0 * k, (bot + 0.25) * k); ctx.lineTo(x1 * k, (bot + 0.25) * k); ctx.stroke();
+}
+// a pylon from the truss down to a module: two legs braced, a clamp ring on the module
+function pylon(ctx, x, yTop, yBot, k) {
+  ctx.strokeStyle = rgba(shade(C.steel, 0.9)); ctx.lineWidth = lw(k, 0.16); ctx.beginPath();
+  for (const s2 of [-0.55, 0.55]) { ctx.moveTo((x + s2) * k, yTop * k); ctx.lineTo((x + s2 * 0.6) * k, yBot * k); }
+  for (let y = yTop + 0.8; y < yBot - 0.3; y += 1.1) { ctx.moveTo((x - 0.5) * k, y * k); ctx.lineTo((x + 0.5) * k, (y + 0.55) * k); }
+  ctx.stroke(); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.7) * k, (yBot - 0.3) * k, 1.4 * k, 0.4 * k);
+}
+// a pressurised tunnel joining two modules (or a module to a node): a short ribbed cylinder with berthing rings
+function collar(ctx, x0, x1, d, k) {
+  if (x1 - x0 < 0.05) return;
+  const g = ctx.createLinearGradient(0, -d / 2 * k, 0, d / 2 * k); g.addColorStop(0, rgba(shade(C.steel, 1.15))); g.addColorStop(0.5, rgba(C.steel)); g.addColorStop(1, rgba(shade(C.steel, 0.5)));
+  ctx.fillStyle = g; ctx.fillRect(x0 * k, -d / 2 * k, (x1 - x0) * k, d * k);
+  ctx.fillStyle = rgba(C.graphite); for (const x of [x0, x1 - 0.18]) ctx.fillRect(x * k, (-d / 2 - 0.15) * k, 0.18 * k, (d + 0.3) * k);
+}
+// a crew member out on the truss now and then, tethered, working along it
+function trussWalker(ctx, x0, x1, y, k, seed) {
+  const T = time(), P = 140, ph = ((T + seed * 37) % P + P) % P; if (ph > 80 || detail(k) < 0.2) return;
+  const u = ph / 80, x = x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)) , s = 0.3;
+  ctx.strokeStyle = 'rgba(230,230,224,0.7)'; ctx.lineWidth = Math.max(0.5, 0.04 * k); ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.quadraticCurveTo(((x0 + x) / 2) * k, (y - 1.4) * k, x * k, (y - 0.9) * k); ctx.stroke();
+  ctx.save(); ctx.translate(x * k, (y - 0.9) * k); ctx.rotate(Math.sin(T * 0.6) * 0.2);
+  ctx.fillStyle = '#ecebe6'; ctx.fillRect(-s * 0.55 * k, -s * 1.9 * k, s * 1.1 * k, s * 1.5 * k); ctx.beginPath(); ctx.arc(0, -s * 2.25 * k, s * 0.48 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc(s * 0.12 * k, -s * 2.25 * k, s * 0.3 * k, -1.2, 1.2); ctx.fill();
+  ctx.strokeStyle = '#ecebe6'; ctx.lineWidth = Math.max(0.6, s * 0.3 * k); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-s * 0.2 * k, -s * 0.45 * k); ctx.lineTo(-s * 0.35 * k, s * 0.3 * k); ctx.moveTo(s * 0.2 * k, -s * 0.45 * k); ctx.lineTo(s * 0.4 * k, s * 0.25 * k); ctx.stroke(); ctx.lineCap = 'butt';
+  ctx.restore();
+}
+// a hot radiator: the panel glows dull red from the root while the plant runs, pulsing with load
+function hotRadiator(ctx, x, y, w, h, k, heat) {
+  radiator(ctx, x, y, w, h, k, { root: 'bottom' });
+  const g = ctx.createLinearGradient(0, (y + h) * k, 0, y * k); g.addColorStop(0, `rgba(255,96,40,${0.42 * heat})`); g.addColorStop(0.45, `rgba(255,120,60,${0.14 * heat})`); g.addColorStop(1, 'rgba(255,120,60,0)');
+  ctx.fillStyle = g; ctx.fillRect(x * k, y * k, w * k, h * k);
+}
+
 // ---------------------------------------------------------------- Jovus refinery
 // a working station: a shielded crew hub (magnetic shield torus), habitat and lab modules, an He-3 tank-cage module, a
 // fractionation module with its columns, skimmer craft docked under the spine; a truss with solar arrays and big
@@ -19,10 +71,12 @@ export function jovusExtent3(mods) { const L = jovusLayout3(mods); return { left
 function drawJovus3_(ctx, mods, k, t) {
   const L = jovusLayout3(mods), ty = -6.5, tl = L.left - 8, tr = L.right + 8;
   // the truss above the modules, solar arrays at both ends, radiators along it
-  pipe(ctx, 0, ty, 0, -2, k, 0.45, C.steelD);
-  truss(ctx, tl, ty, tr, ty, 1.2, k, C.steel);
+  const T = time(), heat = 0.75 + 0.25 * Math.sin(T * 0.4);
   const nr = Math.min(4, 1 + Math.floor(mods.length / 2));
-  for (let q = 0; q < nr; q++) for (const s of [-1, 1]) { radiator(ctx, s * (5 + q * 3.2) - 1.2, ty - 7.5, 2.4, 6.8, k, { root: 'bottom' }); ctx.fillStyle = 'rgba(120,70,50,0.3)'; ctx.fillRect((s * (5 + q * 3.2) - 1.2) * k, (ty - 1.2) * k, 2.4 * k, lw(k, 0.5)); }
+  for (let q = 0; q < nr; q++) for (const s of [-1, 1]) hotRadiator(ctx, s * (5 + q * 3.2) - 1.2, ty - 8.2, 2.4, 6.8, k, heat);
+  boxTruss(ctx, tl, tr, ty, k);
+  // pylons down to every other module, the hub's twin
+  for (const p of L.mods) if (p.m === 'hub' || Math.abs(p.x) > 6 && (Math.round(p.x) % 2 === 0 || p.m === 'column')) pylon(ctx, p.x, ty + 0.75, -1.3, k);
   for (const x of [tl + 2, tr - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.7, 10, 1.6, k, -1); solarArray(ctx, x, ty + 0.7, 10, 1.6, k, 1); }
   // modules
   const weather = c => mix(c, [150, 140, 126], 0.18);
@@ -35,6 +89,9 @@ function drawJovus3_(ctx, mods, k, t) {
       ring(ctx, 0, 0, 1.4, 6.2, 1.1, k, shade(C.steel, 1.05), true, t, 6);
       for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.7 * k, (s * 6.2 - 0.6) * k, 1.2 * k, 1.2 * k); }
       stencil(ctx, 'RAD SHIELD', 0, -7.9, k, 0.7, [190, 190, 186], 0.6, 'center');
+      // the magnetic shield's faint aurora where the planet's radiation belts brush it
+      const ag = ctx.createRadialGradient(0, 0, 5.4 * k, 0, 0, 7.4 * k); ag.addColorStop(0, 'rgba(120,200,255,0)'); ag.addColorStop(0.5, `rgba(130,210,255,${0.08 + 0.05 * Math.sin(T * 0.7)})`); ag.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = ag; ctx.beginPath(); ctx.ellipse(0, 0, 1.9 * k, 7.4 * k, 0, 0, Math.PI * 2); ctx.fill();
     } else if (p.m === 'hab' || p.m === 'lab') {
       drawModule2(ctx, p.m, k, t, 7 + p.i);
       ctx.fillStyle = 'rgba(80,72,60,0.16)'; ctx.fillRect(-3 * k, -1.6 * k, 6 * k, 3.2 * k);
@@ -52,6 +109,10 @@ function drawJovus3_(ctx, mods, k, t) {
       // a docking node with a skimmer craft berthed beneath it: a scorched lifting body, intake mouth, He-3 band
       cylH(ctx, -3.2, 0, 6.4, 2.4, weather(C.bone), k, { seg: 1.6, end: 'both' });
       port(ctx, 0, 1.2, k, Math.PI / 2, 1.1);
+      // the docking arm holding the skimmer: an elbowed boom from the node down to a clamp on its back
+      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.35); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-1.6 * k, 1.1 * k); ctx.lineTo(-2.4 * k, 2.6 * k); ctx.lineTo(-0.6 * k, 3.6 * k); ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.arc(-2.4 * k, 2.6 * k, 0.28 * k, 0, Math.PI * 2); ctx.fill();
+      pipe(ctx, 0.8, 1.2, 0.8, 3.7, k, 0.18, C.he3);
       ctx.save(); ctx.translate(0, 4.4 * k);
       const Ls = 8;
       ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-Ls / 2 * k, 0); ctx.quadraticCurveTo(-Ls * 0.2 * k, -1.6 * k, Ls / 2 * k, -0.5 * k); ctx.lineTo(Ls / 2 * k, 0.3 * k); ctx.closePath(); ctx.fill();
@@ -66,7 +127,10 @@ function drawJovus3_(ctx, mods, k, t) {
     ctx.restore();
   }
   // berthing collars between modules along the spine
-  for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], w = JW[p.m] || 6, x = p.x > 0 ? p.x - w / 2 - 0.3 : p.x + w / 2 + 0.3; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.3) * k, -0.9 * k, 0.6 * k, 1.8 * k); }
+  for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], w = JW[p.m] || 6, x = p.x > 0 ? p.x - w / 2 - 0.6 : p.x + w / 2; collar(ctx, x, x + 0.6, 1.6, k); }
+  // the processing column vents a little now and then; lit windows along the crew modules
+  for (const p of L.mods) if (p.m === 'column') vapor(ctx, p.x, -9.4, k, 0.6, 7, 0.5, 4);
+  trussWalker(ctx, L.left + 2, L.left + 14, ty - 0.75, k, 4);
   navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
   mark(ctx, (L.left + L.right) / 2 - 6.2, -3.6, 0.9, k); stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.8, 'center');
 }
@@ -79,7 +143,12 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
   const tip = o.tether ?? 60, nHab = mods.filter(m => m === 'hab').length, lab = mods.includes('lab'), depot = mods.includes('depot');
   const sway = Math.sin(t * 0.2) * 1.2;
   // the tether: a flat braided band, down to the scoop and up to the ballast
-  const band = (y0, y1, x1) => { ctx.strokeStyle = rgba([172, 166, 152]); ctx.lineWidth = Math.max(1.4, 0.5 * k); ctx.beginPath(); ctx.moveTo(0, y0 * k); ctx.quadraticCurveTo(x1 * 0.4 * k, (y0 + y1) / 2 * k, x1 * k, y1 * k); ctx.stroke(); };
+  // the tether: a braided band, a darker edge and a lit edge, with marker sleeves every so often
+  const band = (y0, y1, x1) => { const path = () => { ctx.beginPath(); ctx.moveTo(0, y0 * k); ctx.quadraticCurveTo(x1 * 0.4 * k, (y0 + y1) / 2 * k, x1 * k, y1 * k); };
+    ctx.strokeStyle = rgba([120, 116, 108]); ctx.lineWidth = Math.max(1.2, 0.42 * k); path(); ctx.stroke();
+    ctx.strokeStyle = rgba([206, 200, 186]); ctx.lineWidth = Math.max(0.6, 0.16 * k); ctx.save(); ctx.translate(-0.1 * k, 0); path(); ctx.stroke(); ctx.restore();
+    if (detail(k) > 0.2) { ctx.setLineDash([lw(k, 0.3), lw(k, 0.5)]); ctx.strokeStyle = 'rgba(60,58,54,0.5)'; ctx.lineWidth = Math.max(0.5, 0.3 * k); path(); ctx.stroke(); ctx.setLineDash([]); }
+    for (let f = 0.2; f < 1; f += 0.25) { const yy = y0 + (y1 - y0) * f, xx = x1 * f * f; ctx.fillStyle = rgba(C.orange); ctx.fillRect((xx - 0.35) * k, (yy - 0.25) * k, 0.7 * k, 0.5 * k); } };
   band(4, tip - 3.6, sway); band(-8, -28, 0);
   // a climber riding down
   { const u = (t * 0.03) % 1, y = 8 + u * (tip - 14), x = sway * Math.pow(y / tip, 2); block(ctx, x - 1, y - 1.2, 2, 2.4, C.bone, k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 1) * k, (y - 0.1) * k, 2 * k, Math.max(1, 0.12 * k)); }
@@ -124,17 +193,29 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
     ctx.restore(); }
   // the station: truss with classic arrays, the reel node at the centre, modules either side
   const ty = -6;
-  pipe(ctx, 0, ty, 0, -3, k, 0.4, C.steelD); truss(ctx, -18, ty, 18, ty, 1.1, k, C.steel);
-  for (const x of [-16, 16]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.7, 9, 1.5, k, -1); solarArray(ctx, x, ty + 0.7, 9, 1.5, k, 1); }
-  radiator(ctx, -6, ty - 6, 2, 5.4, k, { root: 'bottom' }); radiator(ctx, 4, ty - 6, 2, 5.4, k, { root: 'bottom' });
-  // modules: habs and the lab along the spine, the depot as a tank cage
   const side = [];
   for (let i = 0; i < nHab; i++) side.push('hab'); if (lab) side.push('lab');
+  // the truss runs past the outermost module (and the depot) so the wings at its ends stand clear of everything
+  const nR = Math.ceil(side.length / 2), nL = Math.floor(side.length / 2), outR = 4.2 + nR * 6.6, outL = Math.max(4.2 + nL * 6.6, depot ? 4.2 + nR * 6.6 + 6.2 : 0);
+  const te = Math.max(18, outR + 5), tw = Math.max(18, outL + 5);
+  radiator(ctx, -6, ty - 6.8, 2, 5.4, k, { root: 'bottom' }); radiator(ctx, 4, ty - 6.8, 2, 5.4, k, { root: 'bottom' });
+  boxTruss(ctx, -tw, te, ty, k);
+  for (const x of [-tw + 2, te - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.75, 9, 1.5, k, -1); solarArray(ctx, x, ty + 0.75, 9, 1.5, k, 1); }
+  pylon(ctx, 0, ty + 0.75, -3.4, k);
+  // tunnels: the node to the first module each side, and module to module
+  side.forEach((m, i) => { const s2 = i % 2 ? -1 : 1, n = Math.floor(i / 2), a = 4.2 + n * 6.6, prevEnd = n === 0 ? 3.4 : 4.2 + (n - 1) * 6.6 + MOD2[side[i - 2]].L;
+    s2 > 0 ? collar(ctx, prevEnd, a, 1.5, k) : collar(ctx, -a, -prevEnd, 1.5, k);
+    if (n % 2 === 0) pylon(ctx, s2 * (a + MOD2[m].L / 2), ty + 0.75, -MOD2[m].D / 2 - 0.1, k); });
+  trussWalker(ctx, 6, te - 4, ty - 0.75, k, 9);
   side.forEach((m, i) => { const s = i % 2 ? -1 : 1, n = Math.floor(i / 2), x = s * (4.2 + n * 6.6 + MOD2[m].L / 2); ctx.save(); ctx.translate(x * k, 0); drawModule2(ctx, m, k, t, 3 + i); ctx.restore(); });
-  if (depot) { const x = -(4.2 + Math.ceil(side.length / 2) * 6.6 + 3); for (const dx of [-1.3, 1.3]) { sphere(ctx, x + dx, 0, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.fuel, 0.85); ctx.fillRect((x + dx - 1.25) * k, -0.06 * k, 2.5 * k, Math.max(1, 0.14 * k)); } }
+  if (depot) { const x = -(4.2 + Math.ceil(side.length / 2) * 6.6 + 3);
+    // the tank cage hangs from the truss on its own pylon, a fuel line running up into it
+    pylon(ctx, x, ty + 0.75, -1.4, k); ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.strokeRect((x - 2.8) * k, -1.5 * k, 5.6 * k, 3 * k); pipe(ctx, x + 2.8, 0, nL ? -(4.2 + (nL - 1) * 6.6 + MOD2[side[(nL - 1) * 2 + 1]].L) : -3.4, 0, k, 0.16, C.fuel); for (const dx of [-1.3, 1.3]) { sphere(ctx, x + dx, 0, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.fuel, 0.85); ctx.fillRect((x + dx - 1.25) * k, -0.06 * k, 2.5 * k, Math.max(1, 0.14 * k)); } }
   // the reel node: a squat drum with the tether spools top and bottom
   cylV(ctx, 0, 3.4, 6.8, 6.8, C.bone, k, { seg: 1.7 });
-  for (const y of [-3.9, 3.4]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.6 * k, y * k, 7.2 * k, 0.6 * k); }
+  for (const y of [-3.9, 3.4]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.6 * k, y * k, 7.2 * k, 0.6 * k);
+    // the spool turning as the climber's tether pays out: moving stripes across the drum's flange
+    ctx.fillStyle = 'rgba(200,196,186,0.5)'; for (let i = 0; i < 6; i++) { const ph = ((t * 0.12 + i / 6) % 1); ctx.fillRect((-3.4 + ph * 6.8) * k, y * k, lw(k, 0.15), 0.6 * k); } }
   stripe(ctx, -3.4, 1.8, 6.8, 0.18, k); windows(ctx, -2.4, -1.4, 4, 1.3, k, 0.5, 0.4, 5);
   mark(ctx, 0, -2.6, 0.9, k); stencil(ctx, 'AURELIA SKYHOOK', 0, 0.6, k, 0.55, [70, 66, 60], 0.8, 'center');
   navLight(ctx, -18.4, ty, k, 'red', t, 0); navLight(ctx, 18.4, ty, k, 'green', t, 1);

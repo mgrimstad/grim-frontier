@@ -2155,10 +2155,20 @@ function drawTrail(ctx, UT, active, day) {
   const now = performance.now(), ra = O.rotAngle(active.body, UT), bp = O.bodyAbs(active.body, UT);
   // where each trail point is on screen now, how wide and how dense
   const pts = [];
+  // close behind the rocket the column leaves along the flame's axis (the rocket points a little ahead of its path in
+  // the turn, and it is drawn larger than life), bending onto the real path further back
+  const av = V.vAbs(active, UT), [rx0, ry0] = w2s(av.x, av.y), hd = active._dh != null ? active._dh : active.heading;
+  const [rx1, ry1] = w2s(av.x - Math.cos(hd), av.y - Math.sin(hd)); let bx = rx1 - rx0, by = ry1 - ry0; const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
+  const lamS = (partsHeight(active.parts) || 10) * VIS * 2.5 * rocketK(active, true, false);
   for (const p of trail) {
     const age = (now - p.born) / 1000, e = Math.min(1, age / p.life);
     const aa = p.a + ra + p.da * age, rr = p.r + p.dr * age;
-    const [x, y, , fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
+    let [x, y, , fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
+    { const dx = x - rx0, dy = y - ry0, dl = Math.hypot(dx, dy);
+      if (dl > 0.5 && active.mode === 'flight') {
+        const wgt = Math.exp(-dl / Math.max(20, lamS)), ang = Math.atan2(bx * dy - by * dx, bx * dx + by * dy) * wgt, c = Math.cos(-ang), sn = Math.sin(-ang);
+        x = rx0 + dx * c - dy * sn; y = ry0 + dx * sn + dy * c;
+      } }
     // width in the rocket's own (visual) metres: about an engine skirt at the nozzle, many times that once it has spread
     const wv = p.bw * (0.6 + (9 + (1 - p.P) * 10) * Math.sqrt(e)) * p.w;
     pts.push({ x, y, w: Math.max(3, wv / VIS * T.scale * fe), al: 0.78 * Math.pow(1 - e, 1.5) * Math.min(1, p.P * 1.8 + 0.15) * Math.min(1, age / 0.12), seg: p.seg, id: p.born });

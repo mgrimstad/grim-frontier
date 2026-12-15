@@ -2266,6 +2266,9 @@ function bird(ctx, x, y, s, flap, glide) {
   ctx.beginPath(); ctx.moveTo(x - s, y - up * s * 0.5); ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.35 - up * s * 0.18, x, y);
   ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.35 - up * s * 0.18, x + s, y - up * s * 0.5); ctx.stroke();
 }
+// a wingbeat: a quick downstroke and a slower recovery (not a sine), each bird on its own rhythm; the body lifts a
+// little on each downstroke instead of the whole flock bobbing together
+function wingbeat(time, freq, ph) { const p = ((time * freq + ph) % 1 + 1) % 1; return p < 0.38 ? 1 - 2 * smooth(0, 0.38, p) : -1 + 2 * smooth(0.38, 1, p); }
 function baseBirds(ctx, W, gy, time, sun, wx) {
   if (sun.day < 0.35 || wx.rain > 0.2) return;
   const P = 55, k = Math.floor(time / P), h = q => hash(k * 11 + q);
@@ -2282,23 +2285,24 @@ function baseBirds(ctx, W, gy, time, sun, wx) {
     const n = 5 + Math.floor(h(6) * 8); ctx.lineWidth = 1.2 * far;
     for (let i = 0; i < n; i++) {
       const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
-      const bx = cross(row * 14 * far) + Math.sin(time * 0.5 + i) * 1.5, by = y0 + row * 6.5 * far * side + Math.sin(time * 0.8 + i * 1.7) * 1.5;
-      bird(ctx, bx, by, 4.6 * far, Math.sin(time * 5 + i * 0.9), false);
+      const hb = hash(k * 41 + i), fl = wingbeat(time, 0.85 + hb * 0.25, hb * 5);
+      const bx = cross(row * 14 * far) + Math.sin(time * 0.13 + hb * 6) * 2, by = y0 + row * 6.5 * far * side + Math.sin(time * 0.17 + hb * 9) * 1.2 + fl * 0.35 * far;
+      bird(ctx, bx, by, 4.6 * far, fl, false);
     }
   } else if (kind === 'small') {
     const n = 6 + Math.floor(h(6) * 10); ctx.lineWidth = 0.9 * far;
     for (let i = 0; i < n; i++) {
       // each one bounds: a few quick flaps up, a dip with wings folded
       const hb = hash(k * 31 + i), bnd = (time * 1.6 + hb * 7) % 1;
-      const bx = cross(hb * 60 * far) + Math.sin(time * 1.3 + i * 2) * 6, by = y0 + (hash(k * 37 + i) - 0.5) * 26 * far + Math.sin(bnd * O.TAU) * 3;
-      bird(ctx, bx, by, 2.2 * far, bnd < 0.55 ? Math.sin(time * 22 + i) : -0.6, false);
+      const bx = cross(hb * 60 * far) + Math.sin(time * 0.4 + hb * 9) * 5, by = y0 + (hash(k * 37 + i) - 0.5) * 26 * far + (bnd < 0.55 ? -smooth(0, 0.55, bnd) : -1 + smooth(0.55, 1, bnd)) * 2.2 * far;
+      bird(ctx, bx, by, 2.2 * far, bnd < 0.55 ? wingbeat(time, 3.2 + hb, hb * 3) : -0.6, false);
     }
   } else if (kind === 'gulls') {
     ctx.lineWidth = 1.2 * far;
     for (let i = 0; i < 2; i++) {
-      const bx = cross(i * 26 * far) + Math.sin(time * 0.4 + i * 3) * 8, by = y0 + i * 9 + Math.sin(time * 0.6 + i) * 6;
-      const cyc = (time * 0.45 + i * 0.37) % 1;             // a few slow beats, then a long glide
-      bird(ctx, bx, by, 5.4 * far, cyc < 0.3 ? Math.sin(time * 6 + i) : 0, cyc >= 0.3);
+      const cyc = (time * (0.16 + i * 0.03) + i * 0.37) % 1;             // a few slow beats, then a long glide
+      const bx = cross(i * 26 * far) + Math.sin(time * 0.11 + i * 3) * 10, by = y0 + i * 9 + Math.sin(time * 0.09 + i) * 5;
+      bird(ctx, bx, by, 5.4 * far, cyc < 0.3 ? wingbeat(time, 1.1 + i * 0.15, i * 0.4) : 0, cyc >= 0.3);
     }
   } else {
     // a hawk riding a thermal: slow wide circles drifting with the wind, hardly a wingbeat

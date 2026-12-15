@@ -52,7 +52,11 @@ export const sfx = {
   boom: () => { tone(120, 0.6, 'sawtooth', 0.12, -90); tone(60, 0.8, 'square', 0.08, -30, 0.05); noise(1.2, 180, 0.7, 0.25, 'lowpass'); },
   count: () => tone(1000, 0.06, 'sine', 0.05),
   ignition: () => { noise(2.2, 120, 0.6, 0.18, 'lowpass', 0, 0.6); tone(55, 2.2, 'sine', 0.12, 20); },
-  sep: () => { noise(0.25, 900, 0.8, 0.16, 'bandpass'); tone(110, 0.3, 'square', 0.05, -50); },
+  // stage separation: a muffled pyro thump with a short low-passed burst, a faint metallic ring from the interstage,
+  // then the soft hiss of the pushers (no buzzy square wave)
+  sep: () => { tone(72, 0.22, 'sine', 0.2, -34); noise(0.14, 260, 0.7, 0.13, 'lowpass', 0, 0.003);
+    tone(523, 0.28, 'sine', 0.018, -20, 0.015); tone(1312, 0.18, 'sine', 0.009, -60, 0.015);
+    noise(0.55, 2400, 0.6, 0.022, 'bandpass', 0.06, 0.06); },
   rcs: () => noise(0.18, 3800, 1.2, 0.035, 'bandpass', 0, 0.01),
   touchdown: () => { noise(0.4, 140, 0.8, 0.2, 'lowpass'); tone(70, 0.3, 'sine', 0.08, -20); },
   dock: () => { noise(0.12, 1600, 2, 0.12, 'bandpass'); tone(240, 0.12, 'square', 0.05, -80, 0.02); noise(0.6, 2600, 0.8, 0.04, 'bandpass', 0.15, 0.05); },

@@ -1226,7 +1226,7 @@ export function drawRocket(ctx, parts, k, opts = {}) {
       const src = LA.plumeSources(info, k), hM = opts.hM || hpx / k;
       // several bells: a flame from each, a little shorter, so they read as separate engines that merge further down
       const lift = LA.lastLegLift ? LA.lastLegLift() : 0;     // (on deployed legs the engines sit higher: the flame stays on them)
-      for (const p of src) { ctx.save(); ctx.translate(p.x, -lift); drawPlume(ctx, p.w, opts.throttle, opts.P ?? 1, k, src.length > 1 ? hM * 0.8 : hM); ctx.restore(); }
+      for (const p of src) { ctx.save(); ctx.translate(p.x, -lift); if (opts.gimbal) ctx.rotate(opts.gimbal); drawPlume(ctx, p.w, opts.throttle, opts.P ?? 1, k, src.length > 1 ? hM * 0.8 : hM); ctx.restore(); }
     }
     if (opts.heat > 0.02) drawHeat(ctx, bw, hpx, opts.heat);
     return hpx;
@@ -1577,6 +1577,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
       // (no separate smoke column: the trail itself leaves along the flame's axis, and two read as two trails)
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
+        gimbal: v.landing === 'powered' && v.gimbal ? O.wrapPi(screenAngle(v.heading + v.gimbal) - screenAngle(v.heading)) : 0,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       // the attitude thrusters sit on the upper stage's own structure: a pair just under the fairing (or payload adapter)
       // and a pair at the bottom of its tank, above the engines; never on the fairing that falls away or on an engine

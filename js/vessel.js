@@ -299,7 +299,13 @@ export function physStep(v, h, UT) {
     const aV = Math.max(0, Math.min(30, g + (-vr - vdDes) * 0.9));
     const axL = axH + ux * aV, ayL = ayH + uy * aV;
     ax += axL; ay += ayL;
-    v.cmdHeading = Math.atan2(ayL, axL); v.thrusting = true; v.throttle = Math.min(1, Math.hypot(axL, ayL) / 20);
+    // steering: the body only leans a little and follows the thrust it wants slowly; the engines gimbal (up to ~7
+    // degrees) for the quick corrections, instead of the whole ship swinging back and forth as it dials in
+    const tA = Math.atan2(ayL, axL), upA = Math.atan2(uy, ux);
+    v._tA = v._tA == null ? tA : v._tA + O.wrapPi(tA - v._tA) * Math.min(1, h * 0.6);
+    v.cmdHeading = upA + Math.max(-0.3, Math.min(0.3, O.wrapPi(v._tA - upA)));
+    v.gimbal = Math.max(-0.12, Math.min(0.12, O.wrapPi(tA - v.heading)));
+    v.thrusting = true; v.throttle = Math.min(1, Math.hypot(axL, ayL) / 20);
   } else if (v.landing) {
     // scripted landing burn for recovered stages: bleed off the descent so it touches down gently
     const w = O.omega(v.body), svx = vx + w * y, svy = vy - w * x;

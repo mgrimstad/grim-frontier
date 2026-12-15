@@ -1633,7 +1633,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
         const ang = O.rotAngle(v.body, UT) + v.surf, sa = screenAngle(ang);
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
-        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - surfDay(v, UT), arrive: v._arrive }); }
+        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - visDay(v, UT), calm: 1 - smooth(0.04, 0.15, O.TAU / (BODIES[v.body].rot || 1e12) * (sc_rate || 1)), arrive: v._arrive }); }
         else { const s = 4 + Math.min(4, n); const g = ctx.createLinearGradient(-s, 0, s, 0); g.addColorStop(0, '#8d9198'); g.addColorStop(0.4, '#f2f3f5'); g.addColorStop(1, '#7a7e85'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-1, -s - 3, 2, 3); }
         ctx.restore();
       }
@@ -2457,6 +2457,16 @@ const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', 
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
+// a colony's daylight as you see it: under time warp its real day can last only seconds, so what's shown follows it at
+// an unhurried pace (a dusk takes a few seconds at least) instead of strobing between day and night
+const VDAY = {};
+function visDay(v, UT) {
+  const real = surfDay(v, UT), now = performance.now(), s = VDAY[v.id];
+  if (!s || now - s.at > 1000) { VDAY[v.id] = { d: real, at: now }; return real; }
+  const dt = Math.min(0.1, (now - s.at) / 1000); s.at = now;
+  s.d += Math.max(-0.25 * dt, Math.min(0.25 * dt, real - s.d));
+  return s.d;
+}
 function surfDay(v, UT) { const st = V.vState(v, UT), p = O.bodyAbs(v.body, UT); return smooth(-0.15, 0.15, sunElev(v.body, p.x + st.x, p.y + st.y, UT)); }
 // the sky over the launch site, shared by the Base tab and the flight view: the sun's height and which side it is on,
 // and where Selene stands and how much of it is lit (h: + toward the right of the screen, as the flight view sees it)
@@ -4174,12 +4184,12 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     ctx.fillStyle = '#f06a2c'; ctx.fillRect((px - 9) * k, -0.42 * k, 1 * k, 0.1 * k); ctx.fillRect((px + 8) * k, -0.42 * k, 1 * k, 0.1 * k);
     const it = fl[i];
     if (it) padFreighter(ctx, px, k, it.r, t, opt.night || 0);
-    else if (!fl.length && mods.length >= 3) { ctx.save(); ctx.translate(px * k, -0.4 * k); drawRocket(ctx, ['probe', 'tank_m', 'eng_wisp'], k * VIS * 0.9, { legs: 1 }); ctx.restore(); }
+    // (no parked prop rockets: the only rockets at a colony are real landers, so one never reads as a duplicate)
   }
   // where the sun is, seen from the colony (in its own frame: x along the ground, y down)
   let cSun = null;
   { const [ux, uy] = w2s(0, 0), dx = ux - sx, dy = uy - sy, dl = Math.hypot(dx, dy) || 1, c = Math.cos(ang), sn = Math.sin(ang);
-    const h = (dx * c + dy * sn) / dl, e = -(-dx * sn + dy * c) / dl, a = (world === 'rubra' ? 0.22 : 0.34) * (1 - (opt.night || 0)) * smooth(0.02, 0.12, e);
+    const h = (dx * c + dy * sn) / dl, e = -(-dx * sn + dy * c) / dl, a = (world === 'rubra' ? 0.22 : 0.34) * (1 - (opt.night || 0)) * smooth(0.02, 0.12, e) * (opt.calm ?? 1);     // (no shadows swinging round under fast warp)
     if (a > 0.01) cSun = { h, e, a }; }
   L.mods.forEach((p, i) => {
     const ap = arrivalPose(opt.arrive, i, p.x);
@@ -4224,7 +4234,85 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
       hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, (LMOD_W[p.m] || 12) * k * 0.5) });
     }
   });
+  colonyNightLights(ctx, L, k, opt.night || 0);
+  if (k > 1.5) moonwalks(ctx, L, k, t, world, opt.pop || 0, opt.night || 0, opt.arrive);
   if (!legacyArt) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
+}
+// after dark the colony keeps its floodlights on: warm pools of light on the ground in front of each module
+function colonyNightLights(ctx, L, k, night) {
+  if (night < 0.05) return;
+  for (const p of L.mods) {
+    const w = LMOD_W[p.m] || 12, g = ctx.createRadialGradient(p.x * k, 0, 0, p.x * k, 0, w * 0.75 * k);
+    g.addColorStop(0, `rgba(255,214,150,${0.34 * night})`); g.addColorStop(0.5, `rgba(255,200,130,${0.13 * night})`); g.addColorStop(1, 'rgba(255,200,130,0)');
+    ctx.save(); ctx.scale(1, 0.26); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x * k, 0, w * 0.75 * k, 0, O.TAU); ctx.fill(); ctx.restore();
+  }
+}
+// moonwalks: now and then colonists in suits come out of the hub's airlock, bound over to one of the modules (a long,
+// floaty low-gravity lope on Selene, a heavier step on Rubra), work there a while (kneeling, a tool sparking) and walk
+// back, leaving bootprints that fade. More of them go out as the colony grows; a colony with nobody in it has none.
+// Runs on real time, never the game clock, so time warp can't send them racing about.
+function moonwalks(ctx, L, k, t, world, pop, night, arrive) {
+  if (pop < 1) return;
+  const others = L.mods.filter(p => p.m !== 'hub'); if (!others.length) return;
+  const n = Math.min(4, 1 + Math.floor(pop / 10)), lowG = world !== 'rubra';
+  const crewed = L.mods.filter(p => ['hub', 'hab', 'habx', 'lab', 'tower', 'farm'].includes(p.m));
+  for (let j = 0; j < n; j++) {
+    const P = 52 + j * 19, seed = j * 37.3 + 11, cyc = Math.floor((t + seed) / P), u = (t + seed) - cyc * P;
+    const tg = others[Math.floor(hash(cyc * 7 + j * 13) * others.length)];
+    if (arrive && L.mods.indexOf(tg) === arrive.idx) continue;            // (not out to a module that is still arriving)
+    // out of the airlock of the nearest crewed module (not the one being worked on), so walks happen all over the colony
+    const src = crewed.filter(p => p !== tg).reduce((a, p) => !a || Math.abs(p.x - tg.x) < Math.abs(a.x - tg.x) ? p : a, null) || L.mods[0];
+    const x0 = src.x + Math.sign(tg.x - src.x || 1) * (LMOD_W[src.m] || 12) * 0.36;
+    const x1 = tg.x + (tg.x > x0 ? -1 : 1) * ((LMOD_W[tg.m] || 12) * 0.3) + (hash(cyc + j) - 0.5) * 2;
+    const dist = Math.abs(x1 - x0), spd = lowG ? 1.6 : 1.3, tw = dist / spd, work = 9 + hash(cyc * 3 + j) * 8;
+    const out = 2.5, total = out + tw + work + tw + 2.5;
+    if (u > total) continue;                                              // indoors for the rest of the cycle
+    const ez = q => Math.max(0, Math.min(1, q));
+    let x, phase, dir = Math.sign(x1 - x0) || 1, walking = false, kneel = 0;
+    if (u < out) { x = x0; phase = 'hatch'; }
+    else if (u < out + tw) { x = x0 + (x1 - x0) * ez((u - out) / tw); walking = true; }
+    else if (u < out + tw + work) { x = x1; phase = 'work'; kneel = Math.min(1, (u - out - tw) / 1.2, (out + tw + work - u) / 1.2); }
+    else if (u < out + tw + work + tw) { x = x1 + (x0 - x1) * ez((u - out - tw - work) / tw); walking = true; dir = -dir; }
+    else { x = x0; phase = 'hatch'; }
+    const fade = Math.min(1, u / 1.2, (total - u) / 1.2);                 // stepping out of / back into the airlock
+    // bootprints: from the hatch out to the farthest point reached this trip, darker where the walker passed lately
+    const far = u < out + tw ? x : x1, ps = Math.sign(far - x0) || 1;
+    for (let q = 0.8; q < Math.abs(far - x0); q += 0.75) {
+      const px = x0 + ps * q, age = 1 - q / Math.max(1, Math.abs(far - x0));
+      ctx.fillStyle = `rgba(0,0,0,${(0.1 + 0.12 * (1 - age)) * Math.min(1, (total - u) / 6 + 0.25)})`;
+      ctx.fillRect((px - 0.12) * k, (0.35 + ((q / 0.75) % 2) * 0.22) * k, 0.24 * k, Math.max(0.5, 0.1 * k));
+    }
+    // the hop: a floaty arc each stride on Selene, a small bob on Rubra
+    const st = (t + seed) * (lowG ? 1.25 : 1.9), hop = walking ? Math.abs(Math.sin(st * Math.PI)) * (lowG ? 0.45 : 0.1) : 0;
+    const s = 0.62, y = 0.45 - hop + kneel * 0.32 * s;
+    if (globalThis.__mwDebug) { const m = ctx.getTransform().multiply(new DOMMatrix().translate(x * k, y * k)); (globalThis.__mwPos ||= []).push([Math.round(m.e / devicePixelRatio), Math.round(m.f / devicePixelRatio), walking ? 'walk' : phase]); }
+    ctx.save(); ctx.translate(x * k, y * k); ctx.scale(dir, 1); ctx.globalAlpha = fade;
+    if (night > 0.2) {                                                    // the helmet lamp, a cone over the ground ahead
+      const g = ctx.createLinearGradient(0, 0, 4.5 * k, 0); g.addColorStop(0, `rgba(255,246,220,${0.28 * night})`); g.addColorStop(1, 'rgba(255,246,220,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(s * 0.3 * k, -s * 2.25 * k); ctx.lineTo(4.5 * k, -0.1 * k + hop * k); ctx.lineTo(4.5 * k, 0.5 * k + hop * k); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, (hop - kneel * 0.32 * s + 0.05) * k, s * 0.7 * k, s * 0.12 * k, 0, 0, O.TAU); ctx.fill();   // its shadow
+    const suit = '#ecebe6', suitD = '#c9c7c0', sw = walking ? Math.sin(st * Math.PI * 2) * 0.5 : 0;
+    ctx.strokeStyle = suit; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(0.8, s * 0.36 * k);
+    ctx.beginPath();                                                      // legs (bent when kneeling)
+    if (kneel > 0.5) { ctx.moveTo(-s * 0.15 * k, -s * 0.5 * k); ctx.lineTo(s * 0.45 * k, -s * 0.1 * k); ctx.lineTo(s * 0.1 * k, 0); ctx.moveTo(s * 0.15 * k, -s * 0.5 * k); ctx.lineTo(-s * 0.4 * k, 0); }
+    else { ctx.moveTo(-s * 0.12 * k, -s * 0.55 * k); ctx.lineTo((-s * 0.12 + sw * s * 0.6) * k, 0); ctx.moveTo(s * 0.12 * k, -s * 0.55 * k); ctx.lineTo((s * 0.12 - sw * s * 0.6) * k, 0); }
+    ctx.stroke();
+    ctx.fillStyle = suitD; ctx.fillRect(-s * 0.95 * k, -s * 1.95 * k, s * 0.42 * k, s * 1.2 * k);          // life-support pack
+    ctx.fillStyle = suit; ctx.fillRect(-s * 0.55 * k, -s * 2.0 * k, s * 1.1 * k, s * 1.5 * k);              // torso
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(-s * 0.55 * k, -s * 1.35 * k, s * 1.1 * k, Math.max(0.5, s * 0.1 * k));
+    ctx.fillStyle = suit; ctx.beginPath(); ctx.arc(0, -s * 2.38 * k, s * 0.5 * k, 0, O.TAU); ctx.fill();     // helmet, gold visor
+    ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc(s * 0.14 * k, -s * 2.38 * k, s * 0.32 * k, -1.2, 1.2); ctx.fill();
+    ctx.strokeStyle = suit; ctx.lineWidth = Math.max(0.7, s * 0.28 * k); ctx.beginPath();                  // arms: swinging, or reaching in to work
+    const reach = phase === 'work' ? Math.sin(t * 2.3 + j) * 0.25 : -sw * 0.5;
+    ctx.moveTo(s * 0.3 * k, -s * 1.75 * k); ctx.lineTo((s * 0.75 + (phase === 'work' ? 0.35 : 0)) * k, (-s * 1.05 + reach * s) * k); ctx.stroke();
+    ctx.lineCap = 'butt';
+    if (phase === 'work' && kneel > 0.8 && Math.sin(t * 9 + j * 3) > 0.6) {     // a tool sparking now and then
+      ctx.fillStyle = 'rgba(255,214,120,0.95)'; for (let q = 0; q < 4; q++) { const a = hash(Math.floor(t * 12) + q) * 2.4 - 1.9, r = 0.25 + hash(Math.floor(t * 12) * 3 + q) * 0.5; ctx.fillRect((s * 1.1 + Math.cos(a) * r) * k, (-s * 1.0 + Math.sin(a) * r) * k, Math.max(0.6, 0.06 * k), Math.max(0.6, 0.06 * k)); }
+    }
+    ctx.fillStyle = 'rgba(255,250,230,0.95)'; ctx.fillRect(s * 0.32 * k, -s * 2.45 * k, s * 0.2 * k, s * 0.13 * k);   // helmet light
+    ctx.restore();
+  }
 }
 function lunarModule(ctx, m, k, t, i, world = 'selene') {
   const metal = (x0, w, h, c0, c1) => { const g = ctx.createLinearGradient(0, -h * k, 0, 0); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.fillRect(x0 * k, -h * k, w * k, h * k); };

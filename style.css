@@ -349,3 +349,11 @@ body.tab-base #panel { height: 48%; }
 .quick.goal { border-left: 3px solid var(--sig); padding-left: 10px; background: linear-gradient(90deg, rgba(240,106,44,0.08), transparent 70%); }
 .quick .qtag { display: block; font: 600 10px var(--mono); letter-spacing: .12em; color: var(--sig); font-style: normal; margin-bottom: 3px; }
 .btn.hot { background: var(--sig); color: #111; }
+/* a phone turned sideways (in the browser; the installed app stays portrait): the panel moves beside the view
+   instead of squeezing it into a thin strip */
+@media (orientation: landscape) and (max-height: 560px) {
+  #stage { flex-direction: row; }
+  #panel { max-height: none; width: 40%; max-width: 380px; border-top: none; border-left: 1px solid var(--line); }
+  #top { padding-top: 5px; padding-bottom: 4px; }
+  #goalbar { min-height: 26px; padding-top: 5px; padding-bottom: 5px; }
+}

@@ -100,7 +100,7 @@ function samplerFor(id) {
     const n = nz(u * 3 + 10, v * 3 + 10, 5 + fine), m = nz2(u * 7, v * 7, 4 + fine);
     let land = 0;
     if (id === 'terra') {
-      land = n + (m - 0.5) * 0.18 - 0.04 * (rr > 0.85 ? 1 : 0);
+      land = n + (m - 0.5) * 0.18 - 0.04 * smooth(0.7, 1, rr);
       if (land > 0.53) {
         const h = smooth(0.53, 0.75, land), dry = nz2(u * 2 + 3, v * 2 - 2, 3 + fine);
         c = mixC(mixC([52, 84, 50], [126, 116, 74], smooth(0.45, 0.7, dry)), [150, 140, 120], h * 0.55);

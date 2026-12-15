@@ -580,7 +580,7 @@ let lastReal = Date.now();
 // ~24 s it becomes a steady time-lapse (the sun sweeps the sky smoothly instead of strobing or spiralling); when the
 // warp ends it runs on, a little faster, to the right time of day and then locks back on.
 let bSun = null, bSunAt = 0, skyUT = null, skyAt = 0;
-const SKY_CAP = 900, YEAR = 2 * Math.PI * Math.sqrt(BODIES[HOME].a ** 3 / BODIES.sol.mu), DAY = 1 / (1 / BODIES[HOME].rot - 1 / YEAR);     // the solar day
+const SKY_CAP = 900;
 function skyClock(now, dt) {
   const UT = G.S.ut;
   if (skyUT != null && now === skyAt) return skyUT;
@@ -589,12 +589,11 @@ function skyClock(now, dt) {
   const behind = UT - skyUT;
   if (behind <= 0) return skyUT;
   const fast = (App.rate || 1) > SKY_CAP;
-  const step = SKY_CAP * Math.min(0.1, dt) * (fast ? 1 : 3);
-  if (behind <= step) { skyUT = UT; return skyUT; }
-  // the same time of day, whole days behind: lock on (the sky looks the same)
-  const ph = ((behind % DAY) + DAY) % DAY;
-  if (!fast && ph <= step) { skyUT = UT; return skyUT; }
-  skyUT += step;
+  // back at a normal speed: go straight to the real time of day (baseSun eases the light over a moment). Running on
+  // as a quick time-lapse looked like the sun racing round the sky during a countdown.
+  if (!fast) { skyUT = UT; return skyUT; }
+  const step = SKY_CAP * Math.min(0.1, dt);
+  skyUT = behind <= step ? UT : skyUT + step;
   return skyUT;
 }
 function baseSun(now, dt) {

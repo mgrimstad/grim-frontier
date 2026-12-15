@@ -2660,24 +2660,6 @@ function baseAurora(ctx, W, gy, time, sun, wx) {
   }
   ctx.restore();
 }
-// light shafts: when a low sun is half hidden by broken cloud, rays fan out from it across the sky
-function baseRays(ctx, W, gy, time, sun, wx, px, py) {
-  if (sun.elev < 0.02 || sun.elev > 0.6 || wx.cloud < 0.3 || wx.cloud > 0.88 || wx.rain > 0.2) return;
-  const amt = Math.min(1, (wx.cloud - 0.3) / 0.2) * Math.min(1, (0.88 - wx.cloud) / 0.15) * Math.min(1, (0.6 - sun.elev) / 0.3) * Math.min(1, sun.elev / 0.06);
-  if (!(amt >= 0.03)) return;
-  // the shafts break out of the cloud band, not the sun itself: in flight that band (like the hills) slides down the
-  // screen as the camera climbs, so the rays go with the clouds and drop away below a rocket that has climbed past them
-  const cy = SY(gy, 0.3); if (py < cy) py = cy;
-  if (py > gy) return;
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  const L = Math.max(W, gy) * 1.2, warm = sun.dusk > 0.3 ? '255,200,150' : '255,246,226';
-  for (let i = 0; i < 9; i++) {
-    const a0 = Math.PI * 0.5 + (i - 4) * 0.13 + Math.sin(time * 0.03 + i * 2.1) * 0.03, wdt = 0.025 + hash(i * 3) * 0.03, al = (0.06 + hash(i) * 0.05) * amt * (0.7 + 0.3 * Math.sin(time * 0.15 + i));
-    const g = ctx.createLinearGradient(px, py, px + Math.cos(a0) * L, py + Math.sin(a0) * L); g.addColorStop(0, `rgba(${warm},${al})`); g.addColorStop(1, `rgba(${warm},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a0 - wdt) * L, py + Math.sin(a0 - wdt) * L); ctx.lineTo(px + Math.cos(a0 + wdt) * L, py + Math.sin(a0 + wdt) * L); ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-}
 // storms: inside heavy rain the cloud lights up now and then, and sometimes a bolt finds the far hills. Gentle on
 // purpose: a dim flash, never a full-screen white strobe.
 function baseLightning(ctx, W, gy, H, time, wx) {
@@ -2858,7 +2840,6 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     const sg = ctx.createLinearGradient(0, gy - 160, 0, gy - 128); sg.addColorStop(0, rgba(mixC(hz, [255, 252, 248], 0.6), 0.32 * (0.4 + sun.day * 0.6))); sg.addColorStop(1, rgba(hz, 0));
     ctx.fillStyle = sg; ctx.fillRect(0, gy - 165, W, 40); ctx.restore(); }
   baseClouds(ctx, W, gy, time, sun, wx, scroll, false);
-  if (sunPx) baseRays(ctx, W, gy, time, sun, wx, sunPx[0], sunPx[1]);
   baseLightning(ctx, W, gy, H, time, wx);
   baseJets(ctx, W, gy, time, sun, wx);
   // your satellites drift across the sky

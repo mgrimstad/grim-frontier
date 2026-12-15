@@ -583,6 +583,18 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
     ctx.restore();
+    // an airless world seen up close: no haze, but the ground still falls away over the horizon, so the edge darkens
+    // toward the limb inside and is feathered a little outside instead of being a hard cut-out against space
+    if (!b.atm && rpx > 60) {
+      const w = Math.max(3, Math.min(rpx * 0.012, 46));
+      const lg = ctx.createRadialGradient(sx, sy, rpx - w * 2.2, sx, sy, rpx);
+      lg.addColorStop(0, 'rgba(6,8,12,0)'); lg.addColorStop(0.55, 'rgba(6,8,12,0.22)'); lg.addColorStop(0.85, 'rgba(6,8,12,0.55)'); lg.addColorStop(1, 'rgba(6,8,12,0.82)');
+      ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.clip(); ctx.fillStyle = lg; ctx.fillRect(sx - rpx, sy - rpx, rpx * 2, rpx * 2); ctx.restore();
+      const c = b.color && b.color[0] === '#' ? [parseInt(b.color.slice(1, 3), 16), parseInt(b.color.slice(3, 5), 16), parseInt(b.color.slice(5, 7), 16)] : [150, 150, 150];
+      const og = ctx.createRadialGradient(sx, sy, rpx - 0.5, sx, sy, rpx + w * 0.7);
+      og.addColorStop(0, rgba(mixC(c, [6, 8, 12], 0.75), 0.5)); og.addColorStop(1, rgba(mixC(c, [6, 8, 12], 0.75), 0));
+      ctx.fillStyle = og; ctx.beginPath(); ctx.arc(sx, sy, rpx + w * 0.7, 0, O.TAU); ctx.arc(sx, sy, rpx - 0.5, 0, O.TAU, true); ctx.fill();
+    }
     // inside the edge: the air thickens toward the limb, a soft blue band brighter on the day side
     if (b.atm && rpx > 6) {
       const c = SKY[id] || [200, 200, 200], th = Math.max(2, Math.min(rpx * 0.03, b.atm.h * T.scale * 1.4));
@@ -1559,7 +1571,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const rate = v._rcsPrev == null || sc_rate > 4 ? 0 : O.wrapPi(rel - v._rcsPrev) / Math.min(0.1, dtR);
       v._rcsPrev = rel; v._rcsAt = nowR;
       v._rcsRate = (v._rcsRate || 0) * 0.7 + rate * 0.3;
-      if (v.backOff != null && UT - v.backOff < 14 && UT >= v.backOff && hpx > 6 && sc_rate <= 1.01 && (UT - v.backOff < 4 || Math.sin((UT - v.backOff) * 1.3) > 0.6)) {      // (a long push, then trimming pulses)
+      if (v.backOff != null && UT - v.backOff < 10 && UT >= v.backOff && hpx > 6 && sc_rate <= 1.01 && (UT - v.backOff < 4 || Math.sin((UT - v.backOff) * 1.3) > 0.6)) {      // (a long push, then trimming pulses)
         // backing away from what it just released: the nose thrusters fire forward in short pulses
         const info = LA.modelFor(v.parts.map(p => p.id), v.rocket), wpx = (info ? info.M.w : 1.25) * kk * VIS, e = UT - v.backOff;
         if (Math.sin(e * 9) > -0.2) for (const side of [-1, 1]) {
@@ -1958,6 +1970,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
       ctx.save(); ctx.translate(tx, ty); ctx.rotate(screenAngle(Math.atan2(s0.y, s0.x))); skyhookTether(ctx, T.scale, performance.now() / 1000); ctx.restore();
     }
     if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
+    drawDebris(ctx, UT, active, mapMode, true);                // fairing halves in front of the craft
   }
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
   if (mapMode) drawFreightMap(ctx, UT);
@@ -2175,14 +2188,16 @@ function stepBody(d, UT) {
     if (d.hinge && d.ut - dt + (k + 1) * h >= d.hinge.until) { d.vx += d.hinge.kx; d.vy += d.hinge.ky; d.spin = d.hinge.spin; d.hinge = null; }
   }
 }
-function drawDebris(ctx, UT, active, mapMode) {
+// two passes: the back one moves every piece and draws spent stages behind the craft; the front one draws the fairing
+// halves (which peel off toward the viewer) over the rocket and its payload
+function drawDebris(ctx, UT, active, mapMode, front = false) {
   const now = performance.now();
   for (let i = debris.length - 1; i >= 0; i--) {
     const d = debris[i], b = BODIES[d.body];
-    stepBody(d, UT);
+    if (!front) stepBody(d, UT);
     const age = (now - d.born) / 1000;
-    if (age > d.life || Math.hypot(d.x, d.y) < b.R) { debris.splice(i, 1); continue; }
-    if (mapMode) continue;
+    if (!front && (age > d.life || Math.hypot(d.x, d.y) < b.R)) { debris.splice(i, 1); continue; }
+    if (mapMode || (d.kind === 'fairing') !== front) continue;
     const bp = O.bodyAbs(d.body, UT);
     const near = active && active.kind === 'ship' && (d.owner === active.id || d.owner === -1) && active.body === d.body;
     // rotate about the piece's middle

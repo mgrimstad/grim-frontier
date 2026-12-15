@@ -1852,7 +1852,8 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // (eased in and out), never on the game clock, so time warp can't send the stars whirling
   { const on = !mapMode && active && active.body !== HOME && (active.mode === 'landed' || (active.kind === 'outpost' && active.mode !== 'rails')) ? 1 : 0, nowS = performance.now() / 1000;
     const dtS = Math.min(0.1, Math.max(0, nowS - (starDriftAt || nowS))); starDriftAt = nowS;
-    starDriftOn += (on - starDriftOn) * Math.min(1, dtS * 0.5); starDrift += dtS * 0.35 * starDriftOn; globalThis.__starDrift = starDrift; }
+    starDriftOn += (on - starDriftOn) * Math.min(1, dtS * 0.5); starDrift += dtS * 0.35 * starDriftOn; if (!on && starDriftOn < 0.02) { starDriftOn = 0; starDrift = 0; }      // (off a colony: one draw of the star field, not two)
+    globalThis.__starDrift = starDrift; }
   drawSky(ctx, W, H, dpr, sky, UT);
   // under a heavy overcast (the upper deck closed over a storm) the sky is grey all the way up to it
   if (sky && sky.id === 'terra' && sky.alt < 13000) {

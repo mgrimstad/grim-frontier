@@ -1759,7 +1759,11 @@ export function drawPatches(ctx, patches, UT, o = {}) {
   ctx.save();
   ctx.lineWidth = o.width || 1.1;
   if (o.dash) ctx.setLineDash(o.dash);
+  // the path inside a moon's sphere of influence (and anything after it) stays hidden until the craft is actually in
+  // there; then it is the first patch, and fades in as a new one
+  const encAt = patches.findIndex((P, k) => k > 0 && P.body !== patches[0].body && BODIES[P.body].parent === patches[0].body);
   patches.forEach((P, k) => {
+    if (encAt > 0 && k >= encAt) return;
     const el = P.el;
     const tS = k === 0 ? Math.max(P.t0, o.from ?? UT) : P.t0;
     let nuS = O.nuAt(el, tS), nuE;

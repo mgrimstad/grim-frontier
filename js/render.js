@@ -2655,6 +2655,10 @@ function baseRays(ctx, W, gy, time, sun, wx, px, py) {
   if (sun.elev < 0.02 || sun.elev > 0.6 || wx.cloud < 0.3 || wx.cloud > 0.88 || wx.rain > 0.2) return;
   const amt = Math.min(1, (wx.cloud - 0.3) / 0.2) * Math.min(1, (0.88 - wx.cloud) / 0.15) * Math.min(1, (0.6 - sun.elev) / 0.3) * Math.min(1, sun.elev / 0.06);
   if (!(amt >= 0.03)) return;
+  // the shafts break out of the cloud band, not the sun itself: in flight that band (like the hills) slides down the
+  // screen as the camera climbs, so the rays go with the clouds and drop away below a rocket that has climbed past them
+  const cy = SY(gy, 0.3); if (py < cy) py = cy;
+  if (py > gy) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const L = Math.max(W, gy) * 1.2, warm = sun.dusk > 0.3 ? '255,200,150' : '255,246,226';
   for (let i = 0; i < 9; i++) {

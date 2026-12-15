@@ -141,6 +141,29 @@ B.hangar = (ctx, L, k, t) => {
     if (detail(k) > 0.25) { ctx.fillStyle = 'rgba(0,0,0,0.08)'; for (let y = 3; y < H; y += 3) ctx.fillRect(x0 * k, -y * k, W * k, lw(k, 0.05)); }
     ctx.fillStyle = rgba(shade(C.concrete, 0.75)); for (const cx of [x0 + W / 2 - 3.5, x0 + W / 2 + 1.5]) ctx.fillRect(cx * k, 0, 2 * k, 1.6 * k);   // crawlerway lanes
     if (L >= 2) { const lx = x0 + W + 9; ctx.fillStyle = rgba(C.graphite); ctx.fillRect(lx * k, -3.6 * k, 4 * k, 3.6 * k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : 'rgba(255,214,160,0.35)'; ctx.fillRect(lx * k, -3.9 * k, 4 * k, lw(k, 0.25)); }
+    // more of a real high bay: a louvred vent band under the roof, the door's guide rails and its motor house on top,
+    // a painted flag-and-mark panel on the shaded side, wind bracing showing on the end wall, personnel doors and a
+    // utility pipe rack along the base, a lightning mast, and a forklift and a tug parked on the apron
+    if (detail(k) > 0.12) {
+      ctx.fillStyle = rgba(shade(C.steel, 0.7)); ctx.fillRect(x0 * k, (-H + 1.2) * k, W * k, 1.3 * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; for (let x = x0 + 0.5; x < x0 + W - 0.3; x += 0.9) ctx.fillRect(x * k, (-H + 1.3) * k, lw(k, 0.18), 1.1 * k);
+    }
+    for (let i = 0; i < nd; i++) {
+      const dx = x0 + (nd === 1 ? W / 2 - dw / 2 : 5 + i * (W - 10 - dw));
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((dx - 0.5) * k, -(dh + 0.6) * k, 0.4 * k, (dh + 0.6) * k); ctx.fillRect((dx + dw + 0.1) * k, -(dh + 0.6) * k, 0.4 * k, (dh + 0.6) * k);
+      block(ctx, dx + dw / 2 - 2, -H - 1.4, 4, 1.4, shade(C.steel, 0.85), k);
+    }
+    { const px = x0 + W - 7.5, py = -H + 11, pw = 5.2, ph = 5.6;          // the program's mark, big, on a painted panel
+      ctx.fillStyle = rgba(mix(C.bone, [255, 255, 255], 0.35)); ctx.fillRect(px * k, py * k, pw * k, ph * k);
+      ctx.fillStyle = rgba(C.orange); ctx.fillRect(px * k, (py + ph - 0.7) * k, pw * k, 0.7 * k);
+      mark(ctx, px + pw / 2, py + ph * 0.45, 3.4, k); }
+    if (detail(k) > 0.25) { ctx.strokeStyle = 'rgba(0,0,0,0.1)'; ctx.lineWidth = lw(k, 0.07); ctx.beginPath();
+      for (let y = 0; y < H - 6; y += 8) { ctx.moveTo((x0 + W - 4) * k, -y * k); ctx.lineTo((x0 + W) * k, -(y + 8) * k); ctx.moveTo((x0 + W) * k, -y * k); ctx.lineTo((x0 + W - 4) * k, -(y + 8) * k); } ctx.stroke(); }
+    for (const dxp of [x0 + 2.2, x0 + W - 3.4]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(dxp * k, -2.2 * k, 1.1 * k, 2.2 * k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba([220, 210, 180], 0.6); ctx.fillRect((dxp - 0.1) * k, -2.5 * k, 1.3 * k, lw(k, 0.12)); }
+    pipe(ctx, x0 - 3, -1.2, x0 + 1.6, -1.2, k, 0.35, C.steelD); pipe(ctx, x0 - 3, -0.6, x0 + 1.6, -0.6, k, 0.25, shade(C.orange, 0.8));
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + 2) * k, (-H - 6) * k, lw(k, 0.18), 6 * k);
+    if (L >= 1) { vehicle(ctx, x0 + W + 3, k, -1, 'fork'); }
+    if (L >= 3) { truck(ctx, x0 - 8, k, 1, [236, 234, 228]); }
   }
 };
 
@@ -166,6 +189,28 @@ B.obs = (ctx, L, k, t) => {
   if (L >= 3) dome(13, 5.5, 3.5, 2);
   if (L >= 2) { truss(ctx, -21, 0, -21, -9, 1.2, k, C.steelD); dish(ctx, -21, -12, 3.4, k, -0.9); }
   if (L >= 5) { block(ctx, 6, -6, 12, 6, mix(C.graphite, C.bone, 0.4), k); windows(ctx, 7, -4, 5, 2.2, k, 1.2, 0.8, 3); }
+  // more of a working observatory: a catwalk with railing round the main dome's drum, a door and ladder, a long low
+  // control building beside it with a lit window band, a weather mast with turning cups and a wind vane, an all-sky
+  // camera and a seeing monitor on short piers, and a cable trench across the apron
+  { const r = 8 + L * 0.8, hb = 5, cx = -6;
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((cx - r - 2) * k, (-hb + 0.4) * k, (2 * r + 4) * k, 0.35 * k);
+    if (detail(k) > 0.15) { ctx.strokeStyle = rgba(C.steelD, 0.9); ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); ctx.moveTo((cx - r - 2) * k, (-hb - 0.6) * k); ctx.lineTo((cx + r + 2) * k, (-hb - 0.6) * k);
+      for (let x = cx - r - 2; x <= cx + r + 2.01; x += 1.4) { ctx.moveTo(x * k, (-hb + 0.4) * k); ctx.lineTo(x * k, (-hb - 0.6) * k); } ctx.stroke(); }
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect((cx - 1) * k, -2.4 * k, 2 * k, 2.4 * k);
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba([220, 210, 180], 0.6); ctx.fillRect((cx - 1.1) * k, -2.7 * k, 2.2 * k, lw(k, 0.12));
+    if (detail(k) > 0.25) { ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.07); ctx.beginPath(); const lx = cx + r + 1.4; ctx.moveTo(lx * k, 0); ctx.lineTo(lx * k, (-hb + 0.4) * k); ctx.moveTo((lx + 0.6) * k, 0); ctx.lineTo((lx + 0.6) * k, (-hb + 0.4) * k); for (let y = 0.5; y < hb; y += 0.6) { ctx.moveTo(lx * k, -y * k); ctx.lineTo((lx + 0.6) * k, -y * k); } ctx.stroke(); }
+  }
+  if (L < 3) { block(ctx, 6, -3.4, 10, 3.4, mix(C.graphite, C.bone, 0.45), k); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(5.8 * k, -3.8 * k, 10.4 * k, 0.4 * k);
+    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect(7 * k, -2.5 * k, 7 * k, 1 * k); stencil(ctx, 'CONTROL', 11, -0.6, k, 0.5, [80, 80, 80], 0.8, 'center'); }
+  { const mx = 24.5, mh = 9, T = time();
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((mx - 0.1) * k, -mh * k, lw(k, 0.2), mh * k); ctx.fillRect((mx - 1.2) * k, (-mh + 0.4) * k, 2.4 * k, lw(k, 0.12));
+    for (let i = 0; i < 3; i++) { const a = T * 4 + i * 2.094, ex = mx + 1.2 + Math.cos(a) * 0.6; ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.arc(ex * k, (-mh + 0.4 + Math.sin(a) * 0.15) * k, Math.max(0.6, 0.22 * k), 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.moveTo((mx - 1.2) * k, (-mh + 0.4) * k); ctx.lineTo((mx - 2.3) * k, (-mh + 0.05) * k); ctx.lineTo((mx - 2.3) * k, (-mh + 0.75) * k); ctx.fill();
+    avlight(ctx, mx, -mh - 0.3, k, t, 3); }
+  for (const [px, h] of [[-19.5, 1.6], [-16, 2.2]]) { block(ctx, px - 0.4, -h, 0.8, h, shade(C.concrete, 0.9), k); }
+  ctx.fillStyle = rgba([30, 34, 40]); ctx.beginPath(); ctx.arc(-19.5 * k, -1.6 * k, 0.6 * k, Math.PI, 0); ctx.fill();
+  ctx.save(); ctx.translate(-16 * k, -2.2 * k); ctx.rotate(-0.5); ctx.fillStyle = rgba(C.bone); ctx.fillRect(-0.25 * k, -1.6 * k, 0.5 * k, 1.6 * k); ctx.restore();
+  ctx.fillStyle = rgba(shade(C.concrete, 0.72)); ctx.fillRect(-12 * k, 0, 16 * k, 0.5 * k);
   lamp(ctx, 22, 7, k);
 };
 

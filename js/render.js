@@ -55,7 +55,7 @@ export function fmtDist(m) {
 const SKY = { terra: [62, 104, 150], aurelia: [176, 150, 100], rubra: [170, 120, 95], jovus: [150, 125, 95] };
 // day zenith, day horizon, sunset horizon, night zenith, night horizon
 const SKYDEF = {
-  terra:   [[38, 98, 182], [150, 192, 232], [244, 146, 84], [5, 8, 16], [16, 26, 46]],
+  terra:   [[56, 102, 158], [164, 190, 214], [236, 144, 92], [5, 8, 16], [16, 26, 46]],      // (a softer, hazier blue than a postcard sky)
   aurelia: [[150, 128, 84], [222, 196, 140], [240, 170, 90], [14, 10, 6], [40, 30, 18]],
   rubra:   [[120, 92, 80], [214, 170, 130], [110, 150, 200], [8, 6, 6], [30, 20, 18]],
   jovus:   [[120, 100, 80], [200, 175, 140], [230, 150, 90], [8, 7, 6], [30, 26, 20]],
@@ -2408,8 +2408,8 @@ function skyMoon(ctx, x, y, r, lit, sdx, sdy, day) {
   ctx.restore();
 }
 function baseBackdrop(W, gy, dpr, sun, H) {
-  const qd = Math.round(sun.day * 24), qk = Math.round(sun.dusk * 24), qh = Math.round((sun.h || 0) * 12);
-  const key = `${W}|${gy}|${dpr}|${qd}|${qk}|${qh}|${H}`;
+  const qd = Math.round(sun.day * 24), qk = Math.round(sun.dusk * 24), qh = Math.round((sun.h || 0) * 12), qc = Math.round(weatherNow().cloud * 8);
+  const key = `${W}|${gy}|${dpr}|${qd}|${qk}|${qh}|${H}|${qc}`;
   if (baseBgKey === key) return baseBg;
   baseBgKey = key;
   const day = qd / 24, dusk = qk / 24, sx = W * (0.5 + 0.45 * Math.max(-1, Math.min(1, qh / 12)));
@@ -2421,8 +2421,14 @@ function baseBackdrop(W, gy, dpr, sun, H) {
   sky.addColorStop(0, rgba(zen, 1)); sky.addColorStop(0.7, rgba(mixC(zen, hor, 0.6), 1)); sky.addColorStop(1, rgba(hor, 1));
   g.fillStyle = sky; g.fillRect(0, 0, W, gy);
   if (dusk > 0) {
+    // sunrise and sunset: gold low at the sun, rose and then violet bands higher up across the whole sky (the belt of
+    // Venus), all muted when cloud covers the sky
+    const cov = 1 - 0.7 * smooth(0.45, 0.95, qc / 8), dk = dusk * cov;
+    const band = g.createLinearGradient(0, gy - span, 0, gy);
+    band.addColorStop(0, 'rgba(90,70,130,0)'); band.addColorStop(0.45, `rgba(120,86,140,${0.18 * dk})`); band.addColorStop(0.78, `rgba(214,120,120,${0.22 * dk})`); band.addColorStop(1, `rgba(246,170,100,${0.3 * dk})`);
+    g.fillStyle = band; g.fillRect(0, 0, W, gy);
     const glow = g.createRadialGradient(sx, gy, 0, sx, gy, W * 0.95);
-    glow.addColorStop(0, `rgba(240,140,80,${0.45 * dusk})`); glow.addColorStop(0.4, `rgba(180,90,90,${0.14 * dusk})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    glow.addColorStop(0, `rgba(250,176,96,${0.5 * dk})`); glow.addColorStop(0.18, `rgba(240,140,80,${0.32 * dk})`); glow.addColorStop(0.45, `rgba(180,90,100,${0.12 * dk})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = glow; g.fillRect(0, 0, W, gy);
   }
   const r = mulberry(9), sa = 1 - day;

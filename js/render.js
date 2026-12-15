@@ -1593,7 +1593,25 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
     ctx.translate(((ao.slide || 0) + 50) * k, 0);        // centre the hull on the screen (the drive makes it long at the stern)
-    if (k * 780 > 46) { if (legacyArt || !A2.ark(ctx, k, ao)) A.drawArk(ctx, k, ao); }
+    if (k * 780 > 46) {
+      // drawn into a layer, then shaded by the sun across the hull: the side facing it a little bright, the far side in
+      // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
+      const cv = ctx.canvas, tm = ctx.getTransform();
+      if (!legacyArt && isActive && !mapMode && cv.width * cv.height < 1.2e7) {
+        if (!arkLayer) arkLayer = document.createElement('canvas');
+        if (arkLayer.width !== cv.width || arkLayer.height !== cv.height) { arkLayer.width = cv.width; arkLayer.height = cv.height; }
+        const g = arkLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cv.width, cv.height);
+        g.setTransform(tm); g.globalAlpha = ctx.globalAlpha;
+        if (!A2.ark(g, k, ao)) A.drawArk(g, k, ao);
+        const [ux, uy] = w2s(0, 0); let dx = ux - sx, dy = uy - sy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+        const ds = Math.hypot(tm.a, tm.b) / k || 1, R = 140 * k * ds, cx = tm.e, cy = tm.f;
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1;
+        const sg = g.createLinearGradient(cx + dx * R, cy + dy * R, cx - dx * R, cy - dy * R);
+        sg.addColorStop(0, 'rgba(255,244,226,0.10)'); sg.addColorStop(0.42, 'rgba(0,0,0,0)'); sg.addColorStop(0.62, 'rgba(4,6,12,0.22)'); sg.addColorStop(1, 'rgba(4,6,12,0.5)');
+        g.fillStyle = sg; g.fillRect(0, 0, cv.width, cv.height);
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(arkLayer, 0, 0); ctx.restore();
+      } else if (legacyArt || !A2.ark(ctx, k, ao)) A.drawArk(ctx, k, ao);
+    }
     else { ctx.strokeStyle = '#d6d0c2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(7, -3, 2, 6); }
     ctx.restore();
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
@@ -2036,6 +2054,7 @@ function relScreen(active, UT, wx, wy) {
   const fe = 1 + (f - 1) * (q < 1e-6 ? 1 : (1 - Math.exp(-q)) / q);
   return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f, fe];
 }
+let arkLayer = null;
 const debris = [];
 export function addDebris(v, parts, UT) {
   if (v.mode !== 'flight' || !parts.length) return;

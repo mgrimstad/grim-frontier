@@ -684,7 +684,8 @@ function frame(now) {
   bookkeeping(realDt);
   saveT += realDt; if (saveT > 5) { saveT = 0; St.save(); }
   const v = St.active();
-  if (App.tab === 'flight' && v && v.kind === 'ship' && v.mode === 'flight' && v.thrusting) engine(v.throttle, V.pressure(v.body, V.altitude(v, G.S.ut)) * 0.8 + 0.2);
+  // the roar starts with the engines (held down on the pad for a moment), not at the release
+  if (App.tab === 'flight' && v && v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') && v.thrusting) engine(v.mode === 'landed' && v.holdUntil ? Math.max(0.35, v.throttle * Math.min(1, 0.4 + (G.S.ut - (v.holdUntil - 2.8)) / 2.8 * 0.6)) : v.throttle, V.pressure(v.body, V.altitude(v, G.S.ut)) * 0.8 + 0.2);
   else engine(0, 0);
   if (v && App.tab === 'flight') V.ensurePred(v, G.S.ut);
   // draw (clear the whole backing store first: its size can be a pixel larger than the CSS box)

@@ -30,13 +30,28 @@ export function resetAll() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* blocked */ }
   location.reload();
 }
+// a save that can't be read is never silently thrown away: it is kept under a backup key (the newest one wins) and
+// the game says so, instead of the next autosave writing a fresh game over it
+export let loadProblem = null;
+function keepUnreadable(raw, why) {
+  try { localStorage.setItem(SAVE_KEY + '.unreadable', raw); } catch (e) { /* storage blocked or full */ }
+  loadProblem = why; console.info('save kept as backup:', why);
+}
 export function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
-      const d = JSON.parse(raw);
-      if (d && d.v === 3) {
+      let d = null;
+      try { d = JSON.parse(raw); } catch (e) { keepUnreadable(raw, 'damaged'); return freshState(); }
+      if (!d || typeof d !== 'object' || d.v !== 3) { if (!(d && typeof d === 'object' && Object.keys(d).length === 0)) keepUnreadable(raw, d && d.v > 3 ? 'newer' : 'damaged'); return freshState(); }
+      {
         const f = freshState();
+        // fields of the wrong shape fall back to a fresh value rather than crashing the game later
+        for (const k of ['vessels', 'plots', 'freighters', 'wrecks']) if (k in d && !Array.isArray(d[k])) delete d[k];
+        for (const k of ['res', 'tech', 'stats', 'settings', 'survey', 'count', 'seen']) if (k in d && (d[k] === null || typeof d[k] !== 'object' || Array.isArray(d[k]))) delete d[k];
+        if (d.vessels) d.vessels = d.vessels.filter(v => v && typeof v === 'object' && BODIES[v.body] && ['ship', 'sat', 'station', 'outpost', 'ark'].includes(v.kind));
+        if (d.plots) d.plots = d.plots.map(p => p && typeof p === 'object' && (BUILDINGS[p.b] || p.b === 'lab') && Number.isFinite(p.l) && p.l >= 1 ? p : null);
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res),
                                         survey: Object.assign(f.survey, d.survey) });
         V.setNextId(S.nextId || 1);
@@ -61,11 +76,15 @@ export function load() {
         return S;
       }
     }
-  } catch (e) { console.warn('load failed', e); }
+  } catch (e) { console.warn('load failed', e); if (raw) keepUnreadable(raw, 'damaged'); }
   return freshState();
 }
 const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone']);
+// another tab took over the game: this one stops writing so it can't overwrite that tab's progress
+let savingPaused = false;
+export function pauseSaving(v) { savingPaused = !!v; }
 export function save() {
+  if (savingPaused) return;
   if (G.noSave) return;                  // a reset is under way: never write the old game back
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) { /* storage blocked */ }
@@ -222,7 +241,9 @@ export function buildCost(type) { const b = BUILDINGS[type]; return { metal: Mat
 export function upgradeCost(type, L) {
   if (type === 'pad') return PAD.he3[L] ? { metal: PAD.cost[L], he3: PAD.he3[L] } : { metal: PAD.cost[L] };
   if (type === 'hangar') return { metal: HANGAR.cost[L] };
-  const c = { metal: Math.round(BUILDINGS[type].cost * Math.pow(UPGRADE_GROW[type], L)) };
+  // (storage past level 20 grows its price only as fast as its own capacity, so a yard can always pay for its next
+  // level: with the plain curve it eventually cost more than storage could ever hold, a dead end)
+  const g = UPGRADE_GROW[type], c = { metal: Math.round(BUILDINGS[type].cost * (type === 'store' && L > 20 ? Math.pow(g, 20) * Math.pow(1.45, L - 20) : Math.pow(g, L))) };
   // Terra alone runs out of road: past level 20, buildings need helium-3 from off-world
   if (L >= 20) c.he3 = Math.ceil(2 * Math.pow(1.3, L - 20));
   return c;

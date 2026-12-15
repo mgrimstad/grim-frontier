@@ -16,6 +16,16 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 
 // ---------------------------------------------------------------- boot
 G.S = St.load();
+// two copies of the game open at once (two tabs, or a tab and the installed app): whichever saved last would win and
+// the other's progress would be lost, so when another copy saves, this one pauses and offers to pick up from there
+window.addEventListener('storage', e => {
+  if (e.key !== St.SAVE_KEY || e.newValue == null) return;
+  St.pauseSaving(true); G.S.warp = 0;
+  UI.modal('Open somewhere else', 'Grim Frontier is running in another tab or window. This copy has paused so the two can\'t overwrite each other\'s progress.', [{ label: 'Continue here', fn: () => location.reload() }]);
+});
+if (St.loadProblem) setTimeout(() => UI.modal('Save could not be read', St.loadProblem === 'newer'
+  ? 'Your saved game is from a newer version of Grim Frontier. A new game has started here; the saved game is kept as a copy.'
+  : 'Your saved game looks damaged and could not be loaded. A new game has started; the damaged save is kept as a copy.', [{ label: 'OK' }]), 600);
 audio.enabled = G.S.settings.sound;
 St.recalc();
 
@@ -239,6 +249,8 @@ function computeRuns() {
   runStates = out; App.runStates = out;
 }
 function updateCamera(dt) {
+  // test hook: hold the camera still so a test can compare the same view before and after something happens
+  if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
   const c = App.cam, v = St.active(), UT = G.S.ut;
   let cx, cy, scale, rot, key;
   // at high time warp the close view would whip the planet round under the craft: show the calm orbit view instead,

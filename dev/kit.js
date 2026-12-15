@@ -57,7 +57,7 @@ let BIAS = 1;
 export function setDetailBias(b) { BIAS = b; }
 export const detail = k => Math.max(0, Math.min(1, (k * BIAS - 1.5) / 4.5));
 let NIGHT = 0;
-export function setNight(n) { NIGHT = n; NIGHT_F = Math.max(0, Math.min(1, n)) * 0.78; }
+export function setNight(n) { NIGHT = n; NIGHT_F = Math.max(0, Math.min(1, n)) * 0.82; }
 export const night = () => NIGHT;
 
 // ---------------------------------------------------------------- surfaces

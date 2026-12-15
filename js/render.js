@@ -3017,7 +3017,8 @@ function litBuilding(ctx, type, draw) {
   const sun = baseSunS, m = ctx.getTransform();
   const wx = baseWx || { cloud: 0, rain: 0 };
   const str = sun && sun.day ? sun.day * (1 - 0.75 * smooth(0.45, 0.9, wx.cloud)) * smooth(0.0, 0.1, sun.elev || 0) : 0;
-  if (str < 0.03 || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || !shadeOn) return draw(ctx);
+  const nite = sun ? 1 - (sun.day || 0) : 0;
+  if ((str < 0.03 && nite < 0.15) || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || !shadeOn) return draw(ctx);
   const sx = m.a, top = type === 'pad' ? 330 : 190, X = 78, W = Math.ceil(2 * X * sx), H = Math.ceil((top + 14) * sx);
   if (W < 4 || H < 4 || W * H > 4e6) return draw(ctx);
   if (!bLayer) bLayer = document.createElement('canvas');
@@ -3028,6 +3029,24 @@ function litBuilding(ctx, type, draw) {
   const ok = draw(g);
   if (!ok) return false;
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop';
+  if (nite >= 0.15) {
+    // night: lit from below by the yard lamps at either side of the plot, falling into darkness higher up, with a
+    // slow flicker of passing vehicles' light at the foot; the upper floors and the roof are near black
+    const gy0 = top * m.d, up = Math.min(gy0, 90 * m.d);
+    const dk = g.createLinearGradient(0, gy0, 0, gy0 - up);
+    dk.addColorStop(0, `rgba(4,7,14,${0.1 * nite})`); dk.addColorStop(0.35, `rgba(4,7,14,${0.42 * nite})`); dk.addColorStop(1, `rgba(4,7,14,${0.62 * nite})`);
+    g.fillStyle = dk; g.fillRect(0, 0, W, gy0);
+    g.globalCompositeOperation = 'source-atop';
+    for (const [lx, ph] of [[-70, 0], [70, 1.7]]) {
+      const px = (lx + X) * sx, r = 70 * sx, fl = 0.85 + 0.15 * Math.sin(performance.now() / 1000 * 0.7 + ph);
+      const lp = g.createRadialGradient(px, gy0 - 30 * m.d, 0, px, gy0 - 30 * m.d, r);
+      lp.addColorStop(0, `rgba(255,190,120,${0.22 * nite * fl})`); lp.addColorStop(0.5, `rgba(255,170,100,${0.08 * nite * fl})`); lp.addColorStop(1, 'rgba(255,170,100,0)');
+      g.fillStyle = lp; g.fillRect(0, 0, W, H);
+    }
+    g.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, m.e - X * sx, m.f - top * m.d); ctx.drawImage(bLayer, 0, 0, W, H, 0, 0, W, H); ctx.restore();
+    return true;
+  }
   const dir = (sun.h || 0) >= 0 ? 1 : -1, dusk = sun.dusk || 0, side = Math.min(1, 0.35 + Math.abs(sun.h || 0));
   const lg = g.createLinearGradient(dir > 0 ? W : 0, 0, dir > 0 ? 0 : W, 0);
   lg.addColorStop(0, `rgba(255,${Math.round(214 - 50 * dusk)},${Math.round(170 - 70 * dusk)},${(0.07 + 0.18 * dusk) * str})`);

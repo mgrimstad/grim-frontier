@@ -3496,7 +3496,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const L = stationLayout(v.station.modules), mods = v.station.modules;
   const span = L.right - L.left, ty = -MOD.core.D / 2 - 5.5;
   const wingPairs = L.arrays, perSide = Math.ceil(wingPairs / 2);
-  const tl = L.left - 4 - perSide * 6, tr = L.right + 4 + Math.floor(wingPairs / 2) * 6;
+  const tl = L.left - 4 - perSide * 6, tr = L.right + (mods.length >= 2 ? 13 : 4) + Math.floor(wingPairs / 2) * 6;      // (the right end clears the docked capsule)
   // gravity ring (back half) around the core
   const ring = (front) => {
     if (!L.ring) return;
@@ -3513,12 +3513,38 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     }
   };
   ring(false);
-  // the truss: a square box truss with a pylon down to the core
-  ctx.fillStyle = '#5d636b'; ctx.fillRect(-k * 0.4, ty * k, k * 0.8, (-MOD.core.D / 2 - ty) * k);
-  ctx.strokeStyle = '#9097a1'; ctx.lineWidth = lwk(k, 0.16);
-  ctx.beginPath(); ctx.moveTo(tl * k, (ty - 0.7) * k); ctx.lineTo(tr * k, (ty - 0.7) * k); ctx.moveTo(tl * k, (ty + 0.7) * k); ctx.lineTo(tr * k, (ty + 0.7) * k);
-  for (let x = tl; x < tr - 0.1; x += 1.4) { ctx.moveTo(x * k, (ty - 0.7) * k); ctx.lineTo((x + 1.4) * k, (ty + 0.7) * k); ctx.moveTo((x + 1.4) * k, (ty - 0.7) * k); ctx.lineTo((x + 1.4) * k, (ty + 0.7) * k); }
-  ctx.stroke();
+  // the truss: a box truss seen side-on, with its back face showing a little above and behind the front one; posts and
+  // diagonals in each bay, a bulkhead every few bays, cable trays along it; a lattice pylon down to the core
+  { const h = 0.7, off = 0.45, bay = 1.4, L0 = tl * k, L1 = tr * k, lwT = lwk(k, 0.14);
+    // pylon: two posts with cross bracing
+    ctx.strokeStyle = '#7d848d'; ctx.lineWidth = lwk(k, 0.18); ctx.beginPath();
+    const pt = (ty + h) * k, pb = (-MOD.core.D / 2) * k;
+    for (const px of [-0.55, 0.55]) { ctx.moveTo(px * k, pt); ctx.lineTo(px * k, pb); }
+    for (let y = ty + h; y < -MOD.core.D / 2 - 0.5; y += 1.1) { ctx.moveTo(-0.55 * k, y * k); ctx.lineTo(0.55 * k, (y + 1.1) * k); ctx.moveTo(0.55 * k, y * k); ctx.lineTo(-0.55 * k, (y + 1.1) * k); }
+    ctx.stroke();
+    // back face (darker, offset up and right)
+    ctx.strokeStyle = '#555b63'; ctx.lineWidth = lwT; ctx.beginPath();
+    ctx.moveTo(L0 + off * k, (ty - h - off) * k); ctx.lineTo(L1 + off * k, (ty - h - off) * k); ctx.moveTo(L0 + off * k, (ty + h - off) * k); ctx.lineTo(L1 + off * k, (ty + h - off) * k);
+    for (let x = tl; x < tr - 0.1; x += bay) { ctx.moveTo((x + off) * k, (ty - h - off) * k); ctx.lineTo((x + bay + off) * k, (ty + h - off) * k); }
+    ctx.stroke();
+    // the cross members joining the faces at each post
+    ctx.strokeStyle = '#6a7078'; ctx.beginPath();
+    for (let x = tl; x <= tr + 0.01; x += bay) { ctx.moveTo(x * k, (ty - h) * k); ctx.lineTo((x + off) * k, (ty - h - off) * k); }
+    ctx.stroke();
+    // front face
+    ctx.fillStyle = '#9aa1ab'; ctx.fillRect(L0, (ty - h) * k - lwT / 2, L1 - L0, lwT * 1.4); ctx.fillRect(L0, (ty + h) * k - lwT / 2, L1 - L0, lwT * 1.4);
+    ctx.strokeStyle = '#9097a1'; ctx.lineWidth = lwT; ctx.beginPath();
+    for (let x = tl; x < tr - 0.1; x += bay) { ctx.moveTo(x * k, (ty - h) * k); ctx.lineTo((x + bay) * k, (ty + h) * k); ctx.moveTo((x + bay) * k, (ty - h) * k); ctx.lineTo((x + bay) * k, (ty + h) * k); }
+    ctx.stroke();
+    // bulkheads (segment joints) and a cable tray with its clamps
+    for (let x = tl + bay * 5; x < tr - bay; x += bay * 5) { ctx.fillStyle = '#5d636b'; ctx.fillRect(x * k - lwk(k, 0.18), (ty - h - 0.1) * k, lwk(k, 0.36), (2 * h + 0.2) * k); }
+    if (k > 2.2) {
+      ctx.fillStyle = 'rgba(40,43,48,0.85)'; ctx.fillRect(L0, (ty + h + 0.12) * k, L1 - L0, lwk(k, 0.12));
+      ctx.fillStyle = '#c8a050'; for (let x = tl + 0.7; x < tr; x += bay * 2) ctx.fillRect(x * k, (ty + h + 0.08) * k, lwk(k, 0.1), lwk(k, 0.2));
+    }
+    // the rail the arm's cart rides on
+    ctx.fillStyle = '#3e434a'; ctx.fillRect(L0 + 4 * k, (ty + h + 0.3) * k, L1 - L0 - 8 * k, lwk(k, 0.16));
+  }
   // radiators hanging off the truss, edge-on white panels
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
@@ -3533,13 +3559,20 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     solarWing(ctx, x * k, (ty - 0.9) * k, 15, 2.1, k, -1);
     solarWing(ctx, x * k, (ty + 0.9) * k, 15, 2.1, k, 1);
   }
-  // the robotic arm walks along the truss
-  { const ax = (Math.sin(t * 0.05) * 0.4) * span + L.left * 0.2, a1 = -0.9 + Math.sin(t * 0.13) * 0.3, a2 = 1.8 + Math.sin(t * 0.17) * 0.3;
-    const x0 = ax * k, y0 = (ty + 0.7) * k, l1 = 6 * k, l2 = 5.5 * k;
-    const x1 = x0 + Math.cos(a1) * l1, y1 = y0 - Math.sin(a1) * l1, x2 = x1 + Math.cos(a1 + a2) * l2, y2 = y1 - Math.sin(a1 + a2) * l2;
-    if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.fillStyle = '#5d636b'; ctx.fillRect(x1 - k * 0.4, y1 - k * 0.4, k * 0.8, k * 0.8); ctx.fillRect(x2 - k * 0.3, y2 - k * 0.3, k * 0.6, k * 0.6); }
-    else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, a1 + a2); }
+  // the robotic arm rides along the truss and works in the gap between it and the modules: its end moves to a target
+  // inside that gap, and the elbow always bends up toward the truss, so neither the booms nor the joints ever cut
+  // through a module
+  { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;          // (clear of the equipment on the modules' tops)
+    const ax = (Math.sin(t * 0.05) * 0.35) * span + L.left * 0.15, Lb = 4.4;
+    const ex = ax + Math.sin(t * 0.13) * 4.5 + Math.sin(t * 0.071) * 1.5, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
+    let dx = (Math.abs(ex) < 2.2 ? Math.sign(ex || 1) * 2.2 : ex) - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
+    const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
+    let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }                    // elbow up (y is down here)
+    const ex1 = mx + nx * h, ey1 = Math.max(gapTop - 2.2, my + ny * h);
+    const x0 = ax * k, y0 = gapTop * k, x1 = ex1 * k, y1 = ey1 * k, x2 = (ax + dx) * k, y2 = (gapTop + dy) * k;
+    const endAng = Math.atan2(-(y2 - y1), x2 - x1);
+    if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng); }
   const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
   if (arr && arrU >= 1) arrivals.delete(v.id);
   // the docking adapters between modules (not for one still flying in)
@@ -3585,20 +3618,50 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     }
   });
   ring(true);
-  // a crew capsule docked at the forward port
-  if (mods.length >= 2) {
-    const cx = (L.right + 0.9) * k;
-    ctx.fillStyle = '#3c4046'; ctx.fillRect(cx - k * 0.2, -k * 0.8, k * 0.6, k * 1.6);
-    const cg = ctx.createLinearGradient(0, -2 * k, 0, 2 * k); cg.addColorStop(0, '#f2efe8'); cg.addColorStop(1, '#8c8a84');
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(cx + 0.4 * k, -0.9 * k); ctx.lineTo(cx + 2.6 * k, -1.9 * k); ctx.lineTo(cx + 2.6 * k, 1.9 * k); ctx.lineTo(cx + 0.4 * k, 0.9 * k); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#1e2126'; ctx.fillRect(cx + 2.6 * k, -1.9 * k, 0.4 * k, 3.8 * k);
-    cyl(ctx, cx + 3 * k, -1.8 * k, 2.4 * k, 3.6 * k, [216, 214, 208]);
-    ctx.fillStyle = '#1a2440'; ctx.fillRect(cx + 3.2 * k, -1.8 * k, 2 * k, 1.1 * k);
-  }
+  // a crew capsule docked at the forward port: docking adapter and ring, the capsule nose-in (windows, hatch,
+  // RCS quads, the heat shield's dark rim), and its service trunk with body-mounted solar cells and radiator fins
+  if (mods.length >= 2) crewCapsule(ctx, (L.right - 0.15) * k, k, t);
   // nav lights
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
+}
+function crewCapsule(ctx, x0, k, t) {
+  const m = v => v * k, lw = w => Math.max(0.5, w * k);
+  // adapter: a short grey cylinder narrowing to the docking ring
+  const ag = ctx.createLinearGradient(0, -m(1.1), 0, m(1.1)); ag.addColorStop(0, '#b9bcc0'); ag.addColorStop(0.35, '#e4e5e6'); ag.addColorStop(1, '#6d7178');
+  ctx.fillStyle = ag; ctx.beginPath(); ctx.moveTo(x0, -m(1.1)); ctx.lineTo(x0 + m(0.9), -m(0.85)); ctx.lineTo(x0 + m(0.9), m(0.85)); ctx.lineTo(x0, m(1.1)); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4b4f56'; ctx.fillRect(x0 + m(0.9), -m(0.95), m(0.28), m(1.9));                               // docking ring
+  ctx.fillStyle = '#2c3036'; for (const y of [-0.8, -0.3, 0.3, 0.8]) ctx.fillRect(x0 + m(0.92), m(y) - lw(0.06), m(0.22), lw(0.12));   // latches
+  // capsule: a truncated cone, narrow end at the port
+  const c0 = x0 + m(1.18), c1 = c0 + m(2.7), r0 = 0.82, r1 = 1.95;
+  const cg = ctx.createLinearGradient(0, -m(r1), 0, m(r1)); cg.addColorStop(0, '#d9d6cf'); cg.addColorStop(0.3, '#f7f5f0'); cg.addColorStop(0.62, '#dedbd3'); cg.addColorStop(1, '#8b8981');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(c0, -m(r0)); ctx.lineTo(c1, -m(r1)); ctx.lineTo(c1, m(r1)); ctx.lineTo(c0, m(r0)); ctx.closePath(); ctx.fill();
+  if (k > 2.5) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = lw(0.04); ctx.beginPath();
+    for (const f of [0.33, 0.66]) { const x = c0 + (c1 - c0) * f, r = r0 + (r1 - r0) * f; ctx.moveTo(x, -m(r)); ctx.lineTo(x, m(r)); }
+    ctx.moveTo(c0 + (c1 - c0) * 0.2, -m(r0 + (r1 - r0) * 0.2) * 0.2); ctx.lineTo(c1 - m(0.2), -m(r1) * 0.2); ctx.stroke();
+    // windows and the side hatch
+    ctx.fillStyle = '#1b2232'; for (const [f, y] of [[0.4, -0.5], [0.55, -0.62], [0.4, 0.45]]) ctx.fillRect(c0 + (c1 - c0) * f, m(y) - lw(0.14), m(0.22), m(0.26));
+    ctx.fillStyle = 'rgba(160,190,230,0.35)'; ctx.fillRect(c0 + (c1 - c0) * 0.4, m(-0.5) - lw(0.14), m(0.22), m(0.07));
+    ctx.strokeStyle = 'rgba(40,42,46,0.55)'; ctx.lineWidth = lw(0.05); ctx.strokeRect(c0 + (c1 - c0) * 0.62, -m(0.55), m(0.6), m(1.1));
+    // RCS quads near the nose, top and bottom, puffing now and then
+    for (const sd of [-1, 1]) {
+      const qx = c0 + m(0.55), qy = sd * m(r0 + 0.28 * 0.55 * (r1 - r0) + 0.05);
+      ctx.fillStyle = '#3a3e45'; ctx.fillRect(qx - m(0.16), qy - (sd > 0 ? 0 : m(0.22)), m(0.32), m(0.22));
+      const fire = Math.sin(t * 1.7 + sd * 2) > 0.985;
+      if (fire) { const pg = ctx.createRadialGradient(qx, qy + sd * m(0.4), 0, qx, qy + sd * m(0.4), m(0.6)); pg.addColorStop(0, 'rgba(235,240,255,0.55)'); pg.addColorStop(1, 'rgba(235,240,255,0)'); ctx.fillStyle = pg; ctx.fillRect(qx - m(0.6), qy + sd * m(0.4) - m(0.6), m(1.2), m(1.2)); }
+    }
+  }
+  // heat shield rim
+  ctx.fillStyle = '#2a2724'; ctx.fillRect(c1, -m(r1 + 0.04), m(0.28), m(2 * r1 + 0.08));
+  // trunk: a cylinder half covered in solar cells, two radiator fins
+  const tx0 = c1 + m(0.28), tL = m(2.5), tr = 1.85;
+  cyl(ctx, tx0, -m(tr), tL, m(2 * tr), [214, 212, 206]);
+  ctx.fillStyle = '#18233d'; ctx.fillRect(tx0 + m(0.1), -m(tr) + lw(0.1), tL - m(0.2), m(tr) * 0.95);
+  if (k > 2.5) { ctx.strokeStyle = 'rgba(120,150,210,0.35)'; ctx.lineWidth = lw(0.03); ctx.beginPath(); for (let x = 0.5; x < 2.4; x += 0.45) { ctx.moveTo(tx0 + m(x), -m(tr)); ctx.lineTo(tx0 + m(x), -m(tr) + m(tr) * 0.95); } ctx.stroke(); }
+  ctx.fillStyle = '#e6e4de'; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(tx0 + tL * 0.55, sd * m(tr)); ctx.lineTo(tx0 + tL, sd * m(tr)); ctx.lineTo(tx0 + tL, sd * m(tr + 0.7)); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = '#4a4e55'; ctx.fillRect(tx0 + tL - lw(0.1), -m(tr), lw(0.2), m(2 * tr));
 }
 // the station's robotic arm (after Canadarm2): a mobile base riding the truss rail, two long white booms with a dark
 // band at each end, three joint housings (shoulder, elbow, wrist), a latching end effector with its camera and light,

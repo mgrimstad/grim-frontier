@@ -71,7 +71,7 @@ V.hooks.event = (e, v, x) => {
     else UI.toast(`${v.name} is waiting for you: ${(V.GATES[x] || [x])[0].toLowerCase()}`);
   }
   else if (e === 'warp') {
-    if (S.autoWarp && App.warpTo == null && (isActive || !St.active() || !St.active().mission)) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
+    if (S.autoWarp && App.warpTo == null && isActive && App.tab === 'flight') { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
     return;
   } else if (e === 'morbit') {
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
@@ -439,11 +439,10 @@ function autoWarp() {
   const flying = controlled();
   // a rocket sitting on the pad before its countdown is not flying: missions already under way keep their time warp
   const onPad = v && v.kind === 'ship' && v.mission && v.mission.step === 'launch' && v.mission.t0 == null && v.mode === 'landed';
-  if (!v || v.kind !== 'ship' || !v.mission || (onPad && flying.some(x => x !== v))) {
-    // watching something else: keep real time unless a mission is under way in the background
-    if (flying.some(x => x.mode === 'flight')) S.warp = 3;
-    else if (flying.length && App.warpTo == null) { const t = nextEvent(); S.warp = 0; if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
-    else if (!flying.length) S.warp = 0;
+  if (!v || v.kind !== 'ship' || !v.mission || App.tab !== 'flight' || (onPad && flying.some(x => x !== v))) {
+    // watching something else (another craft, the base, the station): a mission flying in the background never warps
+    // time for it, so nothing you are looking at races or spins; it carries on in real time until you go back to it
+    S.warp = 0; App.warpTo = null;
     return;
   }
   const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;

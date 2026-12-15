@@ -459,9 +459,10 @@ function missionPanel(v) {
       const sig = show ? `${pay}|${mm.dest}|${ok}|${fmtCost(cost)}` : '';
       if (sig === againSig) return; againSig = sig; again.hidden = !show; again.innerHTML = '';
       if (!show) return;
-      again.appendChild(el('div', '', `<b>The pad is free</b><small>Send another ${PARTS[pay].name} to ${DESTS[mm.dest].short} while this one flies on · ${fmtCost(cost)}</small>`));
-      const b = btn('Launch another', 'sm', () => { G.S.pick = { payload: pay, dest: mm.dest }; doLaunch(rk, pay, mm.dest); });
-      b.disabled = !ok; again.appendChild(b);
+      again.appendChild(el('div', '', `<b>The pad is free</b><small>Pick the next launch while this one flies on</small>`));
+      // opens the Launch tab (with this mission's choice ready as a starting point) rather than repeating it blind
+      const b = btn('Plan a launch', 'sm', () => { G.S.pick = { payload: pay, dest: mm.dest }; setTab('launch'); });
+      again.appendChild(b);
     });
     updaters.push(() => {
       const vv = St.byId(v.id); if (!vv || !vv.mission) return;

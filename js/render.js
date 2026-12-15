@@ -3697,20 +3697,24 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // the robotic arm rides along the truss and works in the gap between it and the modules: its end moves to a target
   // inside that gap, and the elbow always bends up toward the truss, so neither the booms nor the joints ever cut
   // through a module
-  if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;          // (clear of the equipment on the modules' tops)
-    let ax = (Math.sin(t * 0.05) * 0.35) * span + L.left * 0.15; const Lb = 4.4;
-    if (L.ring) ax = Math.min(ax, gapA - 5);
-    const ex = ax + Math.sin(t * 0.13) * 4.5 + Math.sin(t * 0.071) * 1.5, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
-    let ex2 = Math.abs(ex) < 2.2 ? Math.sign(ex || 1) * 2.2 : ex;
-    if (L.ring) ex2 = Math.min(ex2, gapA - 2.5);      // (it works on the near segment, clear of the ring)
-    let dx = ex2 - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
-    const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
-    let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }                    // elbow up (y is down here)
-    const ex1 = mx + nx * h, ey1 = Math.max(gapTop - 2.2, my + ny * h);
-    const x0 = ax * k, y0 = gapTop * k, x1 = ex1 * k, y1 = ey1 * k, x2 = (ax + dx) * k, y2 = (gapTop + dy) * k;
-    const endAng = Math.atan2(-(y2 - y1), x2 - x1);
-    if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-    else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng); }
+  // the robotic arm works a zone of the truss clear of the pylons and the ring, in the gap above the modules. Every
+  // motion is a smooth function of time, its end always stays on the same side of its base (so the elbow never flips
+  // over), and the elbow bends up toward the truss: nothing jumps and nothing cuts through the station
+  if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;
+    let z0 = tl + 3, z1 = L.ring ? gapA - 2 : -2.2;
+    if (z1 - z0 < 8) { z0 = (L.ring ? gapB + 2 : 2.2); z1 = tr - 3; if (rightMod) z0 = Math.max(z0, rightMod.x + 2.2); }
+    if (z1 - z0 >= 8) {
+      const Lb = 4.4, ax = z0 + (0.5 + 0.5 * Math.sin(t * 0.045)) * (z1 - z0 - 7.5);
+      const ex = ax + 2.2 + (0.5 + 0.5 * Math.sin(t * 0.13 + 1)) * 4.2, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
+      let dx = ex - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
+      const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
+      const ex1 = mx + dy / d * h, ey1 = my - dx / d * h;                 // the elbow, up on the far side of the line
+      const x0 = ax * k, y0 = gapTop * k, x1 = ex1 * k, y1 = ey1 * k, x2 = (ax + dx) * k, y2 = (gapTop + dy) * k;
+      const endAng = Math.atan2(-(y2 - y1), x2 - x1);
+      if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+      else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng);
+    }
+  }
   const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
   if (arr && arrU >= 1) arrivals.delete(v.id);
   // the docking adapters between modules (not for one still flying in)

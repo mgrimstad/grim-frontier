@@ -116,7 +116,10 @@ export function colonyFront(ctx, L, k, t, world, night) {
       for (let i = 0; i < 8; i++) { let x = x0 + H(i * 13) * (x1 - x0), y = 0.8 + H(i * 3) * 3; ctx.moveTo(x * k, y * k); for (let j = 0; j < 5; j++) { x += 1 + H(i * 7 + j) * 3; y += (H(i + j * 5) - 0.5) * 0.8; ctx.lineTo(x * k, Math.max(0.4, y) * k); } }
       ctx.stroke();
     } else if (world === 'selene' && night > 0.3) {
-      ctx.fillStyle = `rgba(110,150,220,${0.1 * night})`; ctx.fillRect(x0 * k, -60 * k, (x1 - x0) * k, 64 * k);
+      // earthshine: a soft blue glow low over the ground, fading up into the black sky (no hard edge)
+      const eg = ctx.createLinearGradient(0, 4 * k, 0, -60 * k);
+      eg.addColorStop(0, `rgba(110,150,220,${0.1 * night})`); eg.addColorStop(0.35, `rgba(110,150,220,${0.05 * night})`); eg.addColorStop(1, 'rgba(110,150,220,0)');
+      ctx.fillStyle = eg; ctx.fillRect((x0 - 600) * k, -60 * k, (x1 - x0 + 1200) * k, 64 * k);
     }
   });
 }

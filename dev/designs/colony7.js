@@ -169,6 +169,9 @@ const M7 = {
       ctx.fillStyle = rgba(shade(C.steelD, 1.25)); ctx.fillRect((s * w * 0.3 - 0.9) * k, -1.3 * k, 1.8 * k, lw(k, 0.1));  // lit top edge
     }
     cylH(ctx, x0, cy, L, 4.6, C.bone, k, { seg: L / 4, stringers: true });
+    // a glint along the crown, and the panel seams each with a thin shadow beside it
+    if (dk > 0.1) { ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect((x0 + 0.4) * k, (cy - R * 0.72) * k, (L - 0.8) * k, lw(k, 0.22));
+      for (let sx = x0 + L / 6; sx < x0 + L - 0.3; sx += L / 6) { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(sx * k, (cy - R) * k, lw(k, 0.07), 2 * R * k); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect((sx + 0.08) * k, (cy - R) * k, lw(k, 0.05), 2 * R * k); } }
     // ambient occlusion: the underside of the hull darkens toward the ground it sits over
     { const g = ctx.createLinearGradient(0, (cy - R) * k, 0, (cy + R) * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.32)');
       ctx.fillStyle = g; ctx.fillRect(x0 * k, (cy - R) * k, L * k, 2 * R * k); }
@@ -218,7 +221,27 @@ const M7 = {
     if (detail(k) > 0.15) { ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = lw(k, 0.05);
       for (let s = -3; s <= 3; s++) { const xx = s * (w / 2 - 0.6) / 3.6; ctx.beginPath(); ctx.ellipse(0, cy * k, Math.abs(xx) * k + 0.01, r * k, 0, -Math.PI / 2, Math.PI / 2, xx < 0); ctx.stroke(); }
       ctx.beginPath(); ctx.ellipse(0, cy * k, (w / 2 - 0.6) * k, r * 0.35 * k, 0, 0, Math.PI * 2); ctx.stroke(); }
-    for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((s * (w / 2 - 0.6) - 0.35) * k, (cy - 1.2) * k, 0.7 * k, 2.4 * k); }
+    const rx = w / 2 - 0.6, dk = detail(k);
+    if (dk > 0.08) {
+      // the fabric bulges between the restraint straps: each gore lit on top and shaded beneath, a glint along the crown
+      for (let s2 = -3; s2 < 3; s2++) { const xa = (s2 + 0.5) * rx / 3.2, wg = rx / 3.2 * 0.48 * Math.sqrt(Math.max(0.15, 1 - (xa / rx) ** 2));
+        const hg = r * Math.sqrt(Math.max(0.1, 1 - (xa / rx) ** 2)) * 0.96;
+        const g2 = ctx.createLinearGradient(0, (cy - hg) * k, 0, (cy + hg) * k); g2.addColorStop(0, 'rgba(255,255,255,0.14)'); g2.addColorStop(0.3, 'rgba(255,255,255,0.03)'); g2.addColorStop(0.65, 'rgba(0,0,0,0.05)'); g2.addColorStop(1, 'rgba(0,0,0,0.2)');
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.ellipse(xa * k, cy * k, wg * k, hg * k, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.ellipse(-rx * 0.15 * k, (cy - r * 0.62) * k, rx * 0.55 * k, r * 0.08 * k, 0, 0, Math.PI * 2); ctx.fill();
+      // the underside in shadow, and where the hull meets the rigid end rings
+      { const g3 = ctx.createLinearGradient(0, cy * k, 0, (cy + r) * k); g3.addColorStop(0, 'rgba(10,12,18,0)'); g3.addColorStop(1, 'rgba(10,12,18,0.3)');
+        ctx.save(); ctx.beginPath(); ctx.ellipse(0, cy * k, rx * k, r * k, 0, 0, Math.PI * 2); ctx.clip(); ctx.fillStyle = g3; ctx.fillRect(-rx * k, cy * k, 2 * rx * k, r * k);
+        for (const s2 of [-1, 1]) { const g4 = ctx.createLinearGradient(s2 * rx * k, 0, s2 * (rx - 1.2) * k, 0); g4.addColorStop(0, 'rgba(0,0,0,0.28)'); g4.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g4; ctx.fillRect(Math.min(s2 * rx, s2 * (rx - 1.2)) * k, (cy - r) * k, 1.2 * k, 2 * r * k); }
+        ctx.restore(); }
+    }
+    for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((s * (w / 2 - 0.6) - 0.35) * k, (cy - 1.2) * k, 0.7 * k, 2.4 * k);
+      if (dk > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let y = cy - 1; y <= cy + 1; y += 0.5) ctx.fillRect((s * (w / 2 - 0.6) - 0.05) * k, y * k, lw(k, 0.1), lw(k, 0.1)); } }
+    // an airlock tunnel on one end with its hatch, a hull light and the module's name
+    if (dk > 0.15) { const ex = (i % 2 ? -1 : 1) * (w / 2 - 0.25);
+      block(ctx, ex - 0.6, cy - 0.9, 1.2, 1.8, shade(C.bone, 0.88), k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.95) : rgba(C.glass); ctx.fillRect((ex - 0.3) * k, (cy - 0.6) * k, 0.6 * k, 1 * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect((ex - 0.6) * k, (cy + 0.9) * k, 1.2 * k, lw(k, 0.15));
+      stencil(ctx, 'EXP HAB ' + (i + 1), 0, cy + r * 0.55, k, 0.45, [100, 96, 86], 0.7, 'center'); }
     windows(ctx, -1.6, cy - 0.3, 3, 1.2, k, 0.5, 0.5, 21 + i);
   },
   tower(ctx, w, k, t, Wd, i) {

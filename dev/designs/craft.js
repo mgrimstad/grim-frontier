@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time } from '../kit.js';
+import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -136,11 +136,36 @@ function hull(ctx, L, D, k, seed, col = C.bone) {
 export function drawModule2(ctx, m, k, t, seed = 1) {
   const d = MOD2[m] || MOD2.lab, L = d.L, D = d.D;
   if (m === 'core') {
+    // the command core, the station's heart, and it looks it: a heavier hull with a double program stripe, a command
+    // cupola, two rows of windows, control-moment-gyro housings, body radiators, RCS quads at both ends, the comms
+    // mast, handrails, a docking target and nav lights
     hull(ctx, L, D, k, seed);
-    stripe(ctx, -L / 2 + 0.3, D * 0.3, L - 0.6, 0.12, k);
+    { const g = ctx.createLinearGradient(0, -D / 2 * k, 0, D / 2 * k); g.addColorStop(0.6, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.28)'); ctx.fillStyle = g; ctx.fillRect(-L * 0.42 * k, -D / 2 * k, L * 0.84 * k, D * k); }
+    stripe(ctx, -L / 2 + 0.3, D * 0.3, L - 0.6, 0.12, k); stripe(ctx, -L / 2 + 0.3, D * 0.3 - 0.22, L - 0.6, 0.05, k);
     port(ctx, 0, -D / 2, k, -Math.PI / 2, 1.2); port(ctx, 0, D / 2, k, Math.PI / 2, 1.2);    // radial ports (zenith/nadir)
     windows(ctx, -L / 2 + 0.8, -0.35, 3, 0.6, k, 0.3, 0.25, seed);
+    windows(ctx, -L / 2 + 0.8, -0.85, 3, 0.6, k, 0.22, 0.16, seed + 5);
     mark(ctx, 0.95, 0.42, 0.5, k); stencil(ctx, 'GF STATION', 1.35, 0.42, k, 0.32, [70, 70, 70], 0.8, 'left');
+    const dd = detail(k);
+    if (dd > 0.08) {
+      // the command cupola on the crown, ahead of the zenith port: a faceted dome of windows, lit from inside at night
+      const cx = -L * 0.28, cy = -D / 2;
+      ctx.fillStyle = rgba(shade(C.bone, 0.85)); ctx.fillRect((cx - 0.55) * k, (cy - 0.22) * k, 1.1 * k, 0.24 * k);
+      ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.moveTo((cx - 0.5) * k, (cy - 0.22) * k); ctx.lineTo((cx - 0.32) * k, (cy - 0.62) * k); ctx.lineTo((cx + 0.32) * k, (cy - 0.62) * k); ctx.lineTo((cx + 0.5) * k, (cy - 0.22) * k); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba(mix(C.glass, [140, 170, 210], 0.25)); for (const dx of [-0.3, -0.08, 0.14]) ctx.fillRect((cx + dx) * k, (cy - 0.55) * k, 0.16 * k, 0.28 * k);
+      // control-moment-gyro housings under the hull (dark drums) and a pair of body-mounted radiator panels
+      for (const x of [-L * 0.32, -L * 0.14]) { cylV(ctx, x, D / 2 + 0.42, 0.62, 0.42, C.graphite, k, {}); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((x - 0.31) * k, (D / 2 + 0.02) * k, 0.62 * k, lw(k, 0.06)); }
+      for (const x of [L * 0.12, L * 0.3]) { ctx.fillStyle = rgba([226, 228, 230]); ctx.fillRect((x - 0.4) * k, (D / 2 + 0.05) * k, 0.8 * k, 0.55 * k); ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (let i = 1; i < 4; i++) ctx.fillRect((x - 0.4 + i * 0.2) * k, (D / 2 + 0.05) * k, lw(k, 0.02), 0.55 * k); }
+      // RCS quads at both ends, the comms mast with a small dish, and a docking target by the zenith port
+      for (const s2 of [-1, 1]) { rcs(ctx, s2 * (L / 2 - 1.1), -D / 2 + 0.05, k); rcs(ctx, s2 * (L / 2 - 1.1), D / 2 - 0.05, k); }
+      pipe(ctx, L * 0.32, -D / 2, L * 0.32, -D / 2 - 1.1, k, 0.06, C.steel); dish(ctx, L * 0.32, -D / 2 - 1.25, 0.45, k, -0.6);
+      ctx.strokeStyle = rgba(C.graphite); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.arc(0.75 * k, -D * 0.28 * k, 0.22 * k, 0, Math.PI * 2); ctx.moveTo(0.53 * k, -D * 0.28 * k); ctx.lineTo(0.97 * k, -D * 0.28 * k); ctx.stroke();
+      // gold handrails along both flanks, and nav lights at the ends
+      ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.06); ctx.beginPath();
+      for (const y of [-D * 0.44, D * 0.44]) { ctx.moveTo(-L * 0.36 * k, y * k); ctx.lineTo(L * 0.36 * k, y * k); for (let x = -L * 0.36; x <= L * 0.36 + 0.01; x += L * 0.12) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y - Math.sign(y) * 0.12) * k); } } ctx.stroke();
+      navLight(ctx, -L / 2 + 0.25, -D * 0.3, k, 'red', t, seed); navLight(ctx, L / 2 - 0.25, -D * 0.3, k, 'green', t, seed + 1);
+      stencil(ctx, 'COMMAND', -L * 0.2, D * 0.12, k, 0.26, [90, 90, 92], 0.75, 'center');
+    }
   } else if (m === 'lab') {
     hull(ctx, L, D, k, seed);
     ctx.fillStyle = rgba(C.sci, 0.9); ctx.fillRect((-L / 2 + 0.3) * k, D * 0.28 * k, (L - 0.6) * k, Math.max(1, 0.1 * k));
@@ -157,6 +182,15 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     ctx.lineTo(L / 2 * k, D * 0.36 * k); ctx.quadraticCurveTo(L * 0.45 * k, D / 2 * k, L * 0.3 * k, D / 2 * k); ctx.lineTo(-L * 0.3 * k, D / 2 * k); ctx.quadraticCurveTo(-L * 0.45 * k, D / 2 * k, -L / 2 * k, D * 0.36 * k); ctx.closePath(); ctx.fill();
     if (detail(k) > 0.1) { ctx.strokeStyle = 'rgba(0,0,0,0.1)'; ctx.lineWidth = lw(k, 0.03); for (let i = 1; i < 7; i++) { const x = -L / 2 + i * L / 7; ctx.beginPath(); ctx.moveTo(x * k, -D / 2 * k); ctx.quadraticCurveTo((x + 0.1) * k, 0, x * k, D / 2 * k); ctx.stroke(); } }
     for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? L / 2 - 0.35 : -L / 2) * k, -D * 0.36 * k, 0.35 * k, D * 0.72 * k); }
+    // depth: the soft hull bulges between its straps (lit tops, shaded undersides), a darker band toward its underside
+    // and shadow where the fabric tucks into each end collar
+    if (detail(k) > 0.06) {
+      for (let i = 0; i < 7; i++) { const x = -L / 2 + (i + 0.5) * L / 7, w = L / 7 * 0.42;
+        const g2 = ctx.createLinearGradient(0, -D * 0.45 * k, 0, D * 0.45 * k); g2.addColorStop(0, 'rgba(255,255,255,0.10)'); g2.addColorStop(0.35, 'rgba(255,255,255,0)'); g2.addColorStop(0.7, 'rgba(0,0,0,0.06)'); g2.addColorStop(1, 'rgba(0,0,0,0.16)');
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.ellipse(x * k, 0, w * k, D * 0.45 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+      for (const s2 of [-1, 1]) { const g3 = ctx.createLinearGradient(s2 * L / 2 * k, 0, s2 * (L / 2 - 0.7) * k, 0); g3.addColorStop(0, 'rgba(0,0,0,0.3)'); g3.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g3; ctx.fillRect(Math.min(s2 * L / 2, s2 * (L / 2 - 0.7)) * k, -D * 0.4 * k, 0.7 * k, D * 0.8 * k); }
+      for (const s2 of [-1, 1]) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = -D * 0.32; y <= D * 0.32; y += D * 0.16) ctx.fillRect((s2 > 0 ? L / 2 - 0.22 : -L / 2 + 0.1) * k, y * k, lw(k, 0.08), lw(k, 0.08)); }   // collar bolts
+    }
     windows(ctx, -0.9, -0.45, 3, 0.65, k, 0.42, 0.42, seed + 3);
     stripe(ctx, -L * 0.3, D * 0.34, L * 0.6, 0.1, k);
     if (detail(k) > 0.2) {
@@ -317,7 +351,7 @@ export function stationLayout2(mods) {
 export function drawStation2(ctx, mods, k, t) {
   const L = stationLayout2(mods), ty = -6.2, tl = L.left - 3 - Math.ceil(L.wings / 2) * 3.4, tr = L.right + 3 + Math.floor(L.wings / 2) * 3.4;
   const spin = t * 0.15;
-  if (L.ring) ring(ctx, 0, 0, 2.2, 12, 1.4, k, C.bone, false, t, 0, spin);
+  if (L.ring) ring(ctx, 0, 0, 2.2, 12, 1.4, k, C.bone, false, t, 4, spin, 1.2);
   // the truss with the pylon down to the core, radiators hanging below it, solar wing pairs at its ends
   pipe(ctx, 0, ty, 0, -MOD2.core.D / 2, k, 0.4, C.steelD);
   truss(ctx, tl, ty, tr, ty, 1.1, k, C.steel);
@@ -335,7 +369,7 @@ export function drawStation2(ctx, mods, k, t) {
     ctx.fillStyle = rgba(C.graphite); for (const [x, y] of [[x0, y0], [x1, y1], [x2, y2]]) ctx.fillRect((x - 0.2) * k, (y - 0.2) * k, 0.4 * k, 0.4 * k); }
   // the modules
   L.mods.forEach((p, i) => { ctx.save(); ctx.translate(p.x * k, p.y * k); ctx.rotate(p.rot); drawModule2(ctx, p.m, k, t, i + 1); ctx.restore(); });
-  if (L.ring) { ring(ctx, 0, 0, 2.2, 12, 1.4, k, C.bone, true, t, 4, spin); }
+  if (L.ring) { ringSpokesNear(ctx, 0, 0, 2.2, 12, 1.4, k, C.bone, 4, spin, 1.2); ring(ctx, 0, 0, 2.2, 12, 1.4, k, C.bone, true, t, 0, spin); }
   // the crew capsule at the forward port once the station has grown
   if (mods.length >= 2) {
     const cx = L.right + 0.3;

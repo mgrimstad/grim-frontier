@@ -653,6 +653,10 @@ export function nextEventTime(v, UT) {
   if (v.mission && v.mission.step === 'land_coast' && v.mission.landT != null) t = Math.min(t, v.mission.landT);
   if (v.auto === 'circ' && v.circ && !v.burning) { const bt = burnTime(v, v.circ.dv); t = Math.min(t, v.circ.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   if ((v.mission && v.mission.gate) || v.stageReady) t = Math.min(t, UT);       // waiting on the player: no warping past it
+  // planning a burn (searching candidate burns over a few frames): an event now, so no warp runs on while it searches -
+  // at 100,000x every candidate would be in the past before it was tried (a background flight to Selene failed
+  // "could not line up the approach" this way while another flight's coast set the pace)
+  if (v.mission && (v.mission.search || /_plan$/.test(v.mission.step))) t = Math.min(t, UT);
   return t;
 }
 
@@ -931,6 +935,7 @@ function missionPilot(v, UT) {
       const S = m.search, wPen = planet ? 4000 : 300;
       for (let n = 0; n < 10 && S.i < S.cand.length; n++, S.i++) {
         const c = S.cand[S.i];
+        if (c.t < UT + 20) continue;                                   // (a candidate the clock has already passed)
         v.node = { t: c.t, pro: c.pro, rad: c.rad };
         const sc = scorePath(nodePred(v, UT), tb, planet);
         if (sc) { const score = sc.err + (correcting && sc.enc ? Math.hypot(c.pro, c.rad) * wPen : 0); if (!S.best || score < S.best.score) S.best = { ...c, score }; }

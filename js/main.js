@@ -21,8 +21,22 @@ G.S = St.load();
 window.addEventListener('storage', e => {
   if (e.key !== St.SAVE_KEY || e.newValue == null) return;
   St.pauseSaving(true); G.S.warp = 0;
-  UI.modal('Open somewhere else', 'Grim Frontier is running in another tab or window. This copy has paused so the two can\'t overwrite each other\'s progress.', [{ label: 'Continue here', fn: () => location.reload() }]);
+  UI.modal('Open somewhere else', 'Grim Frontier is running in another tab or window. This copy has paused so the two can\'t overwrite each other\'s progress.', [{ label: 'Continue here', fn: () => location.reload() }], { sticky: true });
 });
+// a save the device refuses (its storage is full) is not silent: the player is told once, and again if it recurs
+// after saving has worked in between
+St.onSaveFail(() => UI.toast('Can\'t save: this device\'s storage is full. Free up some space to keep your progress.', 'warn'));
+// the Android back button works like a native app's: it closes an open pop-up, then steps back to the Base tab; only
+// from the Base tab with nothing open does it leave the game. Escape does the same on a keyboard.
+try {
+  history.replaceState({ gf: 0 }, ''); history.pushState({ gf: 1 }, '');
+  window.addEventListener('popstate', () => {
+    if (UI.backOut()) { history.pushState({ gf: 1 }, ''); return; }
+    if (App.tab !== 'base') { UI.setTab('base'); history.pushState({ gf: 1 }, ''); return; }
+    history.back();                                       // nothing to close: leave as the player asked
+  });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && !UI.backOut() && App.tab !== 'base' && App.tab !== 'flight') UI.setTab('base'); });
+} catch (e) { /* no history API */ }
 if (St.loadProblem) setTimeout(() => UI.modal('Save could not be read', St.loadProblem === 'newer'
   ? 'Your saved game is from a newer version of Grim Frontier. A new game has started here; the saved game is kept as a copy.'
   : 'Your saved game looks damaged and could not be loaded. A new game has started; the damaged save is kept as a copy.', [{ label: 'OK' }]), 600);

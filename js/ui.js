@@ -84,8 +84,8 @@ export function toast(msg, kind) {
   const t = $('toast'); t.textContent = msg; t.className = 'show ' + (kind || '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, 3000);
 }
-export function modal(title, body, buttons) {
-  const m = $('modal');
+export function modal(title, body, buttons, opts = {}) {
+  const m = $('modal'); m.dataset.sticky = opts.sticky ? '1' : '';
   $('modal-title').textContent = title;
   const b = $('modal-body'); b.innerHTML = '';
   if (typeof body === 'string') b.innerHTML = body; else b.appendChild(body);
@@ -94,6 +94,9 @@ export function modal(title, body, buttons) {
   m.hidden = false;
 }
 export const closeModal = () => { $('modal').hidden = true; };
+// the back button / Escape: an open pop-up closes (unless it is one you must answer), else nothing; true if it closed one
+export const modalOpen = () => !$('modal').hidden;
+export function backOut() { const m = $('modal'); if (m.hidden) return false; if (m.dataset.sticky) return true; closeModal(); return true; }
 
 // ---------------------------------------------------------------- top bar (numbers ease toward their value)
 const shown = { metal: 0, fuel: 0, science: 0, he3: 0 }, lastRate = { metal: 0, fuel: 0, science: 0, he3: 0 };

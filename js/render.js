@@ -277,13 +277,18 @@ function stars(ctx, W, H, dpr, alpha) {
 
 // ---------------------------------------------------------------- sky (close to a world with air)
 // Returns {id, a (how much sky), day, elev} for the camera, or null in space.
+// while the climb's close-up pulls back into the map, the camera's centre slides toward the planet's middle: the sky
+// (and the launch site's scenery) then go by the rocket's own height, and the sky fades out as the view widens
+let skyAnchor = null, fadeCv = null;
+function fadeLayer(w, h) { if (!fadeCv) fadeCv = document.createElement('canvas'); if (fadeCv.width !== w || fadeCv.height !== h) { fadeCv.width = w; fadeCv.height = h; } return fadeCv; }
+export function setSkyAnchor(a) { skyAnchor = a; }
 function skyState(UT) {
-  const [cwx, cwy] = s2w(T.W / 2, T.H / 2);
+  const [cwx, cwy] = skyAnchor ? [skyAnchor.x, skyAnchor.y] : s2w(T.W / 2, T.H / 2);
   for (const id in SKYDEF) {
     const b = BODIES[id], p = O.bodyAbs(id, UT);
     const alt = Math.hypot(cwx - p.x, cwy - p.y) - b.R;
     if (alt < b.atm.h * 1.3 && b.R * T.scale > 300) {
-      const a = Math.pow(Math.max(0, 1 - alt / (b.atm.h * 1.05)), 1.4);
+      const a = Math.pow(Math.max(0, 1 - alt / (b.atm.h * 1.05)), 1.4) * (skyAnchor ? 1 - skyAnchor.f : 1);
       const elev = sunElev(id, cwx, cwy, UT);
       return { id, a, alt, elev, day: smooth(-0.22, 0.18, elev), dusk: Math.max(0, 1 - Math.abs(elev) / 0.3), p };
     }
@@ -511,7 +516,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     return;
   }
   if (sx < -margin || sx > T.W + margin || sy < -margin || sy > T.H + margin) return;
-  if (rpx > 40000) { drawGroundLocal(ctx, id, p, UT, sky); return; }
+  if (rpx > (skyAnchor ? 2e7 : 40000)) { drawGroundLocal(ctx, id, p, UT, sky); return; }      // (pulling back from the climb: the textured globe all the way, no flat stand-in first)
   if (rpx < 2.5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, O.TAU); ctx.fill();
     if (showLabel) bodyLabel(id, b.name, sx, sy + 14);
@@ -1882,7 +1887,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // low over the space center, the landscape behind the pad is the base's own: the same sky, sun, weather, hills and
   // town. It fades out as the camera climbs, handing over to the flight sky.
   siteF = 0; let siteDraw = null;
-  if (!mapMode && sky && sky.id === HOME && active && sc.site) {
+  if (!mapMode && !skyAnchor && sky && sky.id === HOME && active && sc.site) {
     const p = O.bodyAbs(HOME, UT), dx = T.cx - p.x, dy = T.cy - p.y, r = Math.hypot(dx, dy), camAlt = r - BODIES[HOME].R;
     siteF = Math.max(0, Math.min(1, (2600 - camAlt) / 1600));
     if (siteF > 0) {
@@ -1928,7 +1933,13 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const p = O.bodyAbs(id, UT), [x, y] = w2s(p.x, p.y);
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, O.TAU); ctx.stroke(); ctx.setLineDash([]);
   }
-  drawClouds(ctx, UT, sky, false);
+  // pulling back from the climb into the map: the close-up's own clouds, smoke and trail fade away as the view widens
+  const pullA = skyAnchor ? 1 - smooth(0, 0.55, skyAnchor.f) : 1;
+  // (they set their own alpha as they draw, so while fading they go through a layer that is faded as a whole)
+  const faded = fn => { if (pullA >= 0.999) return fn(ctx); if (pullA <= 0.01) return;
+    const L = fadeLayer(ctx.canvas.width, ctx.canvas.height), lc = L.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, L.width, L.height); lc.setTransform(ctx.getTransform());
+    fn(lc); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = pullA; ctx.drawImage(L, 0, 0); ctx.restore(); };
+  faded(c => drawClouds(c, UT, sky, false));
   if (sc.closeSpace && !mapMode) {
     // the backdrop planet (drawn smaller, to stand for a world far below) only once the real one's edge has left the
     // screen: with both on screen their two horizons showed as hard bands across the sky in the climb
@@ -1957,7 +1968,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   sc_vessels = vessels; sc_sel = sc.selModule; siteBase = sc.base || null;
   updateSmoke(active, UT, sc.realDt || 0, sky);
-  drawSmoke(ctx, UT, active, mapMode, sky, false);
+  faded(c => drawSmoke(c, UT, active, mapMode, sky, false));
   drawDebris(ctx, UT, active, mapMode);
   mapGlyphs = [];
   for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
@@ -1975,9 +1986,9 @@ export function drawScene(ctx, W, H, dpr, sc) {
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
   if (mapMode) drawFreightMap(ctx, UT);
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
-  drawSmoke(ctx, UT, active, mapMode, sky, true);
+  faded(c => drawSmoke(c, UT, active, mapMode, sky, true));
   drawSparks(ctx, UT, active, mapMode);
-  drawClouds(ctx, UT, sky, true);
+  faded(c => drawClouds(c, UT, sky, true));
   // the same weather as the space center while a rocket is low over Terra (on the pad, and the first few km)
   if (!mapMode && active && active.body === HOME && active.kind === 'ship') {
     const alt = V.altitude(active, UT), wx = baseWx = weatherNow();

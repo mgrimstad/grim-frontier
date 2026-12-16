@@ -740,7 +740,7 @@ function waitCard(v, UT) {
 
 // ---------------------------------------------------------------- camera helpers
 // height of the readouts over the top of the flight view (the map fits below them)
-const mapTop = () => { const t = $('hud-tel'), cv = $('cv'); return t && cv && !$('hud').hidden ? Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top) : 0; };
+export const mapTop = () => { const t = $('hud-tel'), cv = $('cv'); return t && cv && !$('hud').hidden ? Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top) : 0; };
 export function setCamMode(mode) {
   const c = App.cam, v = St.active();
   // following a freighter only makes sense on the map: the close-up is always the selected craft, so going close

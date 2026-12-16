@@ -358,6 +358,23 @@ function updateCamera(dt) {
       c.pan = Math.max(-lim, Math.min(lim, c.pan || 0));
       cx += Math.cos(up - Math.PI / 2) * c.pan; cy += Math.sin(up - Math.PI / 2) * c.pan;
     }
+    // the upper climb: the close-up turns, step by step, into the map's own framing (zooming out, turning to the map's
+    // way up, and sliding over to the planet's centre while the rocket stays in view), so the planet grows out of the
+    // horizon instead of popping up all at once when the view hands over to the map
+    Rn.setSkyAnchor(null);
+    if (v.kind === 'ship' && v.mission && v.mission.step === 'ascent' && v.mode === 'flight' && !c.autoMap) {
+      const pf = smooth01((alt - edge * 0.45) / (edge * 0.35));
+      if (pf > 0) {
+        Rn.setSkyAnchor({ x: a.x, y: a.y, f: pf });
+        const i = V.orbitInfo(v, UT), p = O.bodyAbs(v.body, UT);
+        const r = Math.max(s.r, B.R * 1.6, i.escape ? B.soi * 0.3 : (isFinite(O.apoR(i.el)) ? O.apoR(i.el) : s.r));
+        const ms = (App.H - UI.mapTop()) * 0.44 / r;
+        scale = Math.exp(Math.log(scale) + (Math.log(Math.min(scale, ms)) - Math.log(scale)) * pf);
+        const w = pf * Math.min(1, ms / scale);                          // (the rocket's offset on screen grows steadily)
+        cx += (p.x - cx) * w; cy += (p.y - cy) * w;
+        rot = rot + O.wrapPi(0 - rot) * pf;
+      }
+    }
     key = 'close' + v.id;
     // coming down to land: no stand-in planet far below (it showed as an outline in the upper air, then vanished); the
     // real ground simply comes into view on the way down
@@ -366,7 +383,7 @@ function updateCamera(dt) {
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
     if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); return updateCamera(dt); }
   } else {
-    App.closeSpace = null;
+    App.closeSpace = null; Rn.setSkyAnchor(null);
     if (c.mode === 'close') c.mode = 'map';
     // follow the active vessel into a new sphere of influence
     // (a cut, not a zoom: easing from a planet-sized view to a solar-system-sized one would fill the screen with the Sun)

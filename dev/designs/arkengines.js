@@ -1,0 +1,232 @@
+// Grim Frontier · Ark engine options (Dec 2026)
+// Six dramatically different main engines for the Ark, each at the ship's true scale (the Ark is ~800 m long; each of
+// these runs 150-300 m). They all bolt to the same engine bay: x = -301 is the aft face of the shadow shield, the ship's
+// axis is y = 0, everything here is drawn aft of that (negative x). `fire` is true once the ship is finished: the
+// engine runs; otherwise it is cold. Units: metres; k = pixels per metre.
+import { C, rgba, shade, mix, lw, hash, detail, cylH, block, sphere, pipe, truss, stencil, radiator, bell, tug, navLight } from '../kit.js';
+
+const glow = (ctx, x, y, r, a, k, c1 = [255, 250, 238], c2 = [150, 200, 255]) => { if (a <= 0.01 || r <= 0) return; const g = ctx.createRadialGradient(x * k, y * k, 0, x * k, y * k, r * k); g.addColorStop(0, rgba(c1, a)); g.addColorStop(0.35, rgba(c2, a * 0.45)); g.addColorStop(1, rgba(c2, 0)); ctx.fillStyle = g; ctx.fillRect((x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k); };
+const shieldStack = (ctx, k) => { [[-316, 34], [-311, 26], [-306, 18]].forEach(([x, h], i) => { ctx.fillStyle = rgba(shade(C.graphite, 1.05 - i * 0.08)); ctx.fillRect(x * k, -h * k, 5 * k, 2 * h * k); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x * k, -h * k, 5 * k, lw(k, 0.6)); }); stencil(ctx, 'DANGER · RADIATION', -309, 26, k, 2.2, [210, 200, 180], 0.6, 'center', true); };
+const bolts = (ctx, x0, x1, y, k, step = 3) => { if (detail(k) < 0.15) return; ctx.fillStyle = 'rgba(40,42,46,0.7)'; for (let x = x0 + step / 2; x < x1; x += step) ctx.fillRect((x - 0.25) * k, (y - 0.25) * k, Math.max(0.8, 0.5 * k), Math.max(0.8, 0.5 * k)); };
+const windows = (ctx, x0, x1, y, k, step = 4) => { if (detail(k) < 0.1) return; ctx.fillStyle = 'rgba(255,226,170,0.8)'; for (let x = x0; x < x1; x += step) ctx.fillRect(x * k, y * k, Math.max(0.8, 1.2 * k), Math.max(0.8, 0.8 * k)); };
+const piston = (ctx, x0, x1, xr, y, d, k) => {                // a hydraulic piston: barrel from x0 to x1 (fixed), chrome rod from x1 to xr
+  ctx.fillStyle = rgba(C.steel); ctx.fillRect(Math.min(x1, xr) * k, (y - d * 0.22) * k, Math.abs(xr - x1) * k, d * 0.44 * k); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(Math.min(x1, xr) * k, (y - d * 0.2) * k, Math.abs(xr - x1) * k, lw(k, d * 0.08));
+  const g = ctx.createLinearGradient(0, (y - d / 2) * k, 0, (y + d / 2) * k); g.addColorStop(0, rgba(shade(C.graphite, 1.3))); g.addColorStop(0.4, rgba(C.graphite)); g.addColorStop(1, rgba(shade(C.graphite, 0.6)));
+  ctx.fillStyle = g; ctx.fillRect(Math.min(x0, x1) * k, (y - d / 2) * k, Math.abs(x1 - x0) * k, d * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((Math.min(x0, x1)) * k, (y - d / 2) * k, lw(k, 0.8), d * k); };
+
+const rad = (ctx, x, y, w, h, k, fire, root = 'top') => {
+  const g = ctx.createLinearGradient(x * k, 0, (x + w) * k, 0); g.addColorStop(0, '#b9b8b0'); g.addColorStop(0.5, '#a3a29b'); g.addColorStop(1, '#7f7e78');
+  ctx.fillStyle = g; ctx.fillRect(x * k, y * k, w * k, h * k);
+  const ry = root === 'top' ? y : y + h;
+  if (fire) { const hg = ctx.createLinearGradient(0, ry * k, 0, (root === 'top' ? y + h : y) * k); hg.addColorStop(0, 'rgba(255,130,70,0.45)'); hg.addColorStop(0.35, 'rgba(220,90,50,0.15)'); hg.addColorStop(1, 'rgba(220,90,50,0)'); ctx.fillStyle = hg; ctx.fillRect(x * k, y * k, w * k, h * k); }
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; for (let xx = x + 2.5; xx < x + w; xx += 2.5) ctx.fillRect(xx * k, y * k, lw(k, 0.35), h * k);                     // coolant tubes
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = y + 12; yy < y + h; yy += 12) ctx.fillRect(x * k, yy * k, w * k, lw(k, 0.5));                      // panel joints
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.8); ctx.strokeRect(x * k, y * k, w * k, h * k);
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect(x * k, (ry - 1.2) * k, w * k, 2.4 * k); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(x * k, (ry - 1.2) * k, w * k, lw(k, 0.4));   // the header pipe
+};
+// ---------------------------------------------------------------- 1 · ORION: nuclear pulse with a pusher plate
+function orion(ctx, k, t, fire) {
+  const P = 1.6, ph = ((t % P) + P) % P / P, kick = fire ? Math.max(0, 1 - ph * 2.2) ** 2 : 0;
+  const rec = 7 * kick, rec2 = 3.5 * kick, PX = -462 + rec, IP = -442 + rec2;            // plate and intermediate platform positions
+  // the magazine: a 44 m drum of pulse units with an open inspection bay showing the racks, a delivery tube aft
+  cylH(ctx, -384, 0, 68, 46, C.steelD, k, { seg: 8, stringers: true });
+  ctx.fillStyle = '#16181c'; ctx.fillRect(-372 * k, -14 * k, 40 * k, 12 * k);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) { const x = -371 + c * 3.3, y = -13 + r * 3.8; ctx.fillStyle = rgba(shade(C.bone, 0.85)); ctx.fillRect(x * k, y * k, 2.4 * k, 3 * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect(x * k, y * k, 2.4 * k, lw(k, 0.6)); }
+  stencil(ctx, 'PULSE UNIT MAGAZINE · 1,200 UNITS', -350, 6, k, 2.2, [200, 200, 200], 0.7, 'center'); windows(ctx, -380, -320, 14, k, 5);
+  ctx.fillStyle = rgba(C.steel); ctx.fillRect(PX * k, -1.6 * k, (-384 - PX) * k, 3.2 * k);                     // the delivery tube down the axis
+  // second stage: long pistons from the magazine to the intermediate platform
+  for (const y of [-38, -20, 20, 38]) piston(ctx, -384, -406, IP + 2, y, 6, k);
+  // the intermediate platform
+  ctx.fillStyle = rgba(shade(C.graphite, 1.1)); ctx.fillRect((IP - 3) * k, -50 * k, 4 * k, 100 * k); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect((IP - 3) * k, -50 * k, lw(k, 0.8), 100 * k);
+  // first stage: six tall gas-filled bellows between the platform and the plate, pleated, squashed by each kick
+  { const x0 = PX + 6, x1 = IP - 3, w = x1 - x0;
+    for (let j = 0; j < 6; j++) { const y = -62 + j * 21 + 10.5, h = 19, n = 6;
+      const g = ctx.createLinearGradient(0, (y - h / 2) * k, 0, (y + h / 2) * k); g.addColorStop(0, '#c99560'); g.addColorStop(0.5, '#a3713f'); g.addColorStop(1, '#5e3c20');
+      ctx.fillStyle = g; ctx.fillRect(x0 * k, (y - h / 2) * k, Math.max(1, w * k), h * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let q = 1; q < n; q++) ctx.fillRect((x0 + w * q / n) * k, (y - h / 2) * k, lw(k, 0.35), h * k);        // the pleats
+      ctx.fillStyle = 'rgba(255,230,190,0.18)'; ctx.fillRect(x0 * k, (y - h / 2) * k, Math.max(1, w * k), lw(k, 0.5));
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect(x0 * k, (y - h / 2 - 0.6) * k, Math.max(1, w * k), 1.2 * k); } }
+  // the pusher plate: 150 m across, 8 m thick at the centre tapering to 2 m at the rim, its aft face dished and sooted
+  { ctx.save(); ctx.translate(PX * k, 0);
+    const path = () => { ctx.beginPath(); ctx.moveTo(4 * k, -75 * k); ctx.quadraticCurveTo(7 * k, 0, 4 * k, 75 * k); ctx.lineTo(-2 * k, 75 * k); ctx.quadraticCurveTo(-1 * k, 0, -2 * k, -75 * k); ctx.closePath(); };
+    const g = ctx.createLinearGradient(0, -75 * k, 0, 75 * k); g.addColorStop(0, '#9da2a8'); g.addColorStop(0.3, '#6d7177'); g.addColorStop(0.7, '#4a4d52'); g.addColorStop(1, '#2a2c30');
+    ctx.fillStyle = g; path(); ctx.fill();
+    ctx.fillStyle = 'rgba(20,18,16,0.55)'; ctx.beginPath(); ctx.moveTo(-2 * k, -75 * k); ctx.quadraticCurveTo(-1 * k, 0, -2 * k, 75 * k); ctx.lineTo(0.2 * k, 75 * k); ctx.quadraticCurveTo(1 * k, 0, 0.2 * k, -75 * k); ctx.fill();   // soot on the aft face
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = lw(k, 0.5); ctx.beginPath(); ctx.moveTo(4 * k, -75 * k); ctx.quadraticCurveTo(7 * k, 0, 4 * k, 75 * k); ctx.stroke();
+    ctx.fillStyle = '#16181c'; ctx.fillRect(-2 * k, -2.2 * k, 9 * k, 4.4 * k);                                    // the centre hole
+    for (const y of [-74, -50, 50, 74]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect(3 * k, (y - 1.5) * k, 3 * k, 3 * k); }      // ablation-oil spray heads on the rim
+    if (fire && ph > 0.05 && ph < 0.4) { const a = 0.4 * (1 - (ph - 0.05) / 0.35); for (const y of [-74, -50, 50, 74]) glow(ctx, -6, y * 0.92, 10, a, k, [220, 210, 190], [150, 140, 120]); }
+    stencil(ctx, 'PUSHER PLATE · 150 M', 2.5, -30, k, 2.6, [215, 215, 215], 0.6, 'center', true);
+    ctx.restore(); }
+  // the next pulse unit leaving the hole, then the detonation 40 m behind the plate and its plasma slamming the plate
+  if (fire) {
+    if (ph > 0.55) { const u = (ph - 0.55) / 0.45, x = PX - 4 - u * 36; ctx.fillStyle = rgba(shade(C.bone, 0.9)); ctx.fillRect((x - 1.2) * k, -1.4 * k, 2.4 * k, 2.8 * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((x - 1.2) * k, -1.4 * k, 2.4 * k, lw(k, 0.6)); }
+    const a = Math.max(0, 1 - ph * 2.5); glow(ctx, -502, 0, 14 + ph * 120, a, k, [255, 252, 240], [255, 170, 90]);
+    if (ph < 0.5) { const r = 10 + ph * 140, al = 0.5 * (1 - ph * 2); ctx.strokeStyle = `rgba(255,190,120,${al})`; ctx.lineWidth = Math.max(1, 3 * k); ctx.beginPath(); ctx.ellipse(-502 * k, 0, r * 0.7 * k, r * k, 0, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); }
+  }
+  shieldStack(ctx, k); tug(ctx, -350, -46, k, 0, 2.2); navLight(ctx, -384, -23, k, 'red', t); navLight(ctx, -384, 23, k, 'green', t);
+}
+
+// ---------------------------------------------------------------- 2 · TORCH CLUSTER: six gimballed fusion torches
+function torch(ctx, k, t, fire) {
+  // the thrust cone: a triangulated truss from the shield out to a 150 m mounting ring
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.4); ctx.beginPath();
+  for (const s of [-1, 1]) { for (let j = 0; j <= 4; j++) { const y0 = s * (8 + j * 6), y1 = s * (20 + j * 14); ctx.moveTo(-316 * k, y0 * k); ctx.lineTo(-366 * k, y1 * k); if (j < 4) { ctx.moveTo(-316 * k, y0 * k); ctx.lineTo(-366 * k, s * (34 + j * 14) * k); } } } ctx.stroke();
+  ctx.fillStyle = rgba(shade(C.graphite, 1.15)); ctx.fillRect(-372 * k, -78 * k, 6 * k, 156 * k); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(-372 * k, -78 * k, lw(k, 1), 156 * k);
+  bolts(ctx, -78, 78, 0, k);
+  ctx.fillStyle = rgba(C.hazard); for (const s of [-1, 1]) ctx.fillRect(-372 * k, (s * 78 - (s > 0 ? 2 : 0)) * k, 6 * k, 2 * k);
+  stencil(ctx, 'THRUST RING · 150 M', -369, 0, k, 2.4, [210, 210, 210], 0.6, 'center', true);
+  // two far engines (dimmer, partly hidden) then three near ones
+  const engines = [[-25, 0.62, 1.7], [25, 0.62, 4.1], [-52, 1, 0.3], [0, 1, 2.2], [52, 1, 5.3]];
+  for (const [y, sc, ph] of engines) {
+    const far = sc < 1, gim = 0.035 * Math.sin(t * 0.3 + ph);
+    ctx.save(); ctx.translate(-372 * k, y * k); if (far) ctx.globalAlpha *= 0.75;
+    // reactor housing with coil bands and a turbopump, then the bell, all gimballing together
+    ctx.rotate(gim);
+    cylH(ctx, -30, 0, 30, 22, far ? shade(C.steelD, 0.8) : C.steelD, k, { seg: 5, stringers: true });
+    for (let x = -28; x < -2; x += 5) { ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect(x * k, -11.6 * k, 2 * k, 23.2 * k); }
+    if (!far) { cylH(ctx, -20, -15, 12, 6, C.bone, k, { seg: 2 }); pipe(ctx, -14, -12, -14, -8, k, 1.2, C.steel); windows(ctx, -27, -4, 8, k, 5); }
+    ctx.save(); ctx.translate(-30 * k, 0); ctx.rotate(Math.PI / 2); bell(ctx, 0, 0, 12, 40, 62, k, fire ? 0.5 : 0); ctx.restore();
+    if (detail(k) > 0.12) { ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = lw(k, 0.3); for (let j = 1; j < 6; j++) { const f = j / 6, x = -30 - 62 * f, h = (6 + 14 * Math.pow(f, 1.6)); ctx.beginPath(); ctx.moveTo(x * k, -h * k); ctx.lineTo(x * k, h * k); ctx.stroke(); } }   // cooling-jacket bands
+    // the flame: white at the throat, blue outward, with shock diamonds that shimmer
+    if (fire) {
+      const fx = -92, len = 220;
+      const g = ctx.createLinearGradient(fx * k, 0, (fx - len) * k, 0); g.addColorStop(0, 'rgba(235,245,255,0.85)'); g.addColorStop(0.25, 'rgba(150,200,255,0.45)'); g.addColorStop(1, 'rgba(120,170,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx * k, -19 * k); ctx.quadraticCurveTo((fx - 40) * k, -9 * k, (fx - len) * k, -5 * k); ctx.lineTo((fx - len) * k, 5 * k); ctx.quadraticCurveTo((fx - 40) * k, 9 * k, fx * k, 19 * k); ctx.closePath(); ctx.fill();
+      for (let d = 0; d < 5; d++) { const x = fx - 18 - d * 26 + Math.sin(t * 9 + d + ph) * 0.8; glow(ctx, x, 0, 6 - d * 0.7, 0.55 - d * 0.08, k, [255, 255, 250], [170, 210, 255]); }
+    }
+    // gimbal actuators from the ring to the bell's shoulder
+    ctx.restore();
+    if (!far) for (const s of [-1, 1]) piston(ctx, -372, -382, -394, y + s * 9 + gim * 30, 3, k);
+  }
+  shieldStack(ctx, k); tug(ctx, -340, 60, k, 0, 2);
+}
+
+// ---------------------------------------------------------------- 3 · MAGNETIC MIRROR: a long tandem-mirror fusion reactor
+function mirror(ctx, k, t, fire) {
+  const X0 = -322, X1 = -540, NZ = -556;
+  // radiators near the bay, the long support trusses, and the reactor tube with its coil rings
+  for (const s of [-1, 1]) rad(ctx, -380, s < 0 ? -92 : 16, 52, 76, k, fire, s < 0 ? 'bottom' : 'top');
+  for (const s of [-1, 1]) truss(ctx, X0, s * 15, X1, s * 15, 3, k, C.steelD);
+  cylH(ctx, X1, 0, X0 - X1, 16, C.steelD, k, { seg: 18, stringers: true });
+  for (let x = X1 + 6, j = 0; x < X0 - 4; x += 7, j++) {
+    const big = j % 6 === 0, ry = big ? 15 : 12, glw = fire ? 0.25 + 0.2 * Math.sin(t * 2 - j * 0.5) : 0;
+    ctx.fillStyle = rgba(shade(C.graphite, big ? 1.2 : 1)); ctx.beginPath(); ctx.ellipse(x * k, 0, (big ? 2.2 : 1.4) * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(200,130,70,${0.55 + glw})`; ctx.fillRect((x - 0.4) * k, -ry * k, 0.8 * k, 2 * ry * k);                      // the copper winding showing at the coil's face
+    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect((x - 1.2) * k, -ry * k, lw(k, 0.5), ry * k);
+  }
+  // end plugs: big coils at both ends of the confinement zone
+  for (const x of [X0 - 3, X1 + 2]) { cylH(ctx, x - 4, 0, 6, 34, C.graphite, k, { seg: 2 }); ctx.fillStyle = 'rgba(200,130,70,0.7)'; ctx.fillRect((x - 1.6) * k, -17 * k, 1.2 * k, 34 * k); }
+  stencil(ctx, 'TANDEM MIRROR · 220 M CONFINEMENT', (X0 + X1) / 2, 0.8, k, 2.2, [205, 205, 205], 0.65, 'center');
+  // a gantry crane riding the top rail end to end
+  { const u = (Math.sin(t * 0.06) + 1) / 2, gx = X1 + 12 + u * (X0 - X1 - 24); block(ctx, gx - 4, -22, 8, 4, C.hazard, k); ctx.fillStyle = rgba(C.steel); ctx.fillRect((gx - 0.4) * k, -18 * k, 0.8 * k, 6 * k); navLight(ctx, gx, -22.5, k, 'white', t); }
+  // the magnetic nozzle: a huge coil, its field lines flaring aft (they flow), and the plasma jet threading it
+  cylH(ctx, NZ, 0, 8, 62, C.graphite, k, { seg: 2 }); ctx.fillStyle = 'rgba(200,130,70,0.75)'; ctx.fillRect((NZ + 3.4) * k, -31 * k, 1.4 * k, 62 * k);
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1); ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo((NZ + 8) * k, s * 30 * k); ctx.lineTo(X1 * k, s * 15 * k); } ctx.stroke();
+  if (fire) {
+    ctx.save(); ctx.setLineDash([3 * k, 4 * k]); ctx.lineDashOffset = (t * 12 * k) % (7 * k); ctx.lineWidth = lw(k, 0.4);
+    for (const r of [6, 12, 18, 24]) { ctx.strokeStyle = `rgba(160,205,255,${0.35 - r * 0.009})`; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo((NZ + 20) * k, s * r * 0.4 * k); ctx.bezierCurveTo((NZ + 2) * k, s * r * 0.6 * k, (NZ - 20) * k, s * r * 1.6 * k, (NZ - 120) * k, s * r * 3 * k); ctx.stroke(); } }
+    ctx.restore();
+    const g = ctx.createLinearGradient(NZ * k, 0, (NZ - 260) * k, 0); g.addColorStop(0, 'rgba(255,255,250,0.95)'); g.addColorStop(0.15, 'rgba(170,215,255,0.55)'); g.addColorStop(1, 'rgba(150,200,255,0)');
+    ctx.fillStyle = g; const w0 = 3 + Math.sin(t * 13) * 0.3; ctx.beginPath(); ctx.moveTo(NZ * k, -w0 * k); ctx.lineTo((NZ - 260) * k, -9 * k); ctx.lineTo((NZ - 260) * k, 9 * k); ctx.lineTo(NZ * k, w0 * k); ctx.fill();
+    glow(ctx, NZ + 2, 0, 9, 0.9, k);
+  }
+  shieldStack(ctx, k); tug(ctx, -470, 40, k, 0, 2);
+}
+
+// ---------------------------------------------------------------- 4 · ION WALL: a grid of big gridded-ion thrusters
+function ion(ctx, k, t, fire) {
+  // propellant spheres and power-processing cabinets behind the wall, then the 180 m thrust wall itself
+  for (const y of [-28, 0, 28]) sphere(ctx, -324, y, 8, mix(C.silver, C.bone, 0.3), k);
+  for (let j = 0; j < 8; j++) { const y = -84 + j * 21; block(ctx, -338, y, 8, 16, j % 2 ? C.steelD : shade(C.steelD, 0.85), k); if (detail(k) > 0.12) { ctx.fillStyle = 'rgba(120,230,150,0.85)'; ctx.fillRect(-336 * k, (y + 2) * k, 0.8 * k, 0.6 * k); } }
+  truss(ctx, -316, -30, -338, -84, 2, k, C.steelD); truss(ctx, -316, 30, -338, 84, 2, k, C.steelD);
+  ctx.fillStyle = rgba(shade(C.graphite, 1.1)); ctx.fillRect(-346 * k, -92 * k, 8 * k, 184 * k);
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = lw(k, 0.4); ctx.beginPath(); for (let y = -92; y < 92; y += 8) { ctx.moveTo(-346 * k, y * k); ctx.lineTo(-338 * k, (y + 8) * k); } ctx.stroke();
+  stencil(ctx, 'ION WALL · 180 M · 96 THRUSTERS', -342, 0, k, 2.4, [200, 200, 200], 0.65, 'center', true);
+  // three staggered columns of thruster heads: each a short drum with a dark grid face and a blue beam
+  const rows = 15;
+  for (let c = 2; c >= 0; c--) for (let r = 0; r < rows; r++) {
+    const y = -84 + r * 12 + (c % 2) * 6; if (Math.abs(y) > 86) continue;
+    const x = -346 - c * 3, sc = 1 - c * 0.12, th = fire ? 0.55 + 0.45 * Math.max(0, Math.sin(t * 1.4 - r * 0.45 + c)) : 0;
+    if (fire) { const L = 90 + 50 * th, g = ctx.createLinearGradient((x - 6) * k, 0, (x - 6 - L) * k, 0); g.addColorStop(0, `rgba(120,190,255,${0.35 * th * sc})`); g.addColorStop(1, 'rgba(100,170,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((x - 6) * k, (y - 4 * sc) * k); ctx.lineTo((x - 6 - L) * k, (y - 7 * sc) * k); ctx.lineTo((x - 6 - L) * k, (y + 7 * sc) * k); ctx.lineTo((x - 6) * k, (y + 4 * sc) * k); ctx.fill(); }
+    cylH(ctx, x - 6, y, 6, 9 * sc, shade(C.steelD, sc), k, { seg: 1 });
+    ctx.fillStyle = '#141619'; ctx.beginPath(); ctx.ellipse((x - 6) * k, y * k, 1.2 * sc * k, 4.2 * sc * k, 0, 0, Math.PI * 2); ctx.fill();
+    if (fire) { ctx.strokeStyle = `rgba(150,210,255,${0.5 + 0.4 * th})`; ctx.lineWidth = lw(k, 0.5); ctx.beginPath(); ctx.ellipse((x - 6) * k, y * k, 1.2 * sc * k, 4.2 * sc * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (fire && hash(r * 7 + c + Math.floor(t * 3)) > 0.93) glow(ctx, x - 6, y + 4.6 * sc, 1.6, 0.8, k, [255, 255, 240], [170, 210, 255]);   // a neutraliser spark
+  }
+  // the reactor's huge radiators fanned above and below the wall
+  for (const s of [-1, 1]) { rad(ctx, -410, s < 0 ? -156 : 96, 64, 60, k, fire, s < 0 ? 'bottom' : 'top'); truss(ctx, -346, s * 94, -378, s * 94, 2, k, C.steelD); }
+  shieldStack(ctx, k); tug(ctx, -360, -100, k, 0, 2);
+}
+
+// ---------------------------------------------------------------- 5 · ANTIMATTER BEAM-CORE: the engine at the end of a long boom
+function antimatter(ctx, k, t, fire) {
+  const E = -570;
+  // the 250 m boom, triangulated, with a cable run and lights
+  for (const s of [-1, 1]) truss(ctx, -316, s * 5, E + 20, s * 5, 2.6, k, C.steelD);
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.6); ctx.beginPath(); for (let x = -316; x > E + 20; x -= 12) { ctx.moveTo(x * k, -5 * k); ctx.lineTo((x - 6) * k, 5 * k); ctx.lineTo((x - 12) * k, -5 * k); } ctx.stroke();
+  for (let x = -330; x > E + 30; x -= 24) navLight(ctx, x, -6, k, 'white', t, x * 0.01);
+  // Venture Star-style radiators: huge tapered fins along the boom, glowing dull red-orange as they shed the engine's heat
+  for (const s of [-1, 1]) {
+    ctx.save(); const x0 = -340, x1 = -520;
+    const g = ctx.createLinearGradient(0, s * 6 * k, 0, s * 80 * k); const hot = fire ? 0.6 + 0.15 * Math.sin(t * 0.8) : 0.15;
+    g.addColorStop(0, `rgba(255,120,50,${hot})`); g.addColorStop(0.5, `rgba(200,70,30,${hot * 0.8})`); g.addColorStop(1, `rgba(110,40,20,${hot * 0.6})`);
+    ctx.fillStyle = rgba(shade(C.radiator, 0.7)); ctx.beginPath(); ctx.moveTo(x0 * k, s * 6 * k); ctx.lineTo((x0 - 30) * k, s * 70 * k); ctx.lineTo((x1 + 30) * k, s * 84 * k); ctx.lineTo(x1 * k, s * 6 * k); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = lw(k, 0.4); for (let x = x0 - 10; x > x1; x -= 10) { ctx.beginPath(); ctx.moveTo(x * k, s * 6 * k); ctx.lineTo(x * k, s * (70 + (x0 - x) * 0.08) * k); ctx.stroke(); }
+    ctx.restore(); }
+  stencil(ctx, 'HEAT REJECTION · 2.4 GW', -430, -40, k, 2.6, [255, 230, 210], 0.55, 'center');
+  // the engine end: its own shadow shield, the antimatter traps (red when armed), the annihilation chamber, the nozzle ring
+  const S = E + 22;
+  ctx.fillStyle = rgba(shade(C.graphite, 1.1)); ctx.beginPath(); ctx.ellipse(S * k, 0, 3 * k, 26 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect((S - 1) * k, -26 * k, lw(k, 0.6), 52 * k);
+  for (const [dx, dy] of [[8, -14], [8, 14], [14, -8], [14, 8]]) { sphere(ctx, S - dx + 26, dy, 4, C.bone, k); if (fire && (t * 1.2 + dx) % 2 < 1) glow(ctx, S - dx + 26, dy - 4.2, 2, 0.9, k, [255, 90, 70], [255, 60, 40]); }
+  stencil(ctx, 'ANTIMATTER · PENNING TRAPS', S + 18, -22, k, 1.8, [230, 120, 110], 0.8, 'center');
+  sphere(ctx, E + 8, 0, 9, C.steelD, k);
+  cylH(ctx, E - 6, 0, 6, 40, C.graphite, k, { seg: 1 }); ctx.fillStyle = 'rgba(200,130,70,0.7)'; ctx.fillRect((E - 3.6) * k, -20 * k, 1 * k, 40 * k);
+  if (fire) { const g = ctx.createLinearGradient(E * k, 0, (E - 320) * k, 0); g.addColorStop(0, 'rgba(240,250,255,0.95)'); g.addColorStop(0.2, 'rgba(160,210,255,0.5)'); g.addColorStop(1, 'rgba(140,190,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((E - 6) * k, -2.4 * k); ctx.lineTo((E - 320) * k, -6 * k); ctx.lineTo((E - 320) * k, 6 * k); ctx.lineTo((E - 6) * k, 2.4 * k); ctx.fill(); glow(ctx, E - 4, 0, 12, 0.9, k); }
+  stencil(ctx, '250 M BOOM', -440, 9.5, k, 2.2, [200, 200, 200], 0.6, 'center');
+  shieldStack(ctx, k); tug(ctx, -460, -96, k, 0, 2);
+}
+
+// ---------------------------------------------------------------- 6 · FISSION-FRAGMENT: spinning reactor discs
+function fission(ctx, k, t, fire) {
+  const CX = -392, R = 44, spin = t * (fire ? 0.5 : 0.05);
+  // the core housing the discs' rims pass through, and its frame back to the bay
+  for (const s of [-1, 1]) truss(ctx, -316, s * 12, CX + 10, s * 12, 3, k, C.steelD);
+  for (const s of [-1, 1]) {
+    const cy = s * (R + 4);
+    // a 90 m disc of carbon fibre thinly coated in fuel, face-on, turning: sector shading, spokes and a hot arc where its
+    // rim has just left the core
+    const g = ctx.createRadialGradient(CX * k, cy * k, R * 0.2 * k, CX * k, cy * k, R * k); g.addColorStop(0, '#3a3d43'); g.addColorStop(0.85, '#24262a'); g.addColorStop(1, '#17181b');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX * k, cy * k, R * k, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = lw(k, 0.5);
+    for (let j = 0; j < 16; j++) { const a = spin * -s + j * Math.PI / 8; ctx.beginPath(); ctx.moveTo((CX + Math.cos(a) * 8) * k, (cy + Math.sin(a) * 8) * k); ctx.lineTo((CX + Math.cos(a) * R) * k, (cy + Math.sin(a) * R) * k); ctx.stroke(); }
+    for (const rr of [0.45, 0.75]) { ctx.beginPath(); ctx.arc(CX * k, cy * k, R * rr * k, 0, Math.PI * 2); ctx.stroke(); }
+    if (fire) { const a0 = s < 0 ? Math.PI / 2 : -Math.PI / 2, dir = -s;
+      for (let q = 0; q < 10; q++) { const a = a0 + dir * q * 0.12; ctx.strokeStyle = `rgba(255,${150 - q * 8},70,${0.75 * (1 - q / 10)})`; ctx.lineWidth = lw(k, 2.2); ctx.beginPath(); ctx.arc(CX * k, cy * k, (R - 1.2) * k, a, a + dir * 0.13, dir < 0); ctx.stroke(); } }
+    sphere(ctx, CX, cy, 6, C.steelD, k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((CX - 1) * k, (cy - 1) * k, 2 * k, 2 * k);                       // the disc's hub bearing
+    ctx.fillStyle = rgba(C.hazard); for (let j = 0; j < 4; j++) { const a = spin * -s + j * Math.PI / 2; ctx.fillRect((CX + Math.cos(a) * (R - 3) - 1) * k, (cy + Math.sin(a) * (R - 3) - 1) * k, 2 * k, 2 * k); }   // rim markers, to see it turn
+  }
+  // the core: a shielded box the rims run through, its fragment window aft
+  block(ctx, CX - 16, -10, 32, 20, C.graphite, k); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect((CX - 16) * k, -10 * k, 32 * k, lw(k, 0.8));
+  stencil(ctx, 'REACTOR CORE', CX, 0.8, k, 2.2, [210, 210, 210], 0.7, 'center');
+  // the magnetic bottle: coil rings aft of the core funnelling the fragments into a beam
+  for (let j = 0; j < 7; j++) { const x = CX - 22 - j * 12, ry = 16 - j * 0.9; ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.ellipse(x * k, 0, 1.8 * k, ry * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(200,130,70,0.7)'; ctx.fillRect((x - 0.4) * k, -ry * k, 0.8 * k, 2 * ry * k); }
+  for (const s of [-1, 1]) pipe(ctx, CX - 20, s * 15, CX - 96, s * 10, k, 1, C.steelD);
+  if (fire) { const x0 = CX - 16; const g = ctx.createLinearGradient(x0 * k, 0, (x0 - 300) * k, 0); g.addColorStop(0, 'rgba(255,240,200,0.9)'); g.addColorStop(0.3, 'rgba(255,210,150,0.4)'); g.addColorStop(1, 'rgba(255,200,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0 * k, -8 * k); ctx.lineTo((x0 - 100) * k, -3 * k); ctx.lineTo((x0 - 300) * k, -5 * k); ctx.lineTo((x0 - 300) * k, 5 * k); ctx.lineTo((x0 - 100) * k, 3 * k); ctx.lineTo(x0 * k, 8 * k); ctx.fill(); }
+  for (const s of [-1, 1]) { rad(ctx, -536, s < 0 ? -84 : 12, 30, 72, k, fire, s < 0 ? 'bottom' : 'top'); pipe(ctx, CX - 16, s * 10, -506, s * 12, k, 1.2, C.steelD); }
+  stencil(ctx, 'FISSION FRAGMENT · 90 M DISCS', CX, -100, k, 2.4, [210, 210, 210], 0.6, 'center');
+  shieldStack(ctx, k); tug(ctx, -470, -60, k, 0, 2);
+}
+
+export const ENGINES = {
+  orion: { name: 'Orion pulse', blurb: 'nuclear pulse units detonated behind a 150 m pusher plate on two stages of shock absorbers', draw: orion },
+  torch: { name: 'Torch cluster', blurb: 'six gimballed fusion torches on a 150 m thrust ring, flames with shock diamonds', draw: torch },
+  mirror: { name: 'Magnetic mirror', blurb: 'a 220 m tandem-mirror fusion reactor ending in a magnetic nozzle', draw: mirror },
+  ion: { name: 'Ion wall', blurb: 'a 180 m wall of 96 ion thrusters with long blue beams, power units and big radiators', draw: ion },
+  antimatter: { name: 'Antimatter beam-core', blurb: 'the engine at the end of a 250 m boom behind its own shield; huge glowing radiators', draw: antimatter },
+  fission: { name: 'Fission fragment', blurb: 'two 90 m reactor discs spinning through the core, fragments funnelled into a beam', draw: fission },
+};

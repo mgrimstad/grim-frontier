@@ -4,6 +4,7 @@ import * as Rn from '../js/render.js';
 Rn.useLegacyArt(true);          // the gallery's 'now' cards keep the previous in-game art as the v1 reference
 import * as A from '../js/art.js';
 import * as A2 from '../js/art2.js';
+import { ENGINES } from './designs/arkengines.js';
 import * as LA from '../js/launchers.js';
 import * as K from './kit.js';
 import { drawArk2, ARK_BOX } from './designs/ark.js';
@@ -127,6 +128,16 @@ export { scaleBar };
     ctx.fillStyle = 'rgba(236,231,220,0.12)'; ctx.fillRect(0, gy, W, 1);
     ROCKS.forEach((id, i) => { ctx.save(); ctx.translate(W * (i + 0.5) / ROCKS.length, gy); Rn.drawRocket(ctx, stackOf(id, 'sat1'), k * Rn.VIS, { rocket: id, fairing: o.fair }); ctx.restore(); });
   }, 'game');
+}
+
+// ---------------------------------------------------------------- Ark engine options (pick one)
+{
+  const g = section('arkeng', 'Ark engine options', 'Six very different main engines for the Ark, each at true scale (the ship is ~800 m long). The game currently uses the Daedalus pulse drive; pick one and it replaces it.');
+  ['orion', 'torch', 'mirror', 'ion', 'antimatter', 'fission'].forEach((id, i) => {
+    const E = ENGINES[id];
+    card(g, `Option ${i + 1} · ${E.name} · whole ship`, E.blurb, 0, 300, (ctx, W, H, t, o) => { const k = W / 1050 * o.zoom; ctx.save(); ctx.translate(W - 390 * k - 10, H / 2); A2.ark(ctx, k, { built: 6, t, engine: id }); ctx.restore(); }, 'game');
+    card(g, `Option ${i + 1} · ${E.name} · close-up`, 'running, as it would look under way', 0, 440, (ctx, W, H, t, o) => { const k = W / 640 * o.zoom; ctx.save(); ctx.translate(W / 2 + 470 * k, H / 2); A2.ark(ctx, k, { built: 6, t, engine: id }); ctx.restore(); }, 'game');
+  });
 }
 
 // ---------------------------------------------------------------- design language

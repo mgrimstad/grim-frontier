@@ -4,6 +4,7 @@
 // asleep in two counter-rotating rings, and a layered dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +340, y centred on the spine.
 import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
+import { ENGINES } from './arkengines.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
 const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 362], bridge: [150, 296] };
@@ -52,6 +53,8 @@ function keel(ctx, k, t, f) {
 }
 // ---------------------------------------------------------------- the fusion drive
 function drive(ctx, k, t, f) {
+  const opt = ENGINES[ENGINE];
+  if (opt) { ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-640 * k, -200 * k, 340 * k * Math.max(0.15, f), 400 * k); ctx.clip(); } opt.draw(ctx, k, t, LIVE); ctx.restore(); return; }
   ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-445 * k, -130 * k, (-300 + 445) * k * Math.max(0.15, f) + 0, 260 * k); ctx.clip(); }
   // A pulsed fusion drive after the British Interplanetary Society's Project Daedalus: D-He3 pellets are shot down an
   // injector into a hemispherical reaction chamber that opens aft, ringed by electron-beam igniters; each pellet fuses
@@ -293,6 +296,45 @@ function ringBand(ctx, x, rx, ry, th, k, spin, front) {
     ctx.fillRect(px * k - lw(k, th * 0.18), py * k + lw(k, 0.6), lw(k, th * 0.36), lw(k, 1.2));
   }
 }
+// ---------------------------------------------------------------- colony kit cassettes
+// Each kit is an 18 m flight cassette holding one part of a colony: a colour band and name for its contents, corrugated
+// walls, corner castings, a door with locking bars, a manifest placard, a status light, and two clamp arms gripping
+// the spine. y0 is its top edge; s is -1 above the spine, +1 below.
+const KITS = [null, ['HABITAT', [214, 120, 64]], ['FARM', [96, 160, 84]], ['POWER', [226, 186, 70]], ['MINING', [150, 112, 80]], ['LAB', [86, 140, 200]], ['FUEL PLANT', [70, 170, 170]], ['ROVERS', [232, 106, 44]], ['MEDICAL', [210, 70, 70]]];
+function kitCassette(ctx, x, y0, n, s, k, t, col) {
+  const [name, band] = KITS[n], W = 18, H = 18, dk = detail(k), dark = col[0] < 120;
+  // clamp arms from the spine to the cassette's inner face, hazard-striped jaws
+  const yi = s < 0 ? y0 + H : y0, ys = s < 0 ? -4 : 4;
+  for (const cx of [x + 4, x + W - 4]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((cx - 0.9) * k, Math.min(yi, ys) * k, 1.8 * k, Math.abs(ys - yi) * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((cx - 1.4) * k, (yi - (s < 0 ? 1 : 0)) * k, 2.8 * k, 1 * k); }
+  // the body: a lit top, a shaded base, a contact shadow toward the spine
+  const g = ctx.createLinearGradient(0, y0 * k, 0, (y0 + H) * k); g.addColorStop(0, rgba(shade(col, 1.12))); g.addColorStop(0.5, rgba(col)); g.addColorStop(1, rgba(shade(col, 0.72)));
+  ctx.fillStyle = g; ctx.fillRect(x * k, y0 * k, W * k, H * k);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x * k, y0 * k, W * k, lw(k, 0.4));
+  if (dk > 0.05) {
+    // corrugated side walls
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)'; for (let xx = x + 1.2; xx < x + W - 0.6; xx += 1.5) ctx.fillRect(xx * k, (y0 + 1.2) * k, lw(k, 0.4), (H - 2.4) * k);
+    // corner castings and the frame edges
+    ctx.fillStyle = rgba(shade(C.graphite, 0.8)); for (const cx of [x, x + W - 1.4]) for (const cy of [y0, y0 + H - 1.4]) ctx.fillRect(cx * k, cy * k, 1.4 * k, 1.4 * k);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = lw(k, 0.3); ctx.strokeRect(x * k, y0 * k, W * k, H * k);
+  }
+  // the contents band and the names
+  ctx.fillStyle = rgba(band); ctx.fillRect(x * k, (y0 + 2.2) * k, W * k, 1.8 * k); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x * k, (y0 + 2.2) * k, W * k, lw(k, 0.3));
+  stencil(ctx, `KIT ${n}`, x + 9, y0 + 8.4, k, 3, dark ? [190, 190, 185] : [60, 60, 60], 0.85, 'center');
+  stencil(ctx, name, x + 9, y0 + 11.6, k, 1.6, dark ? [170, 170, 165] : [80, 80, 80], 0.8, 'center');
+  if (dk > 0.08) {
+    // the door: an outline, two locking bars with cam handles, hinges
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.22)'; ctx.lineWidth = lw(k, 0.3); ctx.strokeRect((x + 2) * k, (y0 + 12.8) * k, (W - 4) * k, (H - 14.2) * k);
+    ctx.fillStyle = rgba(C.steel); for (const bx of [x + 6.5, x + W - 6.5]) { ctx.fillRect((bx - 0.25) * k, (y0 + 13) * k, 0.5 * k, (H - 14.6) * k); ctx.fillRect((bx - 0.9) * k, (y0 + 15.2) * k, 1.8 * k, 0.6 * k); }
+    ctx.fillStyle = rgba(shade(C.graphite, 0.9)); for (const hy of [y0 + 13.6, y0 + H - 2.4]) ctx.fillRect((x + 1.5) * k, hy * k, 1 * k, 0.8 * k);
+    // the manifest placard and a status light that blinks as the hold is monitored
+    ctx.fillStyle = 'rgba(240,238,230,0.9)'; ctx.fillRect((x + W - 4.6) * k, (y0 + 5) * k, 3.2 * k, 2 * k);
+    ctx.fillStyle = 'rgba(60,60,60,0.7)'; for (let r = 0; r < 3; r++) ctx.fillRect((x + W - 4.3) * k, (y0 + 5.4 + r * 0.5) * k, (2.6 - r * 0.6) * k, lw(k, 0.15));
+    const on = ((t * 0.7 + n * 0.37) % 2) < 0.15;
+    ctx.fillStyle = on ? 'rgba(130,240,160,1)' : 'rgba(60,110,70,0.9)'; ctx.fillRect((x + 1.6) * k, (y0 + 5.4) * k, Math.max(1, 0.8 * k), Math.max(1, 0.8 * k));
+    if (on) { const gg = ctx.createRadialGradient((x + 2) * k, (y0 + 5.8) * k, 0, (x + 2) * k, (y0 + 5.8) * k, 2.2 * k); gg.addColorStop(0, 'rgba(130,240,160,0.6)'); gg.addColorStop(1, 'rgba(130,240,160,0)'); ctx.fillStyle = gg; ctx.fillRect((x - 0.2) * k, (y0 + 3.6) * k, 4.4 * k, 4.4 * k); }
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x * k, (s < 0 ? y0 + H - 0.8 : y0) * k, W * k, 0.8 * k);   // the shadow where it sits against its clamps
+}
 // ---------------------------------------------------------------- the bridge section: command, cargo, comms
 function bridge(ctx, k, t, f) {
   // cargo frames: colony kits and landers clamped around the spine
@@ -300,9 +342,7 @@ function bridge(ctx, k, t, f) {
   for (let i = 0; i < nC; i++) {
     const x = 152 + i * 22;
     for (const s of [-1, 1]) {
-      block(ctx, x, s < 0 ? -26 : 8, 18, 18, i % 2 ? shade(C.bone, 0.92) : C.graphite, k);
-      if (detail(k) > 0.05) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect((x + 2) * k, (s < 0 ? -20 : 14) * k, 14 * k, lw(k, 0.4)); }
-      stencil(ctx, `KIT ${i * 2 + (s > 0 ? 2 : 1)}`, x + 9, s < 0 ? -15 : 19, k, 3, i % 2 ? [60, 60, 60] : [190, 190, 185], 0.8, 'center');
+      kitCassette(ctx, x, s < 0 ? -26 : 8, i * 2 + (s > 0 ? 2 : 1), s, k, t, i % 2 ? shade(C.bone, 0.92) : C.graphite);
     }
   }
   if (f < 0.5) return;
@@ -413,8 +453,9 @@ function lights(ctx, k, t) {
 }
 
 // v8: traffic and moving parts around it
-let LIVE = false;
+let LIVE = false, ENGINE = 'daedalus';                                         // the main engine: 'daedalus' or one of ENGINES
 export function drawArk3(ctx, k, st) {
+  ENGINE = st.engine || 'daedalus';
   LIVE = style() >= 9 && (st.built || 0) >= 6 && !st.blueprint;
   drawArk3_(ctx, k, st);
   if (style() >= 9 && (st.built || 0) >= 6 && !st.blueprint) underway(ctx, k, time());

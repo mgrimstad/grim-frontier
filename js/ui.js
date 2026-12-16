@@ -833,7 +833,18 @@ export function openVessels() {
       t.addEventListener('click', () => { closeModal(); setTab('base'); });
       const g = el('div', 'ctiles'); g.appendChild(t); box.appendChild(g);
     }
-    for (const v of S.vessels.filter(v => v.kind === 'station' || v.kind === 'ark'))
+    // a station gets a tile like a colony's: its crew, what it makes, and how well its labs are staffed
+    for (const v of S.vessels.filter(v => v.kind === 'station')) {
+      const m = v.station.modules, c = k => m.filter(x => x === k).length, cr = St.stationCrew(m), R = G.R;
+      const sci = St.vesselScience(v) * (1 + (fx.space || 0)) * (1 + (R.track || 0) * (R.eff ?? 1));
+      const staffed = cr.need ? Math.min(1, cr.have / cr.need) : 1, t = el('button', 'ctile' + (v.id === S.active ? ' on' : ''));
+      t.innerHTML = `<div class="ch"><span class="vi station"></span><b>${v.name}</b><small>${BODIES[v.body].name} orbit</small><em>${cr.have} crew</em></div>
+        <div class="cout"><span><i style="background:#8fa8d0"></i>${perHour(sci)}</span></div>
+        <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: add a habitat` : ''}</small></div>`;
+      t.addEventListener('click', () => jumpTo(v));
+      const g = el('div', 'ctiles'); g.appendChild(t); box.appendChild(g);
+    }
+    for (const v of S.vessels.filter(v => v.kind === 'ark'))
       box.appendChild(fleetRow(v.kind, v.name, v.kind === 'ark' ? `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections` : `${v.station.modules.length} modules · ${BODIES[v.body].name} orbit`,
         v.kind === 'station' ? `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}` : '', () => jumpTo(v), v.id === S.active));
     const ships = S.vessels.filter(v => v.kind === 'ship');

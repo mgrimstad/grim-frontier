@@ -3848,6 +3848,14 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       // the tube, shaded as a solid cylinder: its body, a darker band along the inner side (facing the hub, out of the
       // light), and a lit band along the outer side; the far half is in the shade of the near one
       const arc = (dy, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = lwk(k, w); ctx.beginPath(); ctx.ellipse(rX, 0, rx * k, Math.max(0.1, ry + dy) * k, 0, aS, aE); ctx.stroke(); };
+      // spokes: four girders from the drum's surface to the rim, turning with the ring, drawn before the tube so the tube
+      // always covers their ends (no girder ever shows over the ring), with a shade that blends with the angle so
+      // nothing flips as a girder swings through edge-on
+      const spokes = () => { if (part >= 1) for (let sp = 0; sp < 4; sp++) { const a = spinA + sp * O.TAU / 4, c = Math.cos(a); if ((c >= 0) !== front) continue;
+        const hR = MOD.core.D * 0.41, hx = rX + c * 0.9 * k, hy = Math.sin(a) * hR * k, ex = rX + c * rx * 0.97 * k, ey = Math.sin(a) * (ry - tube * 0.5) * k;
+        const f = Math.min(1, Math.max(0, (c + 0.35) / 0.7)), sm = f * f * (3 - 2 * f), m2 = (A, B) => `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * sm)).join(',')})`;
+        girder(ctx, hx, hy, ex, ey, lwk(k, 1.1), m2([90, 95, 102], [163, 169, 178]), m2([67, 71, 77], [123, 129, 138])); } };
+      spokes();
       arc(0, tube, front ? '#d4cfc2' : '#5f5c55');
       arc(-tube * 0.3, tube * 0.4, front ? 'rgba(60,58,54,0.42)' : 'rgba(20,20,22,0.45)');
       arc(-tube * 0.44, tube * 0.12, 'rgba(10,10,12,0.35)');
@@ -3861,9 +3869,6 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       }
       // spokes: four girders from the drum's surface to the rim, turning with the ring; the far ones go with the far
       // half (behind the drum), the near ones with the near half, so each passes behind and then in front of the drum
-      if (part >= 1) for (let sp = 0; sp < 4; sp++) { const a = spinA + sp * O.TAU / 4, c = Math.cos(a); if ((c >= 0) !== front) continue;
-        const hR = MOD.core.D * 0.41, hx = rX + c * 0.9 * k, hy = Math.sin(a) * hR * k, ex = rX + c * rx * 0.97 * k, ey = Math.sin(a) * (ry - tube * 0.45) * k;
-        girder(ctx, hx, hy, ex, ey, lwk(k, 1.1), front ? '#a3a9b2' : '#5a5f66', front ? '#7b818a' : '#43474d'); }
       if (front && part >= 1) {
         // segment joints and lit windows along the visible half, moving round with the spin
         for (let sg = 0; sg < 24; sg++) { const a = spinA + sg * O.TAU / 24, c = Math.cos(a); if (c < 0.1) continue;

@@ -67,6 +67,9 @@ function drive(ctx, k, t, f) {
     jg.addColorStop(0, `rgba(190,170,255,${0.75 * pl})`); jg.addColorStop(0.5, `rgba(120,140,255,${0.3 * pl})`); jg.addColorStop(1, 'rgba(120,140,255,0)');
     ctx.fillStyle = jg; ctx.beginPath(); ctx.moveTo(ax * k, -3.2 * k); ctx.lineTo(-440 * k, -9 * k); ctx.lineTo(-440 * k, 9 * k); ctx.lineTo(ax * k, 3.2 * k); ctx.closePath(); ctx.fill();
     const cg = ctx.createRadialGradient(ax * k, 0, 0, ax * k, 0, 9 * k); cg.addColorStop(0, `rgba(235,225,255,${0.9 * pl})`); cg.addColorStop(1, 'rgba(160,150,255,0)'); ctx.fillStyle = cg; ctx.fillRect((ax - 9) * k, -9 * k, 18 * k, 18 * k); }
+  // plasma knots streaming out of the throat through the coils, each fading as it expands
+  for (let q = 0; q < 6; q++) { const u = ((t * 0.55 + q / 6) % 1), px = ax - u * 70, pr = 1.6 + u * 6, a = 0.55 * (1 - u) * Math.min(1, u * 8);
+    const g = ctx.createRadialGradient(px * k, 0, 0, px * k, 0, pr * k); g.addColorStop(0, `rgba(240,230,255,${a})`); g.addColorStop(1, 'rgba(150,150,255,0)'); ctx.fillStyle = g; ctx.fillRect((px - pr) * k, -pr * k, 2 * pr * k, 2 * pr * k); }
   rings.forEach(([x, r], i) => {
     // each coil: a thick torus seen nearly edge-on, a cryostat jacket, a lit rim, a bracket at top and bottom
     ctx.strokeStyle = rgba(shade(C.graphite, 1.25)); ctx.lineWidth = lw(k, 3.4);
@@ -75,11 +78,14 @@ function drive(ctx, k, t, f) {
     ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();
     ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 0.8) * k, (-r - 1.6) * k, 1.6 * k, 1.2 * k);
     ctx.fillStyle = rgba(C.steelD); for (const s2 of [-1, 1]) ctx.fillRect((x - 1.6) * k, (s2 * r - 1.2) * k, 3.2 * k, 2.4 * k);
+    // the coils fire in sequence, throat to tip: a violet glow runs round each one in turn
+    const e = Math.max(0, Math.sin(t * 2.4 - i * 0.9)) ** 4;
+    if (e > 0.02) { ctx.strokeStyle = `rgba(190,170,255,${0.75 * e})`; ctx.lineWidth = lw(k, 1.6); ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, 0, Math.PI * 2); ctx.stroke(); }
   });
   // vernier pods: four small gimballed engines on outriggers, for steering and backup
   for (const s2 of [-1, 1]) { truss(ctx, -350, s2 * 16, -368, s2 * 34, 1.6, k, C.steelD);
     cylH(ctx, -376, s2 * 34, 10, 5, C.bone, k, { seg: 5, end: 'right' }); stripe(ctx, -376, s2 * 34 + 1.4, 10, 0.4, k);
-    ctx.save(); ctx.translate(-376 * k, s2 * 34 * k); ctx.rotate(-Math.PI / 2); bell(ctx, 0, 0, 1.4, 3.2, 4.6, k); ctx.restore(); }
+    ctx.save(); ctx.translate(-376 * k, s2 * 34 * k); ctx.rotate(-Math.PI / 2 + 0.14 * Math.sin(t * 0.35 + s2 * 1.3)); bell(ctx, 0, 0, 1.4, 3.2, 4.6, k); ctx.restore(); }   // gimbals trimming the thrust line
   // the reaction chamber and the reactor: a heavy drum with a coolant jacket
   cylH(ctx, -372, 0, 30, 26, C.bone, k, { seg: 6, end: 'left' });
   for (let x = -369; x < -344; x += 5) { ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect(x * k, -14 * k, 2.2 * k, 28 * k); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x * k, -14 * k, 2.2 * k, lw(k, 0.5)); }   // coil bands
@@ -94,7 +100,7 @@ function drive(ctx, k, t, f) {
   // its own radiators (the drive runs hot): short fins, a faint ember along their roots
   for (const s of [-1, 1]) {
     radiator(ctx, -338, s < 0 ? -52 : 15, 15, 37, k, { root: s < 0 ? 'bottom' : 'top' });
-    ctx.fillStyle = 'rgba(90,40,30,0.35)'; ctx.fillRect(-338 * k, s * 15 * k - (s < 0 ? lw(k, 2) : 0), 16 * k, lw(k, 2));
+    ctx.fillStyle = `rgba(${Math.round(150 + 40 * Math.sin(t * 0.7))},60,36,${0.35 + 0.12 * Math.sin(t * 0.7)})`; ctx.fillRect(-338 * k, s * 15 * k - (s < 0 ? lw(k, 2) : 0), 16 * k, lw(k, 2));
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = lw(k, 0.3); for (let y = 20; y < 52; y += 5) { ctx.beginPath(); ctx.moveTo(-337 * k, s * y * k); ctx.lineTo(-324 * k, s * y * k); ctx.stroke(); }
   }
   // the shadow shield: a cone of tungsten and water between the reactor and everyone else
@@ -111,7 +117,8 @@ function tanks(ctx, k, t, f) {
   for (let i = 0; i < n; i++) {
     const x = -290 + i * 22;
     ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 2) * k, -7 * k, 4 * k, 14 * k);          // rotary joint
-    solarArray(ctx, x, -7, 104 - i * 4, 8.5, k, -1); solarArray(ctx, x, 7, 104 - i * 4, 8.5, k, 1);
+    const wq = 8.5 * (0.72 + 0.28 * Math.cos(t * 0.045 + i * 0.12));                      // the wings turn slowly to track the light
+    solarArray(ctx, x, -7, 104 - i * 4, wq, k, -1); solarArray(ctx, x, 7, 104 - i * 4, wq, k, 1);
   }
   if (f < 0.25) return;
   // the tank farm: deuterium spheres outboard, helium-3 inboard (sage band), in a framed lattice, fed by manifolds
@@ -174,8 +181,16 @@ function rings(ctx, k, t, f) {
     const spin = (i ? -1 : 1) * t * 0.06, ry = R * ff, rx = RX * ff;
     cylH(ctx, x - 8, 0, 16, 24, C.graphite, k, { seg: 4 });
     for (const dx of [-8, 8]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x + dx - 0.6) * k, -13 * k, 1.2 * k, 26 * k); }
+    // the bearing drum turns with its ring: bright index marks slide round it (the ship's body stays still)
+    for (let j = 0; j < 8; j++) { const a = spin * 3 + j * Math.PI / 4, c = Math.cos(a); if (c < 0.1) continue;
+      ctx.fillStyle = j % 4 ? `rgba(200,204,210,${0.5 * c})` : `rgba(240,106,44,${0.85 * c})`; ctx.fillRect((x - 6) * k, (Math.sin(a) * 11.5 - 0.5) * k, 12 * k, lw(k, 1)); }
     for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) < 0) continue;
-      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel); }
+      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel);
+      // an elevator car riding the spoke between the hub and the ring, pausing at each end
+      if (ff >= 1) { const ph = ((t * 0.05 + s * 0.27 + i * 0.4) % 1), u = 0.18 + 0.74 * Math.min(1, Math.max(0, Math.sin(ph * Math.PI * 2) * 0.75 + 0.5));
+        const ex = x + Math.cos(a) * (4 + (rx * 0.96 - 4) * u), ey = Math.sin(a) * (12 + (ry * 0.96 - 12) * u);
+        ctx.fillStyle = rgba(C.bone); ctx.fillRect((ex - 2) * k, (ey - 2.4) * k, 4 * k, 4.8 * k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((ex - 2) * k, (ey + 1.6) * k, 4 * k, 0.8 * k);
+        ctx.fillStyle = night() > 0.3 ? rgba(C.warm) : rgba(C.glass); ctx.fillRect((ex - 1.2) * k, (ey - 1.6) * k, 2.4 * k, 1.4 * k); } }
     ringBand(ctx, x, rx, ry, 11, k, spin, true);
   });
   mark(ctx, 36, 5.4, 4, k); stencil(ctx, 'EXODUS', 47, 5.4, k, 4, [60, 62, 66], 0.8, 'center');
@@ -247,7 +262,15 @@ function bridge(ctx, k, t, f) {
   // the comms mast: a big high-gain dish on a boom (for talking home across light years), and whips
   pipe(ctx, 262, -9, 262, -30, k, 0.9, C.steelD);
   dish(ctx, 262, -36, 9, k, -0.35);
-  pipe(ctx, 276, -9, 276, -20, k, 0.3, C.steel); pipe(ctx, 282, -9, 282, -16, k, 0.3, C.steel);
+  // the laser link home: every so often the dish's emitter fires a thin pulse back toward the Sol system
+  { const P = 16, ph = ((t % P) + P) % P; if (ph < 2.2 && f >= 1) { const a = Math.min(1, ph * 4) * Math.max(0, 1 - (ph - 1.4) / 0.8), L2 = 140 + ph * 200;
+      const g = ctx.createLinearGradient(262 * k, -36 * k, (262 - L2) * k, (-36 - L2 * 0.42) * k); g.addColorStop(0, `rgba(150,255,190,${0.9 * a})`); g.addColorStop(1, 'rgba(150,255,190,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.beginPath(); ctx.moveTo(262 * k, -36 * k); ctx.lineTo((262 - L2) * k, (-36 - L2 * 0.42) * k); ctx.stroke();
+      const cg = ctx.createRadialGradient(262 * k, -36 * k, 0, 262 * k, -36 * k, 4 * k); cg.addColorStop(0, `rgba(210,255,225,${a})`); cg.addColorStop(1, 'rgba(150,255,190,0)'); ctx.fillStyle = cg; ctx.fillRect(258 * k, -40 * k, 8 * k, 8 * k); } }
+  pipe(ctx, 276, -9, 276, -21, k, 0.6, C.steelD); pipe(ctx, 286, -9, 286, -16, k, 0.3, C.steel);
+  { const c = Math.cos(t * 1.3), hw = 7 * Math.abs(c) + 0.6;                       // a rotating search/nav sensor bar
+    ctx.fillStyle = rgba(c > 0 ? C.bone : shade(C.bone, 0.7)); ctx.fillRect((276 - hw) * k, -23.4 * k, 2 * hw * k, 2.2 * k);
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect((276 - hw) * k, -21.6 * k, 2 * hw * k, lw(k, 0.5)); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(275 * k, -24.4 * k, 2 * k, 1.2 * k); }
   if (detail(k) > 0.03) {        // RCS blocks at the hull's corners, and two sensor booms with lights at their tips
     for (const x of [240, 290]) for (const y of [-9.2, 9.2]) rcs(ctx, x, y, k);
     pipe(ctx, 290, 9, 298, 20, k, 0.3, C.steel); pipe(ctx, 286, -9, 296, -22, k, 0.3, C.steel);
@@ -256,7 +279,7 @@ function bridge(ctx, k, t, f) {
   }
   // the docking hub underneath, with a tug parked on it
   port(ctx, 250, 9, k, Math.PI / 2, 4);
-  cylH(ctx, 244, 17.5, 12, 6, C.bone, k, { end: 'right' }); rcs(ctx, 246, 15, k); stripe(ctx, 244, 18.5, 12, 0.4, k);
+  if (!LIVE) { cylH(ctx, 244, 17.5, 12, 6, C.bone, k, { end: 'right' }); rcs(ctx, 246, 15, k); stripe(ctx, 244, 18.5, 12, 0.4, k); }   // once underway the lander (below) uses this port
 }
 // ---------------------------------------------------------------- the bow dust shield
 function shield(ctx, k, t, f) {
@@ -325,9 +348,12 @@ function lights(ctx, k, t) {
 }
 
 // v8: traffic and moving parts around it
+let LIVE = false;
 export function drawArk3(ctx, k, st) {
+  LIVE = style() >= 9 && (st.built || 0) >= 6 && !st.blueprint;
   drawArk3_(ctx, k, st);
-  if (style() >= 9) { const T = time(); 
+  if (style() >= 9 && (st.built || 0) >= 6 && !st.blueprint) underway(ctx, k, time());
+  else if (style() >= 9) { const T = time(); 
     // construction tugs bring structure to the build front: each docks a segment, the segment stays, the tug goes back
     for (let i = 0; i < 3; i++) { const tx = [-190, -40, 110][i], ty = [-16, 16, -16][i], r = dockRun(T, { from: [-420, ty * 2], near: [tx - 12, ty], dock: [tx - 3.6, ty], away: [-420, ty * 3], off: i * 13 });
       const carry = r.phase === 'in' || r.phase === 'final';
@@ -336,3 +362,68 @@ export function drawArk3(ctx, k, st) {
       ctx.save(); ctx.globalAlpha *= r.fade; tug(ctx, r.x, r.y, k, 0, 1.2); ctx.restore(); } }
   else if (style() >= 8) { const T = time(); for (let i = 0; i < 3; i++) { const u = (T * 0.012 + i / 3) % 1; tug(ctx, -320 + u * 640, (i - 1) * 26 + Math.sin(T * 0.2 + i) * 3, k, 0, 1.2); } }
 }
+
+// ---------------------------------------------------------------- the finished ship, alive
+// The finished Ark is busy: a lander shuttles between the bridge port and the hub airlock, a cargo arm rides the keel
+// loading colony kits, an inspection drone circles the tank farm with its floodlight, a chase of running lights sweeps
+// the spine, and the bow shield sparks now and then as dust grains strike it.
+function underway(ctx, k, T) {
+  // running lights: a pulse travelling along the keel from bow to stern, like an approach light
+  { const head = 300 - ((T * 140) % 900);
+    for (let x = -324; x < 312; x += 12) { const d = x - head, b = d >= 0 && d < 60 ? (1 - d / 60) : 0; if (b <= 0.02) continue;
+      const g = ctx.createRadialGradient(x * k, -5.4 * k, 0, x * k, -5.4 * k, 3.2 * k); g.addColorStop(0, `rgba(255,236,200,${0.9 * b})`); g.addColorStop(1, 'rgba(255,236,200,0)'); ctx.fillStyle = g; ctx.fillRect((x - 3.2) * k, -8.6 * k, 6.4 * k, 6.4 * k); } }
+  // the cargo arm: a carriage on the keel among the kit frames, a two-boom arm lifting a crate from one frame to another
+  { const P = 34, ph = ((T % P) + P) % P, ease = f => f * f * (3 - 2 * f);
+    const spots = [[161, -27], [205, 27], [183, -27], [227, 27]], n = Math.floor(((T / P) % 2 + 2) % 2) * 2, A = spots[n], B = spots[n + 1];
+    // phases: reach A (0-6) · lift (6-8) · carry to B (8-20) · set down (20-22) · return to rest (22-30) · rest
+    const rest = [194, -16]; let tgt, carry = false;
+    if (ph < 6) tgt = lerp2(rest, A, ease(ph / 6)); else if (ph < 8) { tgt = lerp2(A, [A[0], A[1] * 1.2], ease((ph - 6) / 2)); carry = true; }
+    else if (ph < 20) { tgt = arc2([A[0], A[1] * 1.2], [B[0], B[1] * 1.2], ease((ph - 8) / 12)); carry = true; }
+    else if (ph < 22) { tgt = lerp2([B[0], B[1] * 1.2], B, ease((ph - 20) / 2)); carry = true; } else if (ph < 30) tgt = lerp2(B, rest, ease((ph - 22) / 8)); else tgt = rest;
+    const cx = Math.max(158, Math.min(230, tgt[0] * 0.8 + 194 * 0.2)), by = tgt[1] < 0 ? -4 : 4;
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect((cx - 4) * k, (by - (by < 0 ? 2 : 0)) * k, 8 * k, 2 * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((cx - 4) * k, (by < 0 ? by - 2 : by + 1.4) * k, 8 * k, lw(k, 0.6));
+    const sx = cx, sy = by < 0 ? by - 2 : by + 2, L1 = 16, L2 = 16, dx = tgt[0] - sx, dy = tgt[1] - sy, D = Math.min(L1 + L2 - 0.5, Math.hypot(dx, dy));
+    const a0 = Math.atan2(dy, dx), cb = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D)))), sh = a0 + (dy < 0 ? cb : -cb);
+    const ex = sx + Math.cos(sh) * L1, ey = sy + Math.sin(sh) * L1, wx = sx + Math.cos(a0) * D, wy = sy + Math.sin(a0) * D;
+    ctx.lineCap = 'round'; ctx.strokeStyle = rgba(C.bone); ctx.lineWidth = lw(k, 1.6); ctx.beginPath(); ctx.moveTo(sx * k, sy * k); ctx.lineTo(ex * k, ey * k); ctx.lineTo(wx * k, wy * k); ctx.stroke();
+    ctx.strokeStyle = rgba(C.orange); ctx.lineWidth = lw(k, 0.5); ctx.beginPath(); ctx.moveTo(sx * k, sy * k); ctx.lineTo(ex * k, ey * k); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = rgba(C.graphite); for (const [jx, jy] of [[sx, sy], [ex, ey], [wx, wy]]) { ctx.beginPath(); ctx.arc(jx * k, jy * k, 1.3 * k, 0, Math.PI * 2); ctx.fill(); }
+    if (carry) { block(ctx, wx - 5, wy + (wy < 0 ? -7.5 : 0.8), 10, 6.6, shade(C.bone, 0.9), k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((wx - 5) * k, (wy + (wy < 0 ? -3 : 3.8)) * k, 10 * k, lw(k, 0.6)); } }
+  // the inspection drone: a slow ellipse round the tank farm, floodlight on the tanks, beacon blinking; behind the farm on
+  // its far pass (dimmed and small), in front on its near pass
+  { const a = T * 0.07, x = -140 + Math.cos(a) * 82, y = Math.sin(a) * 50, near = Math.sin(a + Math.PI / 2) > 0, s = near ? 1.4 : 0.9;
+    ctx.save(); ctx.globalAlpha *= near ? 1 : 0.55;
+    const lx = -140 - x, ly = -y, ll = Math.hypot(lx, ly) || 1, ux = lx / ll, uy = ly / ll;
+    const g = ctx.createLinearGradient(x * k, y * k, (x + ux * 34) * k, (y + uy * 34) * k); g.addColorStop(0, 'rgba(255,246,220,0.35)'); g.addColorStop(1, 'rgba(255,246,220,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x * k, y * k); ctx.lineTo((x + ux * 34 - uy * 9) * k, (y + uy * 34 + ux * 9) * k); ctx.lineTo((x + ux * 34 + uy * 9) * k, (y + uy * 34 - ux * 9) * k); ctx.closePath(); ctx.fill();
+    tug(ctx, x, y, k, Math.atan2(uy, ux) * 0.15, s * 1.6);
+    if ((T % 1.6) < 0.12) { const bg = ctx.createRadialGradient(x * k, (y - 2) * k, 0, x * k, (y - 2) * k, 3 * k); bg.addColorStop(0, 'rgba(255,80,60,0.95)'); bg.addColorStop(1, 'rgba(255,80,60,0)'); ctx.fillStyle = bg; ctx.fillRect((x - 3) * k, (y - 5) * k, 6 * k, 6 * k); }
+    ctx.restore(); }
+  // the lander: undocks from the bridge's lower port, flies over to the hub's airlock, docks, then goes home again
+  { const P = 70, ph = ((T % P) + P) % P, ease = f => f * f * (3 - 2 * f);
+    const PORT = [250, 18.8], PN = [250, 40], LOCK = [123, -24.8], LN = [123, -46];
+    let p, puff = false;
+    if (ph < 10) p = PORT; else if (ph < 14) { p = lerp2(PORT, PN, ease((ph - 10) / 4)); puff = true; }
+    else if (ph < 30) p = arc2(PN, LN, ease((ph - 14) / 16), -60); else if (ph < 35) { p = lerp2(LN, LOCK, ease((ph - 30) / 5)); puff = true; }
+    else if (ph < 45) p = LOCK; else if (ph < 49) { p = lerp2(LOCK, LN, ease((ph - 45) / 4)); puff = true; }
+    else if (ph < 65) p = arc2(LN, PN, ease((ph - 49) / 16), -60); else { p = lerp2(PN, PORT, ease((ph - 65) / 5)); puff = true; }
+    const up = ph >= 30 && ph < 49;                                              // docked nose-down on the hub, nose-up on the bridge port
+    ctx.save(); ctx.translate(p[0] * k, p[1] * k); ctx.rotate(up ? Math.PI / 2 : -Math.PI / 2); ctx.scale(1.6, 1.6);
+    cylH(ctx, -6, 0, 12, 6, C.bone, k, { end: 'right', seg: 3 }); stripe(ctx, -6, 1.6, 12, 0.5, k);
+    ctx.fillStyle = rgba(C.glass); ctx.fillRect(3.4 * k, -1.8 * k, 1.6 * k, 1.2 * k);
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.5); ctx.beginPath();                     // splayed landing legs and their pads
+    for (const s2 of [-1, 1]) { ctx.moveTo(-3 * k, s2 * 2.6 * k); ctx.lineTo(-7.4 * k, s2 * 5 * k); ctx.moveTo(-7.8 * k, s2 * 4.2 * k); ctx.lineTo(-7.8 * k, s2 * 5.8 * k); } ctx.stroke();
+    ctx.fillStyle = rgba(C.gold, 0.8); ctx.fillRect(-5.6 * k, -3 * k, 2.4 * k, 6 * k);                       // foil-wrapped descent stage
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-7.2 * k, -2 * k, 1.2 * k, 4 * k);
+    if (puff && (T * 3) % 1 < 0.5) { const g = ctx.createRadialGradient(6.5 * k, 0, 0, 6.5 * k, 0, 3 * k); g.addColorStop(0, 'rgba(240,244,250,0.7)'); g.addColorStop(1, 'rgba(240,244,250,0)'); ctx.fillStyle = g; ctx.fillRect(3.5 * k, -3 * k, 6 * k, 6 * k); }
+    if (!puff && ph >= 14 && ph < 65 && !(ph >= 35 && ph < 45)) { const g = ctx.createRadialGradient(-8.5 * k, 0, 0, -8.5 * k, 0, 4 * k); g.addColorStop(0, 'rgba(255,230,190,0.75)'); g.addColorStop(1, 'rgba(255,200,150,0)'); ctx.fillStyle = g; ctx.fillRect(-12.5 * k, -4 * k, 8 * k, 8 * k); }
+    ctx.restore(); }
+  // dust strikes on the bow shield: a hard white flash at the rim's bow face and a few sparks thrown off
+  for (let q = 0; q < 3; q++) { const P = 4.3 + q * 1.7, n = Math.floor(T / P), ph = T - n * P; if (ph > 0.6) continue;
+    const yy = (hash(n * 13 + q * 101) * 2 - 1) * 100, xx = 352 + 8 * Math.sqrt(Math.max(0, 1 - (yy / 118) ** 2)), f = 1 - ph / 0.6;
+    const g = ctx.createRadialGradient(xx * k, yy * k, 0, xx * k, yy * k, (2 + ph * 10) * k); g.addColorStop(0, `rgba(235,240,255,${0.95 * f})`); g.addColorStop(1, 'rgba(160,190,255,0)'); ctx.fillStyle = g; ctx.fillRect((xx - 9) * k, (yy - 9) * k, 18 * k, 18 * k);
+    ctx.fillStyle = `rgba(255,236,200,${f})`; for (let j = 0; j < 5; j++) { const a = -1.2 + hash(n * 7 + j + q) * 2.4, r = ph * (14 + j * 4); ctx.fillRect((xx + Math.cos(a) * r) * k, (yy + Math.sin(a) * r) * k, lw(k, 0.6), lw(k, 0.6)); } }
+}
+function lerp2(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+// a gentle arc between two points, bowed by `bow` metres (default: up)
+function arc2(a, b, f, bow = -14) { const p = lerp2(a, b, f); return [p[0], p[1] + bow * Math.sin(f * Math.PI)]; }

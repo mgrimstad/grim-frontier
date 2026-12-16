@@ -74,7 +74,7 @@ function endcone(ctx, x, D, len, k, dir) {
 
 // ---------------------------------------------------------------- station modules (drawn centred, axis along x)
 export const STATION_MOD = {
-  core:  { L: 9, D: 4.4, c: [222, 219, 211] },
+  core:  { L: 11.5, D: 5.75, c: [222, 219, 211] },
   lab:   { L: 8.5, D: 4.2, c: [216, 215, 210] },
   hab:   { L: 7, D: 6.2, c: [214, 204, 182] },
   depot: { L: 7.5, D: 4, c: [196, 190, 176] },

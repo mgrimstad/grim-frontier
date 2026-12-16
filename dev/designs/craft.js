@@ -106,7 +106,7 @@ function comm(ctx, k, t, f) {
 }
 
 // ================================================================ station modules (horizontal, centred; v2 sizes)
-export const MOD2 = { core: { L: 6, D: 3 }, lab: { L: 5.6, D: 2.8 }, hab: { L: 5.2, D: 4.2 }, depot: { L: 5, D: 2.8 }, bio: { L: 5.4, D: 3 }, air: { L: 3.4, D: 2.4 }, obs: { L: 5, D: 2.7 } };
+export const MOD2 = { core: { L: 7.6, D: 3.8 }, lab: { L: 5.6, D: 2.8 }, hab: { L: 5.2, D: 4.2 }, depot: { L: 5, D: 2.8 }, bio: { L: 5.4, D: 3 }, air: { L: 3.4, D: 2.4 }, obs: { L: 5, D: 2.7 } };
 // a pressurised hull: bone, quilted micrometeoroid blankets in rows, handrails, berthing rings at both ends
 function hull(ctx, L, D, k, seed, col = C.bone) {
   // a barrel with conical end bulkheads (like the ISS's modules), quilted blankets, handrails, berthing rings
@@ -143,8 +143,8 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     { const g = ctx.createLinearGradient(0, -D / 2 * k, 0, D / 2 * k); g.addColorStop(0.6, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.28)'); ctx.fillStyle = g; ctx.fillRect(-L * 0.42 * k, -D / 2 * k, L * 0.84 * k, D * k); }
     stripe(ctx, -L / 2 + 0.3, D * 0.3, L - 0.6, 0.12, k); stripe(ctx, -L / 2 + 0.3, D * 0.3 - 0.22, L - 0.6, 0.05, k);
     port(ctx, 0, -D / 2, k, -Math.PI / 2, 1.2); port(ctx, 0, D / 2, k, Math.PI / 2, 1.2);    // radial ports (zenith/nadir)
-    windows(ctx, -L / 2 + 0.8, -0.35, 3, 0.6, k, 0.3, 0.25, seed);
-    windows(ctx, -L / 2 + 0.8, -0.85, 3, 0.6, k, 0.22, 0.16, seed + 5);
+    windows(ctx, -L / 2 + 0.8, -0.35, 4, 0.6, k, 0.3, 0.25, seed);
+    windows(ctx, -L / 2 + 0.8, -0.85, 4, 0.6, k, 0.22, 0.16, seed + 5);
     mark(ctx, 0.95, 0.42, 0.5, k); stencil(ctx, 'GF STATION', 1.35, 0.42, k, 0.32, [70, 70, 70], 0.8, 'left');
     const dd = detail(k);
     if (dd > 0.08) {
@@ -396,8 +396,9 @@ export function drawPayload2(ctx, id, k, t) {
 const modStowed = (m, band) => (ctx, k, t) => {
   // a station module rides up looking exactly like the module that will dock (the same art, stood on end); a hab is
   // inflatable, so it rides squeezed narrow and swells to full size at the station
-  const d = MOD2[m], H = d.L, sq = Math.min(1, 2.4 / d.D);
-  ctx.save(); ctx.translate(0, -H / 2 * k); ctx.rotate(-Math.PI / 2); ctx.scale(1, sq);
+  // the core is the station's biggest module, so it rides scaled to the fairing it always has (its old 6 m length)
+  const d = MOD2[m], u = m === 'core' ? 6 / d.L : 1, H = d.L * u, sq = Math.min(1, 2.4 / (d.D * u));
+  ctx.save(); ctx.translate(0, -H / 2 * k); ctx.rotate(-Math.PI / 2); ctx.scale(u, u * sq);
   drawModule2(ctx, m, k, t, 1);
   ctx.restore();
 };

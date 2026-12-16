@@ -88,7 +88,7 @@ function drawJovus3_(ctx, mods, k, t) {
   for (const p of L.mods) {
     ctx.save(); ctx.translate(p.x * k, 0);
     if (p.m === 'hub') {
-      drawModule2(ctx, 'core', k, t, 4);
+      { const u = 6 / MOD2.core.L; ctx.save(); ctx.scale(u, u); drawModule2(ctx, 'core', k, t, 4); ctx.restore(); }   // the refinery's hub keeps its own (station-core art at the hub's size)
       ctx.fillStyle = 'rgba(80,72,60,0.18)'; ctx.fillRect(-3 * k, -1.5 * k, 6 * k, 3 * k);
       // the radiation shield: a faint aurora around the crew hub where the planet's belts brush its magnetic field
       const ag = ctx.createRadialGradient(0, 0, 2.5 * k, 0, 0, 6 * k); ag.addColorStop(0, 'rgba(120,200,255,0)'); ag.addColorStop(0.6, `rgba(130,210,255,${0.07 + 0.04 * Math.sin(T * 0.7)})`); ag.addColorStop(1, 'rgba(120,200,255,0)');

@@ -42,7 +42,7 @@ export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rock
 
 // ---------------------------------------------------------------- station modules and the joints between them
 // the station's layout keeps its own module sizes (a little larger than the design modules); scale to fit
-const GAME_L = { core: 9, lab: 8.5, hab: 7, depot: 7.5, bio: 8, air: 5, obs: 7.5 };
+const GAME_L = { core: 11.5, lab: 8.5, hab: 7, depot: 7.5, bio: 8, air: 5, obs: 7.5 };
 export function stationModule(ctx, m, k, t, sel, seed, night) {
   const s = (GAME_L[m] || 8.5) / (MOD2[m] || MOD2.lab).L;
   return run('m:' + m, ctx, t, night, 1, () => {

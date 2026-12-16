@@ -62,6 +62,8 @@ function applyLatest() {
     const v = c.el.dataset.ver, r = RANK[v] ?? 1;
     let show = true;
     if (v === 'all') show = true;
+    else if (v === 'game') show = mode === 'latest' || mode === 'all' || mode === 'game';
+    else if (mode === 'game') show = false;
     else if (mode === 'latest') show = r >= best[c.el.dataset.key];
     else if (mode !== 'all') show = (mode === 'v1' ? v === 'now' : v === mode);
     c.el.style.display = show ? '' : 'none';
@@ -78,6 +80,52 @@ function scaleBar(ctx, x, y, k) {
   ctx.font = "10px 'GF Mono', monospace"; ctx.fillText(`${m} m`, x + m * k + 6, y + 4);
 }
 export { scaleBar };
+
+// ---------------------------------------------------------------- in the game now
+// Every card here is drawn by the game's own drawing code (js/render.js and js/art2.js), exactly as it appears in play,
+// so this section can never drift from the game. The sections below are design studies: their newest version is not
+// always the one the game uses (the station's structure, for one, is drawn by the game itself).
+{
+  const g = section('ingame', 'In the game now', 'Drawn with the game\'s own code, exactly as you see it in play. Everything further down is a design study: its newest version is not always what the game uses.');
+  const ROCKS = Object.keys(ROCKETS), stackOf = (rk, pay) => ROCKETS[rk].stack.flatMap(p => p === 'PAYLOAD' ? (pay ? [pay] : []) : [p]);
+  card(g, 'Space station', 'core, labs, habitats, biosphere, airlock, observatory, depot · ring, truss, arm, capsule', 0, 360, (ctx, W, H, t, o) => {
+    const v = { id: 'gal-st', kind: 'station', body: 'jovus', station: { modules: ['core', 'lab', 'hab', 'hab', 'lab', 'bio', 'air', 'obs', 'depot'] } };
+    const k = W / 150 * o.zoom; ctx.save(); ctx.translate(W * 0.56, H * 0.5); Rn.drawStation(ctx, v, k, t, -1, null, 0, 0, 0); ctx.restore();
+  }, 'game');
+  card(g, 'Space station · ring close-up', 'spokes pass behind the drum and in front of it as the ring turns', 680, 420, (ctx, W, H, t, o) => {
+    const v = { id: 'gal-st2', kind: 'station', body: 'jovus', station: { modules: ['core', 'lab', 'hab', 'hab', 'lab', 'bio', 'air', 'obs', 'depot'] } };
+    const k = 9 * o.zoom; ctx.save(); ctx.translate(W * 0.5 + 34 * k * 0.62, H * 0.5); Rn.drawStation(ctx, v, k, t, -1, null, 0, 0, 0); ctx.restore();
+  }, 'game');
+  for (const m of ['core', 'lab', 'hab', 'bio', 'air', 'obs', 'depot']) card(g, `Station module · ${m}`, '', 260, 210, (ctx, W, H, t, o) => {
+    const k = 26 * o.zoom; ctx.save(); ctx.translate(W / 2, H / 2 + 6); A2.stationModule(ctx, m, k, t, false, 3, o.night ? 1 : 0); ctx.restore();
+  }, 'game');
+  card(g, 'The Ark · complete', 'all six sections', 0, 380, (ctx, W, H, t, o) => {
+    const k = W / 860 * o.zoom; ctx.save(); ctx.translate(W * 0.53, H / 2); A2.ark(ctx, k, { built: 6, t }); ctx.restore();
+  }, 'game');
+  card(g, 'The Ark · rings close-up', 'the far half and spokes pass behind the hull', 680, 420, (ctx, W, H, t, o) => {
+    const k = 2.0 * o.zoom; ctx.save(); ctx.translate(W / 2 - 45 * k, H / 2); A2.ark(ctx, k, { built: 6, t }); ctx.restore();
+  }, 'game');
+  card(g, 'Jovus Refinery', 'hub, skimmer, habitat, lab, depot', 680, 320, (ctx, W, H, t, o) => {
+    const k = 9 * o.zoom; ctx.save(); ctx.translate(W * 0.62, H * 0.52); A2.orbitalBase(ctx, 'jovus', ['hub', 'skimmer', 'hab', 'lab', 'depot'], k, t, -1, null, 0, 0, 0, 0); ctx.restore();
+  }, 'game');
+  card(g, 'Aurelia Skyhook', 'hub, skimmer, habitat, lab, depot', 680, 320, (ctx, W, H, t, o) => {
+    const k = 6 * o.zoom; ctx.save(); ctx.translate(W * 0.5, H * 0.42); A2.orbitalBase(ctx, 'aurelia', ['hub', 'skimmer', 'hab', 'lab', 'depot'], k, t, -1, null, 0, 0, 0, 0); ctx.restore();
+  }, 'game');
+  const colMods = { selene: ['hub', 'mine', 'hab', 'ice', 'lab', 'he3', 'habx'], rubra: ['hub', 'mine', 'hab', 'farm', 'ice', 'lab', 'habx'], ignis: ['hub', 'mine', 'solar', 'he3', 'hab', 'lab'] };
+  for (const w of ['selene', 'rubra', 'ignis']) card(g, `${w[0].toUpperCase() + w.slice(1)} colony`, colMods[w].join(' '), 0, 280, (ctx, W, H, t, o) => {
+    const mods = colMods[w], L = Rn.baseLayout(mods), span = (L.right - L.left) + 40, k = Math.min(9, W / span * 0.95) * o.zoom, gy = H - 40;
+    const AW = A.WORLD_ART[w] || A.WORLD_ART.selene; ctx.fillStyle = AW && AW.ground ? AW.ground : '#3a3530'; ctx.fillRect(0, gy, W, H - gy);
+    ctx.save(); ctx.translate(W / 2 - (L.left + L.right) / 2 * k, gy); Rn.drawLunarBase(ctx, mods, k, t, -1, null, 0, 0, 0, { world: w, pop: 30, night: o.night ? 1 : 0 }); ctx.restore(); scaleBar(ctx, 10, 16, k);
+  }, 'game');
+  for (const id of ['sat1', 'sat2', 'comm1']) card(g, `Satellite · ${PARTS[id].name}`, 'deployed', 220, 180, (ctx, W, H, t, o) => {
+    ctx.save(); ctx.translate(W / 2, H / 2); A2.satellite(ctx, id, 26 * o.zoom, t, 1, o.night ? 1 : 0); ctx.restore();
+  }, 'game');
+  card(g, 'Launchers', ROCKS.join(' · '), 0, 520, (ctx, W, H, t, o) => {
+    const hs = ROCKS.map(id => Rn.partsHeight(stackOf(id, 'sat1'), id)), maxH = Math.max(...hs), k = (H - 40) / maxH * o.zoom, gy = H - 20;
+    ctx.fillStyle = 'rgba(236,231,220,0.12)'; ctx.fillRect(0, gy, W, 1);
+    ROCKS.forEach((id, i) => { ctx.save(); ctx.translate(W * (i + 0.5) / ROCKS.length, gy); Rn.drawRocket(ctx, stackOf(id, 'sat1'), k * Rn.VIS, { rocket: id, fairing: o.fair }); ctx.restore(); });
+  }, 'game');
+}
 
 // ---------------------------------------------------------------- design language
 {

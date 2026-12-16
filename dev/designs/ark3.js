@@ -17,6 +17,7 @@ function drawArk3_(ctx, k, st) {
   ARK_SECTIONS.forEach((id, i) => { const s = show(i); if (s === 'ghost' || s === 'none' && st.ghosts !== false) ghost(ctx, id, k); });
   // the keel first (everything mounts to it), then the rest back to front
   const order = ['keel', 'drive', 'tanks', 'rings', 'bridge', 'shield'];
+  { const i = ARK_SECTIONS.indexOf('rings'), s = show(i); if (s === 'done') ringsBack(ctx, k, t, 1); else if (s === 'build') ringsBack(ctx, k, t, st.prog ?? 0.5); }
   for (const id of order) {
     const i = ARK_SECTIONS.indexOf(id), s = show(i);
     if (s === 'done') DRAW[id](ctx, k, t, 1);
@@ -36,6 +37,14 @@ function keel(ctx, k, t, f) {
   truss(ctx, x0, 0, xe, 0, 8, k, shade(C.steel, 0.9));
   // the central conduit running the whole length (power, coolant, data), and tension cables to the outriggers
   ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x0 * k, -0.9 * k, (xe - x0) * k, lw(k, 1.8));
+  if (detail(k) > 0.03) {
+    // a cable tray along the spine with its clamps, a handrail, segment numbers and work lights
+    ctx.fillStyle = 'rgba(30,32,36,0.85)'; ctx.fillRect(x0 * k, 4.4 * k, (xe - x0) * k, lw(k, 0.9));
+    ctx.fillStyle = rgba(C.gold, 0.8); for (let x = x0 + 6; x < xe; x += 12) ctx.fillRect(x * k, 4.2 * k, lw(k, 0.5), lw(k, 1.3));
+    ctx.strokeStyle = rgba(C.gold, 0.7); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo(x0 * k, -4.6 * k); ctx.lineTo(xe * k, -4.6 * k); ctx.stroke();
+    for (let x = x0 + 20, n = 1; x < xe - 10; x += 60, n++) { stencil(ctx, `S${String(n).padStart(2, '0')}`, x, 1.2, k, 1.6, [180, 180, 176], 0.7, 'center');
+      ctx.fillStyle = night() > 0.3 ? 'rgba(255,240,210,0.95)' : 'rgba(230,226,214,0.8)'; ctx.fillRect((x + 8) * k, -5.4 * k, lw(k, 0.8), lw(k, 0.5)); }
+  }
   for (let x = x0 + 40; x < xe - 10; x += 80) {
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 1.5) * k, -9 * k, 3 * k, 18 * k);                 // outrigger frames
     if (x + 80 < xe) { cable(ctx, x, -9, x + 80, -9, k, 0.8, [90, 94, 100], 0.25); cable(ctx, x, 9, x + 80, 9, k, -0.8, [90, 94, 100], 0.25); }
@@ -76,6 +85,11 @@ function drive(ctx, k, t, f) {
   for (let x = -369; x < -344; x += 5) { ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect(x * k, -14 * k, 2.2 * k, 28 * k); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x * k, -14 * k, 2.2 * k, lw(k, 0.5)); }   // coil bands
   for (const s2 of [-1, 1]) pipe(ctx, -370, s2 * 12.4, -344, s2 * 12.4, k, 0.6, C.steel);                              // cryo lines
   stencil(ctx, 'D-He3 REACTION CHAMBER', -357, 0.8, k, 1.6, [70, 70, 70], 0.8, 'center');
+  if (detail(k) > 0.03) {        // coolant lines along the chamber and hazard bands at its ends
+    for (const y of [-12.5, 12.5]) pipe(ctx, -372, y, -316, y, k, 0.7, C.steelD);
+    for (const x of [-370, -350, -330]) for (const y of [-12.5, 12.5]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.8) * k, (y - 1) * k, 1.6 * k, 2 * k); }
+    ctx.fillStyle = rgba(C.hazard, 0.85); for (const x of [-372, -319]) ctx.fillRect(x * k, -15 * k, 1.4 * k, 30 * k);
+  }
   cylH(ctx, -342, 0, 26, 30, C.steelD, k, { seg: 6.5, stringers: true });
   // its own radiators (the drive runs hot): short fins, a faint ember along their roots
   for (const s of [-1, 1]) {
@@ -109,6 +123,11 @@ function tanks(ctx, k, t, f) {
     sphere(ctx, x, y, r, mix(C.silver, C.bone, 0.35), k);
     if (detail(k) > 0.05) { ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = lw(k, 0.15); ctx.beginPath(); ctx.ellipse(x * k, y * k, r * k, r * 0.28 * k, 0, 0, Math.PI); ctx.stroke(); }
     if (he) { ctx.fillStyle = rgba(C.he3, 0.9); ctx.beginPath(); ctx.ellipse(x * k, y * k, r * k, r * 0.18 * k, 0, 0, Math.PI); ctx.lineTo((x - r) * k, (y - 0.9) * k); ctx.ellipse(x * k, (y - 0.9) * k, r * k, r * 0.18 * k, 0, Math.PI, 0, true); ctx.fill(); }
+    if (detail(k) > 0.05) {     // a weld seam round the equator, the fill valve box on the manifold, and a contents label
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = lw(k, 0.12); ctx.beginPath(); ctx.moveTo(x * k, (y - r) * k); ctx.lineTo(x * k, (y + r) * k); ctx.stroke();
+      block(ctx, x - 1.2, Math.sign(row) * 9 + (row < 0 ? -2.4 : 0.4) + (row < 0 ? 0 : 0), 2.4, 2, C.graphite, k);
+      stencil(ctx, he ? 'He-3' : 'D2', x, y + 1.4, k, 1.5, [90, 92, 96], 0.7, 'center');
+    }
     // the cradle ring each tank sits in
     ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.45); ctx.beginPath(); ctx.arc(x * k, y * k, (r + 0.6) * k, row < 0 ? 0.4 : Math.PI + 0.4, row < 0 ? Math.PI - 0.4 : Math.PI * 2 - 0.4); ctx.stroke();
   }
@@ -120,24 +139,43 @@ function tanks(ctx, k, t, f) {
   }
 }
 // ---------------------------------------------------------------- the habitat: two counter-rotating cryo rings
+const RING_R = 86, RING_XS = [8, 82];
+// the far halves of the rings and their far spokes: drawn before the keel and the hub drum, so the back of each ring
+// passes behind the ship's body (and each spoke goes behind it as it turns away)
+function ringsBack(ctx, k, t, f) {
+  const R = RING_R, RX = R * 0.3;
+  RING_XS.forEach((x, i) => {
+    const ff = Math.max(0, Math.min(1, f * 2 - i)); if (ff <= 0) return;
+    const spin = (i ? -1 : 1) * t * 0.06, ry = R * ff, rx = RX * ff;
+    ringBand(ctx, x, rx, ry, 11, k, spin, false);
+    for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) >= 0) continue;
+      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, shade(C.steel, 0.55)); }
+  });
+}
 function rings(ctx, k, t, f) {
-  const R = 86, xs = [8, 82], RX = R * 0.3;
+  const R = RING_R, xs = RING_XS, RX = R * 0.3;
   // the hub: a long drum between the rings carrying the spin bearings, airlocks and the crew decks
   cylH(ctx, -48, 0, 186, 20, C.bone, k, { seg: 9, stringers: true, end: 'both' });
+  { const g = ctx.createLinearGradient(0, -10 * k, 0, 10 * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.3)'); ctx.fillStyle = g; ctx.fillRect(-48 * k, -10 * k, 186 * k, 20 * k); }
   stripe(ctx, -40, -3, 170, 0.8, k);
   windows(ctx, 100, -5.5, 8, 3.4, k, 1.2, 0.8, 7);
+  if (detail(k) > 0.03) {
+    // a handrail along the crown, an airlock with its hatch ring, small RCS and a couple of work lights
+    ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.35); ctx.beginPath(); ctx.moveTo(-44 * k, -10.6 * k); ctx.lineTo(134 * k, -10.6 * k); ctx.stroke();
+    for (let x = -44; x <= 134; x += 6) { ctx.fillStyle = rgba(C.gold, 0.8); ctx.fillRect(x * k, -10.6 * k, lw(k, 0.3), lw(k, 0.8)); }
+    block(ctx, 118, -15, 10, 5, shade(C.bone, 0.9), k); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(118 * k, -10.2 * k, 10 * k, lw(k, 0.6));
+    ctx.strokeStyle = rgba(C.graphite); ctx.lineWidth = lw(k, 0.6); ctx.beginPath(); ctx.arc(123 * k, -12.5 * k, 1.6 * k, 0, Math.PI * 2); ctx.stroke();
+    stencil(ctx, 'AIRLOCK 2', 123, -16.2, k, 1.2, [200, 196, 186], 0.7, 'center');
+    for (const x of [-30, 50, 130]) { rcs(ctx, x, 9.2, k); }
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = -48 + 9; x < 138; x += 9) ctx.fillRect(x * k, 6 * k, lw(k, 0.3), 4 * k);
+  }
   xs.forEach((x, i) => {
     const ff = Math.max(0, Math.min(1, f * 2 - i)); if (ff <= 0) return;
     const spin = (i ? -1 : 1) * t * 0.06, ry = R * ff, rx = RX * ff;
-    // the far half of the ring first, dimmer
-    ringBand(ctx, x, rx, ry, 11, k, spin, false);
-    // spokes: four trusses from the bearing collar to the rim, the far ones behind the hub
-    for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) >= 0) continue;
-      truss(ctx, x, 0, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, shade(C.steel, 0.6)); }
     cylH(ctx, x - 8, 0, 16, 24, C.graphite, k, { seg: 4 });
     for (const dx of [-8, 8]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x + dx - 0.6) * k, -13 * k, 1.2 * k, 26 * k); }
     for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) < 0) continue;
-      truss(ctx, x, 0, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel); }
+      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel); }
     ringBand(ctx, x, rx, ry, 11, k, spin, true);
   });
   mark(ctx, 36, 5.4, 4, k); stencil(ctx, 'EXODUS', 47, 5.4, k, 4, [60, 62, 66], 0.8, 'center');
@@ -210,6 +248,12 @@ function bridge(ctx, k, t, f) {
   pipe(ctx, 262, -9, 262, -30, k, 0.9, C.steelD);
   dish(ctx, 262, -36, 9, k, -0.35);
   pipe(ctx, 276, -9, 276, -20, k, 0.3, C.steel); pipe(ctx, 282, -9, 282, -16, k, 0.3, C.steel);
+  if (detail(k) > 0.03) {        // RCS blocks at the hull's corners, and two sensor booms with lights at their tips
+    for (const x of [240, 290]) for (const y of [-9.2, 9.2]) rcs(ctx, x, y, k);
+    pipe(ctx, 290, 9, 298, 20, k, 0.3, C.steel); pipe(ctx, 286, -9, 296, -22, k, 0.3, C.steel);
+    navLight(ctx, 298, 20.5, k, 'green', t, 2); navLight(ctx, 296, -22.5, k, 'red', t, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let x = 245; x < 294; x += 7) ctx.fillRect(x * k, -9 * k, lw(k, 0.25), 18 * k);
+  }
   // the docking hub underneath, with a tug parked on it
   port(ctx, 250, 9, k, Math.PI / 2, 4);
   cylH(ctx, 244, 17.5, 12, 6, C.bone, k, { end: 'right' }); rcs(ctx, 246, 15, k); stripe(ctx, 244, 18.5, 12, 0.4, k);
@@ -239,6 +283,9 @@ function shield(ctx, k, t, f) {
   // the heavy rim, lit along its upper-left edge
   ctx.strokeStyle = rgba(shade(C.bone, 0.9)); ctx.lineWidth = lw(k, 3.2); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.ellipse(x * k, 0, (RX - 1) * k, (R - 1) * k, 0, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke();
+  if (detail(k) > 0.02) {        // the rim's bolted segments
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; ctx.fillRect((x + Math.cos(a) * RX) * k - lw(k, 0.4), Math.sin(a) * R * k - lw(k, 0.2), lw(k, 0.8), lw(k, 0.4)); }
+  }
   // the hub where it mounts to the spine, and the four stays
   cylH(ctx, 330, 0, x - 330, 9, C.graphite, k, { seg: 3, end: 'left' }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(329 * k, -5.5 * k, 1.6 * k, 11 * k);
   ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 1.1);

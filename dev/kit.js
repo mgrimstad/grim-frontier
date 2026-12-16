@@ -342,8 +342,16 @@ export function cable(ctx, x0, y0, x1, y1, k, sag = 0.3, col = [60, 64, 70], w =
   ctx.quadraticCurveTo((x0 + x1) / 2 * k, ((y0 + y1) / 2 + sag) * k, x1 * k, y1 * k); ctx.stroke();
 }
 // a ring (torus) seen nearly edge-on: back half, then front half drawn after what sits inside it
-export function ring(ctx, x, y, rx, ry, thick, k, col, front, t = 0, spokes = 4, spin = 0) {
+export function ring(ctx, x, y, rx, ry, thick, k, col, front, t = 0, spokes = 4, spin = 0, hubR = 0) {
   const a0 = front ? 0 : Math.PI;
+  // spokes: girders from the hub drum's surface out to the rim, turning with the ring; the ones on the far side are
+  // drawn with the far half (behind the drum), the near ones with the near half, so each passes behind and in front
+  // of the drum as it goes round
+  const spokeRun = (near) => { if (!spokes) return;
+    for (let s = 0; s < spokes; s++) { const a = spin + s / spokes * Math.PI * 2, c = Math.cos(a); if ((c >= 0) !== near) continue;
+      const hx = x + c * Math.min(rx, hubR) * 0.5, hy = y + Math.sin(a) * hubR, ex = x + c * rx * 0.97, ey = y + Math.sin(a) * (ry - thick * 0.45);
+      truss(ctx, hx, hy, ex, ey, Math.max(0.5, thick * 0.38), k, near ? shade(col, 0.85) : shade(col, 0.45)); } };
+  if (!front) spokeRun(false);
   ctx.strokeStyle = rgba(front ? col : shade(col, 0.55)); ctx.lineWidth = lw(k, thick);
   ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * k, ry * k, 0, a0 - Math.PI / 2, a0 + Math.PI / 2); ctx.stroke();
   if (front && detail(k) > 0.1) {
@@ -355,11 +363,12 @@ export function ring(ctx, x, y, rx, ry, thick, k, col, front, t = 0, spokes = 4,
       if (i % 2 === 0) { ctx.fillStyle = NIGHT > 0.3 ? rgba(C.warm, 0.9 * Math.cos(a)) : rgba(C.glass, 0.8); ctx.fillRect(px * k - lw(k, thick * 0.2), py * k + lw(k, 0.1), lw(k, thick * 0.4), lw(k, thick * 0.25)); }
     }
   }
-  if (front && spokes) {
-    ctx.strokeStyle = rgba(shade(col, 0.75)); ctx.lineWidth = lw(k, thick * 0.25); ctx.beginPath();
-    for (let s = 0; s < spokes; s++) { const a = spin + s / spokes * Math.PI * 2; if (Math.cos(a) < 0) continue; ctx.moveTo(x * k, y * k); ctx.lineTo((x + Math.cos(a) * rx) * k, (y + Math.sin(a) * ry) * k); }
-    ctx.stroke();
-  }
+}
+// the near spokes of a ring, drawn after its hub drum and before the near half of the ring (see ring)
+export function ringSpokesNear(ctx, x, y, rx, ry, thick, k, col, spokes, spin, hubR) {
+  for (let s = 0; s < spokes; s++) { const a = spin + s / spokes * Math.PI * 2, c = Math.cos(a); if (c < 0) continue;
+    const hx = x + c * Math.min(rx, hubR) * 0.5, hy = y + Math.sin(a) * hubR, ex = x + c * rx * 0.97, ey = y + Math.sin(a) * (ry - thick * 0.45);
+    truss(ctx, hx, hy, ex, ey, Math.max(0.5, thick * 0.38), k, shade(col, 0.85)); }
 }
 // a rocket engine bell, opening downward from y, throat width tw, exit width ew, length L
 export function bell(ctx, x, y, tw, ew, L, k, hot = 0) {

@@ -10,7 +10,7 @@
 // studies, Sunshine (2007) for a sun-hardened hull. Signature elements: a long tether hanging into the cloud tops with
 // a scoop "kite" at its tip, a counterweight cluster up-tether, a gold sunshade on the sunward side (Aurelia sits close
 // to the sun), climbers riding the tether, the hub drum at the balance point.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, greeble, hash, night } from '../kit.js';
+import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, greeble, hash, night } from '../kit.js';
 
 // ---------------------------------------------------------------- Jovus refinery (spine along x, Jovus below, +y)
 // mods: ['hub', 'skimmer', 'hab', 'lab', 'depot', ...] in build order
@@ -56,8 +56,8 @@ const JMOD = {
     windows(ctx, x - 19, -2.2, 6, 2.6, k, 0.9, 0.6, 4);
     stripe(ctx, x - 22, 3.6, 26, 0.5, k);
     // the shield torus: a superconducting coil ring, edge-on, with its cryostat collar
-    ring(ctx, x - 9, 0, 4.5, 21, 3.2, k, shade(C.steel, 1.05), false, t, 0);
-    ring(ctx, x - 9, 0, 4.5, 21, 3.2, k, shade(C.steel, 1.05), true, t, 6);
+    ring(ctx, x - 9, 0, 4.5, 21, 3.2, k, shade(C.steel, 1.05), false, t, 6, 0, 2);
+    ringSpokesNear(ctx, x - 9, 0, 4.5, 21, 3.2, k, shade(C.steel, 1.05), 6, 0, 2); ring(ctx, x - 9, 0, 4.5, 21, 3.2, k, shade(C.steel, 1.05), true, t, 0);
     for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 10.5) * k, s * 21 * k - 1.5 * k, 3 * k, 3 * k); }
     stencil(ctx, 'RAD SHIELD', x - 9, -24.5, k, 1.6, [190, 190, 186], 0.6, 'center');
     dish(ctx, x - 2, -12, 3.2, k, -0.5); pipe(ctx, x - 2, -6.5, x - 2, -9, k, 0.4);

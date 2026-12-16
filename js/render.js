@@ -3751,6 +3751,17 @@ export function vesselSize(v) {
 }
 const lwk = (k, v) => Math.max(0.4, v * k);
 function drawModule(ctx, m, k, sel, t, seed) { if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, 0)) A.stationModule(ctx, m, k, t, sel, seed); }
+// a girder between two points (screen px): two chords with a zig-zag web between them, w px wide
+function girder(ctx, x0, y0, x1, y1, w, col, web) {
+  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) return;
+  const ux = (x1 - x0) / L, uy = (y1 - y0) / L, nx = -uy * w / 2, ny = ux * w / 2;
+  ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.5, w * 0.18); ctx.beginPath();
+  ctx.moveTo(x0 + nx, y0 + ny); ctx.lineTo(x1 + nx, y1 + ny); ctx.moveTo(x0 - nx, y0 - ny); ctx.lineTo(x1 - nx, y1 - ny); ctx.stroke();
+  if (w < 2) return;
+  ctx.strokeStyle = web; ctx.lineWidth = Math.max(0.4, w * 0.09); ctx.beginPath();
+  for (let d = 0, up = 1; d < L - 0.5; d += w * 1.1, up = -up) { const d2 = Math.min(L, d + w * 1.1); ctx.moveTo(x0 + ux * d + nx * up, y0 + uy * d + ny * up); ctx.lineTo(x0 + ux * d2 - nx * up, y0 + uy * d2 - ny * up); }
+  ctx.stroke();
+}
 // a roll-out solar wing: mast, two long blankets of cells with a pale edge, seen face-on as it tracks the sun
 function solarWing(ctx, x, y0, len, w, k, dir) {
   ctx.fillStyle = '#8a8f96'; ctx.fillRect(x - k * 0.12, y0, k * 0.24, dir * len * k);
@@ -3848,12 +3859,12 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(wx, wy, lwk(k, 2.2), 0, O.TAU); ctx.fill();
         ctx.fillStyle = 'rgba(255,214,120,0.95)'; for (let q2 = 0; q2 < 5; q2++) { const a = hash(Math.floor(t * 14) * 7 + q2) * O.TAU, r = (0.4 + hash(Math.floor(t * 14) * 3 + q2) * 1.4) * k; ctx.fillRect(wx + Math.cos(a) * r, wy + Math.sin(a) * r, lwk(k, 0.12), lwk(k, 0.12)); }
       }
+      // spokes: four girders from the drum's surface to the rim, turning with the ring; the far ones go with the far
+      // half (behind the drum), the near ones with the near half, so each passes behind and then in front of the drum
+      if (part >= 1) for (let sp = 0; sp < 4; sp++) { const a = spinA + sp * O.TAU / 4, c = Math.cos(a); if ((c >= 0) !== front) continue;
+        const hR = MOD.core.D * 0.41, hx = rX + c * 0.9 * k, hy = Math.sin(a) * hR * k, ex = rX + c * rx * 0.97 * k, ey = Math.sin(a) * (ry - tube * 0.45) * k;
+        girder(ctx, hx, hy, ex, ey, lwk(k, 1.1), front ? '#a3a9b2' : '#5a5f66', front ? '#7b818a' : '#43474d'); }
       if (front && part >= 1) {
-        // spokes: three thin trusses from the drum, turning with the ring
-        ctx.strokeStyle = '#9097a1'; ctx.lineWidth = lwk(k, 0.18);
-        ctx.beginPath(); for (let sp = 0; sp < 3; sp++) { const a = spinA + sp * O.TAU / 3; if (Math.cos(a) < -0.2) continue;
-          const hx = rX + Math.cos(a) * 0.9 * k, hy = Math.sin(a) * (MOD.core.D / 2) * k, ex = rX + Math.cos(a) * rx * k, ey = Math.sin(a) * (ry - tube / 2) * k;
-          ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.moveTo(hx + lwk(k, 0.25), hy); ctx.lineTo(ex + lwk(k, 0.25), ey); } ctx.stroke();
         // segment joints and lit windows along the visible half, moving round with the spin
         for (let sg = 0; sg < 24; sg++) { const a = spinA + sg * O.TAU / 24, c = Math.cos(a); if (c < 0.1) continue;
           const x = rX + c * rx * k, y = Math.sin(a) * ry * k;

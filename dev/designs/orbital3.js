@@ -1,6 +1,6 @@
 // v3: the two orbital colonies, rebuilt on the station's own language so they read as space stations first and as a
 // refinery / skyhook second. Same modules, same truss, the classic solar arrays; each adds its own signature pieces.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
+import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
 // ---------------------------------------------------------------- shared structure, as on the main station
@@ -74,7 +74,7 @@ const J_DRUM = 7, J_RY = 16, J_RX = 3, J_TUBE = 2.6;
 function drawJovus3_(ctx, mods, k, t) {
   const L = jovusLayout3(mods), ty = -6.5, ringX = L.left - 0.6 - J_DRUM / 2, tl = ringX + J_RX + J_TUBE / 2 + 1.2, tr = L.right + 14;
   const T0 = time(), spin = T0 * 0.12;
-  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), false, t, 0, spin);           // the far half, behind everything
+  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), false, t, 4, spin, 1.7);    // the far half and far spokes, behind everything
   // the truss above the modules, solar arrays at both ends, radiators along it
   const T = time(), heat = 0.75 + 0.25 * Math.sin(T * 0.4);
   const nr = Math.min(4, 1 + Math.floor(mods.length / 2));
@@ -138,7 +138,8 @@ function drawJovus3_(ctx, mods, k, t) {
   cylH(ctx, ringX - J_DRUM / 2, 0, J_DRUM, 3.4, mix(C.bone, C.steel, 0.35), k, { seg: 1.2, end: 'both' });
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 5; i++) { const ph = ((spin * 3 + i / 5) % 1); ctx.fillRect((ringX - J_DRUM / 2 + 0.4 + ph * (J_DRUM - 0.8)) * k, -1.7 * k, lw(k, 0.12), 3.4 * k); }
   for (const x of [ringX - J_DRUM / 2, ringX + J_DRUM / 2 - 0.35]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, -2 * k, 0.35 * k, 4 * k); }
-  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), true, t, 4, spin);
+  ringSpokesNear(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), 4, spin, 1.7);
+  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), true, t, 0, spin);
   stencil(ctx, 'HAB RING', ringX, J_RY + 2.6, k, 0.7, [190, 190, 186], 0.6, 'center');
   navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
   mark(ctx, (L.left + L.right) / 2 - 6.2, -3.6, 0.9, k); stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.8, 'center');

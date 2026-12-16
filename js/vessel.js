@@ -648,6 +648,8 @@ export function nextEventTime(v, UT) {
   if (v.node) { const bt = burnTime(v, Math.hypot(v.node.pro, v.node.rad)); t = Math.min(t, v.node.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   if (v.mission && (v.mission.step === 'window' || v.mission.step === 'phase_wait')) t = Math.min(t, v.mission.windowT);
   if (v.mission && v.mission.step === 'raise_coast' && v.mode === 'rails') t = Math.min(t, O.timeToAp(v.el, UT) - 40);
+  // coasting up to the high point after engine cutoff: the circularize burn starts before it, so no warp may skip it
+  if (v.mission && v.mission.step === 'insert' && v.mode === 'rails' && v.el && v.el.e < 1) t = Math.min(t, O.timeToAp(v.el, UT) - 60);
   if (v.mission && v.mission.step === 'land_coast' && v.mission.landT != null) t = Math.min(t, v.mission.landT);
   if (v.auto === 'circ' && v.circ && !v.burning) { const bt = burnTime(v, v.circ.dv); t = Math.min(t, v.circ.t - (isFinite(bt) ? bt : 0) / 2 - 3); }
   if ((v.mission && v.mission.gate) || v.stageReady) t = Math.min(t, UT);       // waiting on the player: no warping past it

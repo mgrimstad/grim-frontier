@@ -61,7 +61,7 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
   else if (e === 'fairingOpen') { Rn.addFairing(v, S.ut, true); }
   // a delivery starts: watch it up close, in real time
-  else if (e === 'seq') { if (isActive && !App.cam.warpMap) { S.warp = 0; App.warpTo = null; UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } }
+  else if (e === 'seq') { if (isActive && !App.cam.warpMap) { if (S.autoWarp) S.warp = 0; App.warpTo = null; UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } }
   else if (e === 'mreturning') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mreentry' || e === 'mdescent') { if (isActive) { UI.setCamMode('close'); App.cam.closeMul = 1; } }
   else if (e === 'mreturn') { if (x !== 'recovered') Rn.breakup(v, S.ut, x); else if (hears) sfx.touchdown(); UI.stageReturned(v, x); }
@@ -544,6 +544,28 @@ function autoWarp() {
   if (flying.some(x => x !== v && x.mode === 'flight') && w === 0 && v.mode === 'rails') w = 3;
   S.warp = w;
 }
+// the fastest time may run right now, whatever speed is picked by hand: real time while a course is being planned
+// (a burn worked out over a few seconds), around staging and separations, near the ground, during a countdown and a
+// delivery; at most 2x on a powered landing or a final approach; 4x while an engine burns; at most 10x under physics. (Auto warp already
+// keeps to these; a speed picked with the arrows is kept and applies again as soon as the moment has passed.)
+function warpCap() {
+  const S = G.S, act = St.active(); let cap = St.WARPS.length - 1;
+  for (const x of controlled()) {
+    const m = x.mission, step = m && m.step;
+    if (step === 'transfer_plan' || step === 'correct_plan') cap = 0;
+    if (x === act && ((m && m.gate) || x.stageReady)) cap = 0;
+    if (x.gentle || (m && m.seq && S.ut - m.seq.t0 < 30)) cap = 0;
+    if (x.mode === 'landed' && (x.throttle > 0 || (step === 'launch' && m.t0 != null))) cap = 0;
+    if (x.mode === 'flight') {
+      const alt = V.altitude(x, S.ut);
+      if (alt < 2500 || V.stageSecondsLeft(x) < 4 || (x._sepAt && performance.now() - x._sepAt < 6500)) cap = 0;
+      // (a burn steers by small corrections, so at most 4x while the engine runs, as auto warp does; coasting 10x)
+      else cap = Math.min(cap, x.landing || step === 'final' ? 1 : (x.burning || x.throttle > 0 || x.auto === 'ascent') ? 2 : St.PHYS_WARP_MAX);
+    }
+    if (step === 'final' && (m.dest === 'station' || m.dest === 'ark')) cap = Math.min(cap, 1);
+  }
+  return cap;
+}
 const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
   autoWarp();
@@ -561,7 +583,8 @@ function simulate(realDt) {
   }
   // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
   // waiting in the background and whichever craft you are looking at
-  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { S.warp = 0; App.warpTo = null; } }
+  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { if (S.autoWarp) S.warp = 0; App.warpTo = null; } }
+  const wPick = S.autoWarp ? S.warp : Math.min(S.warp, warpCap());          // (a hand-picked speed, held to what is safe right now)
   const ships = controlled();
   if (v && v.kind === 'ship' && v.mode !== 'docked' && !ships.includes(v)) ships.push(v);
   for (const x of ships) {
@@ -577,7 +600,7 @@ function simulate(realDt) {
     // under physics time runs at most 10x; a speed you picked yourself is kept (it applies again once the burn is over)
     if (S.autoWarp && S.warp > St.PHYS_WARP_MAX) S.warp = St.PHYS_WARP_MAX;
     App.warpTo = null;
-    App.warpEff = Math.min(S.warp, St.PHYS_WARP_MAX);
+    App.warpEff = Math.min(wPick, St.PHYS_WARP_MAX);
     gameDt = realDt * St.WARPS[App.warpEff];
     const n = Math.max(1, Math.ceil(gameDt / 0.02)), h = gameDt / n;
     for (let i = 0; i < n; i++) {
@@ -588,14 +611,14 @@ function simulate(realDt) {
       if (!powered.some(x => St.byId(x.id) && isPowered(x))) { S.ut += h * (n - i - 1); break; }
     }
   } else {
-    App.warpEff = null;
+    App.warpEff = S.autoWarp ? null : wPick;
     if (App.warpTo != null) {
       const rem = Math.min(App.warpTo, nextEvent()) - S.ut;
       if (rem <= 0.3 || !ships.length) App.warpTo = null;
       else gameDt = Math.min(rem, Math.max(realDt, Math.min(rem * realDt * 2.5, autoRate() * realDt)));
     }
     if (gameDt == null) {
-      gameDt = realDt * St.WARPS[S.warp];
+      gameDt = realDt * St.WARPS[wPick];
       const te = nextEvent();
       // stop warping at the event, but never slower than real time
       // (auto warp drops to real time at the event; a speed you set yourself carries on once the event has passed)
@@ -624,7 +647,7 @@ function simulate(realDt) {
         if (St.returning(x)) UI.stageReturned(x, x.recover ? 'recovered' : BODIES[x.body].atm ? 'burnup' : 'impact');
         else { UI.toast(`${x.name} entered the atmosphere of ${BODIES[x.body].name} and was lost`, 'bad'); St.removeVessel(x); }
       }
-      if (r === 'flight' && x === v) S.warp = 0;
+      if (r === 'flight' && x === v && S.autoWarp) S.warp = 0;
     } else if (x.mode === 'docked') {
       const st = St.byId(x.dockedTo);
       if (st) { x.el = st.el; x.body = st.body; } else { x.mode = 'rails'; x.pred = null; }

@@ -3,6 +3,7 @@ import { PARTS, ROCKETS, BUILDINGS } from '../js/data.js';
 import * as Rn from '../js/render.js';
 Rn.useLegacyArt(true);          // the gallery's 'now' cards keep the previous in-game art as the v1 reference
 import * as A from '../js/art.js';
+import * as A2 from '../js/art2.js';
 import * as LA from '../js/launchers.js';
 import * as K from './kit.js';
 import { drawArk2, ARK_BOX } from './designs/ark.js';
@@ -354,6 +355,15 @@ export { scaleBar };
     }, {}), 'v7');
     if (nm === 'Rubra · close-up') { const old = cards.filter(c => c.el.dataset.key === cards[n0].el.dataset.key && c !== cards[n0]).pop(); if (old) old.el.after(cards[n0].el); }
   }
+  // the two habitats in the game today: the standard one (contact shadow, shaded underside, recessed windows, shielding
+  // bags, airlock porch, cable tray, mast light) and the Expandable Habitat (twice the room), by day and by night
+  for (const [w, nm] of [['selene', 'Selene'], ['rubra', 'Rubra']]) card(g, `Habitats · ${nm}`, 'hab · habx (Expandable) · day and night', 680, 300, (ctx, W, H, t, o) => {
+    const k = 13 * o.zoom, gy = [H * 0.47, H - 14];
+    const AW = A.WORLD_ART[w] || A.WORLD_ART.selene;
+    [0, 1].forEach(n => { ctx.fillStyle = AW && AW.ground ? AW.ground : '#3a3530'; ctx.fillRect(0, gy[n], W, 8);
+      [['hab', 15, W * 0.28], ['habx', 17, W * 0.72]].forEach(([m, mw, x], i) => { ctx.save(); ctx.translate(x, gy[n]); A2.colonyModule(ctx, m, mw, k, t, w, i, n); ctx.restore(); }); });
+    scaleBar(ctx, 10, 16, k);
+  }, 'v10');
 }
 
 // ---------------------------------------------------------------- drawing loop

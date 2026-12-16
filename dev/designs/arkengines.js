@@ -103,26 +103,58 @@ function torch(ctx, k, t, fire) {
 }
 
 // ---------------------------------------------------------------- 3 · MAGNETIC MIRROR: a long tandem-mirror fusion reactor
-function mirror(ctx, k, t, fire, rv = 'panels') {
+function mirror(ctx, k, t, fire, rv = 'belt') {
   const X0 = -322, X1 = -540, NZ = -556;
   // the radiators (behind the reactor for the layouts that sit there), the support trusses, the reactor tube and coils
-  const R = RADS[rv] || RADS.panels; R.back && R.back(ctx, k, t, fire);
+  const R = RADS[rv] || RADS.belt; R.back && R.back(ctx, k, t, fire);
+  // thrust frame from the shield to the front plug, and fuel lines (deuterium, helium-3) from the keel into it
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.2); ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo(-316 * k, s * 28 * k); ctx.lineTo(-324 * k, s * 17 * k); ctx.moveTo(-316 * k, s * 12 * k); ctx.lineTo(-326 * k, s * 26 * k); } ctx.stroke();
+  for (const [y, col] of [[-5, [196, 210, 226]], [5, [226, 214, 170]]]) pipe(ctx, -301, y, -322, y, k, 1.2, col);
   for (const s of [-1, 1]) truss(ctx, X0, s * 15, X1, s * 15, 3, k, C.steelD);
+  // the catwalk along the top truss: deck, rail, lamps
+  ctx.fillStyle = rgba(shade(C.steelD, 0.9)); ctx.fillRect((X1 + 4) * k, -17.4 * k, (X0 - X1 - 8) * k, 0.8 * k);
+  ctx.strokeStyle = rgba(C.hazard, 0.8); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo((X1 + 4) * k, -19.2 * k); ctx.lineTo((X0 - 4) * k, -19.2 * k); for (let x = X1 + 4; x <= X0 - 4; x += 6) { ctx.moveTo(x * k, -17.4 * k); ctx.lineTo(x * k, -19.2 * k); } ctx.stroke();
+  // vacuum pumps slung under the tube, plumbed up into it
+  for (const x of [-345, -430, -522]) { pipe(ctx, x, 8, x, 18, k, 1, C.steel); block(ctx, x - 4, 18, 8, 6, C.graphite, k); ctx.fillStyle = 'rgba(255,255,255,0.12)'; for (let j = 0; j < 3; j++) ctx.fillRect((x - 3) * k, (19.5 + j * 1.4) * k, 6 * k, lw(k, 0.3)); navLight(ctx, x + 3, 23.5, k, 'green', t, x); }
   cylH(ctx, X1, 0, X0 - X1, 16, C.steelD, k, { seg: 18, stringers: true });
+  // diagnostic windows between the coils, glowing with the plasma inside
+  for (let x = X1 + 9.5, j = 0; x < X0 - 6; x += 14, j++) { const a = fire ? 0.55 + 0.35 * Math.sin(t * 5 + j * 1.3) : 0;
+    ctx.fillStyle = '#121316'; ctx.fillRect((x - 1) * k, -2 * k, 2 * k, 4 * k); if (a) { ctx.fillStyle = `rgba(255,${200 + 40 * a | 0},${160 + 60 * a | 0},${a})`; ctx.fillRect((x - 0.7) * k, -1.6 * k, 1.4 * k, 3.2 * k); glow(ctx, x, 0, 4, a * 0.35, k, [255, 230, 200], [180, 210, 255]); } }
   for (let x = X1 + 6, j = 0; x < X0 - 4; x += 7, j++) {
     const big = j % 6 === 0, ry = big ? 15 : 12, glw = fire ? 0.25 + 0.2 * Math.sin(t * 2 - j * 0.5) : 0;
     ctx.fillStyle = rgba(shade(C.graphite, big ? 1.2 : 1)); ctx.beginPath(); ctx.ellipse(x * k, 0, (big ? 2.2 : 1.4) * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = `rgba(200,130,70,${0.55 + glw})`; ctx.fillRect((x - 0.4) * k, -ry * k, 0.8 * k, 2 * ry * k);                      // the copper winding showing at the coil's face
     ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect((x - 1.2) * k, -ry * k, lw(k, 0.5), ry * k);
+    if (big) { ctx.fillStyle = 'rgba(232,236,240,0.9)'; ctx.fillRect((x - 2.6) * k, (-ry - 1.4) * k, 5.2 * k, 1.4 * k); ctx.fillRect((x - 2.6) * k, ry * k, 5.2 * k, 1.4 * k); }   // the big coils' cryostat jackets
   }
+  // cryogenic lines along the tube, frosted, clamped at every coil
+  for (const y of [-9.6, 9.6]) { pipe(ctx, X1 + 4, y, X0 - 4, y, k, 0.9, [214, 226, 236]); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect((X1 + 4) * k, (y - 0.45) * k, (X0 - X1 - 8) * k, lw(k, 0.25));
+    ctx.fillStyle = rgba(C.graphite); for (let x = X1 + 6; x < X0 - 4; x += 7) ctx.fillRect((x - 0.5) * k, (y - 0.9) * k, 1 * k, 1.8 * k); }
+  // neutral-beam injectors: long ion-source guns angled into the plasma, heating it (top two, one below)
+  for (const [bx, s] of [[-345, -1], [-430, -1], [-520, 1]]) { const L = 26, dx = 0.62, dy = s * 0.78;   // (dx, dy): from the tube wall outward and forward
+    ctx.save(); ctx.translate(bx * k, s * 9 * k); ctx.rotate(Math.atan2(-dy, -dx));
+    cylH(ctx, -L, 0, L, 4.6, C.bone, k, { seg: 3, end: 'left' }); block(ctx, -L - 6, -4.2, 7, 8.4, C.steelD, k);
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(-L * 0.4 * k, -2.3 * k, 1.2 * k, 4.6 * k);
+    if (fire) glow(ctx, -1, 0, 3.5, 0.5 + 0.3 * Math.sin(t * 7 + bx), k, [200, 240, 255], [140, 200, 255]);
+    ctx.restore();
+    stencil(ctx, 'NBI', bx + 16, s * 32, k, 1.6, [200, 200, 200], 0.7, 'center'); }
+  // pellet injectors feeding the front plug
+  for (const s of [-1, 1]) { ctx.save(); ctx.translate(-327 * k, s * 18 * k); ctx.rotate(s * 0.5); cylH(ctx, -2, 0, 12, 2.6, C.steel, k, { seg: 2 }); ctx.restore(); }
   // end plugs: big coils at both ends of the confinement zone
   for (const x of [X0 - 3, X1 + 2]) { cylH(ctx, x - 4, 0, 6, 34, C.graphite, k, { seg: 2 }); ctx.fillStyle = 'rgba(200,130,70,0.7)'; ctx.fillRect((x - 1.6) * k, -17 * k, 1.2 * k, 34 * k); }
   stencil(ctx, 'TANDEM MIRROR · 220 M CONFINEMENT', (X0 + X1) / 2, 0.8, k, 2.2, [205, 205, 205], 0.65, 'center');
   // a gantry crane riding the top rail end to end
-  { const u = (Math.sin(t * 0.06) + 1) / 2, gx = X1 + 12 + u * (X0 - X1 - 24); block(ctx, gx - 4, -22, 8, 4, C.hazard, k); ctx.fillStyle = rgba(C.steel); ctx.fillRect((gx - 0.4) * k, -18 * k, 0.8 * k, 6 * k); navLight(ctx, gx, -22.5, k, 'white', t); }
+  { const u = (Math.sin(t * 0.06) + 1) / 2, gx = X1 + 12 + u * (X0 - X1 - 24), hook = 2 + 3 * (Math.sin(t * 0.4) + 1) / 2;
+    ctx.fillStyle = rgba(C.steelD); for (const dx of [-4, 3]) ctx.fillRect((gx + dx) * k, -24 * k, 1 * k, 7 * k);                      // the gantry's legs on the rail
+    block(ctx, gx - 5, -27, 10, 3.4, C.hazard, k); ctx.fillStyle = 'rgba(30,30,30,0.6)'; for (let q = -4; q < 5; q += 2) ctx.fillRect((gx + q) * k, -27 * k, 0.9 * k, 3.4 * k);
+    block(ctx, gx + 2, -30.4, 3, 3.4, C.bone, k); ctx.fillStyle = 'rgba(255,226,170,0.9)'; ctx.fillRect((gx + 2.5) * k, -29.6 * k, 2 * k, 1.2 * k);   // the cab
+    ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.2); ctx.beginPath(); ctx.moveTo((gx - 1) * k, -23.6 * k); ctx.lineTo((gx - 1) * k, (-23.6 + hook) * k); ctx.stroke(); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((gx - 1.6) * k, (-23.6 + hook) * k, 1.2 * k, 0.8 * k);
+    navLight(ctx, gx - 4, -27.6, k, 'white', t); }
   // the magnetic nozzle: a huge coil, its field lines flaring aft (they flow), and the plasma jet threading it
   cylH(ctx, NZ, 0, 8, 62, C.graphite, k, { seg: 2 }); ctx.fillStyle = 'rgba(200,130,70,0.75)'; ctx.fillRect((NZ + 3.4) * k, -31 * k, 1.4 * k, 62 * k);
-  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1); ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo((NZ + 8) * k, s * 30 * k); ctx.lineTo(X1 * k, s * 15 * k); } ctx.stroke();
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.1); ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo((NZ + 8) * k, s * 30 * k); ctx.lineTo(X1 * k, s * 15 * k); ctx.moveTo((NZ + 8) * k, s * 18 * k); ctx.lineTo(X1 * k, s * 8 * k); ctx.moveTo((NZ + 8) * k, s * 30 * k); ctx.lineTo(X1 * k, s * 8 * k); } ctx.stroke();
+  ctx.fillStyle = 'rgba(232,236,240,0.9)'; ctx.fillRect((NZ + 0.6) * k, -33 * k, 6.8 * k, 2 * k); ctx.fillRect((NZ + 0.6) * k, 31 * k, 6.8 * k, 2 * k);   // the nozzle coil's cryostat
+  stencil(ctx, 'MAGNETIC NOZZLE', NZ + 4, 0, k, 1.8, [210, 210, 210], 0.7, 'center', true); navLight(ctx, NZ + 4, -34.5, k, 'strobe', t); navLight(ctx, NZ + 4, 34.5, k, 'strobe', t, 0.7);
   if (fire) {
     ctx.save(); ctx.setLineDash([3 * k, 4 * k]); ctx.lineDashOffset = (t * 12 * k) % (7 * k); ctx.lineWidth = lw(k, 0.4);
     for (const r of [6, 12, 18, 24]) { ctx.strokeStyle = `rgba(160,205,255,${0.35 - r * 0.009})`; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo((NZ + 20) * k, s * r * 0.4 * k); ctx.bezierCurveTo((NZ + 2) * k, s * r * 0.6 * k, (NZ - 20) * k, s * r * 1.6 * k, (NZ - 120) * k, s * r * 3 * k); ctx.stroke(); } }
@@ -172,28 +204,46 @@ const RADS = {
         if (fire) { const hg = ctx.createLinearGradient(0, y0 * k, 0, s * (21 + h) * k); hg.addColorStop(0, hotCol(0, 0.7)); hg.addColorStop(0.4, hotCol(0.5, 0.25)); hg.addColorStop(1, hotCol(1, 0)); ctx.fillStyle = hg; ctx.fillRect((x - 2.2) * k, Math.min(y0, s * (21 + h)) * k, 4.4 * k, h * k); }
         ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((x + 1.8) * k, Math.min(y0, s * (21 + h)) * k, lw(k, 0.5), h * k); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect((x - 2.2) * k, Math.min(y0, s * (21 + h)) * k, lw(k, 0.4), h * k); } } } },
   petals: { name: 'Petals', blurb: 'six blades fanned around the reactor at 60° steps', back(ctx, k, t, fire) { petals(ctx, k, t, fire, false); }, front(ctx, k, t, fire) { petals(ctx, k, t, fire, true); } },
-  belt: { name: 'Moving belts', blurb: 'two belt loops carry heat out over far drums and back', back(ctx, k, t, fire) {
-    for (const s of [-1, 1]) for (const xc of [-385, -475]) {
-      const y0 = s * 22, y1 = s * 122, bw = 34, r = 5, x0 = xc - bw / 2, len = Math.abs(y1 - y0);
-      // the boom carrying the far drum
+  belt: { name: 'Moving belts', blurb: 'four belt loops carry heat out over far drums and back', back(ctx, k, t, fire) {
+    const sp = fire ? 7 : 0.7;
+    for (const s of [-1, 1]) for (const [bi, xc] of [[0, -385], [1, -475]]) {
+      const y0 = s * 22, y1 = s * 122, bw = 34, r = 5, x0 = xc - bw / 2, len = Math.abs(y1 - y0), no = (s < 0 ? 1 : 3) + bi;
+      // stay cables from the far drum back to the reactor truss, and the boom
+      ctx.strokeStyle = 'rgba(200,204,210,0.45)'; ctx.lineWidth = lw(k, 0.25); ctx.beginPath(); for (const dx of [-30, 30]) { ctx.moveTo(xc * k, y1 * k); ctx.lineTo((xc + dx) * k, s * 15 * k); } ctx.stroke();
       truss(ctx, xc, y0, xc, y1, 3, k, C.steelD);
-      // the loop: an outgoing run (hot) and a returning run (cooler), each 12 m wide, wrapping round both drums
-      for (const [rx, hotEnd] of [[x0, 0], [x0 + bw - 12, 1]]) {
+      // the loop: an outgoing run (hot) and a returning run (cooler), 12 m wide each, with edge rails, links that travel
+      // with it, guide rollers along the boom, and heat shimmer off the hot run
+      for (const [rx, ret] of [[x0, 0], [x0 + bw - 12, 1]]) {
         const g = ctx.createLinearGradient(0, y0 * k, 0, y1 * k);
-        if (hotEnd === 0) { g.addColorStop(0, fire ? hotCol(0, 0.95) : '#8d8b84'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
-        else { g.addColorStop(0, fire ? hotCol(0.9, 0.55) : '#6c6a65'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
+        if (!ret) { g.addColorStop(0, fire ? hotCol(0, 0.95) : '#8d8b84'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
+        else { g.addColorStop(0, fire ? hotCol(0.95, 0.5) : '#6c6a65'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
         ctx.fillStyle = g; ctx.fillRect(rx * k, Math.min(y0, y1) * k, 12 * k, len * k);
-        // marks travelling with the belt: outward on the hot run, back on the cool one
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; const dir = hotEnd === 0 ? 1 : -1, off = ((t * (fire ? 7 : 0.7) * dir) % 8 + 8) % 8;
-        for (let y = off; y < len; y += 8) ctx.fillRect(rx * k, (y0 + s * y) * k, 12 * k, lw(k, 0.6));
-        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(rx * k, Math.min(y0, y1) * k, lw(k, 0.5), len * k);
+        const dir = ret ? -1 : 1, off = ((t * sp * dir) % 4 + 4) % 4;
+        ctx.fillStyle = 'rgba(0,0,0,0.28)'; for (let y = off; y < len; y += 4) ctx.fillRect(rx * k, (y0 + s * y) * k, 12 * k, lw(k, 0.3));                         // links
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect((rx + 5.8) * k, Math.min(y0, y1) * k, lw(k, 0.3), len * k);                                                  // the centre seam
+        ctx.fillStyle = rgba(shade(C.graphite, 1.1)); ctx.fillRect(rx * k, Math.min(y0, y1) * k, 0.8 * k, len * k); ctx.fillRect((rx + 11.2) * k, Math.min(y0, y1) * k, 0.8 * k, len * k);   // edge rails
+        ctx.fillStyle = rgba(C.steelD); for (let y = 14; y < len - 8; y += 20) { ctx.fillRect((rx - 1) * k, (y0 + s * y - 1.2) * k, 1.4 * k, 2.4 * k); ctx.fillRect((rx + 11.6) * k, (y0 + s * y - 1.2) * k, 1.4 * k, 2.4 * k); }   // guide rollers
+        if (fire && !ret) for (let q = 0; q < 4; q++) { const yy = y0 + s * (8 + q * 9 + Math.sin(t * 3 + q) * 1.5); ctx.strokeStyle = `rgba(255,200,150,${0.12 - q * 0.025})`; ctx.lineWidth = lw(k, 0.5); ctx.beginPath(); ctx.moveTo(rx * k, yy * k); ctx.quadraticCurveTo((rx + 6) * k, (yy + Math.sin(t * 4 + q) * 1.2) * k, (rx + 12) * k, yy * k); ctx.stroke(); }
       }
-      // the drums the belt wraps round: the heated drive drum by the reactor, the idler far out with its light
-      for (const [y, col] of [[y0, C.graphite], [y1, C.steelD]]) { ctx.fillStyle = rgba(col); ctx.beginPath(); ctx.roundRect((x0 - 1) * k, (y - r) * k, (bw + 2) * k, 2 * r * k, r * k); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect((x0 + 2) * k, (y - r + 0.6) * k, (bw - 4) * k, lw(k, 0.6)); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((xc - 1.5) * k, (y - 1.5) * k, 3 * k, 3 * k); }
-      navLight(ctx, xc, y1 + s * (r + 1), k, 'red', t, xc * 0.01);
+      // the heat-exchanger housing behind the drive drum, with its coolant pipes from the reactor
+      block(ctx, x0 + 4, y0 - (s < 0 ? 0 : 9) + s * -1, bw - 8, 9, C.graphite, k);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; for (let q = 0; q < 4; q++) ctx.fillRect((x0 + 6 + q * 6.5) * k, (y0 - (s < 0 ? -1 : 8) - s) * k, 4.6 * k, lw(k, 0.4));
+      pipe(ctx, xc - 8, s * 9, xc - 8, y0 - s * 1, k, 1.4, fire ? [210, 120, 70] : C.steel); pipe(ctx, xc + 8, s * 9, xc + 8, y0 - s * 1, k, 1.4, C.steel);
+      // the drums, their surfaces turning with the belt: the heated drive drum by the reactor, the idler far out
+      for (const [y, col, far] of [[y0, C.graphite, 0], [y1, C.steelD, 1]]) {
+        ctx.fillStyle = rgba(col); ctx.beginPath(); ctx.roundRect((x0 - 1) * k, (y - r) * k, (bw + 2) * k, 2 * r * k, r * k); ctx.fill();
+        ctx.save(); ctx.beginPath(); ctx.roundRect((x0 - 1) * k, (y - r) * k, (bw + 2) * k, 2 * r * k, r * k); ctx.clip();
+        const ph = (t * sp / r) % (Math.PI / 4); ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        for (let j = -1; j < 5; j++) { const a = ph + j * Math.PI / 4 - Math.PI / 2; if (Math.cos(a) <= 0) continue; ctx.fillRect((x0 - 1) * k, (y + Math.sin(a) * r - 0.3) * k, (bw + 2) * k, lw(k, 0.6)); }
+        ctx.restore();
+        ctx.fillStyle = rgba(C.hazard); ctx.fillRect((xc - 1.5) * k, (y - 1.5) * k, 3 * k, 3 * k);
+        if (far) { piston(ctx, xc, xc - 9, xc - 13 - Math.sin(t * 0.5 + xc) * 0.8, y - s * 8, 2.4, k); navLight(ctx, xc, y + s * (r + 1), k, 'red', t, xc * 0.01); }   // the tensioner
+      }
+      // an inspection crawler riding the boom, its lamp on the belt
+      { const u = (Math.sin(t * 0.09 + xc * 0.1 + s) + 1) / 2, cy = y0 + s * (12 + u * (len - 24)); block(ctx, xc - 2, cy - 2, 4, 4, C.hazard, k); navLight(ctx, xc, cy - s * 2.6, k, 'white', t, xc); }
+      stencil(ctx, `BELT ${no}`, xc, y0 + s * (len * 0.55), k, 1.8, [230, 230, 230], 0.75, 'center', true);
     }
-    stencil(ctx, 'BELT RADIATORS · 4 × 100 M', -430, -132, k, 2.4, [220, 220, 220], 0.6, 'center'); } },
+    stencil(ctx, 'BELT RADIATORS · 4 × 100 M · 2.8 GW', -430, -136, k, 2.4, [220, 220, 220], 0.6, 'center'); } },
 };
 // six blades round the reactor: up and down show full length; the four at ±60° from those show half length, two
 // toward you (drawn after the reactor, brighter) and two away (drawn before it, darker)

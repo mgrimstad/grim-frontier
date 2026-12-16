@@ -453,9 +453,9 @@ function lights(ctx, k, t) {
 }
 
 // v8: traffic and moving parts around it
-let LIVE = false, ENGINE = 'mirror', RAD = 'panels';                                         // the main engine: 'daedalus' or one of ENGINES
+let LIVE = false, ENGINE = 'mirror', RAD = 'belt';                                         // the main engine: 'daedalus' or one of ENGINES
 export function drawArk3(ctx, k, st) {
-  ENGINE = st.engine || 'mirror'; RAD = st.rad || 'panels';                          // the game's Ark: the magnetic-mirror drive
+  ENGINE = st.engine || 'mirror'; RAD = st.rad || 'belt';                          // the game's Ark: the magnetic-mirror drive
   LIVE = style() >= 9 && (st.built || 0) >= 6 && !st.blueprint;
   drawArk3_(ctx, k, st);
   if (style() >= 9 && (st.built || 0) >= 6 && !st.blueprint) underway(ctx, k, time());

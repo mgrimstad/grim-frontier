@@ -142,7 +142,7 @@ export { scaleBar };
 
 // ---------------------------------------------------------------- radiator options for the magnetic-mirror drive
 {
-  const g = section('arkrad', 'Ark radiator options (magnetic mirror)', 'Six ways to shed the fusion reactor\'s waste heat. The game uses 1, panels, until one is picked.');
+  const g = section('arkrad', 'Ark radiator options (magnetic mirror)', 'Six ways to shed the fusion reactor\'s waste heat. The game uses 6, the moving belts.');
   Object.entries(MIRROR_RADS).forEach(([id, R], i) => {
     card(g, `Radiators ${i + 1} · ${R.name}`, R.blurb, 0, 460, (ctx, W, H, t, o) => {
       const k1 = W / 1050 * o.zoom; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H * 0.34); ctx.clip(); ctx.translate(W - 390 * k1 - 10, H * 0.17); A2.ark(ctx, k1, { built: 6, t, engine: 'mirror', rad: id }); ctx.restore();

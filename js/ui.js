@@ -988,7 +988,7 @@ export function renderLaunch(page) {
   page.appendChild(el('h3', '', 'What to send'));
   const grid = el('div', 'pgrid'); page.appendChild(grid);
   for (const id of opts) {
-    const d = PARTS[id], block = payloadBlock(id), own = St.owned(id);
+    const d = PARTS[id], block = payloadBlock(id), own = St.ownedAt(id, dest0);      // (how many are already at this destination)
     const c = el('button', 'pcard' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''),
       `<b>${d.name}${own && !PAYLOADS[id].max ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>`);
     c.addEventListener('click', () => { if (block) { toast(block); return; } S.pick.payload = id; sfx.click(); refreshPage(); });

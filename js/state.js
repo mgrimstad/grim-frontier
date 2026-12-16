@@ -306,6 +306,13 @@ export function owned(payload) {
   if (PARTS[payload].world && PARTS[payload].mod === 'hub') return worldBase(PARTS[payload].world) ? 1 : 0;
   return S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload).length;
 }
+// how many of a payload are already at one destination (satellites: those orbiting that world; anything else as owned)
+export function ownedAt(payload, dest) {
+  const b = DESTS[dest] && DESTS[dest].body;
+  if (b && !PAYLOADS[payload].base && !(PARTS[payload].payload === 'module') && !['stcore', 'freighter', 'outpost'].includes(payload) && !(PARTS[payload].world && PARTS[payload].mod === 'hub'))
+    return G.S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload && v.body === b).length;
+  return owned(payload);
+}
 export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
 export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase(PAYLOADS[id].world || 'selene'));
 export const destUnlocked = id => hasTech(DESTS[id].tech);

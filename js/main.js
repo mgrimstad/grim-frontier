@@ -614,7 +614,24 @@ function simulate(realDt) {
   // landers being scrapped at a colony: the robots work in real time (about 45 s of cutting however fast the clock
   // runs, so it can be watched under warp; paused when the game is); when they're done the metal is salvaged and the
   // lander is gone
-  for (const x of G.S.vessels) if (x.scrap && G.S.ut >= x.scrap.t0) x.scrap.done = Math.min(x.scrap.dur, (x.scrap.done || 0) + Math.min(realDt, realDt * (App.rate || 0), 0.25));
+  // (old saves carry a game-time start, t0; newer ones a real-time wait while the module comes off)
+  const scrapDt = Math.min(realDt, realDt * (App.rate || 0), 0.25);
+  for (const x of G.S.vessels) if (x.scrap) {
+    const sc = x.scrap;
+    if (sc.look != null) {                    // watching the lander touch down: over to the colony's view once it has settled
+      sc.look -= scrapDt;
+      if (sc.look <= 0) {
+        delete sc.look; const base = St.byId(sc.base);
+        if (base && (G.S.active === x.id || G.S.active == null)) {
+          G.S.active = base.id; if (App.tab === 'flight') { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; }
+          UI.invalidatePanel(); St.save();
+        }
+      }
+    }
+    if (sc.wait != null) { sc.wait -= scrapDt; if (sc.wait > 0) continue; delete sc.wait; }
+    else if (sc.t0 != null && G.S.ut < sc.t0) continue;
+    sc.done = Math.min(sc.dur, (sc.done || 0) + scrapDt);
+  }
   for (const x of G.S.vessels.slice()) if (x.scrap && (x.scrap.done || 0) >= x.scrap.dur) {
     const base = St.byId(x.scrap.base) || St.worldBase(x.body), m = St.salvageLander(x, base);
     if (G.S.active === x.id && base) G.S.active = base.id;

@@ -1143,12 +1143,12 @@ export function finishMission(v, how) {
       V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * back - s0.x / r0 * down, vy: s0.vy - Math.sin(v.heading) * back - s0.y / r0 * down }, UT); }     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
   } else if (how === 'land' && S.active === v.id && asset) {
-    // let the lander stand on the pad for a moment before the base takes it in
+    // the lander stands on its pad; the view moves straight over to the colony (main.js, a moment after touchdown) to
+    // watch the module come off, then robots scrap the lander (no crew needed) and its metal goes to the colony's yard.
+    // Both waits run in real time like the cutting itself, so warp elsewhere can't skip them.
     const id = asset.id;
-    // (then the view moves to the colony to watch the module come off; the lander stays on its pad until that's done)
-    setTimeout(() => { if (G.S.active === v.id || G.S.active == null) G.S.active = id; ping(id); invalidatePanel(); St.save(); }, 2600);
-    // then robots scrap the lander on its pad (no crew needed); its metal is salvaged into the colony's yard
-    v.scrap = { t0: UT + Rn.ARRIVE_MS / 1000 + 1, dur: 45, base: id };
+    v.scrap = { wait: Rn.ARRIVE_MS / 1000 + 1, look: 0.6, dur: 45, base: id };
+    ping(id);
   } else {
     if (how === 'land' && asset) St.salvageLander(v, asset);       // (nobody watching: scrapped straight away)
     const was = S.active === v.id;

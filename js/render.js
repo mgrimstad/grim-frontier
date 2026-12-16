@@ -796,9 +796,33 @@ function rockFeature(ctx, id, lv, r1, r2, z, near, lit, day) {
 let placedLabels = [], pendingLabels = [];
 function bodyLabel(id, text, x, y) { pendingLabels.push({ p: id === 'sol' ? 0 : BODIES[id].parent === 'sol' ? 2 : 1, text, x, y }); }
 function flushBodyLabels(ctx) { pendingLabels.sort((a, b) => b.p - a.p).forEach(l => label(ctx, l.text, l.x, l.y)); pendingLabels = []; }
+// a label that would overlap one already placed is skipped, with hysteresis: one that is showing keeps showing until
+// the overlap is real (4 px), one that is hidden comes back only once it is clearly clear (6 px). Without it two labels
+// riding side by side (the ship's name beside a creeping 'AP 412 KM' during an insertion burn) blink on and off
+// frame to frame as they shuffle across the edge. Keyed by the text with its numbers taken out.
+const labelShown = new Map();
 function label(ctx, text, x, y, color) {
-  const w = text.length * 8 + 14, h = 16;
-  if (placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < h)) return;
+  const w = text.length * 8 + 14, h = 16, key = text.replace(/[\d.,]+/g, '#');
+  const was = labelShown.get(key), m = was === true ? -4 : was === false ? 6 : 0;   // a label seen for the first time: the plain test
+  const hit = placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + m && Math.abs(r.y - y) < h + m);
+  if (labelShown.size > 400) labelShown.clear();
+  labelShown.set(key, !hit);
+  if (hit) return;
+  drawLabel(ctx, text, x, y, w, color);
+}
+// a label with places to fall back to (above a ship, else below it): it keeps the place it had while that stays usable
+// (the same 4 px tolerance), and moves only to a place that is clear (3 px); hidden only when none is
+const labelSlot = new Map();
+function labelAt(ctx, text, spots, color) {
+  const w = text.length * 8 + 14, h = 16, free = (x, y, m) => !placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + m && Math.abs(r.y - y) < h + m);
+  let i = labelSlot.get(text);
+  if (i == null || !spots[i] || !free(spots[i][0], spots[i][1], -4)) i = spots.findIndex(([x, y]) => free(x, y, 3));
+  if (labelSlot.size > 400) labelSlot.clear();
+  labelSlot.set(text, i < 0 ? null : i);
+  if (i < 0) return;
+  drawLabel(ctx, text, spots[i][0], spots[i][1], w, color);
+}
+function drawLabel(ctx, text, x, y, w, color) {
   placedLabels.push({ x, y, w });
   ctx.save();
   ctx.font = "600 11px 'GF Display', 'Barlow Condensed', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1678,7 +1702,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   }
   if (mapMode) {
     const b = O.bodyAbs(v.body, UT), [bx, by] = w2s(b.x, b.y);
-    if (isActive && Math.hypot(sx - bx, sy - by) > 28) label(ctx, v.name, sx, sy + (v.kind === 'ship' ? -16 : 16), 'rgba(236,231,220,0.9)');
+    if (isActive && Math.hypot(sx - bx, sy - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; labelAt(ctx, v.name, [[sx, sy + d], [sx, sy - d]], 'rgba(236,231,220,0.9)'); }
   }  ctx.globalAlpha = 1;
 }
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened

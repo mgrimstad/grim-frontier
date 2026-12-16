@@ -284,6 +284,15 @@ function predSpin(x) {
   if ((x.mode === 'rails' || x.mode === 'docked') && x.el && x.el.e < 1) per = O.period(x.el); else if (x.mode === 'landed' && B.rot) per = Math.abs(B.rot);
   return isFinite(per) && per > 0 ? (App.rate || 1) * O.TAU / per : 0;
 }
+// The camera's hard limits, in one place, applied every frame after it has moved (whatever moved it): the view turns
+// at most ~70 degrees a second and zooms at most ~55x a second; anything faster is a cut, and every cut (but the very
+// first frame) fades, so the eye never sees the world jump or whirl
+function limitCamera(c, rot0, scale0, dt, snapped) {
+  const T = Math.max(dt, 1 / 120);
+  if (snapped) { if (rot0 !== undefined && c.lastCx != null && !(c.fadeAt && performance.now() - c.fadeAt < 400)) c.fadeAt = performance.now(); return; }
+  const d = O.wrapPi(c.rot - rot0), mr = 1.2 * T; if (Math.abs(d) > mr) c.rot = rot0 + Math.sign(d) * mr;
+  if (scale0 > 0 && c.scale > 0) { const z = Math.log(c.scale / scale0), mz = 4 * T; if (Math.abs(z) > mz) c.scale = scale0 * Math.exp(Math.sign(z) * mz); }
+}
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -474,7 +483,7 @@ function updateCamera(dt) {
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
   c.lastKey = key;
   const snapped = !!c.snap;
-  const rot0 = c.rot || 0;
+  const rot0 = c.rot || 0, scale0 = c.scale;
   if (!snapped && Math.abs(dRot) < 0.5) c.rot += dRot;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
   const k = Math.min(1, dt * (sepEase ? 0.9 : 4));
@@ -485,8 +494,7 @@ function updateCamera(dt) {
   if (!(c.scale > 0) || !isFinite(c.scale)) c.scale = scale;
   c.scale = Math.exp(Math.log(c.scale) + (Math.log(scale) - Math.log(c.scale)) * k);
   c.rot = c.rot + O.wrapPi(rot - c.rot) * k;
-  // the view never turns faster than ~70 degrees a second, whatever it follows (a deliberate cut snaps and fades instead)
-  if (!snapped) { const d = O.wrapPi(c.rot - rot0), mx = 1.2 * Math.max(dt, 1 / 120); if (Math.abs(d) > mx) c.rot = rot0 + Math.sign(d) * mx; }
+  limitCamera(c, rot0, scale0, dt, snapped);
   c.lastCx = cx + c.lagX; c.lastCy = cy + c.lagY;
   // in the map, centre below the readouts at the top (name, time warp, altitude...) so orbit markers never sit under them
   if (!(App.hudBT > 0)) App.hudBT = 0;
@@ -497,6 +505,18 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------- simulation step
+// ================================================================ the time governor
+// One place decides how fast the clock runs, once a frame (govern()); everything else reads its answer (App.gov):
+// auto warp's pick, the cap on a speed picked by hand, how fast a fast-forward to the next event may go, and why.
+// Two kinds of rule:
+//  · correctness, for every flight whoever you're watching: never step past any flight's next event (a flight that is
+//    planning a burn, waiting for your go or turning to burn reports an event "now", so the clock holds for it); at
+//    most 10x while anything flies under physics (physics always steps in fixed 0.02 s of game time, so the clock's
+//    speed changes how fast a burn plays out, never its result: the cap only bounds the work per frame)
+//  · presentation, which only ever slows things: real time on the pad and the low climb, around staging and
+//    separations, a delivery, a powered landing; gentle rates near a planet; and, watching something up close while
+//    missions fly in the background, a pace that keeps that view calm
+// After each step simulate() checks the first rule held (dev console warning if not; the test bots fail on it).
 // Every rocket with a mission flies itself, watched or not: several missions can be under way at once.
 const controlled = () => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mode !== 'docked' && x.mission &&
   ((x.mission.step !== 'done' && x.mission.step !== 'failed') || (x.mode === 'flight')) && !(x !== St.active() && St.returning(x)));
@@ -507,107 +527,90 @@ function nextEvent() {
   for (const x of controlled()) if (x === v || !((x.mission && x.mission.gate) || x.stageReady)) t = Math.min(t, V.nextEventTime(x, S.ut));
   return t;
 }
-// how fast automatic warp may run (game seconds per real second): gentle near a planet, fast between them
-function autoRate() {
-  const v = St.active();
-  let cap = 1e5;
-  for (const x of [v, ...controlled()]) if (x && x.mission) {
-    const far = V.altitude(x, G.S.ut) > BODIES[x.body].R * 4;      // cruising between worlds can go faster than orbiting close in
-    cap = Math.min(cap, x.mission.dest === 'sub' ? 15 : x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : x.manual ? 120 : 600);
+const isPowered = x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0);
+function govern() {
+  const S = G.S, v = St.active(), flying = controlled(), why = [], PH = St.PHYS_WARP_MAX, TOP = St.WARPS.length - 1;
+  const g = { flying, event: nextEvent(), physics: flying.some(isPowered), why, autoIdx: 0, coast: false, capIdx: TOP, rateCap: 1e5 };
+  // ---- the cap on a speed picked by hand: every flight's moments that must play out slowly
+  for (const x of flying) {
+    const m = x.mission, step = m && m.step; let c = TOP;
+    if (step === 'transfer_plan' || step === 'correct_plan' || (m && (m.search || m.lsearch))) { c = 0; why.push(`${x.name}: planning`); }
+    if (x === v && ((m && m.gate) || x.stageReady)) { c = 0; why.push(`${x.name}: waiting for you`); }
+    if (x.gentle || (m && m.seq && S.ut - m.seq.t0 < 30)) { c = 0; why.push(`${x.name}: delivery`); }
+    if (x.mode === 'landed' && (x.throttle > 0 || (step === 'launch' && m.t0 != null))) { c = 0; why.push(`${x.name}: lift-off`); }
+    if (x.mode === 'flight') {
+      const alt = V.altitude(x, S.ut);
+      if (alt < 2500 || V.stageSecondsLeft(x) < 4 || (x._sepAt && performance.now() - x._sepAt < 6500)) { c = 0; why.push(`${x.name}: low or staging`); }
+      else c = Math.min(c, x.landing || step === 'final' ? 1 : (x.burning || x.throttle > 0 || x.auto === 'ascent') ? 2 : PH);
+    }
+    if (step === 'final' && (m.dest === 'station' || m.dest === 'ark')) c = Math.min(c, 1);
+    g.capIdx = Math.min(g.capIdx, c);
   }
-  // a long wait (a slow approach inside a big planet's reach can be days) never takes more than several seconds of yours:
-  // the warp slows down by itself as the event comes near, so the close-in part still plays out gently
-  if (v && v.mission && v.mode === 'rails' && !v.mission.gate && !v.stageReady && cap > 15 && !controlled().some(x => x.mode === 'flight')) {
-    const rem = Math.min(nextEvent(), V.nextEventTime(v, G.S.ut)) - G.S.ut;
-    if (isFinite(rem) && rem > 0) cap = Math.max(cap, Math.min(2.5e5, rem / 6));
+  // ---- fast-forward pace (game s per real s): gentle near a planet, fast between them, calm for a close view
+  for (const x of [v, ...flying]) if (x && x.mission) {
+    const far = V.altitude(x, S.ut) > BODIES[x.body].R * 4;
+    g.rateCap = Math.min(g.rateCap, x.mission.dest === 'sub' ? 15 : x.body === 'sol' || x.mission.step === 'window' ? 2.5e5 : far ? 3000 : x.manual ? 120 : 600);
   }
-  // watching something else up close while missions fly in the background (a station, a satellite, a colony): their
-  // warp is held to what keeps that view calm (its orbit or its world's turn no faster than ~2 degrees a second), so
-  // nothing in view whips round; they speed up again as soon as you look away (the Base tab, the map)
-  if (v && App.tab === 'flight' && App.cam.mode === 'close' && !(v.kind === 'ship' && v.mission && controlled().includes(v))) {
+  // a long wait never takes more than several seconds of yours: the pace eases as the event comes near
+  if (v && v.mission && v.mode === 'rails' && !v.mission.gate && !v.stageReady && g.rateCap > 15 && !flying.some(x => x.mode === 'flight')) {
+    const rem = Math.min(g.event, V.nextEventTime(v, S.ut)) - S.ut;
+    if (isFinite(rem) && rem > 0) g.rateCap = Math.max(g.rateCap, Math.min(2.5e5, rem / 6));
+  }
+  // watching something else up close while missions fly in the background: their pace keeps that view calm (its orbit
+  // or its world's turn no faster than ~2 degrees a second); it speeds up again as soon as you look away
+  if (v && App.tab === 'flight' && App.cam.mode === 'close' && !(v.kind === 'ship' && v.mission && flying.includes(v))) {
     let per = Infinity;
     if ((v.mode === 'rails' || v.mode === 'docked') && v.el) per = O.period(v.el);
     else if (v.mode === 'landed' && BODIES[v.body].rot) per = Math.abs(BODIES[v.body].rot);
-    if (isFinite(per) && per > 0) cap = Math.min(cap, Math.max(8, per * 0.035 / O.TAU));
+    if (isFinite(per) && per > 0) { g.rateCap = Math.min(g.rateCap, Math.max(8, per * 0.035 / O.TAU)); why.push('calm close view'); }
   }
-  return cap;
-}
-// AUTO time warp: pick the speed from what the flight is doing
-function autoWarp() {
-  const S = G.S, v = St.active();
-  if (!S.autoWarp) return;
-  if (v && v.gone) { S.warp = 0; App.warpTo = null; return; }      // watching a stage break up: real time
-  const flying = controlled();
-  // a rocket sitting on the pad before its countdown is not flying: missions already under way keep their time warp
-  const onPad = v && v.kind === 'ship' && v.mission && v.mission.step === 'launch' && v.mission.t0 == null && v.mode === 'landed';
-  if (!v || v.kind !== 'ship' || !v.mission || App.tab !== 'flight' || (onPad && flying.some(x => x !== v))) {
-    // watching something else (another craft, the base, the station): missions in the background still get on with it.
-    // Their short powered parts (a climb, a burn, a landing) run in real time; their long coasts warp on to the next
-    // event at the usual gentle rates (autoRate), so a trip finishes in about the time it would if you watched it.
-    // (Whatever you are looking at runs its own motion on real time or an eased clock, so nothing in view races or spins.)
-    S.warp = 0;
-    const bg = flying.filter(x => x.mission && !x.mission.gate && !x.stageReady);
-    if (!bg.length) { App.warpTo = null; return; }
-    // a burn or a landing that has to be flown under physics: the usual physics cap (10x); nobody is watching it
-    if (flying.some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0))) { App.warpTo = null; S.warp = St.PHYS_WARP_MAX; return; }
-    if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
-    return;
-  }
-  const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3;
-  const alt = V.altitude(v, S.ut);
-  let w;
-  if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || m.gate) { w = 0; App.warpTo = null; }
-  else if (v.landing) w = alt > 4000 ? 3 : alt > 400 ? 2 : 0;        // the high part of a powered descent is a long, slow drop
-  else if (m.dest === 'sub') {
-    // a sounding hop is short: watch the climb, then glide quickly over the top
-    w = v.mode !== 'flight' ? 0 : alt < 3e3 ? 0 : alt < 25e3 ? 1 : 2;
-    if (v.mode === 'rails' && App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
-  }
-  else if (v.mode === 'flight') {
-    // the climb is the show: real time up through the clouds, then only gently faster (2x in the air, 4x above it)
-    if (m.step === 'ascent') w = alt < 12000 ? 0 : alt < edge * 0.6 ? 1 : 2;
-    else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
-    else w = 2;                                         // burns in space (4x)
-    // staging is watched in real time: from a few seconds before the stage runs dry until the next engine is up to thrust
-    if (V.stageSecondsLeft(v) < 4 || (v._sepAt && performance.now() - v._sepAt < 6500)) w = 0;
-  } else if (m.step === 'reentry') {
-    // falling into the air: a steady 10x, watched in the close view, rather than a jump to the atmosphere edge
-    App.warpTo = null; w = alt > edge ? 4 : 3;
-  } else if (v.gentle || (m.seq && S.ut - m.seq.t0 < 30)) {
-    // a delivery and the stage turning away from it: always real time
-    w = 0; App.warpTo = null;
-  } else {
-    w = 0;
-    if (App.warpTo == null) { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
-  }
-  if (flying.some(x => x !== v && x.mode === 'flight') && w === 0 && v.mode === 'rails') w = 3;
-  S.warp = w;
-}
-// the fastest time may run right now, whatever speed is picked by hand: real time while a course is being planned
-// (a burn worked out over a few seconds), around staging and separations, near the ground, during a countdown and a
-// delivery; at most 2x on a powered landing or a final approach; 4x while an engine burns; at most 10x under physics. (Auto warp already
-// keeps to these; a speed picked with the arrows is kept and applies again as soon as the moment has passed.)
-function warpCap() {
-  const S = G.S, act = St.active(); let cap = St.WARPS.length - 1;
-  for (const x of controlled()) {
-    const m = x.mission, step = m && m.step;
-    if (step === 'transfer_plan' || step === 'correct_plan') cap = 0;
-    if (x === act && ((m && m.gate) || x.stageReady)) cap = 0;
-    if (x.gentle || (m && m.seq && S.ut - m.seq.t0 < 30)) cap = 0;
-    if (x.mode === 'landed' && (x.throttle > 0 || (step === 'launch' && m.t0 != null))) cap = 0;
-    if (x.mode === 'flight') {
-      const alt = V.altitude(x, S.ut);
-      if (alt < 2500 || V.stageSecondsLeft(x) < 4 || (x._sepAt && performance.now() - x._sepAt < 6500)) cap = 0;
-      // (a burn steers by small corrections, so at most 4x while the engine runs, as auto warp does; coasting 10x)
-      else cap = Math.min(cap, x.landing || step === 'final' ? 1 : (x.burning || x.throttle > 0 || x.auto === 'ascent') ? 2 : St.PHYS_WARP_MAX);
+  // ---- auto warp's pick (S.warp index) and whether it fast-forwards to the next event
+  if (v && v.gone) { g.autoIdx = 0; why.push('watching a stage break up'); }
+  else {
+    const onPad = v && v.kind === 'ship' && v.mission && v.mission.step === 'launch' && v.mission.t0 == null && v.mode === 'landed';
+    if (!v || v.kind !== 'ship' || !v.mission || App.tab !== 'flight' || (onPad && flying.some(x => x !== v))) {
+      // watching something else: missions in the background get on with it - their powered parts under physics (10x),
+      // their coasts fast-forwarded to the next event at the pace above
+      const bg = flying.filter(x => x.mission && !x.mission.gate && !x.stageReady);
+      if (bg.length) { if (g.physics) { g.autoIdx = PH; why.push('background flight under physics'); } else g.coast = true; }
+    } else {
+      const m = v.mission, b = BODIES[v.body], edge = b.atm ? b.atm.h : 30e3, alt = V.altitude(v, S.ut); let w = 0;
+      if (m.step === 'launch' || v.mode === 'landed' || v.stageReady || m.gate) w = 0;
+      else if (v.landing) w = alt > 4000 ? 3 : alt > 400 ? 2 : 0;          // the high part of a powered descent is a long, slow drop
+      else if (m.dest === 'sub') { w = v.mode !== 'flight' ? 0 : alt < 3e3 ? 0 : alt < 25e3 ? 1 : 2; if (v.mode === 'rails') g.coast = true; }   // a sounding hop: watch the climb, glide quickly over the top
+      else if (v.mode === 'flight') {
+        // the climb is the show: real time up through the clouds, then only gently faster (2x in the air, 4x above it)
+        if (m.step === 'ascent') w = alt < 12000 ? 0 : alt < edge * 0.6 ? 1 : 2;
+        else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
+        else w = 2;                                                           // burns in space (4x)
+        if (V.stageSecondsLeft(v) < 4 || (v._sepAt && performance.now() - v._sepAt < 6500)) w = 0;   // staging in real time
+      }
+      else if (m.step === 'reentry') w = alt > edge ? 4 : 3;                 // falling into the air: a steady 10x, watched
+      else if (v.gentle || (m.seq && S.ut - m.seq.t0 < 30)) w = 0;          // a delivery and the stage turning away from it
+      else g.coast = true;
+      if (flying.some(x => x !== v && x.mode === 'flight') && w === 0 && v.mode === 'rails') w = 3;
+      g.autoIdx = w;
     }
-    if (step === 'final' && (m.dest === 'station' || m.dest === 'ark')) cap = Math.min(cap, 1);
   }
-  return cap;
+  // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
+  // waiting and whichever craft you're looking at
+  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { g.autoIdx = 0; g.coast = false; why.push(`${f.name}: launch in real time`); } }
+  if (g.physics) { g.coast = false; g.autoIdx = Math.min(g.autoIdx, PH); }
+  return (App.gov = g);
 }
+// the readers: auto warp's pick (setting S.warp / starting a fast-forward), the cap on a hand-picked speed, the pace
+function autoWarp() {
+  const S = G.S, g = App.gov;
+  if (!S.autoWarp) return;
+  S.warp = g.autoIdx;
+  if (!g.coast) App.warpTo = null;
+  else if (App.warpTo == null && isFinite(g.event) && g.event - S.ut > 8) App.warpTo = g.event;
+}
+function warpCap() { return App.gov ? App.gov.capIdx : St.WARPS.length - 1; }
+function autoRate() { return App.gov ? App.gov.rateCap : 1e5; }
 const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
-  autoWarp();
+  govern(); autoWarp();
   // landers being scrapped at a colony: the robots work in real time (about 45 s of cutting however fast the clock
   // runs, so it can be watched under warp; paused when the game is); when they're done the metal is salvaged and the
   // lander is gone
@@ -623,9 +626,6 @@ function simulate(realDt) {
     const near = App.cam.mode === 'close' && v && v.body === x.body && v.mode === 'rails' && (() => { const a = V.vAbs(v, S.ut), b = V.vAbs(x, S.ut); return Math.hypot(a.x - b.x, a.y - b.y) < 5e3; })();
     if (!near) V.spreadSat(x, S.ut);
   }
-  // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
-  // waiting in the background and whichever craft you are looking at
-  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { if (S.autoWarp) S.warp = 0; App.warpTo = null; } }
   const wPick = S.autoWarp ? S.warp : Math.min(S.warp, warpCap());          // (a hand-picked speed, held to what is safe right now)
   const ships = controlled();
   if (v && v.kind === 'ship' && v.mode !== 'docked' && !ships.includes(v)) ships.push(v);
@@ -635,8 +635,7 @@ function simulate(realDt) {
     if (x.mode === 'rails' && x.throttle > 0 && (x !== v || App.tab !== 'flight') && V.impulseBurn(x, S.ut)) continue;     // (on the Base tab nothing is watched)
     if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut);
   }
-  const isPowered = x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0);
-  const powered = ships.filter(isPowered);
+  const powered = ships.filter(isPowered), evBefore = App.gov.event, ut0 = S.ut;
   let gameDt = null;
   if (powered.length) {
     // under physics time runs at most 10x; a speed you picked yourself is kept (it applies again once the burn is over)
@@ -667,6 +666,9 @@ function simulate(realDt) {
       if (S.ut + gameDt > te) { gameDt = Math.max(realDt, te - S.ut); if (S.warp > 0 && S.autoWarp) S.warp = 0; }
     }
     S.ut += gameDt;
+    // the governor's first rule: no step past a flight's event (a step never runs slower than real time, so it may
+    // land up to one real frame past an event that was already due)
+    if (G.S.dev && ut0 <= evBefore && S.ut > evBefore + Math.max(realDt, 0.3) + 1e-6) console.warn(`time governor: stepped ${(S.ut - evBefore).toFixed(1)} s past an event (${App.gov.why.join('; ') || 'no reason'})`);
   }
   App.rate = (App.rate || 1) * 0.85 + 0.15 * (gameDt / Math.max(1e-3, realDt));
   // coasting above the atmosphere goes back "on rails"

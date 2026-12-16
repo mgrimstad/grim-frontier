@@ -583,8 +583,11 @@ function warpCap() {
 const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
   autoWarp();
-  // landers being scrapped at a colony: when the robots are done, the metal is salvaged and the lander is gone
-  for (const x of G.S.vessels.slice()) if (x.scrap && G.S.ut >= x.scrap.t0 + x.scrap.dur) {
+  // landers being scrapped at a colony: the robots work in real time (about 45 s of cutting however fast the clock
+  // runs, so it can be watched under warp; paused when the game is); when they're done the metal is salvaged and the
+  // lander is gone
+  for (const x of G.S.vessels) if (x.scrap && G.S.ut >= x.scrap.t0) x.scrap.done = Math.min(x.scrap.dur, (x.scrap.done || 0) + Math.min(realDt, realDt * (App.rate || 0), 0.25));
+  for (const x of G.S.vessels.slice()) if (x.scrap && (x.scrap.done || 0) >= x.scrap.dur) {
     const base = St.byId(x.scrap.base) || St.worldBase(x.body), m = St.salvageLander(x, base);
     if (G.S.active === x.id && base) G.S.active = base.id;
     St.removeVessel(x); UI.toast(`${x.name} scrapped at the ${base ? base.name : BODIES[x.body].name}${m ? ` · +${m} metal ${St.yardOpen() ? 'in its yard' : 'salvaged'}` : ''}`, 'good'); UI.invalidatePanel(); St.save();
@@ -768,6 +771,7 @@ function baseSun(now, dt) {
 const CATCH_MS = 600;
 function missionCatchUp(away) {
   const S = G.S, live = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
+  if (away > 60) for (const x of S.vessels) if (x.scrap) x.scrap.done = x.scrap.dur;   // the robots kept cutting while you were away
   if (away < 5 || !live().length) return [];
   const log = [], tab = App.tab, aw = S.autoWarp, t0 = performance.now(); let i = 0;
   const before = controlled().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body }));

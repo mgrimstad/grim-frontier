@@ -1579,7 +1579,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const back = !!(v.landing || (v.mission && /^return|reentry/.test(v.mission.step || '')));
       // (no separate smoke column: the trail itself leaves along the flame's axis, and two read as two trails)
       // being scrapped at a colony: robots cut it down from the top; only what is left below the cut is drawn
-      const scrapP = v.scrap ? Math.max(0, Math.min(1, (UT - v.scrap.t0) / v.scrap.dur)) : 0, hEst = partsHeight(v.parts, v.rocket) * kk * VIS;
+      const scrapP = v.scrap ? Math.max(0, Math.min(1, (v.scrap.done || 0) / v.scrap.dur)) : 0, hEst = partsHeight(v.parts, v.rocket) * kk * VIS;
       if (v.scrap) { ctx.save(); ctx.beginPath(); ctx.rect(-hEst, -hEst * (1 - scrapP * 0.93), hEst * 2, hEst * 2); ctx.clip(); }
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         gimbal: v.landing === 'powered' && v.gimbal ? O.wrapPi(screenAngle(v.heading + v.gimbal) - screenAngle(v.heading)) : 0,

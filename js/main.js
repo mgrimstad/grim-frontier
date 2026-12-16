@@ -284,7 +284,9 @@ function updateCamera(dt) {
   if (c.sysWarp) { /* the system view holds until the window opens */ }
   // only for a real stretch of fast time (a few seconds or more ahead), never for a brief spike such as the jump
   // to the atmosphere edge before a reentry, which would flick the view to the map and straight back
-  else if (c.mode === 'close' && orbiting(v) && !(v.mission && v.mission.step === 'reentry') && (App.rate || 1) > 40 && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = true; UI.setCamMode('map'); }
+  // (only for time warp on the craft you're watching or set by hand: missions flying in the background are held to a
+  // calm pace for whatever you look at instead, see autoRate)
+  else if (c.mode === 'close' && orbiting(v) && !(v.mission && v.mission.step === 'reentry') && (App.rate || 1) > 40 && (!G.S.autoWarp || (v.kind === 'ship' && v.mission && controlled().includes(v))) && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = true; UI.setCamMode('map'); }
   else if (c.warpMap && ((App.rate || 1) < 6 || !orbiting(v))) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
@@ -475,6 +477,15 @@ function autoRate() {
   if (v && v.mission && v.mode === 'rails' && !v.mission.gate && !v.stageReady && cap > 15 && !controlled().some(x => x.mode === 'flight')) {
     const rem = Math.min(nextEvent(), V.nextEventTime(v, G.S.ut)) - G.S.ut;
     if (isFinite(rem) && rem > 0) cap = Math.max(cap, Math.min(2.5e5, rem / 6));
+  }
+  // watching something else up close while missions fly in the background (a station, a satellite, a colony): their
+  // warp is held to what keeps that view calm (its orbit or its world's turn no faster than ~2 degrees a second), so
+  // nothing in view whips round; they speed up again as soon as you look away (the Base tab, the map)
+  if (v && App.tab === 'flight' && App.cam.mode === 'close' && !(v.kind === 'ship' && v.mission && controlled().includes(v))) {
+    let per = Infinity;
+    if ((v.mode === 'rails' || v.mode === 'docked') && v.el) per = O.period(v.el);
+    else if (v.mode === 'landed' && BODIES[v.body].rot) per = Math.abs(BODIES[v.body].rot);
+    if (isFinite(per) && per > 0) cap = Math.min(cap, Math.max(8, per * 0.035 / O.TAU));
   }
   return cap;
 }

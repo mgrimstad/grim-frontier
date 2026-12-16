@@ -1,12 +1,31 @@
 # Grim Frontier test suite
 
-Bots that play the game in a headless browser and try to break it. Run them before every release:
+Bots that play the game in a headless browser and try to break it.
 
 ```
-python3 tools/test/run.py           # everything (about 30-40 minutes on two cores)
+python3 tools/test/run.py           # only what's relevant to the changes since the last release (the everyday run)
+python3 tools/test/run.py --dry     # show what that would run, and why
 python3 tools/test/run.py quick     # the fast subset (about 6 minutes)
+python3 tools/test/run.py full      # everything, including the long-session bot (before big releases, or weekly; ~50 min)
 python3 tools/test/run.py multi-1 missions   # just the named tests
 ```
+
+### Which tests run for a change
+
+With no test named, `run.py` looks at `git diff` against the last release commit (or `--changed <ref>`) and picks:
+
+| what changed | tests |
+|---|---|
+| docs, `.gitignore`, saved test data | nothing |
+| `sw.js`, icons, or only the VERSION line in `js/data.js` | load |
+| art: `dev/designs/`, `dev/kit.js`, `js/art*.js` | load, perf, golden images |
+| `js/render.js` | load, perf, names, golden images |
+| UI: `js/ui.js`, `style.css`, `index.html` | load, robust, buttons, chaos, golden images |
+| flight and time: `js/main.js`, `vessel.js`, `orbit.js` | load, missions, multi-1, warp-leo, offline, names |
+| saves: `js/state.js` | load, oldsaves, saves, offline |
+| balance: the rest of `js/data.js`, `dev/tests/playtime.js` | load, missions, oldsaves, playthrough |
+| a bot's own file | that bot |
+| anything else | the quick set |
 
 It serves the repo on `http://localhost:8765` itself, prints a PASS/FAIL table, and writes logs, screenshots and
 reports to `/tmp/gf-test` (`suite_<test>.log` for each test). Set `GF_ROOT=/path/to/checkout` to test another copy
@@ -31,8 +50,17 @@ Needs Python 3 with Playwright (`pip install playwright && playwright install ch
 | offline | launches to Selene, leaves for six hours, comes back | catches up, no errors |
 | names | orbit insertions on the map | the ship's name never blinks |
 | scrapping | scraps a lander at a colony at three warp speeds | it takes ~45 real seconds each time |
+| oldsaves | loads 32 saves made by past releases (`saves/`, early, mid and late game with flights in the air) | nothing lost, every view opens, a minute of play stays finite, saves and reloads |
+| playthrough | the playtime simulator plays casual, regular and hooked players from a fresh start to Exodus (seconds) | all launch the Ark, no stall over 3-4 game days, pacing within 25% of `playthrough_base.json` |
+| perf | times frames with the CPU slowed 4x: base, station, colony, Ark, map, launch (runs alone) | no scene over 25% slower than this machine's baseline (`~/.cache/gf-perf.json`) |
+| longsession | 150 rounds of switching views, warping and launching, heap measured after GC (`full` only) | heap, DOM nodes, canvases and listeners don't keep growing |
 
-The full run also renders about 30 fixed scenes and compares them with a saved baseline (`~/.cache/gf-golden`,
+After each release, add its saves to the corpus: `python3 tools/test/make_saves.py current` (it can also rebuild
+saves for old releases: `make_saves.py v0.15.40`). After an intended speed or balance change, take the new numbers as
+the baseline with `run.py --accept-perf` or `playthrough.py --accept`. The perf and leak bots have self-checks:
+`THROTTLE=6 perf.py` should flag slower scenes and `LEAKTEST=1 longsession.py 40` should flag a leak.
+
+Art and UI changes (and `full`) also render about 30 fixed scenes and compares them with a saved baseline (`~/.cache/gf-golden`,
 made on the first run). Changed scenes are listed for review with side-by-side diffs in `/tmp/gf-test/golden_diff`;
 they don't fail the run. When the changes are intended: `python3 tools/test/run.py --accept-golden`.
 

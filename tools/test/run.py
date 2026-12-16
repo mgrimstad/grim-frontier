@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-# Grim Frontier test suite: one command runs every bot against a local copy of the game and prints a pass/fail table.
+# Grim Frontier test suite: one command runs the bots against a local copy of the game and prints a pass/fail table.
 #
-#   python3 tools/test/run.py            # the full suite (about 25-40 minutes on two cores)
-#   python3 tools/test/run.py quick      # the fast subset (about 6 minutes): load, robust, buttons, saves, missions
-#   python3 tools/test/run.py multi mtime   # just the named tests
-#   python3 tools/test/run.py --accept-golden   # after reviewing image changes, make the new images the baseline
+#   python3 tools/test/run.py            # only the tests that matter for what changed since the last release commit
+#   python3 tools/test/run.py --changed HEAD~3   # same, against another git ref
+#   python3 tools/test/run.py quick      # the fast subset (about 6 minutes): load, robust, buttons, saves, missions, playthrough
+#   python3 tools/test/run.py full       # everything, including the long-session bot (before big
+#                                        # releases, or weekly)
+#   python3 tools/test/run.py multi-1 perf     # just the named tests
+#   python3 tools/test/run.py --accept-golden  # after reviewing image changes, make the new images the baseline
+#   python3 tools/test/run.py --dry       # show what would run, and why, without running it
+#   python3 tools/test/run.py --accept-perf    # after an intended speed change, make the new timings the baseline
 #
 # Needs Python 3, Playwright for Python with Chromium (pip install playwright; playwright install chromium), numpy and
 # Pillow. It serves the repo on http://localhost:8765 itself. Output (logs, screenshots, reports) goes to /tmp/gf-test.
 # Golden images: the baseline lives in ~/.cache/gf-golden (made on the first run); changed scenes are listed for review
-# and do not fail the run.
+# and do not fail the run. Perf timings: baseline in ~/.cache/gf-perf.json, per machine. Tests marked solo (perf) run
+# on their own after the others, so the timings aren't disturbed.
 import os, re, subprocess, sys, time, shutil, socket, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get('GF_ROOT') or os.path.dirname(os.path.dirname(HERE))   # GF_ROOT: test another checkout
@@ -20,7 +26,7 @@ PY = sys.executable
 def ok_lines(pat):                      # every line matching `pat` must also match the pass test
   return pat
 
-# name: (args, timeout s, pass check on stdout, quick?)
+# name: (args, timeout s, pass check on stdout, quick?)   heavy tests run only in `full` or by name
 def chaos2_ok(o): r = re.findall(r'== chaos2_\w+: (\d+) findings, (\d+) errs', o); return bool(r) and all(a == '0' and b == '0' for a, b in r)
 def mtime_ok(o): r = re.findall(r"'ok': (True|False)", o); return bool(r) and all(x == 'True' for x in r)
 def ws_ok(o): return 'errs []' in o and "'failed'" not in o and re.search(r"steps \[.*('done'|'return'|'gone')", o) is not None
@@ -29,6 +35,8 @@ def multi_ok(o): return re.search(r'== multi\d+: 0 findings, 0 errs', o) is not 
 def scrap_ok(o): r = re.findall(r'scrapped after (\d+) s real', o); return len(r) == 3 and all(40 <= int(x) <= 55 for x in r)
 def name_ok(o): r = re.findall(r'name shown (\d+) toggles (\d+)', o); return bool(r) and all(t == '0' and int(s) > 0 for s, t in r)
 def offline_ok(o): return 'errs []' in o and 'failed' not in o.lower()
+def report_ok(o): return re.search(r'== \w+: \d+ findings', o) is not None and re.search(r'== \w+: [1-9]|== \w+: 0 findings, [1-9]', o) is None
+def oldsaves_ok(o): m = re.search(r'OLDSAVES (\d+) saves, (\d+) with problems', o); return bool(m) and int(m.group(1)) > 0 and m.group(2) == '0'
 TESTS = {
   'load':       (['load.py'], 120, lambda o: o.strip().splitlines()[-1].startswith('[]'), True),
   'robust':     (['robust.py'], 600, lambda o: 'ERRS []' in o, True),
@@ -46,7 +54,53 @@ TESTS = {
   'offline':    (['offline.py', 'selene', 'sat1', '21600'], 600, offline_ok, False),
   'names':      (['nameflick.py', 'leo', 'selene'], 900, name_ok, False),
   'scrapping':  (['scrapt.py'], 600, scrap_ok, False),
+  'oldsaves':   (['oldsaves.py'], 2400, oldsaves_ok, False),
+  'perf':       (['perf.py'], 600, report_ok, False),
+  'playthrough': (['playthrough.py'], 900, report_ok, True),
+  'longsession': (['longsession.py'], 2400, report_ok, False),
 }
+SOLO = {'perf'}                              # run alone, after the rest
+HEAVY = {'longsession'}                     # only in `full`, or when named
+
+# what changed -> which tests. First matching rule per file; a file matching nothing falls back to the quick set.
+RULES = [
+  (r'^(README|LICENSE|\.gitignore|\.github/|tools/test/(README|saves/|run\.py|make_saves\.py|\w+_base\.json))', 'none',   []),
+  (r'^tools/test/(\w+)\.py$',                         'test',   []),     # an edited bot runs itself (see below)
+  (r'^(dev/gallery|dev/tests/(?!playtime))',            'dev',    []),
+  (r'^(sw\.js|manifest|icons?/)',                       'shell',  ['load']),
+  (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', '*golden']),
+  (r'^js/render\.js$',                                  'render', ['load', 'perf', 'names', '*golden']),
+  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'chaos', '*golden']),
+  (r'^js/(main|vessel|orbit|physics|mission)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names']),
+  (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline']),
+  (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough']),
+  (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
+]
+
+def changed_tests(ref):
+  r = subprocess.run(['git', 'diff', '--name-only', ref], cwd=ROOT, capture_output=True, text=True)
+  if r.returncode: print('git diff failed:', r.stderr.strip()); return None, False, []
+  files = [f for f in r.stdout.split() if f]
+  files += [f for f in subprocess.run(['git', 'ls-files', '--others', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True).stdout.split() if f]
+  names, gold, why = [], False, []
+  def add(ts):
+    nonlocal gold
+    for t in ts:
+      if t == '*golden': gold = True
+      elif t not in names: names.append(t)
+  def version_only(f):                       # a VERSION bump alone isn't a balance change
+    d = subprocess.run(['git', 'diff', '-U0', ref, '--', f], cwd=ROOT, capture_output=True, text=True).stdout
+    return not [l for l in d.splitlines() if l[:1] in '+-' and not l.startswith(('+++', '---')) and 'VERSION' not in l]
+  for f in files:
+    if f == 'js/data.js' and version_only(f): add(['load']); why.append(f'{f} -> version bump'); continue
+    for pat, grp, ts in RULES:
+      m = re.match(pat, f)
+      if m:
+        if grp == 'test' and m.group(1) in [TESTS[n][0][0][:-3] for n in TESTS]: add([n for n in TESTS if TESTS[n][0][0][:-3] == m.group(1)][:1])
+        add(ts); why.append(f'{f} -> {grp}'); break
+    else:
+      add([n for n in TESTS if TESTS[n][3]]); why.append(f'{f} -> unknown, quick set')
+  return names, gold, why
 
 def serve():
   s = socket.socket(); up = s.connect_ex(('localhost', 8765)) == 0; s.close()
@@ -75,17 +129,44 @@ def golden(accept):
   return f'{len(changed)} scene(s) changed', changed
 
 def main():
-  argv = sys.argv[1:]; accept = '--accept-golden' in argv; argv = [a for a in argv if not a.startswith('--')]
-  names = [n for n in TESTS if TESTS[n][3]] if argv == ['quick'] else (argv or list(TESTS))
+  argv = sys.argv[1:]; accept = '--accept-golden' in argv; accept_perf = '--accept-perf' in argv
+  ref = None
+  if '--changed' in argv:
+    i = argv.index('--changed')
+    if i + 1 < len(argv) and not argv[i + 1].startswith('--') and argv[i + 1] not in TESTS and argv[i + 1] not in ('quick', 'full'): ref = argv[i + 1]; argv.pop(i + 1)
+  args = [a for a in argv if not a.startswith('--')]
+  gold = False
+  if args == ['quick']: names = [n for n in TESTS if TESTS[n][3]]
+  elif args == ['full']: names = list(TESTS); gold = True
+  elif args: names = args
+  else:
+    if not ref:                              # default: the last release commit (subject 'v0.x.y'), i.e. what's live
+      ref = subprocess.run(['git', 'log', '-1', '--format=%h', '--grep=^v[0-9][0-9.]*$'], cwd=ROOT, capture_output=True, text=True).stdout.strip() or 'HEAD'
+    names, gold, why = changed_tests(ref)
+    if names is None: return 2
+    print(f'changed since {ref}:')
+    groups = {}
+    for w in why: f, g = w.rsplit(' -> ', 1); groups.setdefault(g, []).append(f)
+    for g, fs in groups.items(): print(f"    {g:<20} {', '.join(fs[:4])}" + (f' +{len(fs) - 4} more' if len(fs) > 4 else ''))
+    if not why: print('    nothing')
   bad = [n for n in names if n not in TESTS]
   if bad: print('unknown tests:', bad, '· known:', ', '.join(TESTS)); return 2
+  gold = gold or accept
+  if accept_perf and 'perf' not in names: names.append('perf')
+  if not names and not gold: print('nothing to test'); return 0
+  if '--dry' in argv: print('would run:', ', '.join(names) + (' + golden images' if gold else '')); return 0
   srv = serve(); t0 = time.time(); res = []
-  print(f'running {len(names)} test(s) against {ROOT} ...', flush=True)
+  print(f"running {', '.join(names) or 'no bots'}{' + golden images' if gold else ''} against {ROOT} ...", flush=True)
+  pool = [n for n in names if n not in SOLO]; solo = [n for n in names if n in SOLO]
+  def show(name, ok, dt): res.append((name, ok, dt)); print(f"  {'PASS' if ok else 'FAIL'}  {name:<12} {dt:6.0f}s" + ('' if ok else f'   → {OUT}/suite_{name}.log'), flush=True)
   with cf.ThreadPoolExecutor(max_workers=3) as ex:
-    for name, ok, dt, out in ex.map(run, names):
-      res.append((name, ok, dt)); print(f"  {'PASS' if ok else 'FAIL'}  {name:<12} {dt:6.0f}s" + ('' if ok else f'   → {OUT}/suite_{name}.log'), flush=True)
+    for name, ok, dt, out in ex.map(run, pool): show(name, ok, dt)
+  for n in solo:
+    if n == 'perf' and accept_perf: TESTS['perf'] = (['perf.py', '--accept'],) + TESTS['perf'][1:]
+    name, ok, dt, out = run(n); show(name, ok, dt)
+    if n == 'perf': print('\n'.join('      ' + l for l in out.splitlines() if l.startswith('  ') and '/' in l))
   gmsg, changed = ('skipped', [])
-  if not argv or accept: gmsg, changed = golden(accept)
+  if gold: gmsg, changed = golden(accept)
   print(f'golden images: {gmsg}'); [print('   ', c) for c in changed[:30]]
   if changed: print(f'    (side-by-side diffs in {OUT}/golden_diff; if they are intended: run.py --accept-golden)')
   fails = [n for n, ok, _ in res if not ok]

@@ -656,7 +656,7 @@ export function nextEventTime(v, UT) {
   // planning a burn (searching candidate burns over a few frames): an event now, so no warp runs on while it searches -
   // at 100,000x every candidate would be in the past before it was tried (a background flight to Selene failed
   // "could not line up the approach" this way while another flight's coast set the pace)
-  if (v.mission && (v.mission.search || /_plan$/.test(v.mission.step))) t = Math.min(t, UT);
+  if (v.mission && (v.mission.search || v.mission.lsearch || /_plan$/.test(v.mission.step))) t = Math.min(t, UT);
   return t;
 }
 
@@ -930,12 +930,13 @@ function missionPilot(v, UT) {
           const span = inSol ? (far ? 150 : 50) : 40, stp = inSol ? (far ? 6 : 2.5) : 2;
           for (const dt of dts) for (let pro = -span; pro <= span; pro += stp) for (const rad of [-24, -8, 0, 8, 24]) cand.push({ t: UT + dt, pro, rad });
         }
-        m.search = { cand, i: 0, best: null };
+        m.search = { cand, i: 0, best: null, t0: UT };
       }
       const S = m.search, wPen = planet ? 4000 : 300;
+      // (each candidate is scored from its own burn time: nodePred never reads the clock, so the answer is the same
+      // however far the clock moved during the search - the governor holds it anyway)
       for (let n = 0; n < 10 && S.i < S.cand.length; n++, S.i++) {
         const c = S.cand[S.i];
-        if (c.t < UT + 20) continue;                                   // (a candidate the clock has already passed)
         v.node = { t: c.t, pro: c.pro, rad: c.rad };
         const sc = scorePath(nodePred(v, UT), tb, planet);
         if (sc) { const score = sc.err + (correcting && sc.enc ? Math.hypot(c.pro, c.rad) * wPen : 0); if (!S.best || score < S.best.score) S.best = { ...c, score }; }
@@ -946,7 +947,9 @@ function missionPilot(v, UT) {
         if (!correcting && planet && !m.retried) { m.retried = true; m.step = 'window'; m.windowT = UT + O.period(currentElements(v, UT)) * 0.5; m.search = null; return; }
         return fail(v, correcting ? `Could not line up the approach to ${BODIES[tb].name}` : `No transfer to ${BODIES[tb].name} found`);
       }
-      v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad, body: v.body }; m.search = null;
+      // the clock passed the chosen burn (a long catch-up after time away): plan again from here rather than burn late
+      if (S.best.t < UT + 15) { m.search = null; if ((m.replans = (m.replans || 0) + 1) <= 3) return; return fail(v, correcting ? `Could not line up the approach to ${BODIES[tb].name}` : `No transfer to ${BODIES[tb].name} found`); }
+      v.node = { t: S.best.t, pro: S.best.pro, rad: S.best.rad, body: v.body }; m.search = null; m.replans = 0;
       startNodeBurn(v, UT);
       m.step = correcting ? 'correct_burn' : 'transfer_burn';
       return;
@@ -995,12 +998,14 @@ function missionPilot(v, UT) {
       const b = BODIES[v.body], s = vState(v, UT), sp = Math.hypot(s.vx, s.vy);
       const rp = b.R * 0.75, want = Math.sqrt(2 * b.mu * rp / (s.r * (s.r + rp)));
       if (m.site == null) { v.node = { t: UT + 3, pro: -(sp - want), rad: 0 }; startNodeBurn(v, UT); m.step = 'land_burn'; return; }
-      // a base to come down at: search one orbit for the deorbit time that puts the touchdown on its pad
-      if (!m.lsearch) m.lsearch = { i: 0, n: 160, per: O.period(v.el), best: null };
+      // a base to come down at: search one orbit for the deorbit time that puts the touchdown on its pad. Everything it
+      // depends on is fixed when the search starts (its start time, the braking size), so the answer doesn't depend on
+      // how the clock moves while it runs
+      if (!m.lsearch) m.lsearch = { i: 0, n: 160, per: O.period(v.el), best: null, t0: UT, dv: -(sp - want) };
       const L = m.lsearch, lead = LAND_LEAD[v.body] || 0;
       for (let k = 0; k < 16 && L.i < L.n; k++, L.i++) {
-        const t = UT + 20 + L.per * L.i / L.n;
-        v.node = { t, pro: -(sp - want), rad: 0 };
+        const t = L.t0 + 20 + L.per * L.i / L.n;
+        v.node = { t, pro: L.dv, rad: 0 };
         const np = nodePred(v, UT), P = np && np[0];
         if (!P || P.end !== 'hit') continue;
         const s1 = O.stateAt(P.el, P.t1), ang = Math.atan2(s1.y, s1.x) - O.rotAngle(v.body, P.t1) + lead;
@@ -1009,7 +1014,8 @@ function missionPilot(v, UT) {
       }
       v.node = null;
       if (L.i < L.n) return;
-      v.node = { t: L.best ? L.best.t : UT + 3, pro: -(sp - want), rad: 0 }; m.lsearch = null;
+      if (L.best && L.best.t < UT + 10) { m.lsearch = null; return; }       // the clock passed the chosen time: search again from here
+      v.node = { t: L.best ? L.best.t : UT + 3, pro: L.best ? L.dv : -(sp - want), rad: 0 }; m.lsearch = null;
       v.landSite = m.site;
       startNodeBurn(v, UT); m.step = 'land_burn';
       return;

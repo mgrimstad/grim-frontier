@@ -4,7 +4,7 @@ import * as Rn from '../js/render.js';
 Rn.useLegacyArt(true);          // the gallery's 'now' cards keep the previous in-game art as the v1 reference
 import * as A from '../js/art.js';
 import * as A2 from '../js/art2.js';
-import { ENGINES } from './designs/arkengines.js';
+import { ENGINES, MIRROR_RADS } from './designs/arkengines.js';
 import * as LA from '../js/launchers.js';
 import * as K from './kit.js';
 import { drawArk2, ARK_BOX } from './designs/ark.js';
@@ -132,11 +132,21 @@ export { scaleBar };
 
 // ---------------------------------------------------------------- Ark engine options (pick one)
 {
-  const g = section('arkeng', 'Ark engine options', 'Six very different main engines for the Ark, each at true scale (the ship is ~800 m long). The game currently uses the Daedalus pulse drive; pick one and it replaces it.');
+  const g = section('arkeng', 'Ark engine options', 'Six very different main engines for the Ark, each at true scale (the ship is ~800 m long). The game uses option 3, the magnetic mirror.');
   ['orion', 'torch', 'mirror', 'ion', 'antimatter', 'fission'].forEach((id, i) => {
     const E = ENGINES[id];
     card(g, `Option ${i + 1} · ${E.name} · whole ship`, E.blurb, 0, 300, (ctx, W, H, t, o) => { const k = W / 1050 * o.zoom; ctx.save(); ctx.translate(W - 390 * k - 10, H / 2); A2.ark(ctx, k, { built: 6, t, engine: id }); ctx.restore(); }, 'game');
     card(g, `Option ${i + 1} · ${E.name} · close-up`, 'running, as it would look under way', 0, 440, (ctx, W, H, t, o) => { const k = W / 640 * o.zoom; ctx.save(); ctx.translate(W / 2 + 470 * k, H / 2); A2.ark(ctx, k, { built: 6, t, engine: id }); ctx.restore(); }, 'game');
+  });
+}
+
+// ---------------------------------------------------------------- radiator options for the magnetic-mirror drive
+{
+  const g = section('arkrad', 'Ark radiator options (magnetic mirror)', 'Six ways to shed the fusion reactor\'s waste heat. The game uses 1, panels, until one is picked.');
+  Object.entries(MIRROR_RADS).forEach(([id, R], i) => {
+    card(g, `Radiators ${i + 1} · ${R.name}`, R.blurb, 0, 460, (ctx, W, H, t, o) => {
+      const k1 = W / 1050 * o.zoom; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H * 0.34); ctx.clip(); ctx.translate(W - 390 * k1 - 10, H * 0.17); A2.ark(ctx, k1, { built: 6, t, engine: 'mirror', rad: id }); ctx.restore();
+      const k2 = W / 500 * o.zoom; ctx.save(); ctx.beginPath(); ctx.rect(0, H * 0.34, W, H * 0.66); ctx.clip(); ctx.translate(W / 2 + 440 * k2, H * 0.67); A2.ark(ctx, k2, { built: 6, t, engine: 'mirror', rad: id }); ctx.restore(); }, 'game');
   });
 }
 

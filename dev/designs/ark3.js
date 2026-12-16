@@ -54,7 +54,7 @@ function keel(ctx, k, t, f) {
 // ---------------------------------------------------------------- the fusion drive
 function drive(ctx, k, t, f) {
   const opt = ENGINES[ENGINE];
-  if (opt) { ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-640 * k, -200 * k, 340 * k * Math.max(0.15, f), 400 * k); ctx.clip(); } opt.draw(ctx, k, t, LIVE); ctx.restore(); return; }
+  if (opt) { ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-640 * k, -200 * k, 340 * k * Math.max(0.15, f), 400 * k); ctx.clip(); } opt.draw(ctx, k, t, LIVE, RAD); ctx.restore(); return; }
   ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-445 * k, -130 * k, (-300 + 445) * k * Math.max(0.15, f) + 0, 260 * k); ctx.clip(); }
   // A pulsed fusion drive after the British Interplanetary Society's Project Daedalus: D-He3 pellets are shot down an
   // injector into a hemispherical reaction chamber that opens aft, ringed by electron-beam igniters; each pellet fuses
@@ -426,7 +426,7 @@ function ghost(ctx, id, k) {
   const [x0, x1] = SPAN[id];
   ctx.save(); ctx.setLineDash([lw(k, 4), lw(k, 3)]); ctx.strokeStyle = rgba(C.orange, 0.45); ctx.lineWidth = Math.max(0.8, 0.4 * k);
   if (id === 'keel') { ctx.strokeRect(x0 * k, -3.5 * k, (x1 - x0) * k, 7 * k); }
-  else if (id === 'drive') { ctx.beginPath(); ctx.ellipse(-400 * k, 0, 7 * k, 38 * k, 0, 0, Math.PI * 2); ctx.moveTo(-398 * k, -34 * k); ctx.arc(-398 * k, 0, 34 * k, -Math.PI / 2, Math.PI / 2); ctx.moveTo(-364 * k, -15 * k); ctx.lineTo(-316 * k, -15 * k); ctx.lineTo(-316 * k, 15 * k); ctx.lineTo(-364 * k, 15 * k); ctx.stroke(); }   // chamber, field coil, engine bay
+  else if (id === 'drive') { ctx.beginPath(); ctx.rect(-540 * k, -8 * k, 218 * k, 16 * k); ctx.rect(-560 * k, -31 * k, 8 * k, 62 * k); ctx.moveTo(-552 * k, -30 * k); ctx.lineTo(-540 * k, -15 * k); ctx.moveTo(-552 * k, 30 * k); ctx.lineTo(-540 * k, 15 * k); ctx.rect(-316 * k, -34 * k, 15 * k, 68 * k); ctx.stroke(); }   // mirror reactor, nozzle coil, shield
   else if (id === 'tanks') { ctx.strokeRect(-296 * k, -112 * k, 82 * k, 224 * k); ctx.strokeRect(-208 * k, -42 * k, 140 * k, 84 * k); }
   else if (id === 'rings') { for (const x of [8, 82]) { ctx.beginPath(); ctx.ellipse(x * k, 0, 11 * k, 88 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.strokeRect(-48 * k, -8 * k, 186 * k, 16 * k); }
   else if (id === 'bridge') { ctx.strokeRect(152 * k, -26 * k, 86 * k, 52 * k); ctx.strokeRect(238 * k, -9 * k, 68 * k, 18 * k); }
@@ -453,9 +453,9 @@ function lights(ctx, k, t) {
 }
 
 // v8: traffic and moving parts around it
-let LIVE = false, ENGINE = 'daedalus';                                         // the main engine: 'daedalus' or one of ENGINES
+let LIVE = false, ENGINE = 'mirror', RAD = 'panels';                                         // the main engine: 'daedalus' or one of ENGINES
 export function drawArk3(ctx, k, st) {
-  ENGINE = st.engine || 'daedalus';
+  ENGINE = st.engine || 'mirror'; RAD = st.rad || 'panels';                          // the game's Ark: the magnetic-mirror drive
   LIVE = style() >= 9 && (st.built || 0) >= 6 && !st.blueprint;
   drawArk3_(ctx, k, st);
   if (style() >= 9 && (st.built || 0) >= 6 && !st.blueprint) underway(ctx, k, time());

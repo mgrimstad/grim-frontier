@@ -103,10 +103,10 @@ function torch(ctx, k, t, fire) {
 }
 
 // ---------------------------------------------------------------- 3 · MAGNETIC MIRROR: a long tandem-mirror fusion reactor
-function mirror(ctx, k, t, fire) {
+function mirror(ctx, k, t, fire, rv = 'panels') {
   const X0 = -322, X1 = -540, NZ = -556;
-  // radiators near the bay, the long support trusses, and the reactor tube with its coil rings
-  for (const s of [-1, 1]) rad(ctx, -380, s < 0 ? -92 : 16, 52, 76, k, fire, s < 0 ? 'bottom' : 'top');
+  // the radiators (behind the reactor for the layouts that sit there), the support trusses, the reactor tube and coils
+  const R = RADS[rv] || RADS.panels; R.back && R.back(ctx, k, t, fire);
   for (const s of [-1, 1]) truss(ctx, X0, s * 15, X1, s * 15, 3, k, C.steelD);
   cylH(ctx, X1, 0, X0 - X1, 16, C.steelD, k, { seg: 18, stringers: true });
   for (let x = X1 + 6, j = 0; x < X0 - 4; x += 7, j++) {
@@ -131,8 +131,93 @@ function mirror(ctx, k, t, fire) {
     ctx.fillStyle = g; const w0 = 3 + Math.sin(t * 13) * 0.3; ctx.beginPath(); ctx.moveTo(NZ * k, -w0 * k); ctx.lineTo((NZ - 260) * k, -9 * k); ctx.lineTo((NZ - 260) * k, 9 * k); ctx.lineTo(NZ * k, w0 * k); ctx.fill();
     glow(ctx, NZ + 2, 0, 9, 0.9, k);
   }
-  shieldStack(ctx, k); tug(ctx, -470, 40, k, 0, 2);
+  R.front && R.front(ctx, k, t, fire);
+  shieldStack(ctx, k); tug(ctx, -470, 40 + (rv === 'panels' ? 0 : 60), k, 0, 2);
 }
+
+// ---------------------------------------------------------------- radiator options for the magnetic mirror
+// Each puts the reactor's waste heat somewhere you can see: `back` is drawn before the reactor (behind it), `front`
+// after it (in front). The reactor spans x -322..-540 on the axis; the solar wings start at -299, so all stay aft of that.
+const hotCol = (u, a) => `rgba(${Math.round(255 - u * 90)},${Math.round(150 - u * 100)},${Math.round(80 - u * 50)},${a})`;   // hot orange at u=0 to dull red at u=1
+const RADS = {
+  panels: { name: 'Panels', blurb: 'two big flat panels by the engine bay', back(ctx, k, t, fire) { for (const s of [-1, 1]) rad(ctx, -380, s < 0 ? -92 : 16, 52, 76, k, fire, s < 0 ? 'bottom' : 'top'); } },
+  fins: { name: 'Swept fins', blurb: 'tapered fins along the reactor, glowing from the root', back(ctx, k, t, fire) {
+    for (const s of [-1, 1]) { const x0 = -336, x1 = -528, r0 = 16, tip = 96;
+      const path = () => { ctx.beginPath(); ctx.moveTo(x0 * k, s * r0 * k); ctx.lineTo((x0 - 26) * k, s * (tip - 14) * k); ctx.lineTo((x1 + 40) * k, s * tip * k); ctx.lineTo(x1 * k, s * r0 * k); ctx.closePath(); };
+      const g = ctx.createLinearGradient(0, s * r0 * k, 0, s * tip * k); g.addColorStop(0, '#a9a8a1'); g.addColorStop(1, '#6f6e69'); ctx.fillStyle = g; path(); ctx.fill();
+      if (fire) { const h = ctx.createLinearGradient(0, s * r0 * k, 0, s * tip * k); h.addColorStop(0, hotCol(0, 0.75 + 0.1 * Math.sin(t))); h.addColorStop(0.5, hotCol(0.6, 0.35)); h.addColorStop(1, hotCol(1, 0.05)); ctx.fillStyle = h; path(); ctx.fill(); }
+      ctx.save(); path(); ctx.clip(); ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = lw(k, 0.4); for (let x = x0 - 6; x > x1; x -= 6) { ctx.beginPath(); ctx.moveTo(x * k, s * r0 * k); ctx.lineTo(x * k, s * tip * k); ctx.stroke(); } ctx.restore();
+      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1); path(); ctx.stroke(); }
+    stencil(ctx, 'HEAT REJECTION · 3.1 GW', -430, -60, k, 2.6, [255, 230, 210], 0.55, 'center'); } },
+  droplet: { name: 'Liquid droplet', blurb: 'sheets of hot droplets sprayed out and caught again', back(ctx, k, t, fire) {
+    for (const s of [-1, 1]) { const x0 = -350, x1 = -512, ye = s * 20, yc = s * 110;
+      // emitter bar by the reactor, collector trough far out, the frame between them
+      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.moveTo(x0 * k, ye * k); ctx.lineTo((x0 - 10) * k, yc * k); ctx.moveTo(x1 * k, ye * k); ctx.lineTo((x1 + 10) * k, yc * k); ctx.stroke();
+      if (fire) { const sg = ctx.createLinearGradient(0, ye * k, 0, yc * k); sg.addColorStop(0, hotCol(0, 0.32)); sg.addColorStop(0.6, hotCol(0.6, 0.12)); sg.addColorStop(1, hotCol(1, 0.04));
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(x0 * k, ye * k); ctx.lineTo((x0 - 10) * k, yc * k); ctx.lineTo((x1 + 10) * k, yc * k); ctx.lineTo(x1 * k, ye * k); ctx.fill(); }
+      const n = 34, cols = 60;
+      for (let c = 0; c < cols; c++) { const xx = x0 - 4 - c * (x0 - x1 - 8) / (cols - 1);
+        for (let q = 0; q < n; q++) { const u = ((q / n) + t * (fire ? 0.12 : 0.02) + hash(c) * 0.05) % 1, y = ye + (yc - ye) * u, x = xx + (u * (c - cols / 2) * -0.4);
+          ctx.fillStyle = fire ? hotCol(u, 1 - u * 0.45) : `rgba(120,110,100,${0.5 - u * 0.3})`; ctx.fillRect((x - 0.6) * k, (y - 0.6) * k, Math.max(1.1, 1.2 * k), Math.max(1.1, 1.2 * k)); } }
+      block(ctx, x1, ye - (s < 0 ? 3 : 0), x0 - x1, 3, C.steelD, k);                                        // the emitter
+      block(ctx, x1 + 10, yc - (s < 0 ? 0 : 5), x0 - x1 - 20, 5, C.graphite, k);                            // the collector
+      ctx.fillStyle = rgba(C.hazard); ctx.fillRect((x1 + 10) * k, (yc - (s < 0 ? 0 : 5)) * k, (x0 - x1 - 20) * k, lw(k, 0.8));
+      pipe(ctx, x1 + 6, yc, x1 + 2, ye, k, 1.4, C.steelD); }                                                // the return line
+    stencil(ctx, 'LIQUID DROPLET RADIATOR · TIN 900 K', -430, -116, k, 2.4, [230, 210, 190], 0.6, 'center'); } },
+  comb: { name: 'Comb fins', blurb: 'dozens of slender fins along the reactor, like a heat sink', back(ctx, k, t, fire) {
+    for (const s of [-1, 1]) {
+      pipe(ctx, -332, s * 20, -530, s * 20, k, 2.4, C.steelD);
+      for (let j = 0, x = -336; x > -530; x -= 7, j++) { const h = 46 + 26 * Math.sin(j * 0.55) ** 2, y0 = s * 21;
+        const g = ctx.createLinearGradient(0, y0 * k, 0, s * (21 + h) * k); g.addColorStop(0, '#b3b2ab'); g.addColorStop(1, '#78776f'); ctx.fillStyle = g; ctx.fillRect((x - 2.2) * k, Math.min(y0, s * (21 + h)) * k, 4.4 * k, h * k);
+        if (fire) { const hg = ctx.createLinearGradient(0, y0 * k, 0, s * (21 + h) * k); hg.addColorStop(0, hotCol(0, 0.7)); hg.addColorStop(0.4, hotCol(0.5, 0.25)); hg.addColorStop(1, hotCol(1, 0)); ctx.fillStyle = hg; ctx.fillRect((x - 2.2) * k, Math.min(y0, s * (21 + h)) * k, 4.4 * k, h * k); }
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((x + 1.8) * k, Math.min(y0, s * (21 + h)) * k, lw(k, 0.5), h * k); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect((x - 2.2) * k, Math.min(y0, s * (21 + h)) * k, lw(k, 0.4), h * k); } } } },
+  petals: { name: 'Petals', blurb: 'six blades fanned around the reactor at 60° steps', back(ctx, k, t, fire) { petals(ctx, k, t, fire, false); }, front(ctx, k, t, fire) { petals(ctx, k, t, fire, true); } },
+  belt: { name: 'Moving belts', blurb: 'two belt loops carry heat out over far drums and back', back(ctx, k, t, fire) {
+    for (const s of [-1, 1]) for (const xc of [-385, -475]) {
+      const y0 = s * 22, y1 = s * 122, bw = 34, r = 5, x0 = xc - bw / 2, len = Math.abs(y1 - y0);
+      // the boom carrying the far drum
+      truss(ctx, xc, y0, xc, y1, 3, k, C.steelD);
+      // the loop: an outgoing run (hot) and a returning run (cooler), each 12 m wide, wrapping round both drums
+      for (const [rx, hotEnd] of [[x0, 0], [x0 + bw - 12, 1]]) {
+        const g = ctx.createLinearGradient(0, y0 * k, 0, y1 * k);
+        if (hotEnd === 0) { g.addColorStop(0, fire ? hotCol(0, 0.95) : '#8d8b84'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
+        else { g.addColorStop(0, fire ? hotCol(0.9, 0.55) : '#6c6a65'); g.addColorStop(1, fire ? hotCol(0.8, 0.6) : '#6f6d68'); }
+        ctx.fillStyle = g; ctx.fillRect(rx * k, Math.min(y0, y1) * k, 12 * k, len * k);
+        // marks travelling with the belt: outward on the hot run, back on the cool one
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; const dir = hotEnd === 0 ? 1 : -1, off = ((t * (fire ? 7 : 0.7) * dir) % 8 + 8) % 8;
+        for (let y = off; y < len; y += 8) ctx.fillRect(rx * k, (y0 + s * y) * k, 12 * k, lw(k, 0.6));
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(rx * k, Math.min(y0, y1) * k, lw(k, 0.5), len * k);
+      }
+      // the drums the belt wraps round: the heated drive drum by the reactor, the idler far out with its light
+      for (const [y, col] of [[y0, C.graphite], [y1, C.steelD]]) { ctx.fillStyle = rgba(col); ctx.beginPath(); ctx.roundRect((x0 - 1) * k, (y - r) * k, (bw + 2) * k, 2 * r * k, r * k); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect((x0 + 2) * k, (y - r + 0.6) * k, (bw - 4) * k, lw(k, 0.6)); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((xc - 1.5) * k, (y - 1.5) * k, 3 * k, 3 * k); }
+      navLight(ctx, xc, y1 + s * (r + 1), k, 'red', t, xc * 0.01);
+    }
+    stencil(ctx, 'BELT RADIATORS · 4 × 100 M', -430, -132, k, 2.4, [220, 220, 220], 0.6, 'center'); } },
+};
+// six blades round the reactor: up and down show full length; the four at ±60° from those show half length, two
+// toward you (drawn after the reactor, brighter) and two away (drawn before it, darker)
+function petals(ctx, k, t, fire, front) {
+  const L = 92;
+  for (const th of [0, 60, 120, 180, 240, 300]) { const a = th * Math.PI / 180, cy = Math.cos(a), sz = Math.sin(a);   // sz > 0: toward the viewer
+    const isFront = sz > 0.1, isBack = sz < -0.1; if ((front && !isFront) || (!front && isFront)) continue;
+    const full = !isFront && !isBack, s = cy >= 0 ? -1 : 1, len = L * Math.abs(cy), r0 = 14 * Math.abs(cy) + 2;
+    // the full-length blades run the reactor's length; the angled ones are shorter blades set inboard, so their
+    // edges show as steps
+    const x0 = full ? -338 : isFront ? -360 : -350, x1 = full ? -522 : isFront ? -500 : -510, shadeF = isFront ? 1.12 : isBack ? 0.55 : 0.85;
+    const y0 = s * r0, y1 = s * (r0 + len);
+    const path = () => { ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo((x0 - 14) * k, y1 * k); ctx.lineTo((x1 + 14) * k, y1 * k); ctx.lineTo(x1 * k, y0 * k); ctx.closePath(); };
+    const g = ctx.createLinearGradient(0, y0 * k, 0, y1 * k); g.addColorStop(0, rgba(shade([178, 177, 170], shadeF))); g.addColorStop(1, rgba(shade([120, 119, 112], shadeF)));
+    ctx.fillStyle = g; path(); ctx.fill();
+    if (fire) { const h = ctx.createLinearGradient(0, y0 * k, 0, y1 * k); h.addColorStop(0, hotCol(0, 0.65 * shadeF)); h.addColorStop(0.45, hotCol(0.6, 0.18 * shadeF)); h.addColorStop(1, hotCol(1, 0)); ctx.fillStyle = h; path(); ctx.fill(); }
+    ctx.save(); path(); ctx.clip(); ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = lw(k, 0.4); for (let x = x0 - 8; x > x1; x -= 8) { ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); } ctx.restore();
+    ctx.strokeStyle = isFront ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.moveTo((x0 - 14) * k, y1 * k); ctx.lineTo((x1 + 14) * k, y1 * k); ctx.stroke();   // the tip edge
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.8); path(); ctx.stroke();
+    if (isFront) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect((x1 + 14) * k, (y1 + s * 1) * k, (x0 - x1 - 28) * k, s * 3 * k); }      // its shadow on the blade behind
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(x1 * k, (y0 - 1) * k, (x0 - x1) * k, 2 * k);
+  }
+}
+export const MIRROR_RADS = RADS;
 
 // ---------------------------------------------------------------- 4 · ION WALL: a grid of big gridded-ion thrusters
 function ion(ctx, k, t, fire) {

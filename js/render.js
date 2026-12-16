@@ -1523,7 +1523,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
-  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 900 : vesselSize(v) * 2.5) * T.scale);
+  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1150 : vesselSize(v) * 2.5) * T.scale);
   if (sx < -cullM || sx > T.W + cullM || sy < -cullM || sy > T.H + cullM) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
@@ -1612,8 +1612,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
-    ctx.translate(((ao.slide || 0) + 50) * k, 0);        // centre the hull on the screen (the drive makes it long at the stern)
-    if (k * 780 > 46) {
+    ctx.translate(((ao.slide || 0) + 100) * k, 0);       // centre the hull on the screen (the 220 m mirror drive makes it long at the stern)
+    if (k * 930 > 46) {
       // drawn into a layer, then shaded by the sun across the hull: the side facing it a little bright, the far side in
       // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
       const cv = ctx.canvas, tm = ctx.getTransform();
@@ -3739,7 +3739,7 @@ export function stationMid(v) { const E = stationSpan(v); return (E[0] + E[1]) /
 export function stationLen(v) { const E = stationSpan(v); return (E[1] - E[0] + 6) * STATION_VIS; }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
-  if (v.kind === 'ark') return 780;
+  if (v.kind === 'ark') return 930;
   if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
   if (v.kind === 'station') { const E = stationSpan(v); return Math.max(30, E[1] - E[0] + 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {

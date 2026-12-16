@@ -695,8 +695,12 @@ function skyClock(now, dt) {
   // sudden quick sunsets); it catches up with the game clock when you next look at a flight (a cut anyway)
   if (App.tab === 'base') {
     if ((App.rate || 1) > 1.01) { skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 1.5); return skyUT; }
-    // warp over: a small gap closes gently, a big one (back from offline, a long background warp) is simply taken up
-    if (behind > 1800) { skyUT = UT; skyCut = true; } else skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 25);
+    // warp over: the sky catches up gradually, never faster than 120x (a whole sunset takes several seconds at least);
+    // whole days it is behind are skipped first (the same time of day, so nothing changes on screen), so it never
+    // races through day and night to catch up
+    const day = Math.abs(BODIES[HOME].rot);
+    if (behind > day) skyUT += Math.floor(behind / day) * day;
+    skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 120);
     return skyUT;
   }
   const fast = (App.rate || 1) > SKY_CAP;

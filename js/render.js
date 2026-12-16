@@ -2560,7 +2560,8 @@ export function weatherNow(tSec = Date.now() / 1000) {
   const n = Math.sin(tSec / 419) + Math.sin(tSec / 173 + 1.3) * 0.55 + Math.sin(tSec / 61 + 4.1) * 0.2;
   const cloud = Math.max(0, Math.min(1, 0.42 + n * 0.42));
   const rain = Math.max(0, Math.min(1, (cloud - 0.8) / 0.14));
-  const wind = 5 + 7 * (0.5 + 0.5 * Math.sin(tSec / 251 + 2)) + rain * 6;     // px/s at base scale, always to the right
+  // px/s at base scale, always to the right (kept gentle: even the windiest spell drifts the clouds along slowly)
+  const wind = 3 + 3 * (0.5 + 0.5 * Math.sin(tSec / 251 + 2)) + rain * 2;
   return { cloud, rain, wind };
 }
 let wxCache = null;
@@ -2571,7 +2572,7 @@ function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
   const dayL = mixC(mixC([70, 80, 100], [255, 252, 246], sun.day), [255, 176, 140], sun.dusk * 0.7);
   const L = mixC(dayL, mixC([52, 58, 70], [150, 156, 166], sun.day), Math.min(1, wx.cloud * 0.6 + rn * 0.35)).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
   for (let i = 0; i < n; i++) {
-    const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.6 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
+    const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.25 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
     // three shapes: flat banks, ordinary heaps, and now and then a tall towering one
     const shp = hash(sd + 9), asp = front ? 0.58 : shp < 0.35 ? 0.3 : shp > 0.88 ? 0.95 : 0.58;
     const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6 + rn * 0.3), h = w * asp;

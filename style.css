@@ -363,3 +363,6 @@ body.tab-base #panel { height: 48%; }
   #top { padding-top: 5px; padding-bottom: 4px; }
   #goalbar { min-height: 26px; padding-top: 5px; padding-bottom: 5px; }
 }
+
+/* the time warp arrows at the end of their range */
+#hud-warp-up:disabled, #hud-warp-dn:disabled { opacity: .3; pointer-events: none; }

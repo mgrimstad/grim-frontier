@@ -559,9 +559,11 @@ function simulate(realDt) {
   const powered = ships.filter(isPowered);
   let gameDt = null;
   if (powered.length) {
-    if (S.warp > St.PHYS_WARP_MAX) S.warp = St.PHYS_WARP_MAX;
+    // under physics time runs at most 10x; a speed you picked yourself is kept (it applies again once the burn is over)
+    if (S.autoWarp && S.warp > St.PHYS_WARP_MAX) S.warp = St.PHYS_WARP_MAX;
     App.warpTo = null;
-    gameDt = realDt * St.WARPS[S.warp];
+    App.warpEff = Math.min(S.warp, St.PHYS_WARP_MAX);
+    gameDt = realDt * St.WARPS[App.warpEff];
     const n = Math.max(1, Math.ceil(gameDt / 0.02)), h = gameDt / n;
     for (let i = 0; i < n; i++) {
       for (const x of powered) if (St.byId(x.id) && isPowered(x)) V.physStep(x, h, S.ut);
@@ -571,6 +573,7 @@ function simulate(realDt) {
       if (!powered.some(x => St.byId(x.id) && isPowered(x))) { S.ut += h * (n - i - 1); break; }
     }
   } else {
+    App.warpEff = null;
     if (App.warpTo != null) {
       const rem = Math.min(App.warpTo, nextEvent()) - S.ut;
       if (rem <= 0.3 || !ships.length) App.warpTo = null;
@@ -580,7 +583,8 @@ function simulate(realDt) {
       gameDt = realDt * St.WARPS[S.warp];
       const te = nextEvent();
       // stop warping at the event, but never slower than real time
-      if (S.ut + gameDt > te) { gameDt = Math.max(realDt, te - S.ut); if (S.warp > 0) S.warp = 0; }
+      // (auto warp drops to real time at the event; a speed you set yourself carries on once the event has passed)
+      if (S.ut + gameDt > te) { gameDt = Math.max(realDt, te - S.ut); if (S.warp > 0 && S.autoWarp) S.warp = 0; }
     }
     S.ut += gameDt;
   }

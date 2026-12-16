@@ -669,7 +669,10 @@ export function updateHUD() {
   const v = St.active(), UT = G.S.ut;
   $('hud-name').textContent = runFollow && App.cam.focus && App.cam.focus.type === 'run' ? runFollow.name : v ? v.name : '';
   $('hud-name').hidden = !$('hud-name').textContent;
-  $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[G.S.warp] + '×');
+  $('hud-warp').textContent = (G.S.autoWarp ? 'AUTO ' : '') + (App.warpTo ? '»' : St.WARPS[App.warpEff != null ? App.warpEff : G.S.warp] + '×');
+  // the arrows grey out at the ends of the range (slower at real time, faster at the top speed)
+  { const up = $('hud-warp-up'), dn = $('hud-warp-dn'), uD = G.S.warp >= St.WARPS.length - 1, dD = G.S.warp <= 0 && !G.S.autoWarp;
+    if (up.disabled !== uD) up.disabled = uD; if (dn.disabled !== dD) dn.disabled = dD; }
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
   $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
   // other rockets held at a step until you give the go: a count on the Fleet button so they are never forgotten

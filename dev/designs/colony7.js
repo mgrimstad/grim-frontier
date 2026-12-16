@@ -3,7 +3,7 @@
 // berm with a cable run back; the pressurised core (hub, habs, lab, greenhouse) joined by tunnels; industry downwind;
 // the landing pad well clear behind a blast wall, with the program's Cargo Freighter (the same ship as the launch
 // complex) standing on it. Rovers, light masts, cable trays, tracks and containers make it lived in, not dirty.
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray, style, time, vapor, person, route } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, dish, navLight, windows, stencil, stripe, pipe, cable, hash, night, bell, mark, solarArray, style, time, vapor, person, route, growRack } from '../kit.js';
 import * as LA from '../../js/launchers.js';
 import { WORLD2 } from './colony.js';
 
@@ -283,8 +283,9 @@ const M7 = {
     ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x0 * k, -0.5 * k, (x1 - x0) * k, 0.5 * k);
     ctx.fillStyle = night() > 0.3 ? 'rgba(220,170,230,0.42)' : 'rgba(176,196,190,0.42)';
     ctx.beginPath(); ctx.moveTo(x0 * k, -0.5 * k); ctx.lineTo(x0 * k, -2.4 * k); ctx.quadraticCurveTo(x0 * k, -h * k, (x0 + 2) * k, -h * k); ctx.lineTo((x1 - 2) * k, -h * k); ctx.quadraticCurveTo(x1 * k, -h * k, x1 * k, -2.4 * k); ctx.lineTo(x1 * k, -0.5 * k); ctx.fill();
-    ctx.fillStyle = rgba([70, 112, 64], 0.9); for (const yy of [-1.2, -2.6]) for (let x = x0 + 0.6; x < x1 - 0.6; x += 0.9) { ctx.beginPath(); ctx.ellipse(x * k, yy * k, 0.42 * k, 0.4 * k, 0, Math.PI, 0); ctx.fill(); }
-    ctx.fillStyle = rgba(C.steelD); for (const yy of [-1.2, -2.6]) ctx.fillRect((x0 + 0.3) * k, yy * k, (x1 - x0 - 0.6) * k, lw(k, 0.1));
+    // two tiers of crops: trellised tomatoes below, leafy greens or wheat on the upper racks, under LED bars
+    growRack(ctx, x0 + 0.4, x1 - 0.4, -4.0, 1, 1.5, k, i * 7 + 3, time(), [i % 2 ? 'wheat' : 'lettuce']);
+    growRack(ctx, x0 + 0.4, x1 - 0.4, -2.45, 1, 1.85, k, i * 7 + 4, time(), ['tomato']);
     ctx.strokeStyle = rgba(C.bone, 0.8); ctx.lineWidth = lw(k, 0.1); for (let x = x0 + 1.6; x < x1 - 0.5; x += 1.8) { ctx.beginPath(); ctx.moveTo(x * k, -0.5 * k); ctx.lineTo(x * k, -h * k); ctx.stroke(); }
     ctx.strokeStyle = rgba(C.bone, 0.9); ctx.lineWidth = lw(k, 0.14); ctx.beginPath(); ctx.moveTo(x0 * k, -2.4 * k); ctx.quadraticCurveTo(x0 * k, -h * k, (x0 + 2) * k, -h * k); ctx.lineTo((x1 - 2) * k, -h * k); ctx.quadraticCurveTo(x1 * k, -h * k, x1 * k, -2.4 * k); ctx.stroke();
     cylV(ctx, w / 2 - 1.2, 0, 2, 3.4, mix(C.bone, C.steel, 0.3), k, { dome: 0.4 });
@@ -556,5 +557,186 @@ const M10 = {
 export function colonyModule10(ctx, m, w, k, t, world, i) {
   const Wd = WORLD2[world] || WORLD2.selene, S = COLONY10[world] || COLONY10.selene, fn = M10[m] || M7[m];
   if (!fn) return false;
-  fn(ctx, w, k, t, Wd, i, world, S); return true;
+  const lo = UNDER[m], hi = OVER[m], d = detail(k) > 0.12;
+  if (lo && d) lo(ctx, w, k, t, Wd, i, world, S);
+  fn(ctx, w, k, t, Wd, i, world, S);
+  if (hi && d) hi(ctx, w, k, t, Wd, i, world, S);
+  return true;
 }
+
+// ---------------------------------------------------------------- the detail pass (v10.2)
+// Every colony module gets the same care the habs got: grounding shadows under it, then panel seams, bolts, rails,
+// ladders, lamps that light at night, cable runs, hazard striping and stencils over it, and a few moving parts.
+const sh = (ctx, x0, x1, k, h = 0.45, a = 0.32) => { const g = ctx.createLinearGradient(0, 0, 0, h * k); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(((x0 + x1) / 2) * k, 0, ((x1 - x0) / 2 + 0.6) * k, h * k, 0, 0, Math.PI); ctx.fill(); };
+const seamsV = (ctx, x0, x1, y0, y1, step, k, a = 0.16) => { ctx.fillStyle = `rgba(0,0,0,${a})`; for (let x = x0 + step; x < x1 - 0.1; x += step) ctx.fillRect(x * k, y0 * k, lw(k, 0.05), (y1 - y0) * k); };
+const seamH = (ctx, x0, x1, y, k, a = 0.18) => { ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(x0 * k, y * k, (x1 - x0) * k, lw(k, 0.05)); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x0 * k, (y + 0.05) * k, (x1 - x0) * k, lw(k, 0.04)); };
+const bolts = (ctx, x0, x1, y, k, step = 0.5) => { if (detail(k) < 0.35) return; ctx.fillStyle = 'rgba(60,62,66,0.75)'; for (let x = x0 + step / 2; x < x1; x += step) ctx.fillRect((x - 0.04) * k, (y - 0.04) * k, Math.max(0.8, 0.08 * k), Math.max(0.8, 0.08 * k)); };
+const aoBand = (ctx, x0, x1, y, k, h = 0.5) => { const g = ctx.createLinearGradient(0, (y - h) * k, 0, y * k); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.3)'); ctx.fillStyle = g; ctx.fillRect(x0 * k, (y - h) * k, (x1 - x0) * k, h * k); };
+const topLit = (ctx, x0, x1, y, k) => { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x0 * k, y * k, (x1 - x0) * k, lw(k, 0.08)); };
+const ladder = (ctx, x, y0, y1, k) => { ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); for (const dx of [-0.22, 0.22]) { ctx.moveTo((x + dx) * k, y0 * k); ctx.lineTo((x + dx) * k, y1 * k); } for (let y = Math.min(y0, y1) + 0.3; y < Math.max(y0, y1); y += 0.35) { ctx.moveTo((x - 0.22) * k, y * k); ctx.lineTo((x + 0.22) * k, y * k); } ctx.stroke(); };
+const rail = (ctx, x0, x1, y, k) => { ctx.strokeStyle = rgba(C.hazard, 0.9); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.moveTo(x0 * k, (y - 0.9) * k); ctx.lineTo(x1 * k, (y - 0.9) * k); ctx.moveTo(x0 * k, (y - 0.45) * k); ctx.lineTo(x1 * k, (y - 0.45) * k); for (let x = x0; x <= x1 + 0.01; x += Math.max(0.6, (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 1.2)))) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y - 0.9) * k); } ctx.stroke(); };
+const lamp = (ctx, x, y, k, dir = 1) => { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - 0.18) * k, (y - 0.12) * k, 0.36 * k, 0.24 * k);
+  if (night() > 0.3) { const g = ctx.createLinearGradient(0, y * k, 0, (y + 3.2) * k); g.addColorStop(0, 'rgba(255,232,190,0.4)'); g.addColorStop(1, 'rgba(255,232,190,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((x - 0.16) * k, y * k); ctx.lineTo((x + 0.16) * k, y * k); ctx.lineTo((x + 1.4 * dir + 0.8) * k, (y + 3.2) * k); ctx.lineTo((x + 1.4 * dir - 0.8) * k, (y + 3.2) * k); ctx.fill(); ctx.fillStyle = rgba(C.warm); ctx.fillRect((x - 0.14) * k, (y + 0.06) * k, 0.28 * k, 0.08 * k); } };
+const hazard = (ctx, x, y, w, h, k) => { ctx.save(); ctx.beginPath(); ctx.rect(x * k, y * k, w * k, h * k); ctx.clip(); ctx.fillStyle = rgba(C.hazard); ctx.fillRect(x * k, y * k, w * k, h * k); ctx.fillStyle = rgba(C.carbon); for (let q = x - h; q < x + w; q += 0.5) { ctx.beginPath(); ctx.moveTo(q * k, (y + h) * k); ctx.lineTo((q + 0.25) * k, (y + h) * k); ctx.lineTo((q + 0.25 + h) * k, y * k); ctx.lineTo((q + h) * k, y * k); ctx.fill(); } ctx.restore(); };
+const vents = (ctx, x, y, n, k) => { ctx.fillStyle = 'rgba(20,22,26,0.7)'; for (let j = 0; j < n; j++) ctx.fillRect(x * k, (y + j * 0.18) * k, 0.8 * k, lw(k, 0.07)); };
+const cableRun = (ctx, x0, x1, k) => { ctx.strokeStyle = rgba(C.carbon); ctx.lineWidth = lw(k, 0.09); ctx.beginPath(); ctx.moveTo(x0 * k, -0.05 * k); ctx.lineTo(x1 * k, -0.05 * k); ctx.stroke(); ctx.fillStyle = rgba(C.steelD); for (let x = x0 + 0.8; x < x1; x += 1.6) ctx.fillRect((x - 0.08) * k, -0.18 * k, 0.16 * k, 0.18 * k); };
+const beacon = (ctx, x, y, k, T, col = [255, 160, 40]) => { ctx.fillStyle = rgba(col, 0.9); ctx.fillRect((x - 0.15) * k, (y - 0.3) * k, 0.3 * k, 0.3 * k); const a = Math.max(0, Math.cos(T * 4)); if (a > 0.3) { const g = ctx.createRadialGradient(x * k, (y - 0.15) * k, 0, x * k, (y - 0.15) * k, 1.2 * k); g.addColorStop(0, rgba(col, 0.6 * a)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fillRect((x - 1.2) * k, (y - 1.35) * k, 2.4 * k, 2.4 * k); } };
+
+const UNDER = {
+  hub: (ctx, w, k) => sh(ctx, -w * 0.4, w * 0.4 + 2.4, k, 0.6), tower: (ctx, w, k) => sh(ctx, -3.4, 3.4, k, 0.5), lab: (ctx, w, k) => sh(ctx, -w / 2 + 0.8, w / 2, k),
+  garage: (ctx, w, k) => sh(ctx, -w / 2 + 0.5, w / 2, k, 0.4), ice: (ctx, w, k) => sh(ctx, -w * 0.35, w * 0.4, k), he3: (ctx, w, k) => sh(ctx, w * 0.1, w * 0.5, k),
+  isru: (ctx, w, k) => sh(ctx, -w / 2 + 0.5, w / 2, k), mine: (ctx, w, k) => sh(ctx, w / 2 - 4.6, w / 2, k), foundry: (ctx, w, k) => sh(ctx, -w / 2 + 0.5, w / 2, k),
+  store: (ctx, w, k) => sh(ctx, -w / 2 + 0.6, w / 2, k), comms: (ctx, w, k) => sh(ctx, -2, 4, k), solar: (ctx, w, k) => sh(ctx, w / 2 - 2.6, w / 2, k), drone: (ctx, w, k) => sh(ctx, w / 2 - 3.6, w / 2, k),
+};
+
+const OVER = {
+  hub(ctx, w, k, t) {
+    const x0 = -w * 0.39, x1 = w * 0.39, T = time();
+    seamsV(ctx, x0, x1, -6.4, -1.4, 1.8, k); seamH(ctx, x0, x1, -5.0, k, 0.1); bolts(ctx, x0, x1, -1.6, k, 0.6); aoBand(ctx, x0, x1, -1.4, k, 0.9); topLit(ctx, x0, x1, -6.4, k);
+    // window frames, a door canopy over the airlock with a lamp, steps down from it, a roof hatch with handrails
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let j = 0; j < 5; j++) ctx.fillRect((-w * 0.26 + j * 1.6 - 0.05) * k, (-5.4 + 0.5) * k, 0.9 * k, lw(k, 0.07));
+    ctx.fillStyle = rgba(shade(C.bone, 0.7)); ctx.fillRect((w * 0.36 - 0.2) * k, -3.7 * k, 2.8 * k, 0.3 * k); lamp(ctx, w * 0.36 + 1.2, -3.4, k);
+    ctx.fillStyle = rgba(C.steelD); for (let q = 0; q < 3; q++) ctx.fillRect((w * 0.36 + 2.4 + q * 0.35) * k, (-1 + q * 0.33) * k, 0.5 * k, lw(k, 0.08));
+    rail(ctx, -2.4, 2.4, -9.2, k); block(ctx, -0.8, -10.0, 1.6, 0.7, C.steelD, k);
+    // a ground cable to the next module, a weather mast and a slowly sweeping camera, and a nameplate badge
+    cableRun(ctx, x1 + 2.4, w / 2, k); ctx.fillStyle = rgba(C.steel); ctx.fillRect((x1 - 1) * k, -8.4 * k, 0.1 * k, 1.6 * k);
+    ctx.save(); ctx.translate((x1 - 0.95) * k, -8.4 * k); ctx.rotate(Math.sin(T * 0.4) * 0.6); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-0.25 * k, -0.15 * k, 0.5 * k, 0.3 * k); ctx.restore();
+    hazard(ctx, x0, -1.4, 0.8, 0.4, k); hazard(ctx, x1 - 0.8, -1.4, 0.8, 0.4, k);
+  },
+  tower(ctx, w, k, t) {
+    // a walkway round the deck line with a rail, a ladder up the side, bands of bolts, bracing between the legs
+    seamsV(ctx, -3, 3, -11.5, -2.4, 1.5, k, 0.12); bolts(ctx, -3, 3, -6.9, k, 0.5); bolts(ctx, -3, 3, -2.6, k, 0.5); aoBand(ctx, -3, 3, -2.4, k, 0.8);
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-3.6 * k, -7.0 * k, 7.2 * k, 0.18 * k); rail(ctx, -3.6, 3.6, -7.0, k);
+    ladder(ctx, 3.3, -6.9, 0, k);
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo(-2.8 * k, -1.2 * k); ctx.lineTo(2.8 * k, -0.4 * k); ctx.moveTo(2.8 * k, -1.2 * k); ctx.lineTo(-2.8 * k, -0.4 * k); ctx.stroke();
+    lamp(ctx, -2.2, -7.3, k, -1); navLight(ctx, 0, -12.4, k, 'red', t, 0.7);
+    stencil(ctx, 'DECK 2', 0, -8.2, k, 0.4, [80, 80, 80], 0.75, 'center'); stencil(ctx, 'DECK 1', 0, -3.6, k, 0.4, [80, 80, 80], 0.75, 'center');
+  },
+  lab(ctx, w, k, t, Wd, i) {
+    const x0 = -w / 2 + 0.8, x1 = w / 2 - 0.8, T = time();
+    seamsV(ctx, x0 + 0.6, x1 - 0.6, -4.9, -1.1, 2.2, k); bolts(ctx, x0 + 0.6, x1 - 0.6, -4.7, k, 0.6); aoBand(ctx, x0, x1, -1.1, k, 1.1);
+    // glovebox ports on the sample box, a rack of sample cases, a spinning anemometer on the mast, a lamp, a stencil
+    ctx.fillStyle = rgba(C.carbon); for (const dx of [0.35, 0.85]) { ctx.beginPath(); ctx.arc((w / 2 - 0.9 + dx) * k, -1.7 * k, 0.17 * k, 0, Math.PI * 2); ctx.fill(); }
+    for (let q = 0; q < 3; q++) block(ctx, x0 + 0.2 + q * 0.9, -0.7, 0.8, 0.7, q === 1 ? C.sci : shade(C.bone, 0.8), k);
+    ctx.save(); ctx.translate((w * 0.3 + 0.06) * k, -6.6 * k); const c = Math.cos(T * 6);
+    ctx.fillStyle = rgba(C.steel); ctx.fillRect(-0.7 * Math.abs(c) * k, -0.04 * k, 1.4 * Math.abs(c) * k, 0.08 * k); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.arc(0.7 * c * k, 0, 0.12 * k, 0, Math.PI * 2); ctx.arc(-0.7 * c * k, 0, 0.12 * k, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    lamp(ctx, -w * 0.1, -5.1, k); stencil(ctx, 'SCIENCE ' + (i + 1), 0, -2.0, k, 0.42, [70, 80, 100], 0.8, 'center');
+  },
+  garage(ctx, w, k, t) {
+    const x0 = -w / 2 + 0.5, x1 = w / 2 - 5, T = time();
+    seamsV(ctx, x0, x1, -4.2, 0, 1.4, k, 0.12); aoBand(ctx, x0, x1, 0, k, 0.6); topLit(ctx, x0, x1, -4.5, k);
+    ctx.fillStyle = 'rgba(160,180,200,0.35)'; for (let q = 0; q < 4; q++) ctx.fillRect((x0 + 1.25 + q * 1.2) * k, -3.0 * k, 0.9 * k, 0.35 * k);      // door windows
+    hazard(ctx, x0 + 1.0, -3.65, 5.0, 0.25, k); lamp(ctx, x0 + 3.5, -4.0, k);
+    // a charging post with its cable to the rover, a rooftop radiator, a tool rack
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x1 + 0.3) * k, -1.6 * k, 0.35 * k, 1.6 * k); ctx.fillStyle = 'rgba(120,230,150,0.9)'; ctx.fillRect((x1 + 0.38) * k, -1.4 * k, 0.18 * k, 0.12 * k);
+    ctx.strokeStyle = rgba(C.carbon); ctx.lineWidth = lw(k, 0.07); ctx.beginPath(); ctx.moveTo((x1 + 0.5) * k, -1.1 * k); ctx.quadraticCurveTo((x1 + 1.4) * k, -0.1 * k, (w / 2 - 3.6) * k, -0.9 * k); ctx.stroke();
+    radiator(ctx, x0 + 7, -6.4, 2.2, 1.8, k, { root: 'bottom' });
+    stencil(ctx, 'ROVER BAY', x0 + 7.4, -3.75, k, 0.4, [80, 80, 80], 0.8, 'center');
+  },
+  mine(ctx, w, k, t, Wd, i) {
+    const T = time(), sx = 1.2, h = 3.2, bx = w / 2 - 4.4;
+    // ore riding up the conveyor, a rotating beacon on the excavator, its cab window and track treads
+    const ax = sx, ay = -h - 0.3, bx2 = w / 2 - 3.8, by = -5.6;
+    for (let q = 0; q < 5; q++) { const f = ((T * 0.12 + q / 5) % 1), x = ax + (bx2 - ax) * f, y = ay + (by - ay) * f; ctx.fillStyle = rgba(shade(Wd.dust, 0.75)); ctx.beginPath(); ctx.ellipse(x * k, (y - 0.25) * k, 0.3 * k, 0.18 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    const ex = -w / 2 + 3.8; ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.8) : rgba(C.glass); ctx.fillRect((ex + 0.3) * k, -2.0 * k, 0.9 * k, 0.6 * k);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; for (let x = ex - 1.7; x < ex + 1.8; x += 0.4) ctx.fillRect(x * k, -0.7 * k, lw(k, 0.06), 0.7 * k);
+    beacon(ctx, ex - 0.6, -2.2, k, T);
+    // the processor: seams, vents, a ladder to its roof with a rail, an outfall chute, a lamp and a stencil
+    seamsV(ctx, bx, bx + 4.2, -6.4, 0, 1.4, k, 0.14); aoBand(ctx, bx, bx + 4.2, 0, k, 0.8); vents(ctx, bx + 0.4, -2.6, 4, k);
+    ladder(ctx, bx + 3.9, -6.4, 0, k); rail(ctx, bx + 0.2, bx + 4.0, -6.4, k); lamp(ctx, bx + 1.2, -5.9, k, -1);
+    ctx.fillStyle = rgba(C.steelD); ctx.beginPath(); ctx.moveTo((bx + 0.2) * k, -1.4 * k); ctx.lineTo((bx - 1.0) * k, -0.4 * k); ctx.lineTo((bx - 0.6) * k, -0.4 * k); ctx.lineTo((bx + 0.2) * k, -1.0 * k); ctx.fill();
+    stencil(ctx, 'REGOLITH', bx + 2.1, -3.3, k, 0.4, [200, 200, 200], 0.8, 'center');
+  },
+  ice(ctx, w, k, t) {
+    const tx = w * 0.12;
+    // tank: weld seams, a caged ladder, a top platform with rail, valve wheels; hazard band at the derrick foot
+    seamH(ctx, tx - 1.7, tx + 1.7, -2.6, k); seamH(ctx, tx - 1.7, tx + 1.7, -4.4, k); aoBand(ctx, tx - 1.7, tx + 1.7, -1, k, 0.8);
+    ladder(ctx, tx + 1.9, -5.8, 0, k); rail(ctx, tx - 1.2, tx + 1.2, -6.4, k);
+    ctx.strokeStyle = rgba([200, 60, 50]); ctx.lineWidth = lw(k, 0.07); for (const vx of [tx - 2.2, -w * 0.3 + 1.6]) { ctx.beginPath(); ctx.arc(vx * k, -1.55 * k, 0.22 * k, 0, Math.PI * 2); ctx.stroke(); }
+    hazard(ctx, -w * 0.3 - 1, -0.3, 2, 0.3, k); cableRun(ctx, tx + 2.4, w / 2, k);
+  },
+  he3(ctx, w, k, t, Wd, i) {
+    const u = (Math.sin(t * 0.15 + i) + 1) / 2, cx = -w * 0.22 + u * 2, T = time(), px = w * 0.12;
+    // harvester: track links, a cab with a lit window, a beacon, a hazard nose
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((cx - 3.4) * k, -1.1 * k, 6.8 * k, lw(k, 0.1));
+    for (const s2 of [-2.6, 2.6]) { ctx.fillStyle = rgba(C.steelD); ctx.beginPath(); ctx.arc((cx + s2) * k, -0.5 * k, 0.45 * k, 0, Math.PI * 2); ctx.fill(); }
+    block(ctx, cx + 1.2, -5, 1.8, 1.2, shade(C.bone, 0.9), k); ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.85) : rgba(C.glass); ctx.fillRect((cx + 1.45) * k, -4.75 * k, 1.3 * k, 0.55 * k);
+    beacon(ctx, cx + 2.1, -5, k, T + i); hazard(ctx, cx - 3.4, -3.9, 1.0, 0.3, k);
+    // plant: seams, a ladder, a rail on the roof, a lamp; dewars: weld bands and a frost cap
+    seamsV(ctx, px, px + 3.2, -4.6, 0, 1.1, k, 0.13); aoBand(ctx, px, px + 3.2, 0, k, 0.6); ladder(ctx, px - 0.25, -4.6, 0, k); rail(ctx, px, px + 3.2, -4.6, k); lamp(ctx, px + 2.4, -4.3, k);
+    for (const dx of [w * 0.34, w * 0.46]) { seamH(ctx, dx - 0.8, dx + 0.8, -1.2, k); ctx.fillStyle = 'rgba(232,240,250,0.55)'; ctx.fillRect((dx - 0.8) * k, -3.6 * k, 1.6 * k, 0.25 * k); }
+  },
+  isru(ctx, w, k, t, Wd, i) {
+    const T = time(), x0 = -w / 2 + 0.5;
+    // the skid: seams, gauges and a control panel with blinking status lights; tanks: platforms, ladders, weld bands
+    seamsV(ctx, x0, x0 + 5, -3.2, 0, 1.25, k, 0.15); aoBand(ctx, x0, x0 + 5, 0, k, 0.6);
+    ctx.fillStyle = rgba(C.bone); for (const gx of [0.7, 1.5]) { ctx.beginPath(); ctx.arc((x0 + gx) * k, -1.4 * k, 0.26 * k, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = rgba(C.carbon); ctx.fillRect((x0 + 2.6) * k, -1.9 * k, 1.8 * k, 1 * k);
+    for (let j = 0; j < 4; j++) { const on = ((T * 1.5 + j * 0.37) % 1) < 0.5; ctx.fillStyle = on ? 'rgba(120,230,150,0.95)' : 'rgba(60,80,70,0.8)'; ctx.fillRect((x0 + 2.8 + j * 0.4) * k, -1.7 * k, 0.2 * k, 0.14 * k); }
+    for (const dx of [0.8, 3.6]) { seamH(ctx, dx - 1.2, dx + 1.2, -2.8, k); seamH(ctx, dx - 1.2, dx + 1.2, -5.2, k); bolts(ctx, dx - 1.2, dx + 1.2, -8.2, k, 0.4); }
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.6 * k, -8.6 * k, 5.6 * k, 0.16 * k); rail(ctx, -0.6, 5.0, -8.6, k); ladder(ctx, 2.2, -8.5, 0, k);
+    stencil(ctx, 'CH4 · LOX', 2.2, -4.0, k, 0.42, [70, 70, 70], 0.8, 'center'); lamp(ctx, x0 + 1, -3.4, k);
+    vapor(ctx, w / 2 - 0.78, -10.4, k, 0.3, i + 5, 0.4, 2);
+  },
+  foundry(ctx, w, k, t, Wd, i) {
+    const x0 = -w / 2 + 0.5, T = time();
+    // the shed: seams, a roll door, vents, a lamp; the tower: a ladder, platforms, heat shimmer at the top
+    seamsV(ctx, x0, x0 + 7, -4.6, 0, 1.4, k, 0.15); aoBand(ctx, x0, x0 + 7, 0, k, 0.6); vents(ctx, x0 + 5.4, -3.9, 4, k);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((x0 + 1.4) * k, -2.3 * k, 3.2 * k, 2.3 * k); ctx.fillStyle = 'rgba(255,255,255,0.06)'; for (let y = -2.1; y < 0; y += 0.35) ctx.fillRect((x0 + 1.4) * k, y * k, 3.2 * k, lw(k, 0.04));
+    const fl = 0.75 + 0.25 * Math.sin(t * 3 + i); ctx.fillStyle = `rgba(255,${140 + 40 * fl | 0},70,${0.7 * fl})`; ctx.fillRect((x0 + 1.6) * k, -1.2 * k, 2.8 * k, 1.2 * k);   // the pour, seen through the door
+    lamp(ctx, x0 + 3, -4.9, k); ladder(ctx, 2.9, -10.8, 0, k);
+    for (const py of [-4, -8]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.2 * k, py * k, 3.6 * k, 0.15 * k); rail(ctx, -0.2, 3.4, py, k); }
+    ctx.fillStyle = `rgba(255,200,150,${0.08 + 0.05 * Math.sin(T * 5)})`; ctx.beginPath(); ctx.ellipse(1.4 * k, -13.2 * k, 1.8 * k, 1.2 * k, 0, 0, Math.PI * 2); ctx.fill();
+    stencil(ctx, 'SMELTER', x0 + 3.0, -3.3, k, 0.45, [200, 200, 200], 0.8, 'center');
+  },
+  store(ctx, w, k, t, Wd, i) {
+    const T = time(), tx = w / 2 - 1.4;
+    // a pallet rack, a little cargo robot shuttling crates along the front, the tank's ladder and bands
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); ctx.moveTo((-w / 2 + 0.3) * k, 0); ctx.lineTo((-w / 2 + 0.3) * k, -3.2 * k); ctx.stroke();
+    const u = (Math.sin(T * 0.25 + i) + 1) / 2, rx = -w / 2 + 1 + u * (w - 4.6);
+    block(ctx, rx - 0.5, -0.7, 1, 0.5, C.hazard, k); ctx.fillStyle = rgba(C.carbon); for (const dx of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc((rx + dx) * k, -0.15 * k, 0.15 * k, 0, Math.PI * 2); ctx.fill(); }
+    if (u > 0.1 && u < 0.9) block(ctx, rx - 0.4, -1.4, 0.8, 0.7, shade(C.bone, 0.85), k);
+    beacon(ctx, rx, -0.7, k, T * 1.3, [255, 190, 60]);
+    seamH(ctx, tx - 1.1, tx + 1.1, -1.6, k); ladder(ctx, tx + 1.3, -4, 0, k); bolts(ctx, tx - 1.1, tx + 1.1, -3.9, k, 0.4);
+    stencil(ctx, 'DEPOT', tx, -2.4, k, 0.4, [70, 70, 70], 0.8, 'center');
+  },
+  comms(ctx, w, k, t) {
+    // guy wires to ground anchors, panel antennas and a ladder on the mast, an equipment shelter with its AC unit,
+    // the waveguide from the dish to the shelter
+    ctx.strokeStyle = 'rgba(200,204,210,0.5)'; ctx.lineWidth = lw(k, 0.03); ctx.beginPath(); for (const s2 of [-1, 1]) { ctx.moveTo(0, -14 * k); ctx.lineTo(s2 * 6 * k, 0); ctx.moveTo(0, -8 * k); ctx.lineTo(s2 * 4.2 * k, 0); } ctx.stroke();
+    ctx.fillStyle = rgba(C.steelD); for (const s2 of [-1, 1]) ctx.fillRect((s2 * 6 - 0.25) * k, -0.2 * k, 0.5 * k, 0.2 * k);
+    for (const [py, s2] of [[-16, -1], [-16, 1], [-10, -1]]) block(ctx, s2 < 0 ? -0.95 : 0.45, py, 0.5, 1.4, shade(C.bone, 0.9), k);
+    ladder(ctx, 0, -17.5, 0, k);
+    block(ctx, -3.6, -2, 2.2, 2, shade(C.bone, 0.9), k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.1 * k, -1.5 * k, 0.7 * k, 1.5 * k);
+    block(ctx, -1.6, -1, 0.8, 0.8, C.steel, k); vents(ctx, -1.5, -0.85, 3, k); lamp(ctx, -2.5, -2.1, k, -1);
+    ctx.strokeStyle = rgba(C.carbon); ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); ctx.moveTo(1.9 * k, -2.4 * k); ctx.quadraticCurveTo(0.6 * k, -2.6 * k, -1.4 * k, -1.6 * k); ctx.stroke();
+  },
+  reactor(ctx, w, k, t, Wd) {
+    const T = time();
+    // a fence line with hazard signs, a power-conversion box with blinking lights, a cable trench back to the base,
+    // the berm's texture
+    if (detail(k) > 0.3) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let q = 0; q < 26; q++) { const x = -w / 2 + 3 + hash(q * 3.1) * (w - 6), y = -0.4 - hash(q * 7.7) * 2.4; ctx.beginPath(); ctx.ellipse(x * k, y * k, 0.25 * k, 0.12 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
+    block(ctx, w / 2 - 6, -4.2, 2.6, 1.6, C.steelD, k); vents(ctx, w / 2 - 5.7, -3.9, 3, k);
+    for (let j = 0; j < 3; j++) { const on = ((T * 0.8 + j * 0.33) % 1) < 0.4; ctx.fillStyle = on ? 'rgba(255,190,80,0.95)' : 'rgba(90,70,40,0.8)'; ctx.fillRect((w / 2 - 4.2 + j * 0.3) * k, -3.5 * k, 0.18 * k, 0.14 * k); }
+    ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); for (let x = -w / 2 + 0.8; x < w / 2 - 0.6; x += 1.2) { ctx.moveTo(x * k, 0); ctx.lineTo(x * k, -1.1 * k); } ctx.moveTo((-w / 2 + 0.8) * k, -1.0 * k); ctx.lineTo((w / 2 - 0.8) * k, -1.0 * k); ctx.moveTo((-w / 2 + 0.8) * k, -0.55 * k); ctx.lineTo((w / 2 - 0.8) * k, -0.55 * k); ctx.stroke();
+    hazardSign(ctx, -w / 2 + 1.6, k); cableRun(ctx, -w / 2, w / 2, k);
+  },
+  solar(ctx, w, k, t, Wd, i) {
+    const T = time();
+    // footings under each post, a cleaning robot crawling along the front row brushing off dust, inverter details
+    ctx.fillStyle = rgba(C.concrete || [150, 146, 138]); for (let x = -w / 2 + 1; x < w / 2 - 2; x += 4.2) ctx.fillRect((x + 1.45) * k, -0.2 * k, 0.75 * k, 0.2 * k);
+    const nRows = Math.max(1, Math.floor((w - 3) / 4.2)), u = ((T * 0.03 + i * 0.3) % 1), row = Math.floor(u * nRows), f = (u * nRows) % 1, x = -w / 2 + 1 + row * 4.2 + 1.8 + (f - 0.5) * 3.2;
+    ctx.save(); ctx.translate(x * k, -1.7 * k); ctx.rotate(-0.42); block(ctx, -0.35, -0.55, 0.7, 0.35, C.bone, k); ctx.fillStyle = rgba(C.orange); ctx.fillRect(-0.35 * k, -0.25 * k, 0.7 * k, lw(k, 0.06));
+    ctx.fillStyle = 'rgba(220,210,190,0.35)'; ctx.fillRect(-0.5 * k, -0.2 * k, 0.15 * k, 0.15 * k); ctx.restore();
+    const ix = w / 2 - 2.4; vents(ctx, ix + 0.3, -1.9, 4, k); ctx.fillStyle = 'rgba(120,230,150,0.9)'; ctx.fillRect((ix + 1.6) * k, -1.8 * k, 0.2 * k, 0.12 * k); hazard(ctx, ix, -0.3, 2.2, 0.3, k);
+    stencil(ctx, 'ARRAY ' + (i + 1), ix + 1.1, -0.6, k, 0.3, [80, 80, 80], 0.8, 'center');
+  },
+  drone(ctx, w, k, t) {
+    const T = time(), px = -w / 2 + 3;
+    // the pad's H and ring, blinking edge lights, a charger cable, the hangar's seams and a lamp
+    ctx.strokeStyle = 'rgba(240,240,236,0.55)'; ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.ellipse(px * k, -0.31 * k, 2.2 * k, 0.08 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    for (const dx of [-2.8, -1, 1, 2.8]) { const on = ((T * 1.2 + dx) % 1.2) < 0.3; ctx.fillStyle = on ? 'rgba(120,200,255,0.95)' : 'rgba(60,80,100,0.8)'; ctx.fillRect((px + dx - 0.1) * k, -0.42 * k, 0.2 * k, 0.12 * k); }
+    seamsV(ctx, w / 2 - 3.4, w / 2 - 0.2, -2.6, 0, 0.8, k, 0.12); topLit(ctx, w / 2 - 3.4, w / 2 - 0.2, -2.6, k); lamp(ctx, w / 2 - 1.8, -2.5, k, -1);
+    cableRun(ctx, px + 2.5, w / 2 - 3.4, k);
+  },
+};

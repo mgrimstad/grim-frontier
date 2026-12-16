@@ -36,11 +36,12 @@ export const PARTS = {
   outpost: { name: 'Lunar Base Hub', cat: 'payload', mass: 3.0, cost: 150, w: 1.25, h: 2.8, payload: 'module', mod: 'hub', desc: 'Lands on Selene and founds your base there. Everything else plugs into it.' },
   lmine:   { name: 'Regolith Mine', cat: 'payload', mass: 2.6, cost: 120, w: 1.25, h: 2.6, payload: 'module', mod: 'mine', desc: 'Joins the Selene base: digs metal out of the regolith.' },
   lhab:    { name: 'Lunar Habitat', cat: 'payload', mass: 2.4, cost: 110, w: 1.25, h: 2.5, payload: 'module', mod: 'hab', desc: 'Joins the Selene base: crews boost everything the base makes by 15%.' },
+  lhabx:   { name: 'Expandable Habitat', cat: 'payload', mass: 3.2, cost: 200, w: 1.25, h: 2.6, payload: 'module', mod: 'habx', desc: 'Joins the Selene base: an inflatable habitat with twice the room, and +15% to everything the base makes.' },
   lice:    { name: 'Ice Extractor', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'ice', desc: 'Joins the Selene base: mines polar ice into rocket fuel.' },
   lhe3:    { name: 'He-3 Extractor', cat: 'payload', mass: 2.8, cost: 260, w: 1.25, h: 2.6, payload: 'module', mod: 'he3', desc: 'Joins the Selene base: sifts helium-3 out of the regolith. Fusion and nuclear research run on it.' },
   llab:    { name: 'Lunar Lab', cat: 'payload', mass: 2.2, cost: 160, w: 1.25, h: 2.4, payload: 'module', mod: 'lab', desc: 'Joins the Selene base: low-gravity science around the clock.' },
   mlab:    { name: 'Lab Module', cat: 'payload', mass: 2.5, cost: 70, w: 1.25, h: 2.6, payload: 'module', mod: 'lab', tech: 'orbital', desc: 'Dock to a station: steady science.' },
-  mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: +25% station science.' },
+  mhab:    { name: 'Habitat Module', cat: 'payload', mass: 2.2, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'hab', tech: 'orbital', desc: 'Dock to a station: crew quarters for the labs.' },
   mbio:    { name: 'Biosphere Module', cat: 'payload', mass: 2.6, cost: 90, w: 1.25, h: 2.6, payload: 'module', mod: 'bio', tech: 'lifesup', desc: 'Dock to a station: hydroponic greenhouse. Feeds 4 more crew and +10% station science.' },
   mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
   mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
@@ -105,6 +106,7 @@ export const PAYLOADS = {
   outpost: { dests: ['selene_surface'], tech: 'lunar', max: 1 },
   lmine:   { dests: ['selene_surface'], tech: 'lunar', grow: 1.75, base: true },
   lhab:    { dests: ['selene_surface'], tech: 'lunarhab', grow: 1.85, base: true },
+  lhabx:   { dests: ['selene_surface'], tech: 'lunarhab', grow: 1.85, base: true },
   lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
@@ -115,7 +117,7 @@ export const PAYLOADS = {
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -243,15 +245,15 @@ export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
 // per module and second; pop = how many colonists it houses; boost = +x to everything the base makes
 export const WORLDS = {
   selene: { name: 'Selene Base', where: 'surface', dest: 'selene_surface', needSat: false,
-            mods: { hub: { pop: 4 }, mine: { metal: 1.3 }, hab: { pop: 10, boost: 0.15 }, ice: { fuel: 0.08 }, lab: { sci: 0.09 }, he3: { he3: 0.004 } } },
+            mods: { hub: { pop: 4 }, mine: { metal: 1.3 }, hab: { pop: 10, boost: 0.15 }, habx: { pop: 20, boost: 0.15 }, ice: { fuel: 0.08 }, lab: { sci: 0.09 }, he3: { he3: 0.004 } } },
   rubra:  { name: 'Rubra Colony', where: 'surface', dest: 'rubra_surface', needSat: true, tech: 'colonial', price: 3,
-            mods: { hub: { pop: 8 }, mine: { metal: 2.2 }, hab: { pop: 24, boost: 0.15 }, ice: { fuel: 0.25 }, lab: { sci: 0.18 }, farm: { pop: 40, boost: 0.05, exo: { biomass: 0.005 } } } },
+            mods: { hub: { pop: 8 }, mine: { metal: 2.2 }, hab: { pop: 24, boost: 0.15 }, habx: { pop: 48, boost: 0.15 }, ice: { fuel: 0.25 }, lab: { sci: 0.18 }, farm: { pop: 40, boost: 0.05, exo: { biomass: 0.005 } } } },
   ignis:  { name: 'Ignis Foundry', where: 'surface', dest: 'ignis_surface', needSat: true, tech: 'foundry', price: 6,
-            mods: { hub: { pop: 4 }, mine: { metal: 5, exo: { iridium: 0.0035 } }, hab: { pop: 12, boost: 0.15 }, solar: { boost: 0.25 }, he3: { he3: 0.012 }, lab: { sci: 0.24 } } },
+            mods: { hub: { pop: 4 }, mine: { metal: 5, exo: { iridium: 0.0035 } }, hab: { pop: 12, boost: 0.15 }, habx: { pop: 24, boost: 0.15 }, solar: { boost: 0.25 }, he3: { he3: 0.012 }, lab: { sci: 0.24 } } },
   jovus:  { name: 'Jovus Refinery', where: 'orbit', dest: 'jovus_base', needSat: true, tech: 'refinery', price: 10,
-            mods: { hub: { pop: 6 }, skimmer: { he3: 0.05, exo: { mhyd: 0.004 } }, hab: { pop: 16, boost: 0.15 }, lab: { sci: 0.36 }, depot: { fuel: 0.4 } } },
+            mods: { hub: { pop: 6 }, skimmer: { he3: 0.05, exo: { mhyd: 0.004 } }, hab: { pop: 16, boost: 0.15 }, habx: { pop: 32, boost: 0.15 }, lab: { sci: 0.36 }, depot: { fuel: 0.4 } } },
   aurelia: { name: 'Aurelia Skyhook', where: 'orbit', dest: 'aurelia_base', needSat: true, tech: 'skyhook', price: 7,
-            mods: { hub: { pop: 6 }, skimmer: { exo: { aerogel: 0.004 } }, hab: { pop: 14, boost: 0.15 }, lab: { sci: 0.42 }, depot: { fuel: 0.3 } } },
+            mods: { hub: { pop: 6 }, skimmer: { exo: { aerogel: 0.004 } }, hab: { pop: 14, boost: 0.15 }, habx: { pop: 28, boost: 0.15 }, lab: { sci: 0.42 }, depot: { fuel: 0.3 } } },
 };
 // exotic materials: one from each outer world's colony, gathered in its cargo yard, needed only for the Ark
 export const EXO = {
@@ -283,13 +285,13 @@ export const COMPLEX = {
   reserve: 0.5,                  // a supply run never takes your metal below this share of storage
   reserveMax: 200000,            // ...and never holds back more than this
 };
-export const MOD_NAMES = { hub: 'Base Hub', mine: 'Mine', hab: 'Habitat', ice: 'Ice Extractor', lab: 'Lab', he3: 'He-3 Extractor', farm: 'Greenhouse', solar: 'Solar Field', skimmer: 'Gas Skimmer', depot: 'Fuel Depot' };
+export const MOD_NAMES = { hub: 'Base Hub', mine: 'Mine', hab: 'Habitat', habx: 'Expandable Habitat', ice: 'Ice Extractor', lab: 'Lab', he3: 'He-3 Extractor', farm: 'Greenhouse', solar: 'Solar Field', skimmer: 'Gas Skimmer', depot: 'Fuel Depot' };
 export const MOD_TEXT = {
-  hub: 'Command, airlock, power. Founds the base; every other module plugs into it.', mine: 'Digs ore and turns it into metal.', hab: 'Room for colonists, and +15% to everything the base makes.',
+  hub: 'Command, airlock, power. Founds the base; every other module plugs into it.', mine: 'Digs ore and turns it into metal.', hab: 'Room for colonists, and +15% to everything the base makes.', habx: 'An inflatable habitat: twice the room of a standard one, and +15% to everything the base makes.',
   ice: 'Melts ice and splits it into rocket fuel.', lab: 'Steady science from the surface.', he3: 'Sifts helium-3 out of the ground. Late research runs on it.',
   farm: 'Grows food: room for many more colonists.', solar: 'Sunlight this close to Sol is fierce: +25% to the whole base.', skimmer: 'Dips into the clouds and scoops helium-3.', depot: 'Stores and sells refined propellant: fuel.',
 };
-export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab' }, ice: { selene: 'lunarice' }, he3: { selene: 'lunarhe3' } };
+export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab' }, habx: { selene: 'lunarhab' }, ice: { selene: 'lunarice' }, he3: { selene: 'lunarhe3' } };
 // colonisation: colonists arrive and grow up to the housing the base has; more people, more output, and the base looks it
 export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200, selfBonus: 0.2, localPerTier: 3,
   // how many colonists each working module needs to run at full strength (the hub and habitats just house people); the
@@ -300,7 +302,7 @@ for (const w of ['rubra', 'ignis', 'jovus', 'aurelia']) {
   const W = WORLDS[w];
   for (const m in W.mods) {
     const id = `${w}_${m}`, hub = m === 'hub';
-    PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price), w: 1.25, h: 2.6,
+    PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : m === 'habx' ? 3.6 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price * (m === 'habx' ? 1.8 : 1)), w: 1.25, h: 2.6,
                   payload: 'module', mod: m, world: w, desc: `${hub ? `Founds the ${W.name}.` : `Joins the ${W.name}.`} ${(MOD_TEXT_W[w] || {})[m] || MOD_TEXT[m]}` };
     PAYLOADS[id] = hub ? { dests: [W.dest], tech: W.tech, max: 1, world: w } : { dests: [W.dest], tech: W.tech, grow: 1.7, base: true, world: w };
     PAYLOAD_ORDER.push(id);

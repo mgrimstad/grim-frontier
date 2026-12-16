@@ -190,7 +190,7 @@ export const colonyPop = v => (v.base && v.base.pop) || 0;
 export function colonyTier(v) { const p = colonyPop(v); let t = 0; COLONY.tiers.forEach(([n], i) => { if (p >= n) t = i; }); return t; }
 export const tierName = i => COLONY.tiers[i][1];
 // a colony that has grown big enough builds for itself: modules made on site, no launch needed
-const SELENE_IDS = { mine: 'lmine', hab: 'lhab', ice: 'lice', lab: 'llab', he3: 'lhe3' };
+const SELENE_IDS = { mine: 'lmine', hab: 'lhab', habx: 'lhabx', ice: 'lice', lab: 'llab', he3: 'lhe3' };
 export const modulePayload = (world, mod) => world === 'selene' ? SELENE_IDS[mod] : `${world}_${mod}`;
 export const localLeft = v => Math.max(0, (colonyTier(v) - 1) * COLONY.localPerTier - ((v.base && v.base.local) || 0));
 export function localOptions(v) {

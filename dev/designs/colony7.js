@@ -159,14 +159,58 @@ const M7 = {
     mark(ctx, -w * 0.3, -2.7, 0.9, k); stencil(ctx, S.name, 0.4, -2.7, k, 0.62, [70, 70, 70], 0.8, 'center');
   },
   hab(ctx, w, k, t, Wd, i) {
-    for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((s * w * 0.3 - 0.9) * k, -1.3 * k, 1.8 * k, 1.3 * k); }
-    cylH(ctx, -w / 2 + 1.2, -3.4, w - 2.4, 4.6, C.bone, k, { seg: (w - 2.4) / 4, stringers: true });
-    for (const s of [-1, 1]) { ctx.fillStyle = rgba(shade(C.bone, 0.82)); ctx.beginPath(); ctx.ellipse(s * (w / 2 - 1.2) * k, -3.4 * k, 1.2 * k, 2.3 * k, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2, s > 0 ? Math.PI / 2 : Math.PI * 1.5); ctx.fill(); }
+    const L = w - 2.4, x0 = -w / 2 + 1.2, cy = -3.4, R = 2.3, dk = detail(k);
+    // contact shadow on the ground, and the cradle legs with their own shade
+    { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.6 * k); g.addColorStop(0, 'rgba(0,0,0,0.32)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save(); ctx.scale(1, 0.12); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w * 0.6 * k, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((s * w * 0.3 - 0.9) * k, -1.3 * k, 1.8 * k, 1.3 * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect((s * w * 0.3 + 0.35) * k, -1.3 * k, 0.55 * k, 1.3 * k);           // shaded side of each leg
+      ctx.fillStyle = rgba(shade(C.steelD, 1.25)); ctx.fillRect((s * w * 0.3 - 0.9) * k, -1.3 * k, 1.8 * k, lw(k, 0.1));  // lit top edge
+    }
+    cylH(ctx, x0, cy, L, 4.6, C.bone, k, { seg: L / 4, stringers: true });
+    // ambient occlusion: the underside of the hull darkens toward the ground it sits over
+    { const g = ctx.createLinearGradient(0, (cy - R) * k, 0, (cy + R) * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.32)');
+      ctx.fillStyle = g; ctx.fillRect(x0 * k, (cy - R) * k, L * k, 2 * R * k); }
+    // end caps, shaded, with a recessed hatch ring on each
+    for (const s of [-1, 1]) {
+      const ex = s * (w / 2 - 1.2);
+      ctx.fillStyle = rgba(shade(C.bone, 0.82)); ctx.beginPath(); ctx.ellipse(ex * k, cy * k, 1.2 * k, R * k, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2, s > 0 ? Math.PI / 2 : Math.PI * 1.5); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(ex * k, (cy + 0.9) * k, 1.0 * k, 1.2 * k, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2, s > 0 ? Math.PI / 2 : Math.PI * 1.5); ctx.fill();
+    }
+    // windows set into the hull: a dark recess, the lit pane, and a soft shadow under the row
+    if (dk > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect((-w * 0.32 - 0.15) * k, (-4.1 - 0.15) * k, (w * 0.64 + 0.3) * k, 0.75 * k); }
     windows(ctx, -w * 0.32, -4.1, 6, (w * 0.64) / 6, k, 0.55, 0.45, 9 + i);
+    if (dk > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(-w * 0.32 * k, (-4.1 + 0.48) * k, w * 0.64 * k, lw(k, 0.14)); }
+    // regolith bags banked against the lower hull for radiation shielding: each lit on top, shaded below
+    if (dk > 0.1) {
+      const bag = mix(Wd.ground || [130, 126, 120], [150, 142, 128], 0.35);
+      for (let row = 0; row < 2; row++) for (let bx = x0 + 0.3 + row * 0.6; bx < x0 + L - 0.6; bx += 1.25) {
+        const by = -1.3 - row * 0.62, bw = 1.15, bh = 0.6;
+        ctx.fillStyle = rgba(shade(bag, 0.82)); ctx.beginPath(); ctx.ellipse((bx + bw / 2) * k, (by + bh / 2) * k, bw / 2 * k, bh / 2 * k, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgba(shade(bag, 1.12)); ctx.beginPath(); ctx.ellipse((bx + bw / 2) * k, (by + bh * 0.32) * k, bw * 0.42 * k, bh * 0.22 * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x0 * k, -1.36 * k, L * k, lw(k, 0.12));        // the shadow line where the bags meet the hull
+    }
+    // the airlock porch on the outboard end, with handrails and the shadow it throws on the hull
+    { const s = i % 2 ? -1 : 1, ax = s * (w / 2 - 0.2);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect((ax - (s > 0 ? 1.7 : -0.3)) * k, -3.1 * k, 1.4 * k, 2 * k);
+      block(ctx, ax - (s > 0 ? 1.4 : 0), -3.3, 1.4, 2.0, shade(C.bone, 0.9), k);
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.95) : rgba(C.glass); ctx.fillRect((ax - (s > 0 ? 1.05 : -0.35)) * k, -2.9 * k, 0.7 * k, 1.2 * k);
+      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.07); ctx.beginPath(); for (const hx of [0.15, 1.25]) { const xx = ax - (s > 0 ? 1.4 : 0) + hx; ctx.moveTo(xx * k, -1.3 * k); ctx.lineTo(xx * k, -0.3 * k); } ctx.stroke();
+      ctx.fillStyle = rgba(C.orange); ctx.fillRect((ax - (s > 0 ? 1.4 : 0)) * k, -3.3 * k, 1.4 * k, lw(k, 0.14)); }
+    // a cable tray along the crown, then the radiator above it and the shadow it casts on the hull
+    if (dk > 0.15) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + 0.8) * k, (cy - R - 0.12) * k, (L - 1.6) * k, lw(k, 0.16));
+      ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect((x0 + 0.8) * k, (cy - R + 0.05) * k, (L - 1.6) * k, lw(k, 0.12)); }
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(0.2 * k, (cy - R + 0.35) * k, 2.2 * k, 0.35 * k, 0, 0, Math.PI * 2); ctx.fill();
     radiator(ctx, -1.5, -7.6, 3, 1.9, k, { root: 'top' });
+    // a mast light at the far end
+    if (dk > 0.2) { const mx = (i % 2 ? 1 : -1) * (w / 2 - 2.4); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((mx - 0.05) * k, (cy - R - 1.6) * k, 0.1 * k, 1.6 * k); navLight(ctx, mx, cy - R - 1.75, k, 'white', t, i); }
   },
   habx(ctx, w, k, t, Wd, i) {
     // an expandable (inflatable) habitat: soft hull with restraint straps, a rigid core ring at each end
+    { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.6 * k); g.addColorStop(0, 'rgba(0,0,0,0.32)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save(); ctx.scale(1, 0.12); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w * 0.6 * k, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     skids(ctx, w, k);
     const r = 3.3, cy = -1.1 - r;
     const g = ctx.createLinearGradient(0, (cy - r) * k, 0, (cy + r) * k); g.addColorStop(0, rgba(shade(C.bone, 0.92))); g.addColorStop(0.25, rgba(shade(C.bone, 1.04))); g.addColorStop(0.8, rgba(shade(C.bone, 0.66))); g.addColorStop(1, rgba(shade(C.bone, 0.55)));

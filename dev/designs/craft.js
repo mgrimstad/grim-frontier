@@ -378,6 +378,11 @@ const surfStowed = (kind, band) => (ctx, k, t) => {
   if (kind === 'hub') { cylV(ctx, 0, y0, 2.2, 1.8, C.bone, k, { dome: 0.6 }); stripe(ctx, -1.1, y0 - 0.7, 2.2, 0.1, k); pipe(ctx, 0.6, y0 - 2.4, 0.6, y0 - 3.4, k, 0.05, C.steel); }
   else if (kind === 'mine') { block(ctx, -1, y0 - 1.1, 2, 1.1, shade(C.steel, 0.9), k); truss(ctx, 0.4, y0 - 1.1, 0.4, y0 - 3.2, 0.5, k, C.steelD); cylV(ctx, -0.5, y0 - 1.1, 0.5, 0.8, C.graphite, k, {}); }
   else if (kind === 'hab') { cylV(ctx, 0, y0, 2.2, 1.5, [214, 206, 188], k, { dome: 0.7 }); windows(ctx, -0.5, y0 - 1.1, 3, 0.4, k, 0.25, 0.2, 2); }
+  else if (kind === 'habx') {        // the expandable habitat, packed for the trip: folded fabric between two rigid end rings
+    cylV(ctx, 0, y0, 2.2, 1.9, [226, 220, 204], k, { dome: 0.4 });
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; for (let i = 1; i < 5; i++) ctx.fillRect(-1.1 * k, (y0 - i * 0.36) * k, 2.2 * k, lw(k, 0.06));
+    block(ctx, -1.15, y0 - 0.18, 2.3, 0.18, C.steelD, k); block(ctx, -1.15, y0 - 1.95, 2.3, 0.18, C.steelD, k);
+    ctx.fillStyle = 'rgba(240,106,44,0.9)'; ctx.fillRect(-1.1 * k, (y0 - 1.05) * k, 2.2 * k, lw(k, 0.08)); }
   else if (kind === 'ice') { cylV(ctx, -0.3, y0, 1.3, 1.6, mix(C.steel, C.bone, 0.3), k, { dome: 0.5 }); cylV(ctx, 0.7, y0, 0.6, 2.2, C.steelD, k, {}); }
   else if (kind === 'lab') { block(ctx, -1, y0 - 1.3, 2, 1.3, C.bone, k); dish(ctx, 0.3, y0 - 1.9, 0.5, k, -0.8); }
   else if (kind === 'he3') { cylV(ctx, 0, y0, 1.9, 1.3, C.graphite, k, {}); sphere(ctx, -0.4, y0 - 1.7, 0.45, mix(C.silver, C.bone, 0.3), k); sphere(ctx, 0.45, y0 - 1.7, 0.45, mix(C.silver, C.bone, 0.3), k); }
@@ -395,7 +400,7 @@ const PAY2 = {
   stcore: modStowed('core'), mlab: modStowed('lab', C.sci), mhab: modStowed('hab'), mdepot: modStowed('depot', C.fuel), mbio: modStowed('bio'), mair: modStowed('air'), mobs: modStowed('obs'),
   arkpod: (ctx, k) => { block(ctx, -1.15, -4.2, 2.3, 4.2, shade(C.bone, 0.95), k); ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 1; i < 4; i++) ctx.fillRect(-1.15 * k, -i * 1.05 * k, 2.3 * k, lw(k, 0.05)); stripe(ctx, -1.15, -3.6, 2.3, 0.12, k); ctx.fillStyle = rgba(C.carbon); ctx.fillRect(0.95 * k, -2.4 * k, 0.2 * k, 0.4 * k); stencil(ctx, 'ARK SUPPLY', 0, -1.6, k, 0.32, [60, 60, 60], 0.8, 'center'); },
   freighter: (ctx, k, t) => drawFreighter2(ctx, k * 0.55, t, { legs: 0 }),
-  outpost: surfStowed('hub'), lmine: surfStowed('mine'), lhab: surfStowed('hab'), lice: surfStowed('ice', C.fuel), llab: surfStowed('lab', C.sci), lhe3: surfStowed('he3', C.he3),
+  outpost: surfStowed('hub'), lmine: surfStowed('mine'), lhab: surfStowed('hab'), lhabx: surfStowed('habx'), lice: surfStowed('ice', C.fuel), llab: surfStowed('lab', C.sci), lhe3: surfStowed('he3', C.he3),
   generic: (ctx, k, t, id) => {
     const p = id.split('_')[1] || 'hub';
     surfStowed(p === 'skimmer' ? 'skimmer' : p, p === 'lab' ? C.sci : p === 'he3' || p === 'skimmer' ? C.he3 : p === 'ice' || p === 'depot' ? C.fuel : null)(ctx, k, t);

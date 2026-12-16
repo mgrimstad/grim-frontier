@@ -915,6 +915,7 @@ const PAYLOAD_TEXT = {
   outpost: () => 'Founds your base on Selene: metal and a little fuel',
   lmine: () => 'More metal from the Selene base',
   lhab: () => '+15% to everything the Selene base makes',
+  lhabx: () => 'Twice the room of a habitat · +15% to the base',
   lice: () => 'Rocket fuel from lunar ice',
   llab: () => 'Science from the Selene base',
   lhe3: () => 'Helium-3 from the Selene base',

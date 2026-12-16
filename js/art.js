@@ -356,7 +356,7 @@ function mast(ctx, x, h, k, t, ph = 0) {
   ctx.beginPath(); ctx.moveTo((x - 0.3) * k, 0); ctx.lineTo(x * k, -h * k); ctx.lineTo((x + 0.3) * k, 0); ctx.stroke();
   ctx.fillStyle = Math.sin(t * 2.2 + ph) > 0.6 ? '#ff5a3c' : '#40160e'; ctx.fillRect((x - 0.25) * k, (-h - 0.5) * k, 0.5 * k, 0.5 * k);
 }
-export const COLONY_W = { hub: 18, mine: 15, hab: 15, ice: 12, lab: 13, he3: 15, farm: 20, solar: 17 };
+export const COLONY_W = { hub: 18, mine: 15, hab: 15, habx: 17, ice: 12, lab: 13, he3: 15, farm: 20, solar: 17 };
 export function colonyModule(ctx, m, k, t, i, w) {
   const A = W_(w), metal = A.metal;
   switch (m) {

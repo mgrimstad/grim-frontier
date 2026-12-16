@@ -145,12 +145,12 @@ function drive(ctx, k, t, f) {
 function tanks(ctx, k, t, f) {
   // power: four great solar array pairs (the classic station style, scaled up), on a boom off the spine, and a set of
   // plain rectangular radiator panels close to the spine for the habitat's heat
-  const n = Math.max(1, Math.round(4 * f));
+  const n = Math.max(1, Math.round(3 * f));
   for (const s of [-1, 1]) truss(ctx, -300, s * 6, -214, s * 6, 3, k, C.steelD);
   for (let i = 0; i < n; i++) {
-    const x = -290 + i * 22;
+    const x = -286 + i * 30;
     ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 2) * k, -7 * k, 4 * k, 14 * k);          // rotary joint
-    const wq = 8.5 * (0.72 + 0.28 * Math.cos(t * 0.045 + i * 0.12));                      // the wings turn slowly to track the light
+    const wq = 13 * (0.8 + 0.2 * Math.cos(t * 0.045 + i * 0.12));                      // the wings turn slowly to track the light
     solarArray(ctx, x, -7, 104 - i * 4, wq, k, -1); solarArray(ctx, x, 7, 104 - i * 4, wq, k, 1);
   }
   if (f < 0.25) return;
@@ -191,6 +191,36 @@ function ringsBack(ctx, k, t, f) {
     for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) >= 0) continue;
       truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, shade(C.steel, 0.55)); }
   });
+}
+// a small ship docked under the hub drum: the Terra ferry that brought the last crew up, nose-in on a docking port,
+// with its crew cabin, cargo bay, propellant tanks, engine, RCS quads, a radiator fin and solar wings
+function ferry(ctx, k, t) {
+  const x = -34, y0 = 10;
+  port(ctx, x, y0 + 0.4, k, Math.PI / 2, 4);
+  ctx.save(); ctx.translate(x * k, 0);
+  const seg = (y, h, w, col, o = {}) => { const g = ctx.createLinearGradient(-w / 2 * k, 0, w / 2 * k, 0); g.addColorStop(0, rgba(shade(col, 1.06))); g.addColorStop(0.55, rgba(shade(col, 0.88))); g.addColorStop(1, rgba(shade(col, 0.58)));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(-w / 2 * k, y * k, w * k, h * k, (o.r || 0.6) * k); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-w / 2 * k, (y + h) * k - lw(k, 0.5), w * k, lw(k, 0.5)); };
+  // crew cabin with its nose ring and windows
+  seg(y0 + 1.6, 7, 7.4, C.bone, { r: 2.4 }); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-2.2 * k, (y0 + 1.6) * k, 4.4 * k, 1 * k);
+  ctx.fillStyle = night() > 0.3 ? rgba(C.warm) : rgba(C.glass); for (const wx of [-2.2, -0.6, 1]) ctx.fillRect(wx * k, (y0 + 3.6) * k, 1.1 * k, 1.3 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(-3.7 * k, (y0 + 6.2) * k, 7.4 * k, lw(k, 0.5));
+  stencil(ctx, 'TERRA FERRY 2', 0, y0 + 7.8, k, 0.9, [70, 70, 70], 0.8, 'center');
+  // cargo bay: payload doors cracked open showing crates, hinge line, a small manipulator
+  seg(y0 + 8.8, 9, 8.6, shade(C.bone, 0.95));
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.2 * k, (y0 + 9.6) * k, 6.4 * k, 7.4 * k);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) block(ctx, -2.8 + c * 3, y0 + 10 + r * 2.4, 2.6, 2, r === 1 && c === 0 ? C.sci : shade(C.bone, 0.85), k);
+  ctx.strokeStyle = rgba(shade(C.bone, 0.6)); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo(-3.6 * k, (y0 + 9.4) * k); ctx.lineTo(-3.6 * k, (y0 + 17.4) * k); ctx.moveTo(3.6 * k, (y0 + 9.4) * k); ctx.lineTo(3.6 * k, (y0 + 17.4) * k); ctx.stroke();
+  // service section: propellant tanks either side, RCS quads, a radiator fin, solar wings
+  seg(y0 + 18, 6.4, 7.6, C.steelD);
+  for (const s2 of [-1, 1]) { sphere(ctx, s2 * 2, y0 + 21.2, 1.8, mix(C.silver, C.bone, 0.4), k); rcs(ctx, s2 * 3.9, y0 + 19, k); rcs(ctx, s2 * 3.9, y0 + 23.4, k);
+    ctx.save(); ctx.translate(s2 * 3.8 * k, (y0 + 21) * k); ctx.fillStyle = rgba(C.steel); ctx.fillRect(s2 < 0 ? -2.2 * k : 0, -0.25 * k, 2.2 * k, 0.5 * k); ctx.restore();
+    solarArray(ctx, s2 * 6, y0 + 19.2, 9, 2.6, k, 1, true); }
+  radiator(ctx, -0.6, y0 + 24.4, 1.2, 4.4, k, { root: 'top' });
+  // the main engine (cold; it fires only to come and go) and a gold foil skirt
+  ctx.fillStyle = rgba(C.gold, 0.85); ctx.fillRect(-3 * k, (y0 + 24.4) * k, 6 * k, 1 * k);
+  ctx.save(); ctx.translate(1.6 * k, (y0 + 25.4) * k); bell(ctx, 0, 0, 0.9, 2, 2.8, k); ctx.restore();
+  navLight(ctx, -3.8, y0 + 18.4, k, 'red', t); navLight(ctx, 3.8, y0 + 18.4, k, 'green', t);
+  ctx.restore();
 }
 function rings(ctx, k, t, f) {
   const R = RING_R, xs = RING_XS, RX = R * 0.3;
@@ -294,12 +324,14 @@ function bridge(ctx, k, t, f) {
   ctx.fillStyle = rgba(C.orange); ctx.fillRect(308.5 * k, 1.6 * k, 21 * k, lw(k, 0.35));
   // the comms mast: a big high-gain dish on a boom (for talking home across light years), and whips
   pipe(ctx, 262, -9, 262, -30, k, 0.9, C.steelD);
-  dish(ctx, 262, -36, 9, k, -0.35);
+  const DA = Math.atan2(-0.42, -1);                                                    // pointing home: up and back over the stern
+  dish(ctx, 262, -36, 9, k, DA);
   // the laser link home: every so often the dish's emitter fires a thin pulse back toward the Sol system
   { const P = 16, ph = ((t % P) + P) % P; if (ph < 2.2 && f >= 1) { const a = Math.min(1, ph * 4) * Math.max(0, 1 - (ph - 1.4) / 0.8), L2 = 140 + ph * 200;
-      const g = ctx.createLinearGradient(262 * k, -36 * k, (262 - L2) * k, (-36 - L2 * 0.42) * k); g.addColorStop(0, `rgba(150,255,190,${0.9 * a})`); g.addColorStop(1, 'rgba(150,255,190,0)');
-      ctx.strokeStyle = g; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.beginPath(); ctx.moveTo(262 * k, -36 * k); ctx.lineTo((262 - L2) * k, (-36 - L2 * 0.42) * k); ctx.stroke();
-      const cg = ctx.createRadialGradient(262 * k, -36 * k, 0, 262 * k, -36 * k, 4 * k); cg.addColorStop(0, `rgba(210,255,225,${a})`); cg.addColorStop(1, 'rgba(150,255,190,0)'); ctx.fillStyle = cg; ctx.fillRect(258 * k, -40 * k, 8 * k, 8 * k); } }
+      const ang = DA + (style() >= 8 ? Math.sin(time() * 0.22 + 262 * 0.7 - 36) * 0.16 : 0), ux = Math.cos(ang), uy = Math.sin(ang), fx = 262 + ux * 8.4, fy = -36 + uy * 8.4;   // from the feed, along the dish's axis
+      const g = ctx.createLinearGradient(fx * k, fy * k, (fx + ux * L2) * k, (fy + uy * L2) * k); g.addColorStop(0, `rgba(150,255,190,${0.9 * a})`); g.addColorStop(1, 'rgba(150,255,190,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.beginPath(); ctx.moveTo(fx * k, fy * k); ctx.lineTo((fx + ux * L2) * k, (fy + uy * L2) * k); ctx.stroke();
+      const cg = ctx.createRadialGradient(fx * k, fy * k, 0, fx * k, fy * k, 4 * k); cg.addColorStop(0, `rgba(210,255,225,${a})`); cg.addColorStop(1, 'rgba(150,255,190,0)'); ctx.fillStyle = cg; ctx.fillRect((fx - 4) * k, (fy - 4) * k, 8 * k, 8 * k); } }
   pipe(ctx, 276, -9, 276, -21, k, 0.6, C.steelD); pipe(ctx, 286, -9, 286, -16, k, 0.3, C.steel);
   { const c = Math.cos(t * 1.3), hw = 7 * Math.abs(c) + 0.6;                       // a rotating search/nav sensor bar
     ctx.fillStyle = rgba(c > 0 ? C.bone : shade(C.bone, 0.7)); ctx.fillRect((276 - hw) * k, -23.4 * k, 2 * hw * k, 2.2 * k);
@@ -401,10 +433,14 @@ export function drawArk3(ctx, k, st) {
 // loading colony kits, an inspection drone circles the tank farm with its floodlight, a chase of running lights sweeps
 // the spine, and the bow shield sparks now and then as dust grains strike it.
 function underway(ctx, k, T) {
+  ferry(ctx, k, T);
   // running lights: a pulse travelling along the keel from bow to stern, like an approach light
   { const head = 300 - ((T * 140) % 900);
-    for (let x = -324; x < 312; x += 12) { const d = x - head, b = d >= 0 && d < 60 ? (1 - d / 60) : 0; if (b <= 0.02) continue;
-      const g = ctx.createRadialGradient(x * k, -5.4 * k, 0, x * k, -5.4 * k, 3.2 * k); g.addColorStop(0, `rgba(255,236,200,${0.9 * b})`); g.addColorStop(1, 'rgba(255,236,200,0)'); ctx.fillStyle = g; ctx.fillRect((x - 3.2) * k, -8.6 * k, 6.4 * k, 6.4 * k); } }
+    for (let x = -296; x < 236; x += 12) { if (x > -54 && x < 144) continue;                // only on the open girder: not on the hub drum or the bridge
+      const d = x - head, b = d >= 0 && d < 60 ? (1 - d / 60) : 0;
+      ctx.fillStyle = 'rgba(90,70,50,0.9)'; ctx.fillRect((x - 0.6) * k, -4.6 * k, 1.2 * k, 0.8 * k);                       // the lamp housing on the top chord
+      if (b <= 0.02) continue;
+      const g = ctx.createRadialGradient(x * k, -4.6 * k, 0, x * k, -4.6 * k, 3 * k); g.addColorStop(0, `rgba(255,236,200,${0.9 * b})`); g.addColorStop(1, 'rgba(255,236,200,0)'); ctx.fillStyle = g; ctx.fillRect((x - 3) * k, -7.6 * k, 6 * k, 6 * k); } }
   // the cargo arm: a carriage on the keel among the kit frames, a two-boom arm lifting a crate from one frame to another
   { const P = 34, ph = ((T % P) + P) % P, ease = f => f * f * (3 - 2 * f);
     const spots = [[161, -27], [205, 27], [183, -27], [227, 27]], n = Math.floor(((T / P) % 2 + 2) % 2) * 2, A = spots[n], B = spots[n + 1];

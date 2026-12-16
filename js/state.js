@@ -2,6 +2,7 @@
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
          ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
+import * as O from './orbit.js';
 
 // ?sandbox in the address keeps a separate save, for testing without touching the real game
 export const SAVE_KEY = 'grimFrontier.save.v3' + (typeof location !== 'undefined' && /[?&]sandbox/.test(location.search) ? '-sandbox' : '');
@@ -73,11 +74,48 @@ export function load() {
           S.vessels = S.vessels.filter(v => !outs.includes(v) || v === keep);
           if (outs.some(v => v.id === S.active)) S.active = keep.id;
         }
+        repair(S);
         return S;
       }
     }
   } catch (e) { console.warn('load failed', e); if (raw) keepUnreadable(raw, 'damaged'); }
   return freshState();
+}
+// a save damaged field by field (a write cut off by a crash, an old build, a bad edit) is repaired, not trusted: every
+// number that drives the game is made finite, every list holds only things the game knows, and a vessel whose orbit
+// was lost is put back on a safe circular orbit of its own world rather than deleted
+const fin = (x, d = 0) => Number.isFinite(x) ? x : d;
+const isObj = o => o && typeof o === 'object' && !Array.isArray(o);
+export function repair(S) {
+  const f = freshState(), now = Date.now();
+  S.ut = Math.max(0, fin(S.ut)); S.t = fin(S.t, now);
+  for (const k in S.res) S.res[k] = Math.max(0, fin(+S.res[k]));
+  for (const k in S.exo) S.exo[k] = Math.max(0, fin(+S.exo[k]));
+  S.warp = Math.min(WARPS.length - 1, Math.max(0, Math.round(fin(S.warp)))); S.autoWarp = S.autoWarp !== false;
+  S.goal = Math.max(0, Math.min(GOALS.length, Math.round(fin(S.goal))));
+  for (const k of ['pad', 'hangar', 'obs']) S[k] = Math.max(1, Math.round(fin(S[k], 1)));
+  if (!isObj(S.pick) || (S.pick.payload && !PARTS[S.pick.payload]) || !DESTS[S.pick.dest]) S.pick = f.pick;
+  if (!isObj(S.ark)) S.ark = f.ark; S.ark.sec = Math.max(0, Math.min(ARK.sections.length, Math.round(fin(S.ark.sec)))); if (!isObj(S.ark.got)) S.ark.got = {};
+  if (!isObj(S.complex)) S.complex = f.complex; S.complex.level = Math.max(0, Math.round(fin(S.complex.level)));
+  const okT = r => { if (!Number.isFinite(r.t0) || !Number.isFinite(r.t1)) { r.t0 = null; r.t1 = null; } };
+  S.complex.routes = (Array.isArray(S.complex.routes) ? S.complex.routes : []).filter(r => isObj(r) && (r.kind === 'ark' || (r.kind === 'fetch' && FREIGHT.fuel[r.world])));
+  S.complex.routes.forEach(okT);
+  S.freighters = (S.freighters || []).filter(fr => isObj(fr) && FREIGHT.fuel[fr.world]);
+  S.freighters.forEach(fr => { okT(fr); if (typeof fr.id !== 'string') fr.id = 'f' + Math.floor(Math.random() * 1e9); if (typeof fr.name !== 'string') fr.name = 'Freighter'; fr.auto = !!fr.auto; fr.runs = fin(fr.runs); });
+  for (const v of S.vessels) {
+    const B = BODIES[v.body];
+    const circle = () => { const r = B.R * 1.15 + 100e3, s = Math.sqrt(B.mu / r); v.el = O.toElements(B.mu, r, 0, 0, s, S.ut); v.mode = 'rails'; delete v.pos; delete v.vel; };
+    const elOk = el => isObj(el) && ['a', 'e', 'p', 'w', 'n', 'M0', 't0', 'mu'].every(k => Number.isFinite(el[k])) && el.e >= 0;
+    if (v.mode === 'flight') { if (!(isObj(v.pos) && isObj(v.vel) && [v.pos.x, v.pos.y, v.vel.x, v.vel.y].every(Number.isFinite))) circle(); }
+    else if (v.mode === 'landed') v.surf = fin(v.surf);
+    else if (v.mode === 'rails' || v.mode === 'docked') { if (!elOk(v.el)) circle(); }
+    else if (v.kind === 'outpost' && !v.el) { v.mode = 'landed'; v.surf = fin(v.surf); }
+    else circle();
+    if (v.base) { if (!Array.isArray(v.base.modules)) v.base.modules = ['hub']; v.base.modules = v.base.modules.filter(m => typeof m === 'string'); v.base.pop = Math.max(0, fin(v.base.pop)); }
+    if (v.station) { if (!Array.isArray(v.station.modules)) v.station.modules = ['core']; v.station.modules = v.station.modules.filter(m => typeof m === 'string'); v.station.fuel = Math.max(0, fin(v.station.fuel)); }
+  }
+  if (S.active != null && !S.vessels.some(v => v.id === S.active)) S.active = null;
+  return S;
 }
 const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone', '_arrive']);
 // another tab took over the game: this one stops writing so it can't overwrite that tab's progress
@@ -87,8 +125,11 @@ export function save() {
   if (savingPaused) return;
   if (G.noSave) return;                  // a reset is under way: never write the old game back
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) { /* storage blocked */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); saveWarned = false; }
+  catch (e) { if (!saveWarned && saveFailHook) { saveWarned = true; try { saveFailHook(e); } catch (e2) { /* the hook itself failed */ } } }
 }
+let saveFailHook = null, saveWarned = false;
+export function onSaveFail(fn) { saveFailHook = fn; }
 
 // ---------------------------------------------------------------- research effects
 export function techFx() {

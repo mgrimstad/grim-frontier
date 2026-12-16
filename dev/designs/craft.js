@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time } from '../kit.js';
+import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time, growRack, plant } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -217,20 +217,15 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     // dome on its back (leaves inside it stir in the fans' air)
     hull(ctx, L, D, k, seed, mix(C.bone, [214, 222, 206], 0.4));
     const wx = -L * 0.34, ww = L * 0.68, wy = -D * 0.26, wh = D * 0.46, T = time();
-    ctx.fillStyle = 'rgba(26,22,34,0.95)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
-    const gl = ctx.createLinearGradient(0, wy * k, 0, (wy + wh) * k); gl.addColorStop(0, 'rgba(255,120,220,0.55)'); gl.addColorStop(1, 'rgba(140,60,200,0.15)');
-    ctx.fillStyle = gl; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
-    for (let r = 0; r < 3; r++) {                                     // three racks of plants, each on a lit shelf
-      const ry = wy + wh * (0.3 + r * 0.3);
-      ctx.fillStyle = 'rgba(200,190,210,0.6)'; ctx.fillRect(wx * k, ry * k, ww * k, Math.max(0.6, 0.05 * k));
-      for (let i = 0; i < 14; i++) { const x = wx + 0.2 + i * (ww - 0.4) / 13, h = 0.18 + hash(seed * 31 + r * 17 + i) * 0.16, sw = Math.sin(T * 0.8 + i + r) * 0.02;
-        ctx.fillStyle = rgba(mix([62, 150, 72], [120, 190, 90], hash(i * 7 + r)), 1); ctx.beginPath(); ctx.ellipse((x + sw) * k, (ry - h / 2) * k, 0.12 * k, h / 2 * k, 0, 0, Math.PI * 2); ctx.fill(); }
-    }
+    ctx.fillStyle = 'rgba(24,26,30,0.96)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
+    // inside: three shelves of crops (leafy greens, wheat, greens) in nutrient channels under LED bars
+    ctx.save(); ctx.beginPath(); ctx.rect(wx * k, wy * k, ww * k, wh * k); ctx.clip(); growRack(ctx, wx, wx + ww, wy, 3, wh / 3, k, seed, T); ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * 0.18 * k);                                            // glass glint
     ctx.strokeStyle = 'rgba(40,40,46,0.8)'; ctx.lineWidth = lw(k, 0.06); for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo((wx + i * ww / 6) * k, wy * k); ctx.lineTo((wx + i * ww / 6) * k, (wy + wh) * k); ctx.stroke(); }
     // the dome: glass over a planted bed, glinting
     const dr = D * 0.42;
     ctx.fillStyle = 'rgba(70,120,70,0.95)'; ctx.fillRect(-dr * k, (-D / 2 - 0.12) * k, 2 * dr * k, 0.14 * k);
-    for (let i = 0; i < 7; i++) { const x = -dr * 0.8 + i * dr * 0.27, h = 0.25 + hash(i * 3 + seed) * 0.35; ctx.fillStyle = rgba(mix([50, 130, 60], [110, 180, 80], hash(i)), 1); ctx.beginPath(); ctx.ellipse((x + Math.sin(T * 0.6 + i) * 0.02) * k, (-D / 2 - 0.12 - h / 2) * k, 0.16 * k, h / 2 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 6; i++) { const x = -dr * 0.72 + i * dr * 0.29; plant(ctx, x, -D / 2 - 0.12, 0.35 + hash(i * 3 + seed) * 0.3, k, i % 3 === 1 ? 'tomato' : 'lettuce', seed * 11 + i, T); }   // the dome's bed: greens and a dwarf tomato
     const dg = ctx.createRadialGradient(-dr * 0.3 * k, (-D / 2 - dr * 0.6) * k, 0, 0, -D / 2 * k, dr * k); dg.addColorStop(0, 'rgba(255,255,255,0.45)'); dg.addColorStop(0.5, 'rgba(190,220,255,0.16)'); dg.addColorStop(1, 'rgba(160,200,240,0.28)');
     ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(0, -D / 2 * k, dr * k, Math.PI, 0); ctx.fill();
     ctx.strokeStyle = 'rgba(200,210,220,0.7)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.arc(0, -D / 2 * k, dr * k, Math.PI, 0); for (const a of [0.35, 0.65]) { ctx.moveTo(0, -D / 2 * k); ctx.lineTo(Math.cos(Math.PI + a * Math.PI) * dr * k, (-D / 2 + Math.sin(Math.PI + a * Math.PI) * dr) * k); } ctx.stroke();

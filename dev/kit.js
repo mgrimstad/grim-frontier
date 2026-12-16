@@ -650,3 +650,43 @@ export function dockRun(t, P) {
     u -= d; }
   return { x: P.from[0], y: P.from[1], phase: 'in', u: 0, fade: 0 };
 }
+
+// ---------------------------------------------------------------- hydroponics
+// Plants as real crops, not blobs: leaves fanning from a stem, in three kinds (lettuce rosettes, wheat blades,
+// trellised tomato vines with fruit), standing in white nutrient-film channels under LED light bars. `plant` draws one
+// at (x, y) (y is its base) with height h; `growRack` draws shelves of them from yTop down, shelfH apart.
+export function plant(ctx, x, y, h, k, kind, seed, T = 0) {
+  const sw = Math.sin(T * 0.8 + seed * 1.7) * 0.06, g0 = mix([46, 120, 58], [104, 172, 78], hash(seed * 3 + 1)), g1 = shade(g0, 0.7);
+  const leaf = (a, L, wdt, col) => { const tx = x + Math.cos(a) * L + sw * L, ty = y + Math.sin(a) * L, nx = -Math.sin(a) * wdt, ny = Math.cos(a) * wdt, mx = (x + tx) / 2, my = (y + ty) / 2;
+    ctx.fillStyle = rgba(col); ctx.beginPath(); ctx.moveTo(x * k, y * k); ctx.quadraticCurveTo((mx + nx) * k, (my + ny) * k, tx * k, ty * k); ctx.quadraticCurveTo((mx - nx) * k, (my - ny) * k, x * k, y * k); ctx.fill(); };
+  if (h * k < 2.2) { ctx.fillStyle = rgba(g0); ctx.beginPath(); ctx.moveTo((x - h * 0.45) * k, y * k); ctx.lineTo((x + sw * h) * k, (y - h) * k); ctx.lineTo((x + h * 0.45) * k, y * k); ctx.fill(); return; }   // too small for leaves: a tuft
+  if (kind === 'wheat') {
+    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.16 + (hash(seed + i) - 0.5) * 0.1; leaf(a, h * (0.8 + hash(seed * 5 + i) * 0.25), h * 0.035, i % 2 ? g0 : g1); }
+    ctx.fillStyle = rgba([206, 182, 104]); for (let i = 1; i < 4; i++) { const a = -Math.PI / 2 + (i - 2) * 0.16, L = h * 0.98; ctx.beginPath(); ctx.ellipse((x + Math.cos(a) * L + sw * h) * k, (y + Math.sin(a) * L) * k, h * 0.035 * k, h * 0.11 * k, a + Math.PI / 2, 0, Math.PI * 2); ctx.fill(); }   // ears
+  } else if (kind === 'tomato') {
+    ctx.strokeStyle = rgba([86, 120, 60]); ctx.lineWidth = lw(k, h * 0.025); ctx.beginPath(); ctx.moveTo(x * k, y * k); ctx.lineTo((x + sw * h) * k, (y - h) * k); ctx.stroke();   // vine up the trellis string
+    for (let i = 0; i < 6; i++) { const yy = y - h * (0.15 + i * 0.15), s = i % 2 ? 1 : -1; const bx = x + sw * h * (i / 6);
+      ctx.save(); ctx.translate(0, (yy - y) * k); leaf(-Math.PI / 2 + s * 1.05, h * 0.22, h * 0.07, i % 2 ? g0 : g1); ctx.restore();
+      if (i % 2 === 0 && i > 0) { ctx.fillStyle = rgba(i === 2 ? [210, 64, 48] : [228, 128, 52]); ctx.beginPath(); ctx.arc((bx - s * h * 0.08) * k, (yy + h * 0.06) * k, Math.max(0.6, h * 0.045 * k), 0, Math.PI * 2); ctx.fill(); } }
+  } else {                                                                           // lettuce / leafy greens: a rosette
+    for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.42, L = h * (i === 3 ? 0.95 : 0.6 + 0.25 * (1 - Math.abs(i - 3) / 3)); leaf(a, L, h * 0.16, [g1, g0, mix(g0, [170, 210, 110], 0.4)][i % 3]); }
+  }
+}
+export function growRack(ctx, x0, x1, yTop, n, shelfH, k, seed, T = 0, kinds = ['lettuce', 'wheat', 'lettuce']) {
+  for (let r = 0; r < n; r++) {
+    const top = yTop + r * shelfH, base = top + shelfH - 0.08 * shelfH, kind = kinds[r % kinds.length], ph = kind === 'tomato' ? shelfH * 0.8 : shelfH * (kind === 'wheat' ? 0.62 : 0.42);
+    // the LED bar under the shelf above, and the light it throws down onto the crop
+    const lg = ctx.createLinearGradient(0, top * k, 0, base * k); lg.addColorStop(0, 'rgba(255,236,236,0.34)'); lg.addColorStop(1, 'rgba(255,236,236,0.03)');
+    ctx.fillStyle = lg; ctx.fillRect(x0 * k, top * k, (x1 - x0) * k, (base - top) * k);
+    ctx.fillStyle = rgba(shade([60, 62, 68], 1)); ctx.fillRect(x0 * k, top * k, (x1 - x0) * k, Math.max(1, 0.06 * shelfH * k));
+    ctx.fillStyle = 'rgba(255,240,245,0.95)'; ctx.fillRect(x0 * k, (top + 0.06 * shelfH) * k, (x1 - x0) * k, Math.max(0.7, 0.035 * shelfH * k));
+    // the crop in its channel
+    const step = kind === 'tomato' ? shelfH * 0.55 : kind === 'wheat' ? shelfH * 0.16 : shelfH * 0.36, cnt = Math.max(2, Math.floor((x1 - x0 - step * 0.4) / step));
+    for (let i = 0; i < cnt; i++) { const x = x0 + step * 0.5 + i * (x1 - x0 - step) / Math.max(1, cnt - 1);
+      if (kind === 'tomato') { ctx.strokeStyle = 'rgba(220,220,210,0.45)'; ctx.lineWidth = Math.max(0.5, 0.01 * shelfH * k); ctx.beginPath(); ctx.moveTo(x * k, (top + 0.1 * shelfH) * k); ctx.lineTo(x * k, base * k); ctx.stroke(); }
+      plant(ctx, x, base, ph * (0.85 + 0.3 * hash(seed * 13 + r * 7 + i)), k, kind, seed * 97 + r * 31 + i, T); }
+    ctx.fillStyle = rgba([228, 230, 232]); ctx.fillRect(x0 * k, base * k, (x1 - x0) * k, Math.max(1, 0.08 * shelfH * k));     // the white nutrient channel
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x0 * k, (base + 0.08 * shelfH) * k, (x1 - x0) * k, Math.max(0.5, 0.03 * shelfH * k));
+    ctx.fillStyle = rgba([70, 150, 190], 0.9); ctx.fillRect((x1 - 0.12 * shelfH) * k, (base - 0.02 * shelfH) * k, 0.1 * shelfH * k, 0.12 * shelfH * k);   // the feed line
+  }
+}

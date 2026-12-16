@@ -141,7 +141,7 @@
       for (let k = 0; k < 4; k++) {
         const open = TECH.filter(t => St.techState(t) === 'open').sort((a, b) => a.cost - b.cost);
         const t = open.find(t => St.canAfford(St.techCost(t))); if (!t) break;
-        St.pay(St.techCost(t)); S.tech[t.id] = true; St.recalc(); note(`research ${t.id}`);
+        St.pay(St.techCost(t)); S.tech[t.id] = true; St.recalc(); note(`research ${t.id} · sci/h sat ${Math.round(G.R.src.science.satellites * 3600)} st ${Math.round(G.R.src.science.station * 3600)} out ${Math.round(G.R.src.science.outposts * 3600)}`);
         if (t.id === 'autoroute') for (const f of S.freighters) f.auto = true;
         if (t.id === 'exodus') St.ensureArk(S.ut);
       }

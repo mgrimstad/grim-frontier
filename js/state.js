@@ -129,7 +129,7 @@ export function recalc() {
     metal: { base: metal * eff * bonus * (1 + fx.metal), outposts: lunarM * (1 + fx.metal) },
     fuel: { base: fuel * eff * bonus * (1 + fx.fuel), outposts: lunarF * (1 + fx.fuel) },
     // all science starts in space: tracking stations on the ground multiply what the satellites send down
-    science: { satellites: sats * sm * (1 + track * eff), station: station * sm, outposts: lunarS * sm },
+    science: { satellites: sats * sm * (1 + track * eff), station: station * sm * (1 + track * eff), outposts: lunarS * sm },     // (tracking dishes download the station's data too)
   };
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const scrap = S.wrecks.reduce((n, w) => n + w.scrap, 0);
@@ -149,7 +149,7 @@ export function stationSci(m) {
   const run = labs ? Math.min(labs, cr.have / STATION_CREW.lab) : 0;                     // labs' worth that can be staffed
   const labSum = (1 - Math.pow(LAB_FALLOFF, run)) / (1 - LAB_FALLOFF);
   const obs = Math.min(2, c('obs')) * STSCI.obs * (1 + 0.5 * labs);
-  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * c('hab')) * (1 + 0.1 * c('bio')) * (1 + 0.15 * Math.min(2, c('air')));
+  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * Math.min(2, c('air')));      // (habitats and biospheres: crew only)
 }
 export function vesselScience(v) {
   if (v.mode === 'flight') return 0;

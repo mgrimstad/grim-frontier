@@ -135,7 +135,7 @@ $('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = f
 $('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
 $('hud-cam').addEventListener('click', () => {
   const v = St.active();
-  if (App.cam.mode !== 'close' && v && (v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) { App.cam.warpMap = true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
+  if (App.cam.mode !== 'close' && v && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
   sfx.click();
 });
@@ -277,6 +277,13 @@ function computeRuns() {
   runStates = out; App.runStates = out;
 }
 const STSIGN = -1;
+// how fast a close view of x would turn, in radians per real second, at the clock's current rate (an orbiter laps its
+// planet; a craft or base on the ground turns with it)
+function predSpin(x) {
+  let per = Infinity; const B = BODIES[x.body];
+  if ((x.mode === 'rails' || x.mode === 'docked') && x.el && x.el.e < 1) per = O.period(x.el); else if (x.mode === 'landed' && B.rot) per = Math.abs(B.rot);
+  return isFinite(per) && per > 0 ? (App.rate || 1) * O.TAU / per : 0;
+}
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -286,6 +293,7 @@ function updateCamera(dt) {
   // and go back to the close-up by itself once time slows down again
   // (any craft in orbit: a ship, the station, a satellite, an orbital base or the Ark)
   const orbiting = x => x && (x.mode === 'rails' || x.mode === 'docked');
+
   // waiting for a launch window to another planet: pull right out to the planets themselves, so you watch them line up
   const m = v && v.kind === 'ship' && v.mission, tb = m && DESTS[m.dest] && DESTS[m.dest].body;
   const winWait = !!(m && m.step === 'window' && tb && BODIES[tb] && BODIES[tb].parent === 'sol' && BODIES[v.body].parent === 'sol' && (App.rate || 1) > 40);
@@ -303,8 +311,22 @@ function updateCamera(dt) {
   // to the atmosphere edge before a reentry, which would flick the view to the map and straight back
   // (only for time warp on the craft you're watching or set by hand: missions flying in the background are held to a
   // calm pace for whatever you look at instead, see autoRate)
-  else if (c.mode === 'close' && orbiting(v) && !(v.mission && v.mission.step === 'reentry') && (App.rate || 1) > 40 && (!G.S.autoWarp || (v.kind === 'ship' && v.mission && controlled().includes(v))) && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = true; UI.setCamMode('map'); }
-  else if (c.warpMap && ((App.rate || 1) < 6 || !orbiting(v))) { c.warpMap = false; if (c.mode === 'map' && v) UI.setCamMode('close'); }
+  // two reasons a close view hands over to the map while time flies, each with its own way back:
+  //  · 'fast': a real stretch of fast time on the craft you're watching or set by hand (a few seconds or more ahead,
+  //    never a brief spike such as the jump to the atmosphere edge); back when the clock slows below 6x
+  //  · 'spin': the view itself would whirl (an orbiter lapping its planet, or a base turning with its world, faster than
+  //    ~30 degrees a second) whatever sets the pace (your warp, auto warp, missions in the background); back when it
+  //    would be calm again (< ~11 deg/s). A quarter-second spike doesn't flip it; the camera's turn is capped meanwhile.
+  else if (c.mode === 'close' && v && (orbiting(v) || v.mode === 'landed') && !(v.mission && v.mission.step === 'reentry')) {
+    c.fastFor = predSpin(v) > 0.5 ? (c.fastFor || 0) + dt : 0;
+    if (orbiting(v) && (App.rate || 1) > 40 && (!G.S.autoWarp || (v.kind === 'ship' && v.mission && controlled().includes(v))) && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = 'fast'; UI.setCamMode('map'); }
+    else if (c.fastFor > 0.25) { c.fastFor = 0; c.warpMap = 'spin'; UI.setCamMode('map'); }
+  }
+  else if (c.warpMap) {
+    const calm = !v || !(orbiting(v) || v.mode === 'landed') || (c.warpMap === 'spin' ? predSpin(v) < 0.2 : (App.rate || 1) < 6 && predSpin(v) < 0.2);
+    c.calmFor = calm ? (c.calmFor || 0) + dt : 0;
+    if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 0)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
+  }
   if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
     const s = V.vState(tv, UT), a = V.vAbs(tv, UT), up = Math.atan2(s.y, s.x);
@@ -452,6 +474,7 @@ function updateCamera(dt) {
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
   c.lastKey = key;
   const snapped = !!c.snap;
+  const rot0 = c.rot || 0;
   if (!snapped && Math.abs(dRot) < 0.5) c.rot += dRot;
   if (c.snap) { c.snap = false; c.scale = scale; c.rot = rot; c.lagX = c.lagY = 0; }
   const k = Math.min(1, dt * (sepEase ? 0.9 : 4));
@@ -462,6 +485,8 @@ function updateCamera(dt) {
   if (!(c.scale > 0) || !isFinite(c.scale)) c.scale = scale;
   c.scale = Math.exp(Math.log(c.scale) + (Math.log(scale) - Math.log(c.scale)) * k);
   c.rot = c.rot + O.wrapPi(rot - c.rot) * k;
+  // the view never turns faster than ~70 degrees a second, whatever it follows (a deliberate cut snaps and fades instead)
+  if (!snapped) { const d = O.wrapPi(c.rot - rot0), mx = 1.2 * Math.max(dt, 1 / 120); if (Math.abs(d) > mx) c.rot = rot0 + Math.sign(d) * mx; }
   c.lastCx = cx + c.lagX; c.lastCy = cy + c.lagY;
   // in the map, centre below the readouts at the top (name, time warp, altitude...) so orbit markers never sit under them
   if (!(App.hudBT > 0)) App.hudBT = 0;

@@ -185,15 +185,29 @@ const M7 = {
     if (dk > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect((-w * 0.32 - 0.15) * k, (-4.1 - 0.15) * k, (w * 0.64 + 0.3) * k, 0.75 * k); }
     windows(ctx, -w * 0.32, -4.1, 6, (w * 0.64) / 6, k, 0.55, 0.45, 9 + i);
     if (dk > 0.15) { ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(-w * 0.32 * k, (-4.1 + 0.48) * k, w * 0.64 * k, lw(k, 0.14)); }
-    // regolith bags banked against the lower hull for radiation shielding: each lit on top, shaded below
+    // the undercarriage: a steel deck beam the hull rests on, X-braced bays between the legs, and the life-support
+    // plant slung underneath (water and oxygen tanks, a pump box) with its plumbing, each with its own shade
     if (dk > 0.1) {
-      const bag = mix(Wd.ground || [130, 126, 120], [150, 142, 128], 0.35);
-      for (let row = 0; row < 2; row++) for (let bx = x0 + 0.3 + row * 0.6; bx < x0 + L - 0.6; bx += 1.25) {
-        const by = -1.3 - row * 0.62, bw = 1.15, bh = 0.6;
-        ctx.fillStyle = rgba(shade(bag, 0.82)); ctx.beginPath(); ctx.ellipse((bx + bw / 2) * k, (by + bh / 2) * k, bw / 2 * k, bh / 2 * k, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgba(shade(bag, 1.12)); ctx.beginPath(); ctx.ellipse((bx + bw / 2) * k, (by + bh * 0.32) * k, bw * 0.42 * k, bh * 0.22 * k, 0, 0, Math.PI * 2); ctx.fill();
+      const y0 = -1.3, yb = -0.05, bx0 = x0 + 0.6, bx1 = x0 + L - 0.6;
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect(bx0 * k, (y0 - 0.25) * k, (bx1 - bx0) * k, 0.25 * k);
+      ctx.fillStyle = rgba(shade(C.steelD, 1.3)); ctx.fillRect(bx0 * k, (y0 - 0.25) * k, (bx1 - bx0) * k, lw(k, 0.06));
+      ctx.strokeStyle = rgba(shade(C.steelD, 0.85)); ctx.lineWidth = lw(k, 0.09); ctx.beginPath();
+      const nb = Math.max(2, Math.round((bx1 - bx0) / 2.2)), bw = (bx1 - bx0) / nb;
+      for (let b = 0; b < nb; b++) { const a = bx0 + b * bw; ctx.moveTo(a * k, y0 * k); ctx.lineTo((a + bw) * k, yb * k); ctx.moveTo((a + bw) * k, y0 * k); ctx.lineTo(a * k, yb * k); ctx.moveTo(a * k, y0 * k); ctx.lineTo(a * k, yb * k); }
+      ctx.moveTo(bx1 * k, y0 * k); ctx.lineTo(bx1 * k, yb * k); ctx.moveTo(bx0 * k, yb * k); ctx.lineTo(bx1 * k, yb * k); ctx.stroke();
+      if (dk > 0.15) {
+        // two horizontal tanks (water, oxygen) and a pump box, sitting in the bays out of the legs' way
+        const tk = [[-w * 0.12, [200, 206, 214]], [w * 0.1, [214, 222, 232]]];
+        for (const [tx, col] of tk) { const tw = Math.min(2.2, bw * 0.8), th = 0.62;
+          const g = ctx.createLinearGradient(0, (-0.75 - th / 2) * k, 0, (-0.75 + th / 2) * k); g.addColorStop(0, rgba(shade(col, 1.08))); g.addColorStop(0.45, rgba(col)); g.addColorStop(1, rgba(shade(col, 0.6)));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect((tx - tw / 2) * k, (-0.75 - th / 2) * k, tw * k, th * k, th / 2 * k); ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (const e of [-0.3, 0.3]) ctx.fillRect((tx + e * tw) * k, (-0.75 - th / 2) * k, lw(k, 0.07), th * k); }
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect((w * 0.28 - 0.5) * k, -0.95 * k, 1.1 * k, 0.95 * k);
+        block(ctx, w * 0.28 - 0.6, -1.0, 1.0, 0.9, C.graphite, k);
+        ctx.fillStyle = rgba(C.orange); ctx.fillRect((w * 0.28 - 0.5) * k, -0.85 * k, 0.25 * k, lw(k, 0.1));
+        ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.07); ctx.beginPath(); ctx.moveTo((-w * 0.12) * k, -1.06 * k); ctx.lineTo((-w * 0.12) * k, -1.3 * k); ctx.moveTo((w * 0.1) * k, -1.06 * k); ctx.lineTo((w * 0.1) * k, -1.3 * k); ctx.moveTo(w * 0.1 * k, -0.75 * k); ctx.lineTo((w * 0.28 - 0.6) * k, -0.75 * k); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x0 * k, -1.36 * k, L * k, lw(k, 0.12));        // the shadow line where the bags meet the hull
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x0 * k, (y0 - 0.06) * k, L * k, lw(k, 0.1));        // the shadow line where the hull meets the deck beam
     }
     // the airlock porch on the outboard end, with handrails and the shadow it throws on the hull
     { const s = i % 2 ? -1 : 1, ax = s * (w / 2 - 0.2);

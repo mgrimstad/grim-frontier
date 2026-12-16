@@ -34,7 +34,7 @@ export function engine(level, air) {
 // rain: a soft hiss of drops (filtered white noise, a little different in each ear) and a quieter, lower patter under
 // it, faded in and out with how hard it is raining. Subtle: it sits well under everything else
 let rainG = null;
-export function rain(level) {
+export function rain(level, tc = 0.8) {
   if (!ctx) return;
   if (!rainG) {
     if (!level) return;
@@ -47,7 +47,7 @@ export function rain(level) {
     const low = ctx.createBiquadFilter(); low.type = 'bandpass'; low.frequency.value = 520; low.Q.value = 0.7; const lg = ctx.createGain(); lg.gain.value = 0.5;
     src.connect(hp).connect(lp).connect(rainG); src.connect(low).connect(lg).connect(rainG); src.start();
   }
-  rainG.gain.setTargetAtTime(audio.enabled ? Math.min(1, level) * 0.035 : 0, ctx.currentTime, 0.8);
+  rainG.gain.setTargetAtTime(audio.enabled ? Math.min(1, level) * 0.035 : 0, ctx.currentTime, tc);
 }
 function tone(f, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   if (!ctx || !audio.enabled) return;

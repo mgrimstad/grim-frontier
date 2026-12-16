@@ -881,8 +881,10 @@ function frame(now) {
   if (App.tab === 'flight' && v && v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') && v.thrusting) engine(v.mode === 'landed' && v.holdUntil ? Math.max(0.35, v.throttle * Math.min(1, 0.4 + (G.S.ut - (v.holdUntil - 2.8)) / 2.8 * 0.6)) : v.throttle, V.pressure(v.body, V.altitude(v, G.S.ut)) * 0.8 + 0.2);
   else engine(0, 0);
   // rain you can hear wherever you can see it: on the Base tab, and in the first few km of a launch from it
-  { const lowOverTerra = App.tab === 'flight' && v && v.body === HOME && v.kind === 'ship' && (v.mode === 'landed' || (v.mode === 'flight' && V.altitude(v, G.S.ut) < 9500)) && App.cam.mode === 'close';
-    const wx = (App.tab === 'base' || lowOverTerra) ? Rn.weatherNow() : null; rain(wx ? smoothRain(wx.rain) : 0); }
+  // (once the rocket lifts off it fades out over the first ~1.2 km, a few seconds, rather than following it up)
+  { const alt = App.tab === 'flight' && v && v.body === HOME && v.kind === 'ship' && App.cam.mode === 'close' ? (v.mode === 'landed' ? 0 : v.mode === 'flight' ? V.altitude(v, G.S.ut) : Infinity) : Infinity;
+    const near = App.tab === 'base' ? 1 : Math.max(0, 1 - alt / 1200);
+    const wx = near > 0 ? Rn.weatherNow() : null; rain(wx ? smoothRain(wx.rain) * near : 0, near < 1 ? 0.35 : 0.8); }
   if (v && App.tab === 'flight') V.ensurePred(v, G.S.ut);
   // draw (clear the whole backing store first: its size can be a pixel larger than the CSS box)
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);

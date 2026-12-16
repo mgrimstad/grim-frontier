@@ -105,7 +105,7 @@ export { scaleBar };
   card(g, 'The Ark · rings close-up', 'the far half and spokes pass behind the hull', 680, 420, (ctx, W, H, t, o) => {
     const k = 2.0 * o.zoom; ctx.save(); ctx.translate(W / 2 - 45 * k, H / 2); A2.ark(ctx, k, { built: 6, t }); ctx.restore();
   }, 'game');
-  for (const [nm, wx, kk, note] of [['bridge & cargo', 218, 3.6, 'lander shuttle, cargo arm, sensor bar, laser link home'], ['drive', -372, 3, 'coils firing in sequence, plasma stream, gimballing verniers'], ['habitat rings', 60, 2.2, 'counter-rotating rings, lift cars on the spokes, bearing drums'], ['tank farm & power', -170, 2.4, 'inspection drone, tracking solar wings'], ['bow shield', 330, 2.6, 'dust strikes flashing on the Whipple plates']])
+  for (const [nm, wx, kk, note] of [['bridge & cargo', 218, 3.6, 'lander shuttle, cargo arm, sensor bar, laser link home'], ['drive', -372, 3, 'Daedalus-style pulsed fusion: pellet injector, igniters, chamber on shock absorbers, field coil'], ['habitat rings', 60, 2.2, 'counter-rotating rings, lift cars on the spokes, bearing drums'], ['tank farm & power', -170, 2.4, 'inspection drone, tracking solar wings'], ['bow shield', 330, 2.6, 'dust strikes flashing on the Whipple plates']])
     card(g, `The Ark · ${nm}`, note, 680, 420, (ctx, W, H, t, o) => { const k = kk * o.zoom; ctx.save(); ctx.translate(W / 2 - wx * k, H / 2); A2.ark(ctx, k, { built: 6, t }); ctx.restore(); }, 'game');
   card(g, 'Jovus Refinery', 'hub, skimmer, habitat, lab, depot', 680, 320, (ctx, W, H, t, o) => {
     const k = 9 * o.zoom; ctx.save(); ctx.translate(W * 0.62, H * 0.52); A2.orbitalBase(ctx, 'jovus', ['hub', 'skimmer', 'hab', 'lab', 'depot'], k, t, -1, null, 0, 0, 0, 0); ctx.restore();

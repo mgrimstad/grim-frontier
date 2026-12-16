@@ -52,51 +52,84 @@ function keel(ctx, k, t, f) {
 }
 // ---------------------------------------------------------------- the fusion drive
 function drive(ctx, k, t, f) {
-  const cx = -372;
   ctx.save(); if (f < 1) { ctx.beginPath(); ctx.rect(-445 * k, -130 * k, (-300 + 445) * k * Math.max(0.15, f) + 0, 260 * k); ctx.clip(); }
-  // the drive, modelled on real fusion-propulsion studies (Daedalus, the Direct Fusion Drive): a long reaction chamber
-  // wound with superconducting coil bands, a SHORT open magnetic nozzle of three free-standing coil rings held by
-  // struts (no solid bell: the field is the nozzle), a faint pilot plasma at the throat, gimballed vernier pods
-  const ax = -372;
-  // nozzle coils: three rings on four longitudinal struts, plenty of empty space between them
-  const rings = [[-418, 30], [-404, 25], [-390, 20]];
-  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.2); ctx.beginPath();
-  for (const s2 of [-1, -0.45, 0.45, 1]) { ctx.moveTo(ax * k, s2 * 15 * k); ctx.lineTo(rings[0][0] * k, s2 * rings[0][1] * k); } ctx.stroke();
-  // pilot plasma: a narrow violet-blue jet through the rings, pulsing gently
-  { const pl = 0.55 + 0.15 * Math.sin(t * 2.3), jg = ctx.createLinearGradient(ax * k, 0, -440 * k, 0);
-    jg.addColorStop(0, `rgba(190,170,255,${0.75 * pl})`); jg.addColorStop(0.5, `rgba(120,140,255,${0.3 * pl})`); jg.addColorStop(1, 'rgba(120,140,255,0)');
-    ctx.fillStyle = jg; ctx.beginPath(); ctx.moveTo(ax * k, -3.2 * k); ctx.lineTo(-440 * k, -9 * k); ctx.lineTo(-440 * k, 9 * k); ctx.lineTo(ax * k, 3.2 * k); ctx.closePath(); ctx.fill();
-    const cg = ctx.createRadialGradient(ax * k, 0, 0, ax * k, 0, 9 * k); cg.addColorStop(0, `rgba(235,225,255,${0.9 * pl})`); cg.addColorStop(1, 'rgba(160,150,255,0)'); ctx.fillStyle = cg; ctx.fillRect((ax - 9) * k, -9 * k, 18 * k, 18 * k); }
-  // plasma knots streaming out of the throat through the coils, each fading as it expands
-  for (let q = 0; q < 6; q++) { const u = ((t * 0.55 + q / 6) % 1), px = ax - u * 70, pr = 1.6 + u * 6, a = 0.55 * (1 - u) * Math.min(1, u * 8);
-    const g = ctx.createRadialGradient(px * k, 0, 0, px * k, 0, pr * k); g.addColorStop(0, `rgba(240,230,255,${a})`); g.addColorStop(1, 'rgba(150,150,255,0)'); ctx.fillStyle = g; ctx.fillRect((px - pr) * k, -pr * k, 2 * pr * k, 2 * pr * k); }
-  rings.forEach(([x, r], i) => {
-    // each coil: a thick torus seen nearly edge-on, a cryostat jacket, a lit rim, a bracket at top and bottom
-    ctx.strokeStyle = rgba(shade(C.graphite, 1.25)); ctx.lineWidth = lw(k, 3.4);
-    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = rgba(shade(C.bone, 0.85), 0.9); ctx.lineWidth = lw(k, 1);
-    ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();
-    ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 0.8) * k, (-r - 1.6) * k, 1.6 * k, 1.2 * k);
-    ctx.fillStyle = rgba(C.steelD); for (const s2 of [-1, 1]) ctx.fillRect((x - 1.6) * k, (s2 * r - 1.2) * k, 3.2 * k, 2.4 * k);
-    // the coils fire in sequence, throat to tip: a violet glow runs round each one in turn
-    const e = Math.max(0, Math.sin(t * 2.4 - i * 0.9)) ** 4;
-    if (e > 0.02) { ctx.strokeStyle = `rgba(190,170,255,${0.75 * e})`; ctx.lineWidth = lw(k, 1.6); ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(1, r * 0.14 * k), r * k, 0, 0, Math.PI * 2); ctx.stroke(); }
-  });
-  // vernier pods: four small gimballed engines on outriggers, for steering and backup
-  for (const s2 of [-1, 1]) { truss(ctx, -350, s2 * 16, -368, s2 * 34, 1.6, k, C.steelD);
-    cylH(ctx, -376, s2 * 34, 10, 5, C.bone, k, { seg: 5, end: 'right' }); stripe(ctx, -376, s2 * 34 + 1.4, 10, 0.4, k);
-    ctx.save(); ctx.translate(-376 * k, s2 * 34 * k); ctx.rotate(-Math.PI / 2 + 0.14 * Math.sin(t * 0.35 + s2 * 1.3)); bell(ctx, 0, 0, 1.4, 3.2, 4.6, k); ctx.restore(); }   // gimbals trimming the thrust line
-  // the reaction chamber and the reactor: a heavy drum with a coolant jacket
-  cylH(ctx, -372, 0, 30, 26, C.bone, k, { seg: 6, end: 'left' });
-  for (let x = -369; x < -344; x += 5) { ctx.fillStyle = rgba(shade(C.graphite, 1.2)); ctx.fillRect(x * k, -14 * k, 2.2 * k, 28 * k); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x * k, -14 * k, 2.2 * k, lw(k, 0.5)); }   // coil bands
-  for (const s2 of [-1, 1]) pipe(ctx, -370, s2 * 12.4, -344, s2 * 12.4, k, 0.6, C.steel);                              // cryo lines
-  stencil(ctx, 'D-He3 REACTION CHAMBER', -357, 0.8, k, 1.6, [70, 70, 70], 0.8, 'center');
-  if (detail(k) > 0.03) {        // coolant lines along the chamber and hazard bands at its ends
-    for (const y of [-12.5, 12.5]) pipe(ctx, -372, y, -316, y, k, 0.7, C.steelD);
-    for (const x of [-370, -350, -330]) for (const y of [-12.5, 12.5]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.8) * k, (y - 1) * k, 1.6 * k, 2 * k); }
-    ctx.fillStyle = rgba(C.hazard, 0.85); for (const x of [-372, -319]) ctx.fillRect(x * k, -15 * k, 1.4 * k, 30 * k);
+  // A pulsed fusion drive after the British Interplanetary Society's Project Daedalus: D-He3 pellets are shot down an
+  // injector into a hemispherical reaction chamber that opens aft, ringed by electron-beam igniters; each pellet fuses
+  // in a flash at the chamber's focus and the field coil at its mouth turns the blast into thrust. The chamber rides
+  // on Orion-style shock absorbers that take up every pulse.
+  const R = 34, MX = -398, P = 0.62;                                                  // chamber radius, mouth plane, pulse period (s)
+  const fire = LIVE;                                                                  // the drive is cold until the whole ship is finished
+  const ph = ((t % P) + P) % P / P, rec = fire ? 0.9 * (1 - ph) ** 3 : 0;               // recoil: kicked forward on each pulse, eased back
+  const hot = fire ? (1 - ph) ** 2 : 0, CORE = [255, 250, 238], FR = [150, 200, 255];
+  const glow = (x, y, r, a, c = CORE, c2 = FR) => { const g = ctx.createRadialGradient(x * k, y * k, 0, x * k, y * k, r * k); g.addColorStop(0, rgba(c, a)); g.addColorStop(0.35, rgba(c2, a * 0.45)); g.addColorStop(1, rgba(c2, 0)); ctx.fillStyle = g; ctx.fillRect((x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k); };
+  // ---- exhaust, drawn first so the hardware sits over it: a faint steady column plus the last few pulses flying out
+  if (fire) { // a narrow, faint stream: soft-edged (a vertical falloff), fading with distance; no hard outline to read as a cone
+    for (const [hh, al] of [[9, 0.07], [5, 0.1], [2.2, 0.16]]) { const jg = ctx.createLinearGradient(MX * k, 0, -448 * k, 0); jg.addColorStop(0, rgba(FR, al * (0.7 + 0.6 * hot))); jg.addColorStop(1, rgba(FR, 0));
+      ctx.fillStyle = jg; ctx.beginPath(); ctx.moveTo(MX * k, -hh * 1.3 * k); ctx.lineTo(-448 * k, -hh * k); ctx.lineTo(-448 * k, hh * k); ctx.lineTo(MX * k, hh * 1.3 * k); ctx.closePath(); ctx.fill(); }
+    for (let q = 0; q < 3; q++) { const age = ph + q, x = MX - 8 - age * 18, r = 5 + age * 4, a = 0.75 * Math.max(0, 1 - age / 2.6);
+      if (a > 0.02) glow(x, 0, r, a); } }                                               // each pulse: a ball of plasma leaving and spreading
+  // ---- thrust structure: struts from the chamber's shoulders to the engine bay, and four shock-absorber pistons
+  const SH = (th) => [MX + R * Math.cos(th) + rec, -R * Math.sin(th)];                   // a point on the chamber's shell
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 1.3); ctx.beginPath();
+  for (const s2 of [-1, 1]) for (const th of [0.7, 1.15]) { const [x, y] = SH(th); ctx.moveTo(x * k, s2 * -y * k); ctx.lineTo(-344 * k, s2 * (th > 1 ? 14 : 9) * k); } ctx.stroke();
+  for (const s2 of [-1, 1]) for (const yy of [6, 12]) {                                     // piston: fixed cylinder on the bay, rod sliding with the chamber
+    const y = s2 * yy, x0 = -366 + rec;
+    ctx.fillStyle = rgba(C.steel); ctx.fillRect(x0 * k, (y - 0.5) * k, (-356 - x0) * k, 1 * k);
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-358 * k, (y - 1.4) * k, 14 * k, 2.8 * k); ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(-358 * k, (y - 1.4) * k, 14 * k, lw(k, 0.5));
+    ctx.fillStyle = rgba(C.hazard); ctx.fillRect(-358 * k, (y - 1.4) * k, lw(k, 0.8), 2.8 * k); }
+  // ---- the pellet injector: a ribbed gun barrel down the axis into the chamber's apex, a pellet racing along it
+  { const x0 = MX + R + rec - 1; ctx.fillStyle = rgba(C.steelD); ctx.fillRect(x0 * k, -1.6 * k, (-344 - x0) * k, 3.2 * k);
+    for (let x = x0 + 2; x < -345; x += 2.6) { ctx.fillStyle = rgba(shade(C.bone, 0.8)); ctx.fillRect(x * k, -2.4 * k, 1 * k, 4.8 * k); }   // accelerator coils
+    if (fire && ph > 0.35) { const u = (ph - 0.35) / 0.65, px = -345 + (x0 - -345) * u; glow(px, 0, 2.6, 0.9, [255, 236, 200], [255, 190, 120]); } }
+  // ---- the reaction chamber: a domed shell with ribs, its open mouth aft
+  ctx.save(); ctx.translate(rec * k, 0);
+  { const g = ctx.createLinearGradient(0, -R * k, 0, R * k); g.addColorStop(0, rgba(shade(C.bone, 1.04))); g.addColorStop(0.5, rgba(shade(C.bone, 0.86))); g.addColorStop(1, rgba(shade(C.bone, 0.52)));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(MX * k, 0, R * k, -Math.PI / 2, Math.PI / 2); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = lw(k, 0.5);
+    for (const fq of [0.35, 0.62, 0.84]) { const x = MX + R * fq, h = R * Math.sqrt(1 - fq * fq); ctx.beginPath(); ctx.moveTo(x * k, -h * k); ctx.lineTo(x * k, h * k); ctx.stroke(); }   // hoop ribs
+    for (const fq of [0.45, 0.85]) { ctx.beginPath(); ctx.ellipse(MX * k, 0, R * k, R * fq * k, 0, -Math.PI / 2, Math.PI / 2); ctx.stroke(); }                                // meridian ribs
+    ctx.fillStyle = `rgba(255,170,110,${fire ? 0.08 + 0.12 * hot : 0})`; ctx.fillRect(MX * k, -R * k, 10 * k, 2 * R * k);                                                                  // the rim runs hot
+    ctx.restore();
+    ctx.strokeStyle = rgba(shade(C.bone, 0.45)); ctx.lineWidth = lw(k, 0.8); ctx.beginPath(); ctx.arc(MX * k, 0, R * k, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    stencil(ctx, 'REACTION CHAMBER', MX + 17, -2, k, 1.7, [80, 80, 80], 0.75, 'center'); stencil(ctx, 'D-He3 · DAEDALUS PATTERN', MX + 17, 2.6, k, 1.2, [80, 80, 80], 0.6, 'center'); }
+  // electron-beam igniters round the shell, each aimed at the focus, cabled back toward the capacitor banks
+  for (const th of [0.5, 0.95, 1.35]) for (const s2 of [-1, 1]) {
+    const x = MX + R * Math.cos(th), y = s2 * R * Math.sin(th), a = Math.atan2(y, x - MX);
+    ctx.save(); ctx.translate(x * k, y * k); ctx.rotate(a);
+    cylH(ctx, -0.5, 0, 9, 4.6, C.bone, k, { seg: 3, end: 'right' }); ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-1 * k, -2.6 * k, 1.4 * k, 5.2 * k);
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(3 * k, -2.3 * k, 1 * k, 4.6 * k);
+    if (hot > 0.55) { ctx.fillStyle = rgba([200, 230, 255], (hot - 0.55) * 1.6); ctx.fillRect(8.2 * k, -1.2 * k, 1.2 * k, 2.4 * k); }   // fires with the pulse
+    ctx.restore(); }
+  // the mouth: the cavity seen slightly from behind, lit by each detonation, and the field coil around it
+  { ctx.fillStyle = '#1a1c21'; ctx.beginPath(); ctx.ellipse(MX * k, 0, 6 * k, R * k, 0, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.ellipse(MX * k, 0, 6 * k, R * k, 0, 0, Math.PI * 2); ctx.clip();
+    if (fire) glow(MX + 2, 0, R * (0.35 + 0.45 * hot), 0.2 + 0.6 * hot); ctx.restore();
+    ctx.strokeStyle = rgba(shade(C.graphite, 1.3)); ctx.lineWidth = lw(k, 4.2); ctx.beginPath(); ctx.ellipse((MX - 2) * k, 0, 7 * k, (R + 4) * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = rgba(shade(C.bone, 0.85)); ctx.lineWidth = lw(k, 1.1); ctx.beginPath(); ctx.ellipse((MX - 2) * k, 0, 7 * k, (R + 4) * k, 0, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();
+    if (fire) ctx.strokeStyle = rgba(FR, 0.25 + 0.45 * hot); else ctx.strokeStyle = 'rgba(0,0,0,0)'; ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.ellipse((MX - 2) * k, 0, 7 * k, (R + 4) * k, 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke();   // field coil energising
+    for (const s2 of [-1, 1]) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((MX - 4) * k, (s2 * (R + 4) - 1.8) * k, 5 * k, 3.6 * k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((MX - 3) * k, (s2 * (R + 4) - 0.6) * k, 1.2 * k, 1.2 * k); }
+    stencil(ctx, 'FIELD COIL', MX - 2, -R - 8, k, 1.3, [200, 200, 200], 0.55, 'center', true);
+    if (fire) glow(MX - 3, 0, 5 + 9 * hot, 0.2 + 0.75 * hot); }                                   // the flash spilling out of the mouth
+  ctx.restore();
+  // ---- vernier pods: four small gimballed engines on outriggers from the engine bay, for steering and backup
+  for (const s2 of [-1, 1]) { truss(ctx, -330, s2 * 15, -346, s2 * 44, 1.6, k, C.steelD);
+    cylH(ctx, -352, s2 * 44, 10, 5, C.bone, k, { seg: 5, end: 'right' }); stripe(ctx, -352, s2 * 44 + 1.4, 10, 0.4, k);
+    ctx.save(); ctx.translate(-352 * k, s2 * 44 * k); ctx.rotate(-Math.PI / 2 + 0.14 * Math.sin(t * 0.35 + s2 * 1.3)); bell(ctx, 0, 0, 1.4, 3.2, 4.6, k); ctx.restore(); }   // gimbals trimming the thrust line
+  // ---- the engine bay: pellet foundry and the capacitor banks that drive the igniters
+  cylH(ctx, -344, 0, 28, 30, C.steelD, k, { seg: 7, stringers: true, end: 'left' });
+  ctx.fillStyle = rgba(shade(C.graphite, 1.15)); for (let x = -341; x < -320; x += 4.2) ctx.fillRect(x * k, -10 * k, 3 * k, 20 * k);       // capacitor stacks
+  ctx.fillStyle = 'rgba(255,255,255,0.1)'; for (let x = -341; x < -320; x += 4.2) ctx.fillRect(x * k, -10 * k, 3 * k, lw(k, 0.5));
+  for (let j = 0; j < 5; j++) { const on = fire ? ((t / P + j * 0.2) % 1) < 0.25 : j === 0 && (t % 2) < 1; ctx.fillStyle = on ? 'rgba(150,230,170,0.95)' : 'rgba(70,90,80,0.8)'; ctx.fillRect((-340 + j * 4.2) * k, 11.2 * k, 1.6 * k, 1 * k); }   // charge lights rippling
+  stencil(ctx, 'PELLET FOUNDRY · CAPACITORS', -330, -11.6, k, 1.2, [210, 210, 210], 0.65, 'center', true);
+  if (detail(k) > 0.03) {
+    for (const y of [-13.6, 13.6]) pipe(ctx, -344, y, -316, y, k, 0.7, C.steel);
+    for (const x of [-340, -330, -320]) for (const y of [-13.6, 13.6]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.8) * k, (y - 1) * k, 1.6 * k, 2 * k); }
+    ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect(-318 * k, -15 * k, 1.4 * k, 30 * k);
+    // igniter power trunks from the bay to the chamber shoulders
+    ctx.strokeStyle = rgba(C.graphite); ctx.lineWidth = lw(k, 0.8); ctx.beginPath();
+    for (const s2 of [-1, 1]) { ctx.moveTo(-344 * k, s2 * 15 * k); ctx.quadraticCurveTo(-352 * k, s2 * 26 * k, (MX + R * Math.cos(0.95) + rec + 2) * k, s2 * R * Math.sin(0.95) * k); } ctx.stroke();
   }
-  cylH(ctx, -342, 0, 26, 30, C.steelD, k, { seg: 6.5, stringers: true });
   // its own radiators (the drive runs hot): short fins, a faint ember along their roots
   for (const s of [-1, 1]) {
     radiator(ctx, -338, s < 0 ? -52 : 15, 15, 37, k, { root: s < 0 ? 'bottom' : 'top' });
@@ -321,7 +354,7 @@ function ghost(ctx, id, k) {
   const [x0, x1] = SPAN[id];
   ctx.save(); ctx.setLineDash([lw(k, 4), lw(k, 3)]); ctx.strokeStyle = rgba(C.orange, 0.45); ctx.lineWidth = Math.max(0.8, 0.4 * k);
   if (id === 'keel') { ctx.strokeRect(x0 * k, -3.5 * k, (x1 - x0) * k, 7 * k); }
-  else if (id === 'drive') { ctx.beginPath(); ctx.moveTo(-430 * k, -54 * k); ctx.lineTo(-372 * k, -18 * k); ctx.lineTo(-316 * k, -15 * k); ctx.lineTo(-316 * k, 15 * k); ctx.lineTo(-372 * k, 18 * k); ctx.lineTo(-430 * k, 54 * k); ctx.closePath(); ctx.stroke(); }
+  else if (id === 'drive') { ctx.beginPath(); ctx.ellipse(-400 * k, 0, 7 * k, 38 * k, 0, 0, Math.PI * 2); ctx.moveTo(-398 * k, -34 * k); ctx.arc(-398 * k, 0, 34 * k, -Math.PI / 2, Math.PI / 2); ctx.moveTo(-364 * k, -15 * k); ctx.lineTo(-316 * k, -15 * k); ctx.lineTo(-316 * k, 15 * k); ctx.lineTo(-364 * k, 15 * k); ctx.stroke(); }   // chamber, field coil, engine bay
   else if (id === 'tanks') { ctx.strokeRect(-296 * k, -112 * k, 82 * k, 224 * k); ctx.strokeRect(-208 * k, -42 * k, 140 * k, 84 * k); }
   else if (id === 'rings') { for (const x of [8, 82]) { ctx.beginPath(); ctx.ellipse(x * k, 0, 11 * k, 88 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.strokeRect(-48 * k, -8 * k, 186 * k, 16 * k); }
   else if (id === 'bridge') { ctx.strokeRect(152 * k, -26 * k, 86 * k, 52 * k); ctx.strokeRect(238 * k, -9 * k, 68 * k, 18 * k); }

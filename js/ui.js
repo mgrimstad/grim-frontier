@@ -758,6 +758,7 @@ export function setCamMode(mode) {
   if (mode === 'close' && c.mode === 'map') { c.snap = true; c.fadeAt = performance.now(); }
   c.mode = mode;
   if (mode === 'close') App.selModule = null;
+  { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = mode === 'close' ? 'MAP' : 'CLOSE'; }      // (the button says so at once, not at the HUD's next refresh)
   if (mode === 'map' && !following) {
     const UT = G.S.ut;
     let r = 1e6, body = v ? v.body : HOME;

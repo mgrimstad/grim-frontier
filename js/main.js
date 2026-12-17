@@ -289,6 +289,7 @@ function predSpin(x) {
 // first frame) fades, so the eye never sees the world jump or whirl
 function limitCamera(c, rot0, scale0, dt, snapped) {
   const T = Math.max(dt, 1 / 120);
+  if (snapped && c.noFade) { c.noFade = false; return; }
   if (snapped) { if (rot0 !== undefined && c.lastCx != null && !(c.fadeAt && performance.now() - c.fadeAt < 400)) c.fadeAt = performance.now(); return; }
   const d = O.wrapPi(c.rot - rot0), mr = 1.2 * T; if (Math.abs(d) > mr) c.rot = rot0 + Math.sign(d) * mr;
   if (scale0 > 0 && c.scale > 0) { const z = Math.log(c.scale / scale0), mz = 4 * T; if (Math.abs(z) > mz) c.scale = scale0 * Math.exp(Math.sign(z) * mz); }
@@ -412,11 +413,12 @@ function updateCamera(dt) {
     // the upper climb: the close-up turns, step by step, into the map's own framing (zooming out, turning to the map's
     // way up, and sliding over to the planet's centre while the rocket stays in view), so the planet grows out of the
     // horizon instead of popping up all at once when the view hands over to the map
-    Rn.setSkyAnchor(null);
+    Rn.setSkyAnchor(null); c.pullF = 0;
     if (v.kind === 'ship' && v.mission && v.mission.step === 'ascent' && v.mode === 'flight' && !c.autoMap) {
       const pf = smooth01((alt - edge * 0.45) / (edge * 0.35));
       if (pf > 0) {
         Rn.setSkyAnchor({ x: a.x, y: a.y, f: pf });
+        c.pullF = pf;                                                   // (the map's framing offset blends in too)
         const i = V.orbitInfo(v, UT), p = O.bodyAbs(v.body, UT);
         const r = Math.max(s.r, B.R * 1.6, i.escape ? B.soi * 0.3 : (isFinite(O.apoR(i.el)) ? O.apoR(i.el) : s.r));
         const ms = (App.H - UI.mapTop()) * 0.44 / r;
@@ -432,7 +434,8 @@ function updateCamera(dt) {
     const landingDown = v.kind === 'ship' && v.mission && /^land/.test(v.mission.step || '');
     App.closeSpace = landingDown ? null : alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
-    if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); return updateCamera(dt); }
+    // (the pull-back above has already brought the view to the map's own framing: a plain cut, no fade to black)
+    if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); c.noFade = true; return updateCamera(dt); }
   } else {
     App.closeSpace = null; Rn.setSkyAnchor(null);
     if (c.mode === 'close') c.mode = 'map';
@@ -477,7 +480,7 @@ function updateCamera(dt) {
     const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
     const jump = Math.hypot((c.lastCx - cx) * sc0, (c.lastCy - cy) * sc0) / Math.max(1, App.W, App.H);
     const zr = Math.abs(Math.log(sc0 / scale)), dr = Math.abs(O.wrapPi(rot - (c.rot || 0)));
-    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; c.fadeAt = performance.now(); }
+    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; if (!c.noFade) c.fadeAt = performance.now(); }
     else { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
   }
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
@@ -499,7 +502,7 @@ function updateCamera(dt) {
   // in the map, centre below the readouts at the top (name, time warp, altitude...) so orbit markers never sit under them
   if (!(App.hudBT > 0)) App.hudBT = 0;
   if ((App.hudBT -= dt) <= 0) { App.hudBT = 0.5; App.hudB = (() => { const t = document.getElementById('hud-tel'), cv = document.getElementById('cv'); if (!t || !cv || document.getElementById('hud').hidden) return 0; return Math.max(0, t.getBoundingClientRect().bottom - cv.getBoundingClientRect().top); })(); }
-  const oyT = c.mode === 'map' ? (App.hudB || 0) / 2 : 0;
+  const oyT = (c.mode === 'map' ? 1 : c.pullF || 0) * (App.hudB || 0) / 2;
   c.oy = c.oy == null || snapped ? oyT : c.oy + (oyT - c.oy) * k;
   Rn.setView(c.lastCx, c.lastCy, c.scale, c.rot, App.W, App.H, c.oy);
 }

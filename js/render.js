@@ -1492,7 +1492,10 @@ function rocketK(v, isActive, mapMode) {
   // couple of seconds instead of jumping, so the upper stage never visibly snaps bigger at separation
   const tgt = 56 / (hM * VIS), now = performance.now();
   if (v._rkAt !== now) { const dt = v._rkAt ? Math.min(0.1, (now - v._rkAt) / 1000) : 1; v._rk = v._rk == null || !isFinite(v._rk) ? tgt : v._rk + (tgt - v._rk) * Math.min(1, dt * 0.9); v._rkAt = now; }
-  return Math.max(T.scale, v._rk);
+  // pulling back from the climb into the map: the drawing shrinks with the view, down to about the map marker's size by
+  // the hand-over, so a big rocket (the Colossus) doesn't hang huge over a small planet and then vanish into a dot
+  const pull = skyAnchor ? smooth(0, 1, skyAnchor.f) : 0;
+  return Math.max(T.scale, v._rk * (1 - 0.75 * pull));
 }
 // how far the drawing's centre of mass sits above the simulated one: none on the ground (the base stays on the pad), full in the air
 const comLift = (v, UT) => v.mode === 'landed' ? 0 : smooth(0, 150, V.altitude(v, UT) - (v.comH || 0));

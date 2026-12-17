@@ -850,7 +850,7 @@ export function openVessels() {
     for (const v of S.vessels.filter(v => v.kind === 'ark'))
       box.appendChild(fleetRow(v.kind, v.name, v.kind === 'ark' ? `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections` : `${v.station.modules.length} modules · ${BODIES[v.body].name} orbit`,
         v.kind === 'station' ? `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}` : '', () => jumpTo(v), v.id === S.active));
-    const ships = S.vessels.filter(v => v.kind === 'ship');
+    const ships = S.vessels.filter(v => v.kind === 'ship' && !v.scrap);      // (landers being scrapped belong to their colony now)
     if (ships.length) {
       sec('In flight', ships.length);
       for (const v of [...ships].sort((a, b) => !!(b.mission && b.mission.gate) - !!(a.mission && a.mission.gate))) box.appendChild(fleetRow('ship', v.name, v.mission ? `${DESTS[v.mission.dest].short}${v.mission.gate ? `<br><b class="c-wait">waiting for your go: ${((V.GATES[v.mission.gate] || [v.mission.gate])[0]).toLowerCase()}</b>` : ' · ' + ((V.GATES && V.GATES[v.mission.step] && V.GATES[v.mission.step][0].toLowerCase()) || v.mission.step.replace(/_/g, ' '))}` : 'Rocket', '', () => jumpTo(v), v.id === S.active));
@@ -1005,7 +1005,7 @@ export function renderLaunch(page) {
   for (const id of opts) {
     const d = PARTS[id], block = payloadBlock(id), own = St.ownedAt(id, dest0);      // (how many are already at this destination)
     const c = el('button', 'pcard' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''),
-      `<b>${d.name}${own && !PAYLOADS[id].max ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>`);
+      `<b>${d.name}${own ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>`);
     c.addEventListener('click', () => { if (block) { toast(block); return; } S.pick.payload = id; sfx.click(); refreshPage(); });
     grid.appendChild(c);
   }

@@ -347,9 +347,12 @@ export function owned(payload) {
   if (PARTS[payload].world && PARTS[payload].mod === 'hub') return worldBase(PARTS[payload].world) ? 1 : 0;
   return S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload).length;
 }
-// how many of a payload are already at one destination (satellites: those orbiting that world; anything else as owned)
+// how many of a payload are already at one destination (satellites: those orbiting that world; freighters: that world's;
+// anything else as owned)
 export function ownedAt(payload, dest) {
   const b = DESTS[dest] && DESTS[dest].body;
+  if (payload === 'freighter') return G.S.freighters.filter(f => f.world === b).length;      // (each world's own freighters)
+  if (payload === 'outpost') return worldBase(b) ? 1 : 0;                                    // (the Lunar Base Hub: is there a base there)
   if (b && !PAYLOADS[payload].base && !(PARTS[payload].payload === 'module') && !['stcore', 'freighter', 'outpost'].includes(payload) && !(PARTS[payload].world && PARTS[payload].mod === 'hub'))
     return G.S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload && v.body === b).length;
   return owned(payload);

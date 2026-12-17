@@ -250,7 +250,7 @@ function tap(x, y) {
     else UI.focusBody(best.id);
     return;
   }
-  const v = St.byId(best.id); if (!v || v.id === S.active) return;
+  const v = St.byId(best.id); if (!v || v.id === S.active || v.scrap) return;
   // tapping a vessel selects it; a rocket in flight keeps its place in the fleet list
   S.active = v.id; UI.invalidatePanel(); UI.buzz(8);
 }
@@ -618,14 +618,13 @@ function simulate(realDt) {
   const scrapDt = Math.min(realDt, realDt * (App.rate || 0), 0.25);
   for (const x of G.S.vessels) if (x.scrap) {
     const sc = x.scrap;
-    if (sc.look != null) {                    // watching the lander touch down: over to the colony's view once it has settled
-      sc.look -= scrapDt;
-      if (sc.look <= 0) {
-        delete sc.look; const base = St.byId(sc.base);
-        if (base && (G.S.active === x.id || G.S.active == null)) {
-          G.S.active = base.id; if (App.tab === 'flight') { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; }
-          UI.invalidatePanel(); St.save();
-        }
+    if (sc.look != null) { sc.look -= scrapDt; if (sc.look <= 0) delete sc.look; }    // let it settle on the pad for a moment
+    // watching it: over to the colony's view (it can't be picked once it's being scrapped, so the view can't stay on it)
+    if (sc.look == null && G.S.active === x.id) {
+      const base = St.byId(sc.base) || St.worldBase(x.body);
+      if (base) {
+        G.S.active = base.id; if (App.tab === 'flight') { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; }
+        UI.invalidatePanel(); St.save();
       }
     }
     if (sc.wait != null) { sc.wait -= scrapDt; if (sc.wait > 0) continue; delete sc.wait; }

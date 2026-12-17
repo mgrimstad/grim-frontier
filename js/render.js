@@ -1544,7 +1544,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (mapMode && tinyOrbit(v, UT)) return;
   const a = V.vAbs(v, UT);
   const [sx, sy] = w2s(a.x, a.y);
-  hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });
+  if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
   const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1150 : vesselSize(v) * 2.5) * T.scale);

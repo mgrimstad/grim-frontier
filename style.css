@@ -377,3 +377,5 @@ body.tab-base #panel { height: 48%; }
 
 /* the time warp arrows at the end of their range */
 #hud-warp-up:disabled, #hud-warp-dn:disabled { opacity: .3; pointer-events: none; }
+.catchbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin-top: 12px; overflow: hidden; }
+.catchbar i { display: block; height: 100%; width: 0; background: var(--accent, #6cf); transition: width .2s; }

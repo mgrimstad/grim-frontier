@@ -837,32 +837,46 @@ function baseSun(now, dt) {
 }
 // missions in flight while the app was closed carry on as they would have with it open on the Base tab: each second
 // away is a second of background flying (coasts warped on at the usual rates, unwatched burns as kicks or 10x physics).
-// It runs in one quick burst when you come back (never more than ~0.6 s of your time); anything it doesn't get through
-// simply carries on live. What happened is listed in the welcome-back note.
-const CATCH_MS = 600;
-function missionCatchUp(away) {
-  const S = G.S, live = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
+// A first quick burst (~0.6 s) usually covers it all. A long trip can need more than that (planning a transfer to
+// another planet alone takes about a second of work), so the rest carries on over the next frames behind a "catching
+// up" note with a progress bar, at a steady frame rate, until every second away has been flown; then the
+// welcome-back note lists what happened. (Before, whatever the burst didn't get through was simply lost: a ship on
+// its way to Rubra sat at Terra all night.)
+const CATCH_MS = 600, CATCH_FRAME_MS = 40, CATCH_MAX_MS = 30000;
+let catchJob = null;
+const catchLive = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
+function startCatch(away) {
+  const S = G.S;
   if (away > 60) for (const x of S.vessels) if (x.scrap) x.scrap.done = x.scrap.dur;   // the robots kept cutting while you were away
-  if (away < 5 || !live().length) return [];
-  const log = [], tab = App.tab, aw = S.autoWarp, t0 = performance.now(); let i = 0;
-  const before = controlled().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body }));
-  UI.setToastSink(log); App.tab = 'base'; S.autoWarp = true;
+  if (away < 5 || !catchLive().length) { S.catchLeft = 0; return null; }
+  return { away, left: away, spent: 0, log: [], before: controlled().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body })) };
+}
+// fly the job on for up to ms of real time; true when it is done (every second flown, nothing left flying, or out of time)
+function runCatch(job, ms) {
+  const S = G.S, tab = App.tab, aw = S.autoWarp, t0 = performance.now();
+  UI.setToastSink(job.log); App.tab = 'base'; S.autoWarp = true;
   try {
     // coasting, a step can cover a lot of the time away at once (it warps to the next event anyway, at the same
     // rates); anything flown under physics goes a second at a time
-    let left = away;
-    for (; left > 0 && performance.now() - t0 < CATCH_MS; i++) {
+    while (job.left > 0 && performance.now() - t0 < ms) {
       const powered = controlled().some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0) || (x.mode === 'rails' && x.throttle > 0));
-      const dt = powered ? 1 : Math.min(left, 30);
-      simulate(dt); left -= dt;
-      if (!live().length) break;
+      const dt = powered ? 1 : Math.min(job.left, 30);
+      simulate(dt); job.left -= dt;
+      if (!catchLive().length) { job.left = 0; break; }
     }
-  } catch (e) { console.error(e); }
+  } catch (e) { console.error(e); job.left = 0; }
   finally { UI.setToastSink(null); App.tab = tab; S.autoWarp = aw; S.warp = 0; App.warpTo = null; }
-  // one line per flight that got somewhere: where it ended up, not every event on the way
+  job.spent += performance.now() - t0;
+  if (job.spent > CATCH_MAX_MS) job.left = 0;
+  S.catchLeft = Math.max(0, job.left);           // (closed again part-way: the rest is added to the next time away)
+  return job.left <= 0;
+}
+// one line per flight that got somewhere: where it ended up, not every event on the way
+function catchLines(job) {
+  if (!job) return [];
   const where = id => BODIES[id] ? BODIES[id].name : id;
   const lines = [];
-  for (const b0 of before) {
+  for (const b0 of job.before) {
     const x = St.byId(b0.id), m = x && x.mission, dest = D.DESTS[b0.dest], to = dest ? dest.short : b0.dest;
     let st;
     if (!x || m.step === 'done' || St.RETURNING.has(m.step)) st = /_surface$/.test(b0.dest) ? 'landed' : 'arrived';
@@ -877,28 +891,49 @@ function missionCatchUp(away) {
   return lines.length > 8 ? [...lines.slice(0, 7), `+${lines.length - 7} more flights`] : lines;
 }
 function catchUp(show) {
-  const now = Date.now(), away = Math.min(St.OFFLINE_CAP, Math.max(0, (now - lastReal) / 1000));
+  const now = Date.now(), S = G.S, away = Math.min(St.OFFLINE_CAP, Math.max(0, (now - lastReal) / 1000));
   lastReal = now;
+  if (catchJob) { catchJob.left += away; return; }          // (back again while still catching up: just more to fly)
   if (away < 2) return;
-  const flown = missionCatchUp(away);
-  const S = G.S, before = { ...S.res };
-  St.recalc(); St.econTick(away);
+  const job = startCatch(Math.min(St.OFFLINE_CAP, away + (S.catchLeft || 0)));
+  const before = { ...S.res };
+  St.recalc(); St.econTick(away, St.awaySci(away));
   let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
   const d = k => S.res[k] - before[k], full = S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1;
   const gained = d('metal') >= 1 || d('fuel') >= 0.1 || d('science') >= 1 || d('he3') > 0.05 || runs > 0;
-  const flownHtml = flown.length ? `<br><br>Flights while you were away:<br>${flown.map(x => `· ${x}`).join('<br>')}` : '';
-  if (show && flown.length && (away <= 60 || !gained)) { UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>.${flownHtml}`, [{ label: 'OK' }]); St.save(); return; }
-  // nothing came in (storage was already full): a short nudge instead of a list of zeros, and only now and then
-  if (show && away > 60 && !gained) { if (full && away > 1800) UI.toast('Storage was full while you were away: upgrade Storage Yards to bank more'); }
-  else if (show && away > 60) {
-    const line = (k, cls, unit, min) => d(k) >= min ? `<b class="${cls}">+${UI.fmt(d(k))}${unit}</b><br>` : '';
-    UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
-      ${line('metal', 'c-metal', ' metal', 1)}${line('fuel', 'c-fuel', ' t fuel', 0.1)}${line('science', 'c-sci', ' science', 1)}${d('he3') > 0.05 ? `<b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
-      ${full ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}
-      ${flownHtml}
-      ${away >= St.OFFLINE_CAP ? '<br><br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
-  }
-  St.save();
+  const line = (k, cls, unit, min) => d(k) >= min ? `<b class="${cls}">+${UI.fmt(d(k))}${unit}</b><br>` : '';
+  const econ = `${line('metal', 'c-metal', ' metal', 1)}${line('fuel', 'c-fuel', ' t fuel', 0.1)}${line('science', 'c-sci', ' science', 1)}${d('he3') > 0.05 ? `<b class="c-he3">+${UI.fmt(d('he3'))} He-3</b>` : ''}${runs ? `<br><br>Freighters and lifters flew ${runs} cargo run${runs > 1 ? 's' : ''}.` : ''}
+      ${full ? '<br><br>Storage filled up. Storage Yards let you bank more.' : ''}`;
+  const welcome = () => {
+    const flown = catchLines(job);
+    const flownHtml = flown.length ? `<br><br>Flights while you were away:<br>${flown.map(x => `· ${x}`).join('<br>')}` : '';
+    if (show && flown.length && (away <= 60 || !gained)) { UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>.${flownHtml}`, [{ label: 'OK' }]); St.save(); return; }
+    // nothing came in (storage was already full): a short nudge instead of a list of zeros, and only now and then
+    if (show && away > 60 && !gained) { if (full && away > 1800) UI.toast('Storage was full while you were away: upgrade Storage Yards to bank more'); }
+    else if (show && away > 60) {
+      UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Your program produced:<br><br>
+      ${econ}${flownHtml}
+      ${away > 3600 && d('science') >= 1 ? '<br><br><small>Science and He-3 pile up more slowly after the first hour away.</small>' : ''}${away >= St.OFFLINE_CAP ? '<br><small>Offline production maxes out at 12 hours.</small>' : ''}`, [{ label: 'Collect' }]);
+    }
+    St.save();
+  };
+  if (!job || runCatch(job, CATCH_MS)) { welcome(); return; }
+  // more to fly than the first burst could do: carry on over the next frames behind a progress note
+  job.welcome = welcome; catchJob = job;
+  UI.modal('Welcome back', `Away for <b>${UI.fmtT(away)}</b>. Catching up your flights…<div class="catchbar"><i id="catch-fill"></i></div>`, [], { sticky: true });
+  catchProgress();
+}
+function catchProgress() {
+  const f = document.getElementById('catch-fill'), j = catchJob;
+  if (f && j) f.style.width = `${Math.round(100 * Math.min(1, 1 - j.left / j.away))}%`;
+}
+// a frame while catching up: the flights fly on in the background instead of the usual step; done, the welcome note
+function catchFrame(realDt) {
+  const j = catchJob; j.left += realDt;
+  if (!runCatch(j, CATCH_FRAME_MS)) { catchProgress(); return; }
+  catchJob = null; if (document.getElementById('catch-fill')) UI.closeModal();
+  App.cam.snap = true; App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;     // (a cut to where things are now)
+  j.welcome();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { St.save(); engine(0, 0); music(false); rain(0); }
@@ -942,7 +977,7 @@ function frame(now) {
   St.econTick(realDt);
   UI.tickTop(realDt);
   stageTimer(realDt);
-  simulate(realDt);
+  if (catchJob) catchFrame(realDt); else simulate(realDt);
   // what the warp is waiting for, for the HUD card shown while time flies by
   { const S = G.S, v = St.active(), end = App.warpTo != null ? App.warpTo : nextEvent();
     if (v && v.kind === 'ship' && v.mission && v.mode === 'rails' && isFinite(end) && App.rate > 25) {

@@ -137,6 +137,7 @@ $('hud-cam').addEventListener('click', () => {
   const v = St.active();
   if (App.cam.mode !== 'close' && v && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
+  App.cam.noFade = true; App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
   sfx.click();
 });
 $('hud-sys').addEventListener('click', () => { UI.focusBody('sol'); sfx.click(); });
@@ -289,7 +290,10 @@ function predSpin(x) {
 // first frame) fades, so the eye never sees the world jump or whirl
 function limitCamera(c, rot0, scale0, dt, snapped) {
   const T = Math.max(dt, 1 / 120);
-  if (snapped && c.noFade) { c.noFade = false; return; }
+  // (a switch between the close view and the map is a plain cut, as it always was: fading through black there read as a
+  // flicker; the fade is for a jump within the same view, which would otherwise look like the world leaping)
+  const modeCut = c._fadeMode !== undefined && c._fadeMode !== c.mode; c._fadeMode = c.mode;
+  if (snapped && (c.noFade || modeCut)) { c.noFade = false; return; }
   if (snapped) { if (rot0 !== undefined && c.lastCx != null && !(c.fadeAt && performance.now() - c.fadeAt < 400)) c.fadeAt = performance.now(); return; }
   const d = O.wrapPi(c.rot - rot0), mr = 1.2 * T; if (Math.abs(d) > mr) c.rot = rot0 + Math.sign(d) * mr;
   if (scale0 > 0 && c.scale > 0) { const z = Math.log(c.scale / scale0), mz = 4 * T; if (Math.abs(z) > mz) c.scale = scale0 * Math.exp(Math.sign(z) * mz); }
@@ -476,11 +480,12 @@ function updateCamera(dt) {
   // turns with it frame by frame instead of easing after it, so the ground never tilts and swings in view
   const dRot = c.lastKey === key && c.tgtRot != null ? O.wrapPi(rot - c.tgtRot) : 0;
   c.tgtScale = scale; c.tgtRot = rot;
+  const keyMode = c._keyMode !== undefined && c._keyMode !== c.mode; c._keyMode = c.mode;     // (the view switched close <-> map)
   if (c.lastKey !== key && c.lastCx != null) {
     const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
     const jump = Math.hypot((c.lastCx - cx) * sc0, (c.lastCy - cy) * sc0) / Math.max(1, App.W, App.H);
     const zr = Math.abs(Math.log(sc0 / scale)), dr = Math.abs(O.wrapPi(rot - (c.rot || 0)));
-    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; if (!c.noFade) c.fadeAt = performance.now(); }
+    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; if (!c.noFade && !keyMode) c.fadeAt = performance.now(); }
     else { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
   }
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
@@ -750,7 +755,7 @@ function bookkeeping(dt) {
     if (v.mode === 'rails') {
       if (v.body === HOME) S.stats.maxAlt = Math.max(S.stats.maxAlt, V.altitude(v, S.ut));
       const i = V.orbitInfo(v, S.ut);
-      if (i.stable && !S.stats.orbit[v.body]) { S.stats.orbit[v.body] = true; if (v.id === S.active) UI.toast(`Orbit achieved around ${BODIES[v.body].name}!`, 'good'); }
+      if (i.stable && !S.stats.orbit[v.body]) { S.stats.orbit[v.body] = true; if (v.id === S.active && v.body !== 'sol') UI.toast(`Orbit achieved around ${BODIES[v.body].name}!`, 'good'); }      // (not on leaving for another planet: that 'orbit of the Sun' is just the cruise)
     }
   }
   for (const p of St.tickSurveys()) { sfx.done(); UI.surveyDone(p); St.save(); }

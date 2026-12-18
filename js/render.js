@@ -1705,7 +1705,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   }
   if (mapMode) {
     const b = O.bodyAbs(v.body, UT), [bx, by] = w2s(b.x, b.y);
-    if (isActive && Math.hypot(sx - bx, sy - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; labelAt(ctx, v.name, [[sx, sy + d], [sx, sy - d]], 'rgba(236,231,220,0.9)'); }
+    if (isActive && Math.hypot(sx - bx, sy - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; { const hw = v.name.length * 4 + 7 + 14; labelAt(ctx, v.name, [[sx, sy + d], [sx, sy - d], [sx + hw, sy], [sx - hw, sy]], 'rgba(236,231,220,0.9)'); } }      // (beside it when above and below are taken)
   }  ctx.globalAlpha = 1;
 }
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
@@ -1865,12 +1865,19 @@ export function drawPatches(ctx, patches, UT, o = {}) {
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
-    if (o.markers !== false && (el.e >= 1 || O.apoR(el) * T.scale > 30)) {
+    // (no apsis markers for a path round a world whose whole neighbourhood is a few pixels across: from the system view
+    // Terra's escape leg is a speck, and its 'Pe' label would sit on top of the planets' names)
+    if (o.markers !== false && (el.e >= 1 || O.apoR(el) * T.scale > 30) && (P.body === 'sol' || !BODIES[P.body].soi || BODIES[P.body].soi * T.scale > 40)) {
       const B = BODIES[P.body];
       const showAp = el.e < 1 && O.apoR(el) < B.soi;
       // near circular the apsides are ill-defined (they race round the orbit and swap as e -> 0 during a circularize burn):
       // fade the markers out instead of letting them flicker about
       const eA = el.e < 1 ? smooth(0.004, 0.015, el.e) : 1;
+      // where the path meets the ground (the impact mark), so an apsis label next to it can sit on the other side
+      // (not drawn while it sits right by the craft, early in a climb: there it says nothing yet and only crowds the name)
+      const s0 = O.stateAt(el, tS), [x0, y0] = w2s(ref.x + s0.x, ref.y + s0.y);
+      let hitXY = P.end === 'hit' ? (() => { const s = O.stateAt(el, P.t1); return w2s(ref.x + s.x, ref.y + s.y); })() : null;
+      if (hitXY && k === 0 && Math.hypot(hitXY[0] - x0, hitXY[1] - y0) < 40) hitXY = null;
       const mark = (nu, text) => {
         if (eA <= 0.01) return;
         // (a point a hair behind the path's start still counts: burning right at the apsis, it sits on that edge every frame)
@@ -1881,8 +1888,22 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         const s = O.stateFromNu(el, nu), [x, y] = w2s(ref.x + s.x, ref.y + s.y);
         ctx.globalAlpha = fa * eA; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, O.TAU); ctx.fill();
         ctx.font = "500 10px 'GF Mono', ui-monospace, monospace"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7, y);
-        placedLabels.push({ x: x + 7 + text.length * 3.2, y, w: text.length * 6.4 + 8 });       // vessel names keep clear of it
+        // the label goes right of its dot, or left if the impact mark or another label (a planet's name, a craft's) is
+        // there; with no room either side only the dot is drawn
+        // (with the same hysteresis as names: it keeps the side it had while that stays usable, so a readout creeping
+        // along beside a craft's name doesn't swap sides or blink, and push the name about with it, frame to frame)
+        const tw = text.length * 6.4, key = 'apsis:' + text.replace(/[\d.,]+/g, '#'), was = labelSlot.get(key);
+        const free = (cx0, m) => !placedLabels.some(r => Math.abs(r.x - cx0) < (r.w + tw) / 2 + m && Math.abs(r.y - y) < 13 + m);
+        const hitR = hitXY && Math.abs(hitXY[1] - y) < 12 && hitXY[0] > x - 4 && hitXY[0] < x + 14 + tw;
+        const ok = sd => sd > 0 ? !hitR && free(x + 7 + tw / 2, was === 1 ? -1 : 2) : free(x - 7 - tw / 2, was === -1 ? -1 : 2);      // (holding on allows a pixel, never text on text)
+        // right is home; a readout that has been pushed aside or hidden comes back there once it is clearly clear
+        const side = was === -1 && ok(-1) && !(ok(1) && free(x + 7 + tw / 2, 6)) ? -1 : ok(1) ? 1 : ok(-1) ? -1 : 0;
+        labelSlot.set(key, side);
+        if (side) {
+          ctx.textAlign = side > 0 ? 'left' : 'right';
+          ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7 * side, y);
+          placedLabels.push({ x: x + side * (7 + tw / 2), y, w: tw + 8 });       // vessel names keep clear of it
+        }
       };
       if (k === 0 || P.body !== patches[0].body) {
         mark(0, `Pe ${fmtDist(O.periR(el) - B.R)}`);
@@ -1894,9 +1915,10 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         ctx.beginPath(); ctx.arc(bx, by, Math.max(3, B.R * T.scale), 0, O.TAU); ctx.stroke();
         ctx.setLineDash(o.dash || []);
       }
-      if (P.end === 'hit') {
-        const s = O.stateAt(el, P.t1), [x, y] = w2s(ref.x + s.x, ref.y + s.y);
+      if (hitXY) {
+        const [x, y] = hitXY;
         ctx.strokeStyle = '#ff7a45'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke();
+        placedLabels.push({ x, y, w: 12 });                                       // (names keep clear of the impact mark too)
         ctx.lineWidth = o.width || 1.1;
       }
     }
@@ -1991,7 +2013,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
       drawPatches(ctx, [P], UT, { color: '#8b9099', alpha: v.kind === 'ship' ? 0.35 : 0.16, width: 1, markers: false });
     }
     if (active && active.pred && active.mode !== 'landed') drawPatches(ctx, active.pred, UT, { markers: true, fadeKey: active.id });
-    drawSiteMark(ctx, UT);
+    drawSiteMark(ctx, UT, active && active.kind === 'ship' && active.mode !== 'landed' ? w2s(...(a => [a.x, a.y])(V.vAbs(active, UT))) : null);
   }
   sc_vessels = vessels; sc_sel = sc.selModule; siteBase = sc.base || null;
   updateSmoke(active, UT, sc.realDt || 0, sky);
@@ -2028,7 +2050,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
 // on the map: a small cross where each wreck lies, with how much scrap is left
 // on the map: where the space center is on Terra (turning with the planet as it is drawn), a small orange marker on
 // the surface with a short tick outward, and its name once the planet is big enough on screen
-function drawSiteMark(ctx, UT) {
+function drawSiteMark(ctx, UT, craft) {
   const b = BODIES[HOME], rpx = b.R * T.scale;
   if (rpx < 5 || rpx > 40000) return;
   const p = O.bodyAbs(HOME, UT), ra = rpx < 1500 ? visRot(HOME, UT) : O.rotAngle(HOME, UT), u = LAUNCH_SITE + ra;
@@ -2040,7 +2062,8 @@ function drawSiteMark(ctx, UT) {
   ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
   ctx.fillStyle = '#f06a2c'; ctx.strokeStyle = 'rgba(10,12,16,0.85)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(tx, ty - 3.2); ctx.lineTo(tx + 3.2, ty); ctx.lineTo(tx, ty + 3.2); ctx.lineTo(tx - 3.2, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
-  if (rpx > 22) {
+  // (its name steps aside while the craft you're watching flies right over it: the craft's own name matters more there)
+  if (rpx > 22 && !(craft && Math.hypot(craft[0] - x, craft[1] - y) < 70)) {
     ctx.font = "500 9px 'GF Mono', ui-monospace, monospace"; ctx.textBaseline = 'middle';
     const right = nx >= -0.2; ctx.textAlign = right ? 'left' : 'right';
     const lx = tx + (right ? 6 : -6), ly = ty + ny * 2;

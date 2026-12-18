@@ -755,7 +755,7 @@ export function setCamMode(mode) {
   if (mode === 'close' && runFollow) { runFollow = null; if (c.focus && c.focus.type === 'run') c.focus = null; invalidatePanel(); }
   if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
   // and the other way a cut too: easing in from the map made a climbing rocket look as if it raced across the sky
-  if (mode === 'close' && c.mode === 'map') { c.snap = true; c.fadeAt = performance.now(); }
+  if (mode === 'close' && c.mode === 'map') c.snap = true;
   c.mode = mode;
   if (mode === 'close') App.selModule = null;
   { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = mode === 'close' ? 'MAP' : 'CLOSE'; }      // (the button says so at once, not at the HUD's next refresh)

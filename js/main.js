@@ -137,14 +137,15 @@ $('hud-cam').addEventListener('click', () => {
   const v = St.active();
   if (App.cam.mode !== 'close' && v && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
-  App.cam.noFade = true; App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
+  App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
   sfx.click();
 });
-$('hud-sys').addEventListener('click', () => { UI.focusBody('sol'); sfx.click(); });
+$('hud-sys').addEventListener('click', () => { UI.focusBody('sol'); App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); });      // (asked for: a cut)
 $('hud-focus').addEventListener('click', () => {
   const v = St.active();
   if (v) { App.cam.focus = { type: 'vessel', id: v.id }; App.cam.off = { x: 0, y: 0 }; UI.setCamMode('map'); }
   else UI.focusBody(HOME);
+  App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;
   sfx.click();
 });
 $('goalbar').addEventListener('click', () => UI.setTab('goals'));
@@ -210,7 +211,11 @@ function zoomBy(f) {
   } else if (c.focus && c.focus.type === 'run') {
     c.runMul = Math.min(400, Math.max(0.002, (c.runMul || 1) * f));
   } else {
-    c.zoom = Math.min(50, Math.max(1e-10, c.zoom * f));
+    // (the map is a schematic: zoomed in on a world it stops once the world a little overfills the screen, and on a craft
+    // at a view some 20 km across; past that it was only a blurry close-up of the planet's surface with nothing on it,
+    // which also leapt about as the world turned under any fast-forward)
+    const fb = c.focus && c.focus.type === 'body' && BODIES[c.focus.id], maxZ = fb && fb.R ? 0.7 * Math.max(App.W, App.H) / fb.R : App.H / 20000;
+    c.zoom = Math.max(1e-10, f > 1 ? Math.min(c.zoom * f, Math.max(maxZ, c.zoom)) : c.zoom * f);
     c.scale = c.zoom;
   }
 }
@@ -293,7 +298,8 @@ function limitCamera(c, rot0, scale0, dt, snapped) {
   // (a switch between the close view and the map is a plain cut, as it always was: fading through black there read as a
   // flicker; the fade is for a jump within the same view, which would otherwise look like the world leaping)
   const modeCut = c._fadeMode !== undefined && c._fadeMode !== c.mode; c._fadeMode = c.mode;
-  if (snapped && (c.noFade || modeCut)) { c.noFade = false; return; }
+  const asked = c.noFade || performance.now() - (c.noFadeAt || -1e9) < 300;      // (a cut the player asked for: every check that would fade respects it for a moment)
+  if (snapped && (asked || modeCut)) { c.noFade = false; return; }
   if (snapped) { if (rot0 !== undefined && c.lastCx != null && !(c.fadeAt && performance.now() - c.fadeAt < 400)) c.fadeAt = performance.now(); return; }
   const d = O.wrapPi(c.rot - rot0), mr = 1.2 * T; if (Math.abs(d) > mr) c.rot = rot0 + Math.sign(d) * mr;
   if (scale0 > 0 && c.scale > 0) { const z = Math.log(c.scale / scale0), mz = 4 * T; if (Math.abs(z) > mz) c.scale = scale0 * Math.exp(Math.sign(z) * mz); }
@@ -386,8 +392,11 @@ function updateCamera(dt) {
     if (v.kind === 'ship' && ((v._colFrame && v.mode === 'landed') || (v.mission && v.mission.site != null && v.mission.dest && v.mission.dest.endsWith('_surface') && v.landing === 'powered'))) {
       v._colFrame = true;      // (kept once it has touched down, after its mission is wrapped up)
       const base = G.S.vessels.find(x => x.kind === 'outpost' && x.body === v.body && x.mode === 'landed');
-      if (base) {
-        const E = Rn.baseExtent(base), mid = (E.left + E.right) / 2, ba = V.vAbs(base, UT);
+      // (only when it is coming down at the colony: framing a colony far round the curve with this craft's way up
+      // showed the colony tilted)
+      const ba = base && V.vAbs(base, UT);
+      if (base && Math.hypot(ba.x - a.x, ba.y - a.y) < 5000) {
+        const E = Rn.baseExtent(base), mid = (E.left + E.right) / 2;
         const f = v.mode === 'landed' ? 1 : smooth01((1400 - alt) / 1200);
         const sCol = App.W / ((E.right - E.left) * 1.06) * Math.min(1.7, Math.max(1, (E.right - E.left) / 260));
         // (its end point is exactly the colony view's own framing, so handing the view to the colony changes nothing)
@@ -414,6 +423,10 @@ function updateCamera(dt) {
       c.pan = Math.max(-lim, Math.min(lim, c.pan || 0));
       cx += Math.cos(up - Math.PI / 2) * c.pan; cy += Math.sin(up - Math.PI / 2) * c.pan;
     }
+    // zoomed out by hand, a close view stops before the planet would be drawn as the whole globe instead of the ground
+    // close by (a different picture: the launch site, the grass and the sunset sky all went in one frame); further out
+    // is the map's job
+    if (c.closeMul < 1 && B && B.R) scale = Math.max(scale, Math.min(scale / c.closeMul, 42000 / B.R));
     // the upper climb: the close-up turns, step by step, into the map's own framing (zooming out, turning to the map's
     // way up, and sliding over to the planet's centre while the rocket stays in view), so the planet grows out of the
     // horizon instead of popping up all at once when the view hands over to the map
@@ -475,7 +488,7 @@ function updateCamera(dt) {
   // (a stage separation changes the framing too, but that is followed by easing, never a cut)
   const sepEase = v && v._sepAt && tNow - v._sepAt < 5000;
   if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 && !sepEase &&
-      (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; c.fadeAt = tNow; }
+      (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; if (!(c.noFade || tNow - (c.noFadeAt || -1e9) < 300)) c.fadeAt = tNow; }
   // the same view turning steadily (a colony carried round as its world spins, quickly under time warp): the camera
   // turns with it frame by frame instead of easing after it, so the ground never tilts and swings in view
   const dRot = c.lastKey === key && c.tgtRot != null ? O.wrapPi(rot - c.tgtRot) : 0;
@@ -485,7 +498,7 @@ function updateCamera(dt) {
     const sc0 = c.scale > 0 && isFinite(c.scale) ? c.scale : scale;
     const jump = Math.hypot((c.lastCx - cx) * sc0, (c.lastCy - cy) * sc0) / Math.max(1, App.W, App.H);
     const zr = Math.abs(Math.log(sc0 / scale)), dr = Math.abs(O.wrapPi(rot - (c.rot || 0)));
-    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; if (!c.noFade && !keyMode) c.fadeAt = performance.now(); }
+    if (jump > 0.35 || zr > Math.log(2.5) || dr > 0.3) { c.snap = true; if (!c.noFade && !keyMode && !(performance.now() - (c.noFadeAt || -1e9) < 300)) c.fadeAt = performance.now(); }
     else { c.lagX = (c.lastCx - cx); c.lagY = (c.lastCy - cy); }
   }
   if (c.lastCx == null) c.snap = true;          // the very first frame: start framed, not easing in from the default zoom
@@ -659,7 +672,9 @@ function simulate(realDt) {
     if (x.mode === 'rails' && x.throttle > 0 && (x !== v || App.tab !== 'flight') && V.impulseBurn(x, S.ut)) continue;     // (on the Base tab nothing is watched)
     if (x.mode === 'rails' && x.throttle > 0) V.toFlight(x, S.ut);
   }
-  const powered = ships.filter(isPowered), evBefore = App.gov.event, ut0 = S.ut;
+  // (the event as it stands now, after the flights' controls ran: a mission that has just moved on to its next step this
+  // frame has a new event, and checking against the old one reported skips that never happened)
+  const powered = ships.filter(isPowered), evBefore = nextEvent(), ut0 = S.ut;
   let gameDt = null;
   if (powered.length) {
     // under physics time runs at most 10x; a speed you picked yourself is kept (it applies again once the burn is over)

@@ -982,7 +982,10 @@ function missionPilot(v, UT) {
       const i = orbitInfo(v, UT);
       if (!i.stable) {
         // captured, but the low point dips into the air or the ground
-        if (!i.escape && m.dest.endsWith('_surface')) { m.step = 'land_coast'; hooks.event('mreturning', v); return; }   // we were going down anyway
+        // going down anyway: fine with no pad to aim for, but a colony's pad needs a proper orbit first, from which the
+        // landing search picks the deorbit time (falling straight out of the capture came down hundreds of km away)
+        if (!i.escape && m.dest.endsWith('_surface') && m.site != null && (m.capFix || 0) < 2 && startCirc(v, UT, 'ap')) { m.capFix = (m.capFix || 0) + 1; return; }
+        if (!i.escape && m.dest.endsWith('_surface')) { if (m.site != null) v.landSite = m.site; m.step = 'land_coast'; hooks.event('mreturning', v); return; }
         if (!i.escape && (m.capFix || 0) < 2 && startCirc(v, UT, 'ap')) { m.capFix = (m.capFix || 0) + 1; return; }      // raise it at the high point
         return fail(v, 'Capture burn failed');
       }

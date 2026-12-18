@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time, growRack, plant } from '../kit.js';
+import { lightRect, ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time, growRack, plant } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -152,7 +152,7 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
       const cx = -L * 0.28, cy = -D / 2;
       ctx.fillStyle = rgba(shade(C.bone, 0.85)); ctx.fillRect((cx - 0.55) * k, (cy - 0.22) * k, 1.1 * k, 0.24 * k);
       ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.moveTo((cx - 0.5) * k, (cy - 0.22) * k); ctx.lineTo((cx - 0.32) * k, (cy - 0.62) * k); ctx.lineTo((cx + 0.32) * k, (cy - 0.62) * k); ctx.lineTo((cx + 0.5) * k, (cy - 0.22) * k); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba(mix(C.glass, [140, 170, 210], 0.25)); for (const dx of [-0.3, -0.08, 0.14]) ctx.fillRect((cx + dx) * k, (cy - 0.55) * k, 0.16 * k, 0.28 * k);
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9) : rgba(mix(C.glass, [140, 170, 210], 0.25)); for (const dx of [-0.3, -0.08, 0.14]) { ctx.fillRect((cx + dx) * k, (cy - 0.55) * k, 0.16 * k, 0.28 * k); lightRect(ctx, (cx + dx) * k, (cy - 0.55) * k, 0.16 * k, 0.28 * k); }
       // control-moment-gyro housings under the hull (dark drums) and a pair of body-mounted radiator panels
       for (const x of [-L * 0.32, -L * 0.14]) { cylV(ctx, x, D / 2 + 0.42, 0.62, 0.42, C.graphite, k, {}); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((x - 0.31) * k, (D / 2 + 0.02) * k, 0.62 * k, lw(k, 0.06)); }
       for (const x of [L * 0.12, L * 0.3]) { ctx.fillStyle = rgba([226, 228, 230]); ctx.fillRect((x - 0.4) * k, (D / 2 + 0.05) * k, 0.8 * k, 0.55 * k); ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (let i = 1; i < 4; i++) ctx.fillRect((x - 0.4 + i * 0.2) * k, (D / 2 + 0.05) * k, lw(k, 0.02), 0.55 * k); }
@@ -173,7 +173,7 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-L * 0.35 * k, (D / 2) * k, L * 0.7 * k, 0.15 * k);
     for (let i = 0; i < 4; i++) block(ctx, -L * 0.33 + i * L * 0.17, D / 2 + 0.15, L * 0.14, 0.45 + hash(seed + i) * 0.25, i % 2 ? C.graphite : C.bone, k);
     cylV(ctx, L * 0.25, -D / 2, 0.9, 0.5, C.bone, k, {});
-    windows(ctx, -L / 2 + 0.7, -D * 0.2, 1, 1, k, 0.35, 0.3, seed);
+    windows(ctx, -L / 2 + 0.7, -D * 0.2, 3, 0.75, k, 0.35, 0.3, seed);          // (a row of portholes: the crew's side)
   } else if (m === 'hab') {
     // inflatable: fabric hull in soft bands with a rigid collar at each end and window clusters
     const g = ctx.createLinearGradient(0, -D / 2 * k, 0, D / 2 * k);
@@ -201,7 +201,7 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
       ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.06); ctx.beginPath();
       for (const y of [-D * 0.42, D * 0.42]) { ctx.moveTo(-L * 0.28 * k, y * k); ctx.lineTo(L * 0.28 * k, y * k); for (let x = -L * 0.28; x <= L * 0.28; x += L * 0.14) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y + Math.sign(y) * -0.12) * k); } } ctx.stroke();
       ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.ellipse(L * 0.22 * k, -D / 2 * k, 0.55 * k, 0.35 * k, 0, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.8) : rgba(C.glass); for (const dx of [-0.3, 0, 0.3]) ctx.fillRect((L * 0.22 + dx - 0.1) * k, (-D / 2 - 0.25) * k, 0.18 * k, 0.16 * k);
+      ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.8) : rgba(C.glass); for (const dx of [-0.3, 0, 0.3]) { ctx.fillRect((L * 0.22 + dx - 0.1) * k, (-D / 2 - 0.25) * k, 0.18 * k, 0.16 * k); lightRect(ctx, (L * 0.22 + dx - 0.1) * k, (-D / 2 - 0.25) * k, 0.18 * k, 0.16 * k); }
       for (let i = 0; i < 2; i++) block(ctx, -L * 0.3 + i * 0.9, -D / 2 - 0.35, 0.7, 0.35, i ? C.graphite : C.bone, k);
       ctx.fillStyle = 'rgba(255,246,220,0.9)'; ctx.fillRect((-L * 0.42) * k, (D * 0.3) * k, 0.18 * k, 0.12 * k);
       stencil(ctx, 'HAB-' + (seed % 9 + 1), -L * 0.36, D * 0.04, k, 0.26, [90, 84, 70], 0.75, 'left');
@@ -221,6 +221,7 @@ export function drawModule2(ctx, m, k, t, seed = 1) {
     // inside: three shelves of crops (leafy greens, wheat, greens) in nutrient channels under LED bars
     ctx.save(); ctx.beginPath(); ctx.rect(wx * k, wy * k, ww * k, wh * k); ctx.clip(); growRack(ctx, wx, wx + ww, wy, 3, wh / 3, k, seed, T); ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * 0.18 * k);                                            // glass glint
+    lightRect(ctx, wx * k, wy * k, ww * k, wh * k, [200, 120, 255]);                                                                         // (the grow-lights glow out at night)
     ctx.strokeStyle = 'rgba(40,40,46,0.8)'; ctx.lineWidth = lw(k, 0.06); for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo((wx + i * ww / 6) * k, wy * k); ctx.lineTo((wx + i * ww / 6) * k, (wy + wh) * k); ctx.stroke(); }
     // the dome: glass over a planted bed, glinting
     const dr = D * 0.42;

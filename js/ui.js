@@ -787,6 +787,7 @@ let fleetAll = false;
 function jumpTo(v) {
   const S = G.S; S.active = v.id; closeModal(); setTab('flight'); runFollow = null; if (App.cam.focus && App.cam.focus.type === 'run') App.cam.focus = null;
   setCamMode(v.kind === 'ship' && (v.mode === 'flight' || v.mode === 'landed') ? 'close' : v.kind === 'sat' ? 'map' : 'close'); invalidatePanel();
+  App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;       // (a craft the player picked: a straight cut to it, no fade through black)
 }
 function fleetRow(icon, title, sub, right, fn, on) {
   const row = el('button', 'vrow' + (on ? ' on' : ''), `<span class="vi ${icon}"></span><span class="vt"><b>${title}</b><small>${sub}</small></span><span class="vinc">${right || ''}</span>`);

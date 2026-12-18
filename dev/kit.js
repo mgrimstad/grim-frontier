@@ -303,12 +303,20 @@ export function navLight(ctx, x, y, k, kind, t, ph = 0) {
   ctx.fillStyle = on ? glow(c) : rgba(shade(c, 0.28)); ctx.fillRect(x * k - s / 2, y * k - s / 2, s, s);
 }
 // a strip of windows; lit warm at night, dark glass with a sky glint by day
+// lit windows can be collected while drawing (game: a craft in a planet's shadow paints them again, glowing, after it
+// has been darkened); each entry is the window's rectangle in the drawing's own units with the transform it was drawn under
+export const lights = { list: null };
+// any other lit glass (a cupola, a grow-light window band): recorded for the glow at night, in already-scaled units
+export function lightRect(ctx, x, y, w, h, c = null) { if (lights.list && NIGHT > 0.3 && lights.list.length < 400) lights.list.push({ m: ctx.getTransform(), cv: ctx.canvas, x, y, w, h, c }); }
 export function windows(ctx, x, y, n, step, k, w = 0.45, h = 0.3, seed = 1) {
   if (detail(k) <= 0.15) return;
   for (let i = 0; i < n; i++) {
     const lit = NIGHT > 0.3 ? (STYLE >= 8 ? hash(seed * 13 + i + Math.floor(T / 6 + hash(seed + i) * 5) * 101) < 0.78 : hash(seed * 13 + i) < 0.8) : false;
+    // (a lit window glows a little past its frame, deep in the night)
+    if (lit && NIGHT > 0.6 && w * k > 1.5) { const gx = Math.max(1, 0.12 * k); ctx.fillStyle = rgba(C.warm, 0.16 * Math.min(1, (NIGHT - 0.6) / 0.3)); ctx.fillRect((x + i * step) * k - gx, y * k - gx, w * k + 2 * gx, h * k + 2 * gx); }
     ctx.fillStyle = lit ? rgba(C.warm, 0.95) : rgba(C.glass);
     ctx.fillRect((x + i * step) * k, y * k, w * k, h * k);
+    if (lit && lights.list && lights.list.length < 400) lights.list.push({ m: ctx.getTransform(), cv: ctx.canvas, x: (x + i * step) * k, y: y * k, w: w * k, h: h * k });
     if (!lit) { ctx.fillStyle = 'rgba(170,190,220,0.25)'; ctx.fillRect((x + i * step) * k, y * k, w * k, h * 0.3 * k); }
   }
 }

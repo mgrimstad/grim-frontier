@@ -417,6 +417,7 @@ function deckTexture(lit, shade) {
   deckCache.set(key, c); if (deckCache.size > 40) deckCache.delete(deckCache.keys().next().value);
   return c;
 }
+const deckFog = new Map();          // each cloud layer's fog as the camera passes through it, eased in real time (see deck)
 function drawClouds(ctx, UT, sky, front) {
   if (!sky || sky.id !== 'terra' || T.scale < 0.0015 || siteF > 0.98) return;
   // (clouds ride the wind: the whole field drifts slowly east, so what lies over the pad changes from launch to launch)
@@ -448,17 +449,27 @@ function drawClouds(ctx, UT, sky, front) {
     let upx = tx2 - bx, upy = ty2 - by; const thPx = Math.hypot(upx, upy); upx /= thPx || 1; upy /= thPx || 1;
     const inside = hc > hb && hc < hb + thick, D = Math.hypot(T.W, T.H) + thPx * 0.6;
     const dist = (T.W / 2 - bx) * upx + (T.H / 2 - by) * upy;
-    if (!(front ? inside : (dist > -D && dist < thPx + D))) return;
+    // inside the layer the fog comes and goes over about a quarter of a second of real time, not with the height alone:
+    // under time warp a craft crosses the layer's soft edge in a frame and the whole sky flashed grey and back
+    let ease = 1, fogD = 0;
+    if (front) {
+      const now = performance.now(), st = deckFog.get(seedOff) || { e: 0, d: 0, t: now }, dt = Math.min(0.1, Math.max(0, (now - st.t) / 1000));
+      if (inside) st.d = Math.min(1, Math.min(hc - hb, hb + thick - hc) / (thick * 0.25));
+      st.e += ((inside ? 1 : 0) - st.e) * Math.min(1, dt / 0.22); st.t = now; deckFog.set(seedOff, st);
+      if (!inside && Math.abs(hc - hb - thick / 2) > thick * 3) st.e = 0;      // (far from the layer: nothing left to fade)
+      ease = st.e; fogD = st.d;
+    }
+    if (!(front ? ease > 0.01 : (dist > -D && dist < thPx + D))) return;
     const tex = deckTexture(litW, shW), tileM = 5200, tw = tileM * T.scale, off = ((O.wrapPi(phc - ra) * b.R * T.scale + seedOff * tw) % tw + tw) % tw;
     ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.atan2(upy, upx) + Math.PI / 2);
-    const a0 = dens * fade * (front ? 0.55 : 1), g = ctx.createLinearGradient(0, 0, 0, -thPx), lc = litW, sc = shW;
+    const a0 = dens * fade * (front ? 0.55 * ease : 1), g = ctx.createLinearGradient(0, 0, 0, -thPx), lc = litW, sc = shW;
     g.addColorStop(0, `rgba(${sc},0)`); g.addColorStop(0.12, `rgba(${sc},${0.55 * a0})`); g.addColorStop(0.45, `rgba(${lc},${0.62 * a0})`); g.addColorStop(0.85, `rgba(${lc},${0.4 * a0})`); g.addColorStop(1, `rgba(${lc},0)`);
     const x0 = -D * 1.2, x1 = D * 1.2;
     ctx.fillStyle = g; ctx.fillRect(x0, -thPx, x1 - x0, thPx);
     if (thPx > 2) { ctx.globalAlpha = Math.min(1, a0 * 1.1); const th2 = Math.max(thPx * 1.35, 8);
       for (let x = x0 - ((x0 + off) % tw + tw) % tw - tw; x < x1; x += tw) ctx.drawImage(tex, x, -thPx - th2 * 0.12, tw, th2); ctx.globalAlpha = 1; }
     ctx.restore();
-    if (inside && front) { const depth = Math.min(1, Math.min(hc - hb, hb + thick - hc) / (thick * 0.25)); ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${lc},${0.32 * dens * depth * fade})`; ctx.fillRect(0, 0, T.W, T.H); }
+    if (front) { ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${lc},${0.32 * dens * fogD * ease * fade})`; ctx.fillRect(0, 0, T.W, T.H); }
     ctx.globalAlpha = 1;
   };
   // the upper deck: thin cirrus on a fair day, a thick grey stratus deck (the top of the storm) when it rains
@@ -840,6 +851,9 @@ function siteFrame(ctx, UT) {
   const m = 400 * T.scale;
   if (sx < -m || sx > T.W + m || sy < -m || sy > T.H + m) return false;
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang)); ctx.scale(T.scale, T.scale);
+  // (fading out over the last stretch of zooming out, not vanishing in one frame: zooming out low in a climb took the pad,
+  // the town and the ground strip away all at once, and the scene behind jumped)
+  ctx.globalAlpha *= smooth(0.02, 0.04, T.scale);
   return true;
 }
 function siteCols(sky) {
@@ -1710,25 +1724,39 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
 }
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
 // when it passes through the planet's shadow (its windows and lights still read).
-let litCv = null;
+let litCv = null, vesselNight = 0;          // (how far into the planet's shadow the craft being drawn is)
 function litVessel(ctx, v, UT, hits, dpr) {
   const W = Math.round(T.W * dpr), H = Math.round(T.H * dpr);
   if (!litCv || litCv.width !== W || litCv.height !== H) { litCv = document.createElement('canvas'); litCv.width = W; litCv.height = H; }
   const g = litCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawVessel(g, v, UT, true, false, hits);
   const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), [qx, qy] = w2s(0, 0);
+  // in the planet's shadow? (worked out first: the modules are drawn for the night, hulls dimmed and windows lit)
+  const b = BODIES[v.body], bp = O.bodyAbs(v.body, UT), rx = a.x - bp.x, ry = a.y - bp.y, sl = Math.hypot(bp.x, bp.y) || 1;
+  const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
+  const shade = along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
+  vesselNight = shade; A2.lights.list = shade > 0.3 ? [] : null;
+  try { drawVessel(g, v, UT, true, false, hits); } finally { vesselNight = 0; }
+  const lit = A2.lights.list; A2.lights.list = null;
   let ux = qx - sx, uy = qy - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
   const R = Math.max(40, Math.min(Math.max(T.W, T.H), vesselSize(v) * T.scale * (v.kind === 'ship' ? 1 : 1.3)));
   g.globalCompositeOperation = 'source-atop';
   const lg = g.createLinearGradient(sx + ux * R, sy + uy * R, sx - ux * R, sy - uy * R);
   lg.addColorStop(0, 'rgba(255,246,230,0.08)'); lg.addColorStop(0.45, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(4,6,14,0.5)');
   g.fillStyle = lg; g.fillRect(0, 0, T.W, T.H);
-  // in the planet's shadow?
-  const b = BODIES[v.body], bp = O.bodyAbs(v.body, UT), rx = a.x - bp.x, ry = a.y - bp.y, sl = Math.hypot(bp.x, bp.y) || 1;
-  const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
-  const shade = along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
+  // the shadow itself (lighter than before: the modules dim their own hulls for the night, and the lit windows have to read)
   if (shade > 0) { g.fillStyle = `rgba(4,6,14,${0.55 * shade})`; g.fillRect(0, 0, T.W, T.H); }
   g.globalCompositeOperation = 'source-over';
+  // and the lit windows glow out of the dark again, with a soft spill of light round each
+  if (lit && lit.length) {
+    const on = smooth(0.3, 0.8, shade); g.save(); g.globalCompositeOperation = 'lighter';
+    for (const w of lit) {
+      if (w.cv !== litCv) continue;
+      g.setTransform(w.m); const c = w.c || [255, 190, 120], big = w.w * w.h > 40, sp = big ? Math.min(w.w, w.h) * 0.4 : Math.max(w.w, w.h) * 0.9;
+      g.fillStyle = `rgba(${c},${(big ? 0.06 : 0.10) * on})`; g.fillRect(w.x - sp, w.y - sp, w.w + 2 * sp, w.h + 2 * sp);
+      g.fillStyle = `rgba(${c},${(big ? 0.22 : 0.55) * on})`; g.fillRect(w.x, w.y, w.w, w.h);
+    }
+    g.restore();
+  }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(litCv, 0, 0); ctx.restore();
 }
 let mapGlyphs = [];
@@ -3800,7 +3828,7 @@ export function vesselSize(v) {
   return 10;
 }
 const lwk = (k, v) => Math.max(0.4, v * k);
-function drawModule(ctx, m, k, sel, t, seed) { if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, 0)) A.stationModule(ctx, m, k, t, sel, seed); }
+function drawModule(ctx, m, k, sel, t, seed) { if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, vesselNight)) A.stationModule(ctx, m, k, t, sel, seed); }
 // a girder between two points (screen px): two chords with a zig-zag web between them, w px wide
 function girder(ctx, x0, y0, x1, y1, w, col, web) {
   const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) return;
@@ -4024,8 +4052,8 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   if (!legacyArt) L.mods.forEach((p, i) => {
     if (i === 0 || (arr && arrU < 1 && i === arr.idx)) return;
     const d = MOD[p.m] || MOD.lab, gap = 0.8;
-    if (Math.abs(p.rot) < 0.1) { const s2 = Math.sign(p.x) || 1; A2.berthAt(ctx, p.x - s2 * (d.L / 2 + gap / 2), 0, 'h', gap, Math.min(d.D, MOD.core.D), k, t, i, 0); }
-    else { const s2 = Math.sign(p.y) || 1; A2.berthAt(ctx, p.x, -(p.y - s2 * (d.L / 2 + gap / 2)), 'v', gap, MOD.core.D * 0.9, k, t, i, 0); }
+    if (Math.abs(p.rot) < 0.1) { const s2 = Math.sign(p.x) || 1; A2.berthAt(ctx, p.x - s2 * (d.L / 2 + gap / 2), 0, 'h', gap, Math.min(d.D, MOD.core.D), k, t, i, vesselNight); }
+    else { const s2 = Math.sign(p.y) || 1; A2.berthAt(ctx, p.x, -(p.y - s2 * (d.L / 2 + gap / 2)), 'v', gap, MOD.core.D * 0.9, k, t, i, vesselNight); }
   });
   L.mods.forEach((p, i) => {
     if (arr && arrU < 1 && i === arr.idx) {
@@ -4081,15 +4109,18 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
 // sunlight on a station module in space: no air to soften it, so the side away from the sun falls into deep shade
 // and the lit side catches a hard highlight. The module is drawn into a layer and shaded on its own pixels only.
 let mLayer = null;
+const SUN_EXTRA = { obs: 6 };
 function sunModule(ctx, p, k, draw, sx, sy, ang) {
   const tm = ctx.getTransform(), ds = Math.hypot(tm.a, tm.b) || 1;      // device pixels per drawing unit (sharp layer)
-  const d = MOD[p.m] || MOD.lab, Wu = (d.L + 3) * k, Hu = (d.D + 5) * k, Wl = Math.ceil(Wu * ds), Hl = Math.ceil(Hu * ds);
+  // (room around the hull for what sticks out of it: the observatory's telescope hangs well below on its yoke, and was
+  // cut off at the edge of the layer)
+  const d = MOD[p.m] || MOD.lab, out = SUN_EXTRA[p.m] || 0, Wu = (d.L + 3) * k, Hu = (d.D + 5 + 2 * out) * k, Wl = Math.ceil(Wu * ds), Hl = Math.ceil(Hu * ds);
   if (legacyArt || Wl * Hl > 4e6 || Wl < 6) return draw(ctx);
   if (!mLayer) mLayer = document.createElement('canvas');
   if (mLayer.width < Wl || mLayer.height < Hl) { mLayer.width = Math.max(mLayer.width, Wl); mLayer.height = Math.max(mLayer.height, Hl); }
   const g = mLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, Wl, Hl);
   g.setTransform(ds, 0, 0, ds, Wl / 2, Hl / 2);
-  let ok = true;
+  let ok = true; const L0 = A2.lights.list ? A2.lights.list.length : 0;
   try { draw(g); } catch (e) { ok = false; }
   if (!ok) return draw(ctx);
   // where the sun is, in the module's own frame
@@ -4102,6 +4133,12 @@ function sunModule(ctx, p, k, draw, sx, sy, ang) {
   g.fillStyle = sg; g.fillRect(0, 0, Wl, Hl);
   g.globalCompositeOperation = 'source-over';
   ctx.drawImage(mLayer, 0, 0, Wl, Hl, -Wu / 2, -Hu / 2, Wu, Hu);
+  // lit windows drawn into the layer: carried over to where the layer landed
+  const Ls = A2.lights.list;
+  if (Ls && Ls.length > L0) {
+    const put = ctx.getTransform().translate(-Wu / 2, -Hu / 2).scale(Wu / Wl, Hu / Hl);
+    for (let i = L0; i < Ls.length; i++) if (Ls[i].cv === mLayer) { Ls[i].m = put.multiply(Ls[i].m); Ls[i].cv = ctx.canvas; }
+  }
 }
 function crewCapsule(ctx, x0, k, t) {
   const m = v => v * k, lw = w => Math.max(0.5, w * k);

@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.15.59';
+export const VERSION = '0.15.60';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -231,6 +231,16 @@ export const TECH = [
   { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 640000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the rocket\'s metal.' },
   { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 2400000, he3: 1500, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
 ];
+// The pace of the game: research past the first few cheap steps costs more the further along it is (x1 up to 1,000
+// science, rising to x2 for the last projects), and the Ark takes more to build, so the program grows over a couple of weeks of play rather
+// than one. (Set once here, so every screen, goal and test reads the same price.)
+export const PACE = { sci: 0.4, sciMax: 2.0, ark: 1.5 };
+for (const t of TECH) {
+  if (t.cost <= 1000) continue;
+  const k = Math.min(PACE.sciMax, 1 + PACE.sci * Math.log10(t.cost / 1000)), nice = x => { const p = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / p) * p; };
+  t.cost = nice(t.cost * k);
+  if (t.he3) t.he3 = nice(t.he3 * k);
+}
 
 // ---------------------------------------------------------------- space income
 export const SAT_SCI = 0.03;                       // per second, x payload sci x body multiplier
@@ -276,6 +286,7 @@ export const ARK = {
   ],
   depart: { he3: 4000, colonists: 400 },
 };
+for (const sec of ARK.sections) for (const k in sec.need) if (k !== 'science') sec.need[k] = Math.round(sec.need[k] * PACE.ark);
 // the Automated Launch Complex: reusable rockets on standing routes (real-time runs, like freighters)
 export const COMPLEX = {
   cost: [250000, 900000, 2500000, 5000000], he3: [100, 300, 800, 1500], max: 4,

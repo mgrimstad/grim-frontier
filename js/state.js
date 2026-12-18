@@ -267,8 +267,12 @@ export function gain(res, amt) {
   const S = G.S, cap = res === 'metal' ? G.R.metalCap : res === 'fuel' ? G.R.fuelCap : Infinity;
   S.res[res] = Math.max(S.res[res], Math.min(cap, S.res[res] + amt));
 }
-export function econTick(dt) {
-  gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * dt); gain('he3', (G.R.he3 || 0) * dt);
+// science and helium-3 made while the app is closed: the first hour pays in full, the next three at half, and after
+// that a quarter (the labs' data piles up faster than the program can use it). A night away still leaves a few new
+// projects to research in the morning, not a whole page of them. Metal and fuel stop at the storage caps anyway.
+export function awaySci(away) { const h = 3600; return Math.min(away, h) + 0.5 * Math.min(Math.max(0, away - h), 3 * h) + 0.25 * Math.max(0, away - 4 * h); }
+export function econTick(dt, sciDt = dt) {
+  gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * sciDt); gain('he3', (G.R.he3 || 0) * sciDt);
   stockTick(dt);
   growColonies(dt);
   // salvage crews work through the wreck sites, oldest first

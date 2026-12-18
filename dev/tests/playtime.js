@@ -2,7 +2,7 @@
 // economy code (costs, production, research, surveys, freighters, the launch complex, the Ark), on a simulated clock
 // with a human daily schedule. Missions only fly while the app is open (they are simulated in real time in the game),
 // so each launch takes session time: pad time and flight time were measured with the real flight code.
-// Offline time between sessions pays out up to the game's 12 hour cap, exactly as catchUp() does.
+// Offline time between sessions pays out up to the game's 12 hour cap (science and He-3 tapering off), exactly as catchUp() does; flights fly on.
 // Run inside the game page (det mode): window.__playtime(profile) -> { days, activeMin, sessions, log }
 (function () {
   const PAD_S = { sub: 40, leo: 63, station: 50, selene: 50, selene_surface: 50, aurelia: 50, rubra: 50, ignis: 60, jovus: 60,
@@ -170,8 +170,7 @@
       const plan = (d === 0 && prof.firstDay) ? prof.firstDay : prof.sessions;
       for (const [hour, mins] of plan) {
         const t = 1.8e12 + d * 864e5 + hour * 36e5;
-        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); St.econTick(Math.min(St.OFFLINE_CAP, away)); St.tickFreight(now); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
-        for (const f of flights) if (f.rem != null) { f.at = now + f.rem; f.rem = null; }
+        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a)); } St.tickFreight(now); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
         padFreeAt = now + padRem; padRem = 0;
         sessions++;
         const end = now + mins * 60e3; let k = 0;
@@ -180,8 +179,7 @@
           const dt = 5; now += dt * 1000; activeSec += dt; tickWorld(dt);
           if (k++ % every === 0) { researchStep(); surveyStep(); logisticsStep(); arkStep(); tryLaunch(); buildStep(); }
         }
-        // flights still in the air when the app closes wait for the next session (the game only flies them while open)
-        for (const f of flights) f.rem = Math.max(0, f.at - now);
+        // flights still in the air when the app closes fly on while it is closed (caught up when it opens again)
         padRem = Math.max(0, padFreeAt - now);
       }
     }

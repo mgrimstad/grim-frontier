@@ -53,6 +53,7 @@ Needs Python 3 with Playwright (`pip install playwright && playwright install ch
 | oldsaves | loads 32 saves made by past releases (`saves/`, early, mid and late game with flights in the air) | nothing lost, every view opens, a minute of play stays finite, saves and reloads |
 | playthrough | the playtime simulator plays casual, regular and hooked players from a fresh start to Exodus (seconds) | all launch the Ark, no stall over 3-4 game days, pacing within 25% of `playthrough_base.json` |
 | perf | times frames with the CPU slowed 4x: base, station, colony, Ark, map, launch (runs alone) | no scene over 25% slower than this machine's baseline (`~/.cache/gf-perf.json`) |
+| film | flies 5 missions and looks around the Ark, station and a colony while doing what players do: flipping close/map mid-transition, spamming the time arrows, switching craft through the fleet list, leaving for another tab, turning the phone sideways, pinch zoom (~10 min, runs alone) | no dark frames, sudden jumps, or zoom/turn leaps in one frame; and the sheets get looked at (below) |
 | longsession | 150 rounds of switching views, warping and launching, heap measured after GC (`full` only) | heap, DOM nodes, canvases and listeners don't keep growing |
 
 After each release, add its saves to the corpus: `python3 tools/test/make_saves.py current` (it can also rebuild
@@ -70,3 +71,22 @@ Use `h.py`: `page(browser, run, det=True)` opens the game with a deterministic c
 advances it), `late(pg)` loads a late-game save, `ev(pg, js)` evaluates in the page, and `run.find(severity, message)`
 records a finding. The game exposes its internals on `window.__gf` (`G`, `St`, `V`, `UI`, `App`, `O`, `BODIES`) in the
 test build. Add the test to `TESTS` in `run.py` with its arguments, a timeout and a pass check on its output.
+
+## Visual review (film)
+
+`filmstrip.py` writes, per scenario, to `/tmp/gf-test/film/`:
+- `<scenario>.jpg`: contact sheets, one row per moment (an event, an action, an anomaly), every frame around it.
+  Red outline: anomaly; blue: a player action; yellow: an event.
+- `<scenario>_keys.jpg`: full-screen key frames (HUD included) at each moment and 10 frames later.
+- `<scenario>/NNNNNN.jpg`: each key frame full size, for a close look.
+
+The numbers catch dark frames and jumps. Everything else needs eyes, against this checklist:
+1. Anything popping, jumping or vanishing between neighbouring frames (sizes, positions, labels)
+2. Flashes of black or a long dim fade
+3. Text on top of text or markers (craft names, AP/PE readouts, planet names, the impact mark, toasts and cards)
+4. A craft drawn too big or too small for the scene around it, or cut off by the screen edge or the top bar
+5. The view not matching what the player asked for (a tap undone a frame later, the wrong craft framed)
+6. The panel, top pill and HUD saying the same thing as the picture (names, the view button, time speed)
+7. Odd messages (wording that doesn't fit the moment)
+
+`CAMLOG=1 filmstrip.py <scenario>` also logs every change of camera mode with the code that made it.

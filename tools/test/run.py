@@ -8,6 +8,7 @@
 #                                        # releases, or weekly)
 #   python3 tools/test/run.py multi-1 perf     # just the named tests
 #   python3 tools/test/run.py --accept-golden  # after reviewing image changes, make the new images the baseline
+#   python3 tools/test/run.py names --golden   # named tests plus the golden-image comparison
 #   python3 tools/test/run.py --dry       # show what would run, and why, without running it
 #   python3 tools/test/run.py --accept-perf    # after an intended speed change, make the new timings the baseline
 #
@@ -58,8 +59,9 @@ TESTS = {
   'perf':       (['perf.py'], 600, report_ok, False),
   'playthrough': (['playthrough.py'], 900, report_ok, True),
   'longsession': (['longsession.py'], 2400, report_ok, False),
+  'film':       (['filmstrip.py'], 3000, report_ok, False),
 }
-SOLO = {'perf'}                              # run alone, after the rest
+SOLO = {'perf', 'film'}                              # run alone, after the rest
 HEAVY = {'longsession'}                     # only in `full`, or when named
 
 # what changed -> which tests. First matching rule per file; a file matching nothing falls back to the quick set.
@@ -69,9 +71,9 @@ RULES = [
   (r'^(dev/gallery|dev/tests/(?!playtime))',            'dev',    []),
   (r'^(sw\.js|manifest|icons?/)',                       'shell',  ['load']),
   (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', '*golden']),
-  (r'^js/render\.js$',                                  'render', ['load', 'perf', 'names', '*golden']),
-  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'chaos', '*golden']),
-  (r'^js/(main|vessel|orbit|physics|mission)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names']),
+  (r'^js/render\.js$',                                  'render', ['load', 'perf', 'names', 'film', '*golden']),
+  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'chaos', 'film', '*golden']),
+  (r'^js/(main|vessel|orbit|physics|mission)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names', 'film']),
   (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline']),
   (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
@@ -151,7 +153,7 @@ def main():
     if not why: print('    nothing')
   bad = [n for n in names if n not in TESTS]
   if bad: print('unknown tests:', bad, '· known:', ', '.join(TESTS)); return 2
-  gold = gold or accept
+  gold = gold or accept or '--golden' in argv
   if accept_perf and 'perf' not in names: names.append('perf')
   if not names and not gold: print('nothing to test'); return 0
   if '--dry' in argv: print('would run:', ', '.join(names) + (' + golden images' if gold else '')); return 0
@@ -165,6 +167,7 @@ def main():
     if n == 'perf' and accept_perf: TESTS['perf'] = (['perf.py', '--accept'],) + TESTS['perf'][1:]
     name, ok, dt, out = run(n); show(name, ok, dt)
     if n == 'perf': print('\n'.join('      ' + l for l in out.splitlines() if l.startswith('  ') and '/' in l))
+    if n == 'film': print('      contact sheets and key frames to review: /tmp/gf-test/film/')
   gmsg, changed = ('skipped', [])
   if gold: gmsg, changed = golden(accept)
   print(f'golden images: {gmsg}'); [print('   ', c) for c in changed[:30]]

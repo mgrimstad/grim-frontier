@@ -45,6 +45,17 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 #r-fuel .k { color: var(--fuel); opacity: .8; } #r-sci .k { color: var(--sci); opacity: .9; } #r-he3 .k { color: var(--he3); }
 #btn-menu { width: 30px; flex: none; display: flex; align-items: center; justify-content: flex-end; color: var(--dim); }
 #btn-menu svg { width: 18px; height: 18px; }
+#btn-report { width: 26px; flex: none; display: flex; align-items: center; justify-content: flex-end; color: var(--dim); }
+#btn-report svg { width: 16px; height: 16px; }
+#btn-report.unsent { color: var(--sig); }
+#btn-report[hidden] { display: none; }
+.report .rtype { display: flex; gap: 6px; margin-bottom: 10px; }
+.report .seg { flex: 1; padding: 8px 0; border: 1px solid var(--line2); background: transparent; color: var(--dim); font: inherit; letter-spacing: .08em; text-transform: uppercase; }
+.report .seg.on { color: var(--txt); border-color: var(--sig); }
+.report textarea { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--txt); border: 1px solid var(--line2); padding: 8px; font: inherit; font-size: 14px; resize: vertical; }
+.report .rshot { display: block; max-width: 46%; max-height: 38vh; margin: 10px auto 4px; border: 1px solid var(--line2); }
+.reports .mrow small { color: var(--dim); }
+.reports .mrow .toggle { margin-left: 6px; }
 body.dev #top::after { content: 'DEV'; position: absolute; right: 40px; top: 4px; font: 600 9px/1 var(--display); letter-spacing: .2em; color: var(--sig); }
 
 /* mission line */

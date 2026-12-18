@@ -9,6 +9,7 @@ import { G } from './state.js';
 import { App } from './app.js';
 import * as Rn from './render.js';
 import * as UI from './ui.js';
+import * as Report from './report.js';
 import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -54,7 +55,11 @@ V.hooks.dockRank = v => { const m = v.mission; if (!m || m.stId == null) return 
     (key(x) < mk || (key(x) === mk && x.id < v.id))).length; };
 V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
+Report.install();
+$('btn-report').addEventListener('click', () => { sfx.click(); Report.openReport(); });
+$('btn-report').hidden = G.S && G.S.settings && G.S.settings.reportBtn === false;
 V.hooks.event = (e, v, x) => {
+  try { Report.log('event', `${e} ${v && v.name || ''}${x != null && typeof x !== 'object' ? ' ' + x : ''}`); } catch (err) {}
   const S = G.S, isActive = v.id === S.active, hears = isActive && App.tab === 'flight';     // (no sound you can't see the cause of)
   if (e === 'crash') {
     sfx.boom(); UI.buzz(250);

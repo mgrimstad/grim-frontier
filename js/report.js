@@ -1,0 +1,197 @@
+// Grim Frontier: in-game reports (a bug or an idea, sent from the phone while playing).
+// The Report button (the flag in the top bar, or Menu > Report) takes a screenshot of the whole screen first, then asks
+// for a short note. Sending hands two files to the phone's share sheet (pick Google Drive or Gmail):
+//   gf-report-<time>.png   the screenshot, HUD and panels included
+//   gf-report-<time>.json  everything needed to look into it: the note, version, device, what was on screen (tab,
+//                          watched craft, camera, time speed), the last ~200 things that happened (taps, tab changes,
+//                          mission events, toasts, errors and warnings), small stills of the last ~12 seconds, and the
+//                          whole save, so the moment can be loaded and replayed
+// Reports are kept on the phone (IndexedDB) until sent, and can be sent again or deleted from Menu > Reports.
+// Nothing here holds a key or sends anything by itself: the repo is public, so the phone's own apps do the sending.
+import { App } from './app.js';
+import { G } from './state.js';
+import { VERSION } from './data.js';
+import * as St from './state.js';
+import { modal, toast } from './ui.js';
+
+// ---------------------------------------------------------------- the log: the last few hundred things that happened
+const LOG = [], LOG_MAX = 220;
+export function log(kind, msg) {
+  LOG.push({ t: Date.now(), ut: G.S ? Math.round(G.S.ut) : null, kind, msg: String(msg).slice(0, 300) });
+  if (LOG.length > LOG_MAX) LOG.shift();
+}
+let hooked = false;
+export function install() {
+  if (hooked) return; hooked = true;
+  for (const lvl of ['error', 'warn']) {
+    const o = console[lvl].bind(console);
+    console[lvl] = (...a) => { try { log(lvl, a.map(x => x && x.stack ? x.stack : String(x)).join(' ')); } catch (e) {} o(...a); };
+  }
+  addEventListener('error', e => log('error', `${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  addEventListener('unhandledrejection', e => log('error', 'unhandled: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  // taps: what was pressed (its id, label or text), so a report says what led up to it
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button, [role=button], .pcard, .mrow, a');
+    if (!b) return;
+    const name = b.id || b.getAttribute('aria-label') || (b.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    log('tap', name + (b.className ? ` (${String(b.className).split(' ')[0]})` : ''));
+  }, true);
+  setInterval(still, 2000);
+}
+
+// ---------------------------------------------------------------- the last ~12 seconds: a small still every 2 s
+const STILLS = [], STILL_MAX = 6;
+let stillCv = null;
+function still() {
+  try {
+    if (document.hidden) return;
+    const c = document.getElementById('cv'); if (!c || !c.width) return;
+    const w = 160, h = Math.round(w * c.height / c.width);
+    stillCv = stillCv || document.createElement('canvas'); stillCv.width = w; stillCv.height = h;
+    stillCv.getContext('2d').drawImage(c, 0, 0, w, h);
+    STILLS.push({ t: Date.now(), tab: App.tab, img: stillCv.toDataURL('image/jpeg', 0.6) });
+    if (STILLS.length > STILL_MAX) STILLS.shift();
+  } catch (e) { /* a tainted or lost canvas: skip this one */ }
+}
+
+// ---------------------------------------------------------------- the screenshot (whole screen, HTML included)
+let h2c = null;
+function loadShot() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  return h2c || (h2c = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'js/vendor/html2canvas.min.js';
+    s.onload = () => ok(window.html2canvas); s.onerror = () => { h2c = null; no(new Error('screenshot tool did not load')); };
+    document.head.appendChild(s);
+  }));
+}
+async function screenshot() {
+  const app = document.getElementById('app');
+  try {
+    const shot = await loadShot();
+    const cv = await shot(app, { backgroundColor: '#07080c', scale: Math.min(2, devicePixelRatio || 1), logging: false, useCORS: true,
+      ignoreElements: el => el.id === 'toast' });          // (not the report's own 'taking a screenshot' note)
+    return await new Promise(r => cv.toBlob(r, 'image/png'));
+  } catch (e) {
+    // no luck with the whole page (offline before the tool was ever loaded, say): the game picture alone
+    log('warn', 'report: full screenshot failed, game canvas only: ' + e.message);
+    const c = document.getElementById('cv');
+    return await new Promise(r => c.toBlob(r, 'image/png'));
+  }
+}
+
+// ---------------------------------------------------------------- what was going on
+function situation() {
+  const S = G.S, v = St.active(), c = App.cam || {};
+  const craft = v && {
+    id: v.id, name: v.name, kind: v.kind, mode: v.mode, body: v.body, rocket: v.rocket, parts: v.parts && v.parts.length,
+    mission: v.mission && { dest: v.mission.dest, payload: v.mission.payload, step: v.mission.step, gate: !!v.mission.gate, site: v.mission.site },
+    surf: v.surf, scrap: v.scrap || null,
+  };
+  return {
+    tab: App.tab, ut: S.ut, rate: App.rate, warp: S.warp, autoWarp: S.autoWarp,
+    gov: App.gov ? { ...App.gov, flying: (App.gov.flying || []).map(x => x && (x.name || x.id)) } : null,
+    camera: { mode: c.mode, focus: c.focus, scale: c.scale, zoom: c.zoom, rot: c.rot, closeMul: c.closeMul, warpMap: c.warpMap },
+    watching: craft,
+    flying: S.vessels.filter(x => x.kind === 'ship' && x.mission && !x.gone).map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, gate: !!x.mission.gate })),
+    modalOpen: !document.getElementById('modal').hidden,
+    goal: S.goal,
+  };
+}
+function device() {
+  return { ua: navigator.userAgent, screen: [screen.width, screen.height], view: [innerWidth, innerHeight], dpr: devicePixelRatio,
+    standalone: matchMedia('(display-mode: standalone)').matches, lang: navigator.language };
+}
+
+// ---------------------------------------------------------------- storage on the phone until sent (IndexedDB)
+const DB = 'gf-reports', STORE = 'r';
+function db() {
+  return new Promise((ok, no) => {
+    const q = indexedDB.open(DB, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore(STORE, { keyPath: 'id' });
+    q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+  });
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((ok, no) => { const t = d.transaction(STORE, mode), s = t.objectStore(STORE); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); });
+}
+const putR = r => tx('readwrite', s => s.put(r));
+const delR = id => tx('readwrite', s => s.delete(id));
+const allR = () => tx('readonly', s => s.getAll());
+
+// ---------------------------------------------------------------- the report itself
+const stamp = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+function files(r) {
+  const base = `gf-report-${stamp(r.t)}`;
+  const data = { ...r.data, note: r.note, type: r.type, id: r.id, sent: undefined };
+  return [
+    new File([r.png], base + '.png', { type: 'image/png' }),
+    new File([JSON.stringify(data)], base + '.json', { type: 'application/json' }),
+  ];
+}
+function title(r) { return `Grim Frontier ${r.type === 'idea' ? 'idea' : 'bug'} report ${stamp(r.t)}`; }
+async function send(r) {
+  const fs = files(r), text = `${title(r)} (v${r.data.version})\n\n${r.note || '(no note)'}`;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: fs })) {
+      await navigator.share({ files: fs, title: title(r), text });
+    } else {
+      // no share sheet with files (a desktop browser): download both
+      for (const f of fs) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    }
+    r.sent = Date.now(); await putR(r); toast('Report sent', 'good'); log('report', 'sent ' + r.id);
+  } catch (e) {
+    if (e && e.name === 'AbortError') toast('Not sent: it is saved in Menu > Reports');
+    else { toast('Could not share: saved in Menu > Reports'); log('warn', 'report share failed: ' + e); }
+  }
+}
+
+let busy = false;
+export async function openReport() {
+  if (busy) return; busy = true;
+  try {
+    toast('Taking a screenshot…');
+    const t = Date.now(), sit = situation();                    // (what was on screen at the moment of the press)
+    const png = await screenshot();
+    let save = null; try { St.save(); save = localStorage.getItem(St.SAVE_KEY); } catch (e) { log('warn', 'report: save not read ' + e); }
+    const r = { id: 'r' + t, t, type: 'bug', note: '', png, data: {
+      version: VERSION, at: new Date(t).toISOString(), device: device(), situation: sit, log: LOG.slice(), stills: STILLS.slice(), save,
+    } };
+    // the form
+    const w = document.createElement('div'); w.className = 'report';
+    const url = URL.createObjectURL(png);
+    w.innerHTML = `<div class="rtype"><button class="seg on" data-t="bug">Bug</button><button class="seg" data-t="idea">Idea</button></div>
+      <textarea rows="4" maxlength="2000" placeholder="What happened, or what you'd like (optional)"></textarea>
+      <img class="rshot" alt="screenshot" src="${url}">
+      <p class="tip">Send opens your phone's share menu: pick Google Drive (the Grim Frontier Reports folder) or Gmail.</p>`;
+    const ta = w.querySelector('textarea');
+    w.querySelectorAll('.seg').forEach(b => b.addEventListener('click', () => { r.type = b.dataset.t; w.querySelectorAll('.seg').forEach(x => x.classList.toggle('on', x === b)); }));
+    const keep = async () => { r.note = ta.value.trim(); await putR(r); };
+    modal('Report', w, [
+      { label: 'Save for later', cls: 'ghost', fn: async () => { await keep(); toast('Saved in Menu > Reports'); URL.revokeObjectURL(url); } },
+      { label: 'Send', fn: async () => { await keep(); await send(r); URL.revokeObjectURL(url); } },
+    ]);
+    setTimeout(() => ta.focus(), 50);
+    log('report', 'opened ' + r.id);
+  } catch (e) {
+    toast('Report failed: ' + e.message); log('error', 'report failed: ' + (e.stack || e));
+  } finally { busy = false; }
+}
+
+// Menu > Reports: the ones kept on this phone, unsent first
+export async function openReports() {
+  let rs = []; try { rs = (await allR()).sort((a, b) => b.t - a.t); } catch (e) { toast('Reports are not available here'); return; }
+  const w = document.createElement('div'); w.className = 'reports';
+  if (!rs.length) w.innerHTML = '<p class="tip">No reports yet. Press the flag at the top to make one.</p>';
+  for (const r of rs) {
+    const row = document.createElement('div'); row.className = 'mrow';
+    row.innerHTML = `<span><b>${r.type === 'idea' ? 'Idea' : 'Bug'}</b> ${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}<br><small>${(r.note || '(no note)').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;').slice(0, 60)}${r.sent ? ' · sent' : ' · <b>not sent</b>'}</small></span>`;
+    const sb = document.createElement('button'); sb.className = 'toggle on'; sb.textContent = r.sent ? 'SEND AGAIN' : 'SEND';
+    sb.addEventListener('click', () => send(r).then(openReports));
+    const db_ = document.createElement('button'); db_.className = 'toggle'; db_.textContent = 'DELETE';
+    db_.addEventListener('click', () => delR(r.id).then(openReports));
+    row.appendChild(sb); row.appendChild(db_); w.appendChild(row);
+  }
+  modal('Reports', w, [{ label: 'New report', cls: 'ghost', fn: openReport }, { label: 'Close' }]);
+}
+export async function unsentCount() { try { return (await allR()).filter(r => !r.sent).length; } catch (e) { return 0; } }

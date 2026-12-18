@@ -11,6 +11,7 @@ import * as Rn from './render.js';
 import { drawArk, ARK_EXTENT } from './art.js';
 import * as A2 from './art2.js';
 import { sfx, audio, initAudio, music } from './audio.js';
+import * as Report from './report.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -80,6 +81,7 @@ let toastTimer = 0;
 let toastSink = null;
 export function setToastSink(arr) { toastSink = arr; }
 export function toast(msg, kind) {
+  try { Report.log('toast', msg); } catch (e) {}
   if (toastSink) { toastSink.push(msg); return; }
   const t = $('toast'); t.textContent = msg; t.className = 'show ' + (kind || '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, 3000);
@@ -160,6 +162,7 @@ export function goalDone(g) {
 
 // ---------------------------------------------------------------- tabs
 export function setTab(t) {
+  try { Report.log('tab', t); } catch (e) {}
   App.tab = t;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   const page = $('page');
@@ -1489,10 +1492,12 @@ export function openMenu() {
   row('Sound', () => S.settings.sound, x => { S.settings.sound = x; audio.enabled = x; music(S.settings.music && x); });
   row('Music', () => S.settings.music, x => { S.settings.music = x; initAudio(); music(x && S.settings.sound); });
   row('Vibration', () => S.settings.haptics, x => { S.settings.haptics = x; });
+  row('Report button', () => S.settings.reportBtn !== false, x => { S.settings.reportBtn = x; $('btn-report').hidden = !x; });
   row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
   wrap.appendChild(el('p', 'tip', `Grim Frontier ${VERSION} · saved on this device`));
   modal('Menu', wrap, [
     { label: 'How it works', cls: 'ghost', fn: showHelp },
+    { label: 'Reports', cls: 'ghost', fn: Report.openReports },
     { label: 'Resume' },
     { label: 'Reset progress', cls: 'danger', fn: () => modal('Reset everything?', 'This deletes your base, fleet and research and starts over. It can\'t be undone.', [
       { label: 'Cancel', cls: 'ghost' },

@@ -11,6 +11,7 @@ import asyncio, os, sys, json, base64, io, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 from t6 import ROLL, GO
+GO_JS = GO
 from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__)); FILM = '/tmp/gf-test/film'; os.makedirs(FILM, exist_ok=True)
 
@@ -27,6 +28,12 @@ async def pick_in_fleet(pg, nm):
   if not ok: await pg.evaluate("() => { const b = [...document.querySelectorAll('#modal button, .modal button')].find(b => /close/i.test(b.textContent)); b && b.click() }")
 
 async def act(pg, name, ctx):
+  await _act(pg, name, ctx)
+  # (then the browser gets a turn, as after a real tap: layout and resize observers run before the next frame, which
+  # they can't while the bot steps frames inside one script call)
+  await pg.wait_for_timeout(40)
+
+async def _act(pg, name, ctx):
   await pg.evaluate("(m) => window.__film.act(m)", name)
   if name == 'toggle view': await pg.evaluate(CLICK, 'hud-cam')
   elif name == 'warp up x3':
@@ -48,6 +55,16 @@ async def act(pg, name, ctx):
   elif name == 'switch back':
     nm = await pg.evaluate("(h) => { const v = __gf.St.byId(h); return v && v.name }", ctx.get('home'))
     if nm: await pick_in_fleet(pg, nm)
+  elif name == 'switch to a random flight':
+    ids = await pg.evaluate("__gf.G.S.vessels.filter(v => v.kind === 'ship' && v.mission && !v.scrap).map(v => v.name)")
+    if ids: await pick_in_fleet(pg, ctx['rnd'].choice(ids))
+  elif name.startswith('answer '): await pick_in_fleet(pg, name[7:]); await pg.evaluate("window.__film.step(2)"); await pg.evaluate(GO_JS)
+  elif name.startswith('launch '):
+    d, pl = name[7:].split(' / ')
+    await pg.evaluate(f"()=>{{__gf.G.S.pick={{dest:'{d}',payload:{json.dumps(None if pl == '-' else pl)}}}; __gf.UI.setTab('launch');}}"); await pg.evaluate("window.__film.step(2)")
+    ok = await pg.evaluate(ROLL); await pg.evaluate("()=>__gf.UI.setTab('flight')"); await pg.wait_for_timeout(40); await pg.evaluate("window.__film.step(20)")
+    if ok: await pg.evaluate(GO_JS)
+    ctx['launched'] = ok
   elif name == 'go to base tab': await pg.evaluate("() => __gf.UI.setTab('base')")
   elif name == 'back to flight tab': await pg.evaluate("() => __gf.UI.setTab('flight')")
   elif name == 'turn sideways': await pg.set_viewport_size({'width': 860, 'height': 412})
@@ -66,6 +83,11 @@ def step_is(*st): return lambda s, f, c: s['step'] in st
 def after(name, frames): return lambda s, f, c: name in c['done_at'] and f >= c['done_at'][name] + frames
 def landed_at(a): return lambda s, f, c: s['step'] in ('land_descent', 'land_burn', 'land', 'land_coast') and 0 < s['alt'] < a
 def staged(n): return lambda s, f, c: c['stages'] >= n
+def done_for(n):              # the mission done, and n frames since (to see what the view does after a landing)
+  def t(s, f, c):
+    if s['step'] in ('done', None): c.setdefault('done_f', f); return f - c['done_f'] >= n
+    return False
+  return t
 
 SCEN = {
   # a plain launch to orbit, nothing touched: the baseline every rocket should match
@@ -88,6 +110,33 @@ SCEN = {
     ('auto time on', after('focus button', 60)),
     ('warp up x3', step_is('insert', 'capture', 'insert_burn')), ('toggle view', after('warp up x3', 20)), ('warp down x3', after('toggle view', 30))]),
 }
+# more single missions: a sounding hop, a Rubra landing under parachutes, a supply pod docking at the Ark, an Ignis
+# freighter, and a station module with the stage flown home, each with something untidy done along the way
+SCEN.update({
+  'sounding_hop': dict(dest='sub', payload=None, frames=20000, until=lambda s, f, c: s['step'] in ('done', None) and f > 300, acts=[
+    ('toggle view', alt_over(20000)), ('toggle view', after('toggle view', 30)), ('warp up x3', after('toggle view', 60))]),
+  'rubra_freighter': dict(dest='rubra_surface', payload='freighter', frames=160000, until=done_for(240), acts=[
+    ('auto time on', step_is('coast', 'window', 'cruise')), ('system button', step_is('cruise', 'coast')), ('focus button', after('system button', 50)),
+    ('toggle view', landed_at(60000)), ('warp spam', landed_at(20000)), ('toggle view', landed_at(4000)), ('go to base tab', landed_at(800)), ('back to flight tab', after('go to base tab', 25))]),
+  'ark_supply': dict(dest='ark', payload='arkpod', frames=80000, until=lambda s, f, c: s['step'] == 'done' and f > 300, acts=[
+    ('pinch zoom out', step_is('final')), ('toggle view', after('pinch zoom out', 40)), ('toggle view', after('toggle view', 40)), ('pinch zoom in', after('toggle view', 30)),
+    ('open fleet', after('pinch zoom in', 40)), ('close fleet', after('open fleet', 20))]),
+  'ignis_freighter': dict(dest='ignis_surface', payload='freighter', frames=160000, until=done_for(240), acts=[
+    ('turn sideways', step_is('cruise', 'coast')), ('turn upright', after('turn sideways', 120)), ('warp spam', landed_at(30000)), ('auto time on', after('warp spam', 30))]),
+  # the same Ignis delivery flown hands-off: tells a miss caused by the untidy actions from one the landing makes anyway
+  'ignis_plain': dict(dest='ignis_surface', payload='freighter', frames=160000, until=done_for(120), acts=[('auto time on', step_is('cruise', 'coast', 'window'))]),
+})
+
+# several flights at once: launches go up one after another as the pad frees; a seeded 'player' answers go-prompts by
+# switching to the flight that asks (through the fleet list), and every few seconds does something else from the pool
+POOL = ['switch to a random flight', 'switch to a random flight', 'toggle view', 'warp spam', 'warp up x3', 'warp down x3', 'open fleet',
+        'system button', 'focus button', 'go to base tab', 'pinch zoom out', 'pinch zoom in', 'auto time on']
+MULTI = {
+  'multi_inner': dict(launches=[('selene_surface', 'lhab'), ('station', 'mlab'), ('ark', 'arkpod'), ('leo', 'comm1')], frames=60000, seed=11),
+  'multi_planets': dict(launches=[('rubra', 'sat2'), ('aurelia', 'sat1'), ('ignis_surface', 'freighter'), ('jovus_base', 'freighter'), ('selene', 'sat2')], frames=90000, seed=23),
+  'multi_busy': dict(launches=[('leo', 'sat1'), ('selene_surface', 'lmine'), ('rubra_surface', 'freighter'), ('station', 'mhab'), ('aurelia_base', 'freighter'), ('leo', 'sat2')], frames=90000, seed=37, sideways=True),
+}
+
 # looking about without flying: the Ark and Station Alpha close up, under warp and flipped
 LOOK = {
   'ark_look': ("() => { const {G,UI,St}=__gf; G.S.ark.sec = 6; St.recalc && St.recalc(); G.S.active = St.arkVessel().id; UI.setTab('flight'); UI.setCamMode('close') }",
@@ -99,6 +148,16 @@ LOOK = {
 }
 
 def sheet(name, clips):
+  # pages of at most 40 rows (a JPEG can't be taller than 65535 px): name.jpg, name_p2.jpg, ...
+  if not clips: return None
+  for f in os.listdir(FILM):
+    if f.startswith(name + '_p') and f[len(name) + 2:].split('.')[0].split('_')[0].isdigit(): os.remove(os.path.join(FILM, f))
+  out = None
+  for n, i in enumerate(range(0, len(clips), 40)):
+    p = _sheet_page(name if n == 0 else f'{name}_p{n + 1}', clips[i:i + 40]); out = out or p
+  return out
+
+def _sheet_page(name, clips):
   # one row per clip: the frames around each mark (all of them up to 18, otherwise spread out)
   if not clips: return None
   TW, LAB = 128, 28
@@ -114,8 +173,9 @@ def sheet(name, clips):
       fr = [x for x in fr if x['f'] in keep][:20]
     rows.append((c, fr))
   W = max(len(fr) for _, fr in rows) * TW; H = sum(TH + LAB + 16 for _ in rows)
-  im = Image.new('RGB', (W, H), (20, 20, 24)); d = ImageDraw.Draw(im); y = 0
+  im = Image.new('RGB', (W, H), (20, 20, 24)); d = ImageDraw.Draw(im); y = 0; index = []
   for c, fr in rows:
+    index.append(dict(y=y, frames=[x['f'] for x in fr], marks=[m['msg'] for m in c['marks']]))
     head = ' | '.join(f"f{m['f']} {m['kind'][0].upper()}: {m['msg']}" for m in c['marks'])[:230]
     d.text((4, y + 2), head, fill=(255, 220, 120)); y += 16
     for i, x in enumerate(fr):
@@ -126,7 +186,9 @@ def sheet(name, clips):
       s = x['s']; d.text((i * TW + 3, y + TH + 1), f"{x['f']} {s['cam'] or ''} x{s['rate']:g}", fill=(200, 200, 200))
       d.text((i * TW + 3, y + TH + 13), f"{(s['step'] or '')[:9]} {s['alt'] / 1000:.0f}k", fill=(150, 150, 150))
     y += TH + LAB
-  p = os.path.join(FILM, name + '.jpg'); im.save(p, quality=80); return p
+  p = os.path.join(FILM, name + '.jpg'); im.save(p, quality=80)
+  json.dump(index, open(os.path.join(FILM, name + '_rows.json'), 'w'))          # (which frames each row of the sheet holds, and where)
+  return p
 
 async def keyshot(pg, keys, seen):
   n = await pg.evaluate("window.__film.events.length + window.__film.anomalies.length")
@@ -138,7 +200,7 @@ async def keyshot(pg, keys, seen):
     if len(m) and m[-1]['kind'] in ('action', 'anomaly') or any(x['msg'].startswith(('view', 'stage', 'step')) for x in m):
       await pg.evaluate("window.__film.step(10)"); keys.append(dict(marks=[dict(f=m[-1]['f'] + 10, kind='later', msg='10 frames later')], img=await pg.screenshot(type='jpeg', quality=75)))
 
-def keysheet(name, keys):
+def _keysheet_page(name, keys, kd=None):
   if not keys: return None
   cols, w = 6, 247; ims = [Image.open(io.BytesIO(k['img'])) for k in keys]; h = round(w * ims[0].height / ims[0].width)
   rows = (len(ims) + cols - 1) // cols; im = Image.new('RGB', (cols * w, rows * (h + 30)), (20, 20, 24)); d = ImageDraw.Draw(im)
@@ -147,11 +209,18 @@ def keysheet(name, keys):
     txt = '; '.join(f"{m['f']} {m['msg']}" for m in k['marks'])[:80]
     col = (255, 90, 90) if any(m['kind'] == 'anomaly' for m in k['marks']) else (120, 170, 255) if any(m['kind'] == 'action' for m in k['marks']) else (255, 210, 110)
     d.text((x + 3, y + 2), txt[:40], fill=col); d.text((x + 3, y + 15), txt[40:], fill=col)
-  p = os.path.join(FILM, name + '_keys.jpg'); im.save(p, quality=80)
-  kd = os.path.join(FILM, name); os.makedirs(kd, exist_ok=True)              # and each key frame full size, for a close look
+  p = os.path.join(FILM, name + '.jpg'); im.save(p, quality=80)
+  return p
+
+def keysheet(name, keys):
+  if not keys: return None
+  kd = os.path.join(FILM, name); os.makedirs(kd, exist_ok=True)              # each key frame full size, for a close look
   for f in os.listdir(kd): os.remove(os.path.join(kd, f))
   for k in keys: open(os.path.join(kd, f"{k['marks'][0]['f']:06d}.jpg"), 'wb').write(k['img'])
-  return p
+  out = None
+  for n, i in enumerate(range(0, len(keys), 72)):                            # pages of 12 rows of 6
+    p = _keysheet_page(f'{name}_keys' if n == 0 else f'{name}_keys_p{n + 1}', keys[i:i + 72]); out = out or p
+  return out
 
 async def film(b, name):
   run = Run('film_' + name); ctx_ = {'done_at': {}, 'stages': 0, 'fired': set()}; clips = []; keys = []; seen = [0]
@@ -164,7 +233,7 @@ async def film(b, name):
       Object.defineProperty(c, 'mode', { get: () => m, set: x => { if (x !== m) __camLog.push([window.__film && __film.events.length, m, x, new Error().stack.split('\\n').slice(2, 5).join(' | ')]); m = x; } }); }''')
   if name in SCEN:
     sc = SCEN[name]
-    await ev(pg, f"()=>{{__gf.G.S.pick={{dest:'{sc['dest']}',payload:'{sc['payload']}'}}; __gf.UI.setTab('launch');}}"); await step(pg, 2)
+    await ev(pg, f"()=>{{__gf.G.S.pick={{dest:'{sc['dest']}',payload:{json.dumps(sc['payload'])}}}; __gf.UI.setTab('launch');}}"); await step(pg, 2)
     if not await ev(pg, ROLL): run.find('high', 'could not roll out', dest=sc['dest'], payload=sc['payload']); await ctx.close(); save_report(run); return run, None
     await ev(pg, "()=>__gf.UI.setTab('flight')"); await pg.evaluate(STATE % 20); await ev(pg, GO)
     vid = await ev(pg, "__gf.G.S.active"); prevparts = None; f = 0
@@ -186,12 +255,43 @@ async def film(b, name):
       if f % 200 == 0: clips += await pg.evaluate("window.__film.take()")
     else:
       run.find('med', f"scenario didn't finish in {sc['frames']} frames", acts_done=len(ctx_['fired']), of=len(sc['acts']), at=ws)
+  elif name in MULTI:
+    import random
+    M = MULTI[name]; rnd = random.Random(M['seed']); ctx_['rnd'] = rnd; todo = list(M['launches']); f = 0; next_act = 600; next_try = 0; flown = []
+    async def do(a):
+      await act(pg, a, ctx_); await keyshot(pg, keys, seen)
+    while f < M['frames']:
+      s = await pg.evaluate(STATE % 4); f += 4
+      if todo and f >= next_try:
+        d, pl = todo[0]; await do(f'launch {d} / {pl or "-"}')
+        if ctx_.get('launched'): flown.append(todo.pop(0)); next_try = f + rnd.randint(500, 1500)
+        else: next_try = f + 300                           # (the pad is still busy)
+      gates = await pg.evaluate("__gf.G.S.vessels.filter(v => v.mission && v.mission.gate && !v.scrap).map(v => [v.id, v.name])")
+      for gid, gname in gates:
+        if gid == s['id']: await do(f'answer {gname}')
+        elif rnd.random() < 0.05: await do(f'answer {gname}')
+      if f >= next_act:
+        a = rnd.choice(POOL)
+        if a == 'open fleet': await do(a); await pg.evaluate(STATE % rnd.randint(10, 40)); await do('close fleet')
+        elif a == 'go to base tab': await do(a); await pg.evaluate(STATE % rnd.randint(20, 90)); await do('back to flight tab')
+        else: await do(a)
+        if M.get('sideways') and rnd.random() < 0.15: await do('turn sideways'); await pg.evaluate(STATE % 120); await do('turn upright')
+        next_act = f + rnd.randint(150, 500)
+      await keyshot(pg, keys, seen)
+      if f % 200 == 0: clips += await pg.evaluate("window.__film.take()")
+      if not todo and f > 3000:
+        live = await pg.evaluate("__gf.G.S.vessels.filter(v => v.kind === 'ship' && v.mission && v.mission.step !== 'done').length")
+        if live == 0: break
+    left = await pg.evaluate("__gf.G.S.vessels.filter(v => v.kind === 'ship' && v.mission && v.mission.step !== 'done').map(v => [v.name, v.mission.dest, v.mission.step])")
+    run.note(f'launched {len(flown)}/{len(M["launches"])}, still flying at the end: {left}')
+    if todo: run.find('med', 'some launches never got off the pad', left=todo)
   else:
     js, acts = LOOK[name]; await ev(pg, js); await pg.evaluate(STATE % 60)
     for a in acts:
       await act(pg, a, ctx_); await pg.evaluate(STATE % 4); await keyshot(pg, keys, seen); await pg.evaluate(STATE % 46); await keyshot(pg, keys, seen)
   clips += await pg.evaluate("window.__film.flush()")
   if os.environ.get('CAMLOG'): json.dump(await pg.evaluate("window.__camLog"), open(os.path.join(FILM, name + '_camlog.json'), 'w'), indent=0)
+  json.dump(await pg.evaluate("window.__film.events.concat(window.__film.anomalies).sort((a, b) => a.f - b.f)"), open(os.path.join(FILM, name + '_events.json'), 'w'), indent=0)
   F = await pg.evaluate("({anomalies: window.__film.anomalies, events: window.__film.events.length})")
   for a in F['anomalies']: run.find('med', f"{a['msg']}", frame=a['f'], step=a['step'], alt=a['alt'], view=a['cam'])
   run.note(f"{F['events']} events/actions, {len(F['anomalies'])} anomalies, {len(clips)} clips")
@@ -199,7 +299,10 @@ async def film(b, name):
   await ctx.close(); save_report(run); return run, p
 
 async def main():
-  names = [a for a in sys.argv[1:] if not a.startswith('-')] or list(SCEN) + list(LOOK); t0 = time.time()
+  # --quick: a representative set for everyday runs (about a quarter of an hour): a climb into the map, a landing at a
+  # colony, a hop through the clouds, several flights at once, and looking about a station and a colony
+  QUICK = ['colossus_pullback', 'selene_landing', 'sounding_hop', 'multi_inner', 'station_look', 'colony_look']
+  names = [a for a in sys.argv[1:] if not a.startswith('-')] or (QUICK if '--quick' in sys.argv else list(SCEN) + list(MULTI) + list(LOOK)); t0 = time.time()
   async with async_playwright() as p:
     b = await browser_launch(p)
     for n in names:

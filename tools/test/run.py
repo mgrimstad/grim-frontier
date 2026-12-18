@@ -59,10 +59,11 @@ TESTS = {
   'perf':       (['perf.py'], 600, report_ok, False),
   'playthrough': (['playthrough.py'], 900, report_ok, True),
   'longsession': (['longsession.py'], 2400, report_ok, False),
-  'film':       (['filmstrip.py'], 3000, report_ok, False),
+  'film':       (['filmstrip.py', '--quick'], 1800, report_ok, False),
+  'film-all':   (['filmstrip.py'], 4800, report_ok, False),
 }
-SOLO = {'perf', 'film'}                              # run alone, after the rest
-HEAVY = {'longsession'}                     # only in `full`, or when named
+SOLO = {'perf', 'film', 'film-all'}                              # run alone, after the rest
+HEAVY = {'longsession', 'film-all'}                     # only in `full`, or when named
 
 # what changed -> which tests. First matching rule per file; a file matching nothing falls back to the quick set.
 RULES = [
@@ -139,7 +140,7 @@ def main():
   args = [a for a in argv if not a.startswith('--')]
   gold = False
   if args == ['quick']: names = [n for n in TESTS if TESTS[n][3]]
-  elif args == ['full']: names = list(TESTS); gold = True
+  elif args == ['full']: names = [n for n in TESTS if n != 'film']; gold = True          # (film-all covers film)
   elif args: names = args
   else:
     if not ref:                              # default: the last release commit (subject 'v0.x.y'), i.e. what's live
@@ -167,7 +168,7 @@ def main():
     if n == 'perf' and accept_perf: TESTS['perf'] = (['perf.py', '--accept'],) + TESTS['perf'][1:]
     name, ok, dt, out = run(n); show(name, ok, dt)
     if n == 'perf': print('\n'.join('      ' + l for l in out.splitlines() if l.startswith('  ') and '/' in l))
-    if n == 'film': print('      contact sheets and key frames to review: /tmp/gf-test/film/')
+    if n.startswith('film'): print('      contact sheets and key frames to review: /tmp/gf-test/film/')
   gmsg, changed = ('skipped', [])
   if gold: gmsg, changed = golden(accept)
   print(f'golden images: {gmsg}'); [print('   ', c) for c in changed[:30]]

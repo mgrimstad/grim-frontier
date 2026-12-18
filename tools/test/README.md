@@ -53,7 +53,7 @@ Needs Python 3 with Playwright (`pip install playwright && playwright install ch
 | oldsaves | loads 32 saves made by past releases (`saves/`, early, mid and late game with flights in the air) | nothing lost, every view opens, a minute of play stays finite, saves and reloads |
 | playthrough | the playtime simulator plays casual, regular and hooked players from a fresh start to Exodus (seconds) | all launch the Ark, no stall over 3-4 game days, pacing within 25% of `playthrough_base.json` |
 | perf | times frames with the CPU slowed 4x: base, station, colony, Ark, map, launch (runs alone) | no scene over 25% slower than this machine's baseline (`~/.cache/gf-perf.json`) |
-| film | flies 5 missions and looks around the Ark, station and a colony while doing what players do: flipping close/map mid-transition, spamming the time arrows, switching craft through the fleet list, leaving for another tab, turning the phone sideways, pinch zoom (~10 min, runs alone) | no dark frames, sudden jumps, or zoom/turn leaps in one frame; and the sheets get looked at (below) |
+| film | (everyday: 6 representative scenarios, ~15 min; `film-all` in `full`: 16 scenarios, ~50 min, including three with 4 to 6 flights at once and a seeded player hopping between them) flies missions and looks around the Ark, station and a colony while doing what players do: flipping close/map mid-transition, spamming the time arrows, switching craft through the fleet list, leaving for another tab, turning the phone sideways, pinch zoom (~10 min, runs alone) | no dark frames, sudden jumps, or zoom/turn leaps in one frame; and the sheets get looked at (below) |
 | longsession | 150 rounds of switching views, warping and launching, heap measured after GC (`full` only) | heap, DOM nodes, canvases and listeners don't keep growing |
 
 After each release, add its saves to the corpus: `python3 tools/test/make_saves.py current` (it can also rebuild
@@ -90,3 +90,9 @@ The numbers catch dark frames and jumps. Everything else needs eyes, against thi
 7. Odd messages (wording that doesn't fit the moment)
 
 `CAMLOG=1 filmstrip.py <scenario>` also logs every change of camera mode with the code that made it.
+
+Each scenario also writes `<scenario>_events.json` (every event, action and anomaly by frame; anomalies carry the
+watched craft's position and its colony's) and `<scenario>_rows.json` (which frames each sheet row holds). A "jump in
+the picture" anomaly says what changed that frame (clock, zoom, camera position, turn, offset, canvas size, or "the
+scene itself"), and the game's own warnings land as anomalies at their frame. The view moving to another craft with no
+tap behind it is an anomaly too (a background flight taking the view away).

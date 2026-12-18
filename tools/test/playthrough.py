@@ -53,4 +53,4 @@ async def main():
   if accept or not base:
     base.update({f"{x['profile']}_{x['seed']}": x['days'] for x in summary if x['departed']}); json.dump(base, open(BASE, 'w'), indent=1); print('baseline saved')
   print('PLAYTHROUGH', json.dumps(summary), flush=True)
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

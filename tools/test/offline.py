@@ -23,6 +23,10 @@ async def main():
     cdp=await ctx.new_cdp_session(pg); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{'interval':100}); await cdp.send('Profiler.start')
     await ev(pg, "(a)=>{ const d0=Date.now; const off=a*1000; Date.now=()=>d0()+off; }", AWAY)
     await pg.wait_for_timeout(1500)
+    for k in range(60):
+      if not await ev(pg, "!!document.getElementById('catch-fill')"): break
+      await pg.wait_for_timeout(500)
+    print('catch-up took about', 1.5 + k * 0.5, 's')
     prof=(await cdp.send('Profiler.stop'))['profile']
     import collections; self_t=collections.Counter(); nodes={n['id']:n for n in prof['nodes']}
     dt=prof['timeDeltas']; 

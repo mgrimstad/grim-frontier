@@ -96,3 +96,13 @@ watched craft's position and its colony's) and `<scenario>_rows.json` (which fra
 the picture" anomaly says what changed that frame (clock, zoom, camera position, turn, offset, canvas size, or "the
 scene itself"), and the game's own warnings land as anomalies at their frame. The view moving to another craft with no
 tap behind it is an anomaly too (a background flight taking the view away).
+
+## Player reports (report.py)
+
+The flag button in the game (top bar, next to the menu) makes a report: a screenshot, the player's note (Bug or Idea), the last ~220 log lines (taps, tabs, toasts, mission events, console errors), what the game was doing (tab, camera, watched craft, flights in the air, warp), six small stills from the last 12 s, device info and the whole save. **Send** opens the phone's share sheet with `gf-report-YYYYMMDD-HHMMSS.png` + `.json`. Mike saves them to the Drive folder **Grim Frontier Reports**. Reports also stay on the phone under Menu > Reports until deleted. Menu > "Report button" hides the flag.
+
+To review: search Drive for `title contains 'gf-report'`, download the json and png into one folder, then
+
+    python3 tools/test/report.py /path/gf-report-....json [--secs 6]
+
+which writes /tmp/gf-test/reports/<id>/summary.txt (note, situation, log tail), sheet.jpg (screenshot + stills) and replay_N.png. The replay loads the save into the sandbox, puts the camera and watched craft back as they were, and runs on from that moment, so you can watch the bug happen again and test a fix the same way.

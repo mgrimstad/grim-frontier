@@ -404,7 +404,7 @@ function updateCamera(dt) {
       // showed the colony tilted)
       const ba = base && V.vAbs(base, UT);
       if (base && Math.hypot(ba.x - a.x, ba.y - a.y) < 5000) {
-        const E = Rn.baseExtent(base), mid = (E.left + E.right) / 2;
+        const E = Rn.baseExtent(base), mid = Rn.baseMid(E, c.closeMul);
         const f = v.mode === 'landed' ? 1 : smooth01((1400 - alt) / 1200);
         const sCol = App.W / ((E.right - E.left) * 1.06) * Math.min(1.7, Math.max(1, (E.right - E.left) / 260));
         // (its end point is exactly the colony view's own framing, so handing the view to the colony changes nothing)
@@ -420,7 +420,7 @@ function updateCamera(dt) {
     }
     // a surface base is framed on its whole site (modules, cargo yard and pads), not just the hub
     // (a long base opens a little closer in: drag sideways to look along it)
-    if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = (E.left + E.right) / 2; scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
+    if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = Rn.baseMid(E, c.closeMul); scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
     // a station is framed on its whole length (a ring at one end, the truss and wings at the other), not on its core
     if (v.kind === 'station') { scale = Math.min(scale, App.W * 0.94 / Rn.stationLen(v) * c.closeMul); const m = Rn.stationMid(v); cx += Math.cos(up - Math.PI / 2) * m * STSIGN; cy += Math.sin(up - Math.PI / 2) * m * STSIGN; }
     // a sideways look along a station, base or the Ark (dragged with a finger), kept within the thing itself

@@ -1691,7 +1691,9 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
         const ang = O.rotAngle(v.body, UT) + v.surf, sa = screenAngle(ang);
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
-        if (k * 40 > 24) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - visDay(v, UT), calm: 1 - smooth(0.04, 0.15, O.TAU / (BODIES[v.body].rot || 1e12) * (sc_rate || 1)), arrive: v._arrive }); }
+        // (the colony you are watching is drawn in full at any zoom: a big one, zoomed out, used to turn into the map's
+        // one-dome marker)
+        if (k * 40 > 24 || (isActive && !mapMode)) { const hh = isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null; drawLunarBase(ctx, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, hh, sx, sy, sa, { world: v.body, pop: (v.base && v.base.pop) || 0, night: 1 - visDay(v, UT), calm: 1 - smooth(0.04, 0.15, O.TAU / (BODIES[v.body].rot || 1e12) * (sc_rate || 1)), arrive: v._arrive }); }
         else { const s = 4 + Math.min(4, n); const g = ctx.createLinearGradient(-s, 0, s, 0); g.addColorStop(0, '#8d9198'); g.addColorStop(0.4, '#f2f3f5'); g.addColorStop(1, '#7a7e85'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-1, -s - 3, 2, 3); }
         ctx.restore();
       }
@@ -4619,7 +4621,13 @@ export function baseExtent(v) {
   const L = baseLayout(v.base ? v.base.modules : ['hub']);
   const nf = sc_freight.filter(x => x.world === v.body).length, yd = !!sc_yards[v.body];
   const right = L.right + (yd ? 34 : 16) + Math.max(0, nf - 1) * 24 + 30;
-  return { left: L.left - 4, right };
+  return { left: L.left - 4, right, modL: L.left, modR: L.right };
+}
+// the point a colony view centres on: the whole site (modules, cargo yard and pads) at the usual zoom, sliding over
+// to the modules themselves as you zoom in (zoomed right in it used to sit on the cargo crane, the habitats off-screen)
+export function baseMid(E, closeMul) {
+  const f = Math.max(0, Math.min(1, (closeMul - 1) / 1.5)), q = f * f * (3 - 2 * f);
+  return (E.left + E.right) / 2 + ((E.modL + E.modR) / 2 - (E.left + E.right) / 2) * q;
 }
 export function baseAnchor(v, vessels) {
   return vessels.filter(x => x.kind === 'outpost' && x.body === v.body).sort((a, b) => a.id - b.id)[0] || v;

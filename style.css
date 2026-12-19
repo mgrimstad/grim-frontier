@@ -53,7 +53,11 @@ button { font: inherit; color: inherit; border: none; background: none; cursor: 
 .report .seg { flex: 1; padding: 8px 0; border: 1px solid var(--line2); background: transparent; color: var(--dim); font: inherit; letter-spacing: .08em; text-transform: uppercase; }
 .report .seg.on { color: var(--txt); border-color: var(--sig); }
 .report textarea { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--txt); border: 1px solid var(--line2); padding: 8px; font: inherit; font-size: 14px; resize: vertical; }
-.report .rshot { display: block; max-width: 46%; max-height: 38vh; margin: 10px auto 4px; border: 1px solid var(--line2); }
+.report .rshot { display: block; max-width: 40%; max-height: 30vh; margin: 10px auto 4px; border: 1px solid var(--line2); }
+.report .rshot.off { opacity: .2; filter: grayscale(1); }
+.report .rinc { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--dim); font-size: 13px; }
+.report .rinc input { width: 18px; height: 18px; accent-color: var(--sig); }
+.report .ver { opacity: .6; }
 .reports .mrow small { color: var(--dim); }
 .reports .mrow .toggle { margin-left: 6px; }
 body.dev #top::after { content: 'DEV'; position: absolute; right: 40px; top: 4px; font: 600 9px/1 var(--display); letter-spacing: .2em; color: var(--sig); }
@@ -378,4 +382,4 @@ body.tab-base #panel { height: 48%; }
 /* the time warp arrows at the end of their range */
 #hud-warp-up:disabled, #hud-warp-dn:disabled { opacity: .3; pointer-events: none; }
 .catchbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin-top: 12px; overflow: hidden; }
-.catchbar i { display: block; height: 100%; width: 0; background: var(--accent, #6cf); transition: width .2s; }
+.catchbar i { display: block; height: 100%; width: 0; background: var(--sig); transition: width .2s; }

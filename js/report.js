@@ -125,7 +125,7 @@ function files(r) {
   const base = `gf-report-${stamp(r.t)}`;
   const data = { ...r.data, note: r.note, type: r.type, id: r.id, sent: undefined };
   return [
-    new File([r.png], base + '.png', { type: 'image/png' }),
+    ...(r.png && r.shot !== false ? [new File([r.png], base + '.png', { type: 'image/png' })] : []),
     // (.txt, not .json: Chrome on Android only shares pictures, video, audio, PDF and plain text, and refuses the
     // whole share for anything else)
     new File([JSON.stringify(data)], base + '.txt', { type: 'text/plain' }),
@@ -140,17 +140,18 @@ async function send(r) {
   const download = () => { for (const f of fs) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
   let how = 'shared';
   try {
-    if (navigator.canShare && navigator.canShare({ files: fs })) await navigator.share({ files: fs, title: title(r), text });
+    if (navigator.canShare && navigator.canShare({ files: fs })) await navigator.share({ files: fs, text });
     else { download(); how = 'downloaded'; }
   } catch (e) {
     await stored;
     if (e && e.name === 'AbortError') { toast('Not sent: it is saved in Menu > Reports'); return; }
-    log('warn', 'report share failed: ' + (e && e.name) + ' ' + (e && e.message));
-    try { download(); how = 'downloaded'; } catch (e2) { toast(`Could not share (${e && e.name}): saved in Menu > Reports`); return; }
+    r.err = `${e && e.name}: ${e && e.message}`; putR(r).catch(() => {});
+    log('warn', 'report share failed: ' + r.err);
+    try { download(); how = 'downloaded'; } catch (e2) { toast(`Could not share (${r.err}). Saved in Menu > Reports`); return; }
   }
   await stored;
   r.sent = Date.now(); await putR(r); log('report', how + ' ' + r.id);
-  toast(how === 'shared' ? 'Report sent' : 'Report saved to Downloads: upload both files to the Drive folder', 'good');
+  toast(how === 'shared' ? 'Report sent' : `Share menu refused (${r.err || 'not available'}). Saved to Downloads instead: upload the files to the Drive folder`, how === 'shared' ? 'good' : undefined);
 }
 
 let busy = false;
@@ -169,12 +170,15 @@ export async function openReport() {
     const url = URL.createObjectURL(png);
     w.innerHTML = `<div class="rtype"><button class="seg on" data-t="bug">Bug</button><button class="seg" data-t="idea">Idea</button></div>
       <textarea rows="4" maxlength="2000" placeholder="What happened, or what you'd like (optional)"></textarea>
+      <label class="rinc"><input type="checkbox" checked> Include screenshot</label>
       <img class="rshot" alt="screenshot" src="${url}">
-      <p class="tip">Send opens your phone's share menu: pick Google Drive (the Grim Frontier Reports folder) or Gmail.</p>`;
-    const ta = w.querySelector('textarea');
+      <p class="tip">Send opens your phone's share menu: pick Google Drive (the Grim Frontier Reports folder) or Gmail. <span class="ver">v${VERSION}</span></p>`;
+    const ta = w.querySelector('textarea'), inc = w.querySelector('.rinc input'), shot = w.querySelector('.rshot');
+    inc.addEventListener('change', () => { r.shot = inc.checked; shot.classList.toggle('off', !inc.checked); });
     w.querySelectorAll('.seg').forEach(b => b.addEventListener('click', () => { r.type = b.dataset.t; w.querySelectorAll('.seg').forEach(x => x.classList.toggle('on', x === b)); }));
     const keep = async () => { r.note = ta.value.trim(); await putR(r); };
     modal('Report', w, [
+      { label: 'Cancel', cls: 'ghost', fn: () => { log('report', 'cancelled ' + r.id); setTimeout(() => URL.revokeObjectURL(url), 1000); } },
       { label: 'Save for later', cls: 'ghost', fn: async () => { await keep(); toast('Saved in Menu > Reports'); setTimeout(() => URL.revokeObjectURL(url), 60000); } },
       { label: 'Send', fn: () => { r.note = ta.value.trim(); send(r).finally(() => setTimeout(() => URL.revokeObjectURL(url), 60000)); } },
     ]);
@@ -192,7 +196,7 @@ export async function openReports() {
   if (!rs.length) w.innerHTML = '<p class="tip">No reports yet. Press the flag at the top to make one.</p>';
   for (const r of rs) {
     const row = document.createElement('div'); row.className = 'mrow';
-    row.innerHTML = `<span><b>${r.type === 'idea' ? 'Idea' : 'Bug'}</b> ${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}<br><small>${(r.note || '(no note)').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;').slice(0, 60)}${r.sent ? ' · sent' : ' · <b>not sent</b>'}</small></span>`;
+    row.innerHTML = `<span><b>${r.type === 'idea' ? 'Idea' : 'Bug'}</b> ${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}<br><small>${(r.note || '(no note)').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;').slice(0, 60)}${r.sent ? ' · sent' : ' · <b>not sent</b>'}${r.shot === false ? ' · no screenshot' : ''}${r.err && !r.sent ? `<br>last try: ${r.err.replace(/[<&]/g, '')}` : ''}</small></span>`;
     const sb = document.createElement('button'); sb.className = 'toggle on'; sb.textContent = r.sent ? 'SEND AGAIN' : 'SEND';
     sb.addEventListener('click', () => send(r).then(openReports));
     const db_ = document.createElement('button'); db_.className = 'toggle'; db_.textContent = 'DELETE';

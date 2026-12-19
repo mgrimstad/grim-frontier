@@ -1,6 +1,6 @@
 // Offline support. Network-first for the game's own files so updates show up on the next open;
 // falls back to the cache when offline. Bump CACHE whenever files change.
-const CACHE = 'grim-frontier-v105';
+const CACHE = 'grim-frontier-v106';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/launchers.js', 'js/ui.js', 'js/report.js', 'js/runs.js', 'js/art2.js', 'dev/kit.js', 'dev/designs/buildings.js', 'dev/designs/buildings3.js', 'dev/designs/power9.js', 'dev/designs/craft.js', 'dev/designs/ark3.js', 'dev/designs/colony7.js', 'dev/designs/colony.js', 'dev/designs/orbital3.js',
@@ -17,7 +17,9 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req).then(res => {
+    // (no-cache: always ask GitHub whether a file changed, instead of using the browser's 10-minute copy, so a new
+    // version really shows up the next time the game opens)
+    fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true })

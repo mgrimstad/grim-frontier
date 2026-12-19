@@ -1,4 +1,4 @@
-# Grim Frontier: open an in-game report (gf-report-<time>.json, with its .png beside it) for review.
+# Grim Frontier: open an in-game report (gf-report-<time>.txt (JSON inside; older ones .json), with its .png beside it) for review.
 # Writes /tmp/gf-test/reports/<id>/:
 #   summary.txt      the note, version, device, what was on screen, the flights in the air, and the log of what led up
 #   sheet.jpg        the player's screenshot, the stills of the seconds before it, and the moment replayed here
@@ -68,7 +68,7 @@ def sheet(d, png, shots, out):
 async def main():
   src = sys.argv[1]; secs = int(sys.argv[2]) if len(sys.argv) > 2 else 4
   d = json.load(open(src)); out = os.path.join('/tmp/gf-test/reports', d['id']); os.makedirs(out, exist_ok=True)
-  png = src[:-5] + '.png'
+  png = os.path.splitext(src)[0] + '.png'
   open(os.path.join(out, 'summary.txt'), 'w').write(summary(d))
   shots, errs = await replay(d, out, secs) if d.get('save') else ([], ['no save in the report'])
   p = sheet(d, png, shots, out)

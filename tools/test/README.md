@@ -106,3 +106,16 @@ To review: search Drive for `title contains 'gf-report'`, download the .txt (JSO
     python3 tools/test/report.py /path/gf-report-....txt [--secs 6]
 
 which writes /tmp/gf-test/reports/<id>/summary.txt (note, situation, log tail), sheet.jpg (screenshot + stills) and replay_N.png. The replay loads the save into the sandbox, puts the camera and watched craft back as they were, and runs on from that moment, so you can watch the bug happen again and test a fix the same way.
+
+## The explorer (explore.py)
+
+The other bots play forward and catch broken frames. The explorer checks that what is on screen is *right*, working methodically through a real, grown-up game: the player's own saves (`saves/player_*.json`, taken from in-game reports) and the newest late-game preset.
+
+* Every entry in Fleet (Overview, then All) is tapped in turn. The view must show what was tapped (its name in the header or the panel), with the craft on screen. **BAD** if not.
+* Then each camera button (MAP/CLOSE, focus, solar system) is pressed in turn. The view must not switch to a different craft by itself. **BAD** if it does.
+* Then the close view and the map are zoomed all the way out and all the way in. **LOOK** if a station or surface colony is a speck (under 20 px) at the far limit, or a zoomed-out view shows a long, clean vertical step in the sky (a box drawn with ends).
+* Any console error is **BAD**.
+
+Output: `/tmp/gf-test/explore/<save>_N.jpg` contact sheets (one labelled frame per step), single frames in `/tmp/gf-test/explore/<save>/NNN.png` (findings quote the frame number), and `explore.json`. Run `python3 tools/test/explore.py [save-substring] [--url ...] [--max N]`. Takes ~10 min per save.
+
+When reviewing player reports, add the report's save as a fixture so the explorer plays that game from then on: `saves/player_<yyyymmdd>.json`, holding the report's `save` field (one per play session is plenty). Some problems only show on a phone's graphics chip (not in the test browser), so the contact sheets are worth a look as well as the findings.

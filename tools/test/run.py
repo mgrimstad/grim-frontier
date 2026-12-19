@@ -61,8 +61,9 @@ TESTS = {
   'longsession': (['longsession.py'], 2400, report_ok, False),
   'film':       (['filmstrip.py', '--quick'], 1800, report_ok, False),
   'film-all':   (['filmstrip.py'], 4800, report_ok, False),
+  'explore':    (['explore.py'], 2400, lambda o: re.search(r'EXPLORE: 0 bad', o) is not None, False),
 }
-SOLO = {'perf', 'film', 'film-all'}                              # run alone, after the rest
+SOLO = {'perf', 'film', 'film-all', 'explore'}                              # run alone, after the rest
 HEAVY = {'longsession', 'film-all'}                     # only in `full`, or when named
 
 # what changed -> which tests. First matching rule per file; a file matching nothing falls back to the quick set.
@@ -71,10 +72,10 @@ RULES = [
   (r'^tools/test/(\w+)\.py$',                         'test',   []),     # an edited bot runs itself (see below)
   (r'^(dev/gallery|dev/tests/(?!playtime))',            'dev',    []),
   (r'^(sw\.js|manifest|icons?/)',                       'shell',  ['load']),
-  (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', '*golden']),
-  (r'^js/render\.js$',                                  'render', ['load', 'perf', 'names', 'film', '*golden']),
-  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'chaos', 'film', '*golden']),
-  (r'^js/(main|vessel|orbit|physics|mission)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names', 'film']),
+  (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', 'explore', '*golden']),
+  (r'^js/render\.js$',                                  'render', ['load', 'perf', 'names', 'film', 'explore', '*golden']),
+  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'chaos', 'film', 'explore', '*golden']),
+  (r'^js/(main|vessel|orbit|physics|mission)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names', 'film', 'explore']),
   (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline']),
   (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
@@ -169,6 +170,7 @@ def main():
     name, ok, dt, out = run(n); show(name, ok, dt)
     if n == 'perf': print('\n'.join('      ' + l for l in out.splitlines() if l.startswith('  ') and '/' in l))
     if n.startswith('film'): print('      contact sheets and key frames to review: /tmp/gf-test/film/')
+    if n == 'explore': print('      contact sheets (one frame per step) to review: /tmp/gf-test/explore/')
   gmsg, changed = ('skipped', [])
   if gold: gmsg, changed = golden(accept)
   print(f'golden images: {gmsg}'); [print('   ', c) for c in changed[:30]]

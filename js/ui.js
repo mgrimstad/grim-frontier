@@ -868,7 +868,12 @@ export function openVessels() {
       sec('Freighters and lifters', runs.length);
       for (const x of runs) {
         const row = fleetRow('freighter', x.name, x.sub, x.n ? `${x.n} run${x.n > 1 ? 's' : ''}` : '', () => {
-          // follow the flight on the map
+          // in the air: follow the flight on the map. Parked there is no flight to follow (the map used to fall back
+          // to Terra, and CLOSE then showed whatever craft was picked last): a freighter opens its colony, where it
+          // stands on its pad, and a lifter the Space Center it flies from
+          const home = runHome(x.f);
+          if (!x.f.t1) { if (home) jumpTo(home); else { closeModal(); setTab('base'); } return; }
+          if (home) G.S.active = home.id;          // (so CLOSE from the map goes to the colony it serves)
           closeModal(); setTab('flight'); followRun(x.f); });
         if (x.f.t1) { const ph = St.runPhase(x.f); row.appendChild(el('div', 'rprog', `<i style="width:${Math.min(100, ph.e / ph.D * 100)}%"></i>`)); }
         box.appendChild(row);
@@ -882,6 +887,8 @@ export function openVessels() {
   draw();
   modal('Fleet', box, [{ label: 'Close', cls: 'ghost' }]);
 }
+// the colony a freighter is based at (lifters fly from the Space Center: none)
+function runHome(f) { return G.S.freighters.includes(f) ? G.S.vessels.find(v => v.kind === 'outpost' && v.body === f.world) || null : null; }
 // watching a freighter or lifter: the map follows it along its flight
 let runFollow = null;
 export function followRun(f) { runFollow = f; App.cam.focus = { type: 'run', run: f }; setCamMode('map'); App.cam.focus = { type: 'run', run: f }; }

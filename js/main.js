@@ -212,7 +212,10 @@ function zoomBy(f) {
     // how far in you can zoom past the default framing: a little closer on a craft or a station (it already fills the
     // view), more on a colony (to see the people out on the surface)
     const v = St.active(), maxIn = !v ? 3 : v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3;
-    c.closeMul = Math.min(maxIn, Math.max(0.01, c.closeMul * f));      // zooming out stays in the close view: the MAP button switches
+    // and how far out: a rocket a long way (to watch a whole climb), anything else only until it is still clearly
+    // itself on screen (past that a colony or a station was just a speck, and the colony's sky showed its edges)
+    const maxOut = !v || v.kind === 'ship' ? 0.01 : 0.3;
+    c.closeMul = Math.min(maxIn, Math.max(maxOut, c.closeMul * f));      // zooming out stays in the close view: the MAP button switches
   } else if (c.focus && c.focus.type === 'run') {
     c.runMul = Math.min(400, Math.max(0.002, (c.runMul || 1) * f));
   } else {
@@ -375,7 +378,7 @@ function updateCamera(dt) {
     // on the ground at home, before and just after liftoff: no zooming far out (the base would shrink to nothing
     // next to the rocket) or far in
     if (v.kind === 'ship' && v.body === HOME && v.onPad !== false && padAlt < 400 && (v.mode === 'landed' || v.mode === 'flight')) c.closeMul = Math.min(4, Math.max(0.7, c.closeMul));
-    { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; }     // (the same limit as zooming by hand)
+    { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; if ((v.kind === 'outpost' || v.kind === 'station') && c.closeMul < 0.3) c.closeMul = 0.3; }     // (the same limits as zooming by hand: a zoom left over from a rocket doesn't shrink a colony or station to a speck)
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
     // base size), so the pad, tower and rocket look the same size in both views; the tracking zoom takes over in the climb
@@ -477,7 +480,7 @@ function updateCamera(dt) {
       // lift-off and the capture, the whole transfer between them)
       const rs = runStates.find(x => x.run === c.focus.run);
       if (rs) { f = rs.st.pos; runView = rs.st.view; }
-      else { const fr = c.focus.run; const far = fr && (fr.world || HOME); c.focus = { type: 'body', id: far && BODIES[far] ? (fr.t1 ? far : HOME) : HOME }; c.zoom = App.H * 0.42 / (BODIES[c.focus.id].R * 3); }
+      else { const fr = c.focus.run; const far = fr && (fr.world || HOME); c.focus = { type: 'body', id: far && BODIES[far] ? (fr.t1 || G.S.freighters.includes(fr) ? far : HOME) : HOME }; c.zoom = App.H * 0.42 / (BODIES[c.focus.id].R * 3); }
     }
     if (!f) f = O.bodyAbs(c.focus.id, UT);
     cx = f.x + c.off.x; cy = f.y + c.off.y; scale = runView ? App.H * 0.42 / runView * (c.runMul || 1) : c.zoom; rot = 0;

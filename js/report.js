@@ -189,20 +189,45 @@ export async function openReport() {
   } finally { busy = false; }
 }
 
-// Menu > Reports: the ones kept on this phone, unsent first
+// which reports have been reviewed: reports-done.json in the game's own files, updated with each release that deals
+// with them (no account or key: it is just a public list of report ids). Done reports show what came of them and
+// are cleared from the phone a few days after the phone first saw them done.
+const DONE_KEEP = 3 * 86400e3;
+async function doneList() {
+  try { const r = await fetch('reports-done.json', { cache: 'no-cache' }); if (!r.ok) return null; const j = await r.json(); return new Map((j.done || []).map(x => [x.id, x])); }
+  catch (e) { return null; }                  // (offline: nothing new to mark)
+}
+const esc = t => String(t || '').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
+const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+// Menu > Reports: not sent first, then sent and waiting for a look, then done (with a button to clear them now)
 export async function openReports() {
   let rs = []; try { rs = (await allR()).sort((a, b) => b.t - a.t); } catch (e) { toast('Reports are not available here'); return; }
+  const done = await doneList(), now = Date.now();
+  if (done) for (const r of rs) { const d = done.get(r.id); if (d && !r.done) { r.done = { ...d, seen: now }; await putR(r).catch(() => {}); } }
+  // done a few days ago: gone from the phone
+  for (const r of rs.filter(r => r.done && now - r.done.seen > DONE_KEEP)) await delR(r.id).catch(() => {});
+  rs = rs.filter(r => !(r.done && now - r.done.seen > DONE_KEEP));
+  const unsent = rs.filter(r => !r.sent && !r.done), waiting = rs.filter(r => r.sent && !r.done), fin = rs.filter(r => r.done);
   const w = document.createElement('div'); w.className = 'reports';
-  if (!rs.length) w.innerHTML = '<p class="tip">No reports yet. Press the flag at the top to make one.</p>';
-  for (const r of rs) {
-    const row = document.createElement('div'); row.className = 'mrow';
-    row.innerHTML = `<span><b>${r.type === 'idea' ? 'Idea' : 'Bug'}</b> ${new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}<br><small>${(r.note || '(no note)').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;').slice(0, 60)}${r.sent ? ' · sent' : ' · <b>not sent</b>'}${r.shot === false ? ' · no screenshot' : ''}${r.err && !r.sent ? `<br>last try: ${r.err.replace(/[<&]/g, '')}` : ''}</small></span>`;
-    const sb = document.createElement('button'); sb.className = 'toggle on'; sb.textContent = r.sent ? 'SEND AGAIN' : 'SEND';
-    sb.addEventListener('click', () => send(r).then(openReports));
-    const db_ = document.createElement('button'); db_.className = 'toggle'; db_.textContent = 'DELETE';
-    db_.addEventListener('click', () => delR(r.id).then(openReports));
-    row.appendChild(sb); row.appendChild(db_); w.appendChild(row);
+  if (!rs.length) w.innerHTML = '<p class="tip">No reports. Press the flag at the top to make one.</p>';
+  const sec = (title, n) => { const h = document.createElement('h4'); h.className = 'fsec'; h.innerHTML = `${title} <span>${n}</span>`; w.appendChild(h); };
+  const row = (r, sub, buttons) => {
+    const el = document.createElement('div'); el.className = 'mrow' + (r.done ? ' rdone' : '');
+    el.innerHTML = `<span><b>${r.type === 'idea' ? 'Idea' : 'Bug'}</b> ${when(r.t)}<br><small>${esc(r.note || '(no note)').slice(0, 70)}${sub}</small></span>`;
+    for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.className = 'toggle' + (cls ? ' ' + cls : ''); b.textContent = label; b.addEventListener('click', fn); el.appendChild(b); }
+    w.appendChild(el);
+  };
+  const del = r => () => delR(r.id).then(openReports);
+  if (unsent.length) { sec('Not sent', unsent.length); for (const r of unsent) row(r, `${r.shot === false ? ' · no screenshot' : ''}${r.err ? `<br>last try: ${esc(r.err)}` : ''}`, [['SEND', 'on', () => send(r).then(openReports)], ['DELETE', '', del(r)]]); }
+  if (waiting.length) { sec('Sent · waiting for a look', waiting.length); for (const r of waiting) row(r, '', [['DELETE', '', del(r)]]); }
+  if (fin.length) {
+    sec('Done', fin.length);
+    for (const r of fin) row(r, `<br><b class="rok">${r.done.status === 'fixed' ? `Fixed${r.done.v ? ' in v' + esc(r.done.v) : ''}` : r.done.status === 'test' ? 'Test: nothing to fix' : esc(r.done.status)}</b>${r.done.what ? ' · ' + esc(r.done.what) : ''}`, []);
+    const c = document.createElement('button'); c.className = 'toggle'; c.textContent = 'CLEAR DONE'; c.style.marginTop = '8px';
+    c.addEventListener('click', async () => { for (const r of fin) await delR(r.id).catch(() => {}); openReports(); });
+    w.appendChild(c);
+    const p = document.createElement('p'); p.className = 'tip'; p.textContent = 'Done reports clear themselves after a few days.'; w.appendChild(p);
   }
   modal('Reports', w, [{ label: 'New report', cls: 'ghost', fn: openReport }, { label: 'Close' }]);
 }
-export async function unsentCount() { try { return (await allR()).filter(r => !r.sent).length; } catch (e) { return 0; } }
+export async function unsentCount() { try { return (await allR()).filter(r => !r.sent && !r.done).length; } catch (e) { return 0; } }

@@ -383,3 +383,5 @@ body.tab-base #panel { height: 48%; }
 #hud-warp-up:disabled, #hud-warp-dn:disabled { opacity: .3; pointer-events: none; }
 .catchbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin-top: 12px; overflow: hidden; }
 .catchbar i { display: block; height: 100%; width: 0; background: var(--sig); transition: width .2s; }
+.reports .rok { color: var(--he3); font-weight: 500; }
+.reports .rdone > span { opacity: .75; }

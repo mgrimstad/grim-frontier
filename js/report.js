@@ -126,24 +126,31 @@ function files(r) {
   const data = { ...r.data, note: r.note, type: r.type, id: r.id, sent: undefined };
   return [
     new File([r.png], base + '.png', { type: 'image/png' }),
-    new File([JSON.stringify(data)], base + '.json', { type: 'application/json' }),
+    // (.txt, not .json: Chrome on Android only shares pictures, video, audio, PDF and plain text, and refuses the
+    // whole share for anything else)
+    new File([JSON.stringify(data)], base + '.txt', { type: 'text/plain' }),
   ];
 }
 function title(r) { return `Grim Frontier ${r.type === 'idea' ? 'idea' : 'bug'} report ${stamp(r.t)}`; }
+// Share straight from the tap: the share sheet needs the tap to be recent, so nothing is awaited before it opens
+// (the report is stored at the same time). If the phone won't share, both files are downloaded instead.
 async function send(r) {
   const fs = files(r), text = `${title(r)} (v${r.data.version})\n\n${r.note || '(no note)'}`;
+  const stored = putR(r).catch(e => log('warn', 'report not stored: ' + e));
+  const download = () => { for (const f of fs) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
+  let how = 'shared';
   try {
-    if (navigator.canShare && navigator.canShare({ files: fs })) {
-      await navigator.share({ files: fs, title: title(r), text });
-    } else {
-      // no share sheet with files (a desktop browser): download both
-      for (const f of fs) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-    }
-    r.sent = Date.now(); await putR(r); toast('Report sent', 'good'); log('report', 'sent ' + r.id);
+    if (navigator.canShare && navigator.canShare({ files: fs })) await navigator.share({ files: fs, title: title(r), text });
+    else { download(); how = 'downloaded'; }
   } catch (e) {
-    if (e && e.name === 'AbortError') toast('Not sent: it is saved in Menu > Reports');
-    else { toast('Could not share: saved in Menu > Reports'); log('warn', 'report share failed: ' + e); }
+    await stored;
+    if (e && e.name === 'AbortError') { toast('Not sent: it is saved in Menu > Reports'); return; }
+    log('warn', 'report share failed: ' + (e && e.name) + ' ' + (e && e.message));
+    try { download(); how = 'downloaded'; } catch (e2) { toast(`Could not share (${e && e.name}): saved in Menu > Reports`); return; }
   }
+  await stored;
+  r.sent = Date.now(); await putR(r); log('report', how + ' ' + r.id);
+  toast(how === 'shared' ? 'Report sent' : 'Report saved to Downloads: upload both files to the Drive folder', 'good');
 }
 
 let busy = false;
@@ -168,8 +175,8 @@ export async function openReport() {
     w.querySelectorAll('.seg').forEach(b => b.addEventListener('click', () => { r.type = b.dataset.t; w.querySelectorAll('.seg').forEach(x => x.classList.toggle('on', x === b)); }));
     const keep = async () => { r.note = ta.value.trim(); await putR(r); };
     modal('Report', w, [
-      { label: 'Save for later', cls: 'ghost', fn: async () => { await keep(); toast('Saved in Menu > Reports'); URL.revokeObjectURL(url); } },
-      { label: 'Send', fn: async () => { await keep(); await send(r); URL.revokeObjectURL(url); } },
+      { label: 'Save for later', cls: 'ghost', fn: async () => { await keep(); toast('Saved in Menu > Reports'); setTimeout(() => URL.revokeObjectURL(url), 60000); } },
+      { label: 'Send', fn: () => { r.note = ta.value.trim(); send(r).finally(() => setTimeout(() => URL.revokeObjectURL(url), 60000)); } },
     ]);
     setTimeout(() => ta.focus(), 50);
     log('report', 'opened ' + r.id);

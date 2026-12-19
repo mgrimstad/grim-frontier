@@ -4339,7 +4339,9 @@ function arrivalPose(arr, i, x1) {
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
-  { const x0 = (L.left - 700) * k, x1 = (L.right + 700) * k, H = (world === 'rubra' ? 420 : 90) * k;
+  // (it reaches well past the screen's edges at any zoom: a fixed 700 m either side showed as a pale box with hard
+  // sides once you zoomed out)
+  { const x0 = Math.min((L.left - 700) * k, -6000), x1 = Math.max((L.right + 700) * k, 6000), H = (world === 'rubra' ? 420 : 90) * k;
     const sg = ctx.createLinearGradient(0, 0, 0, -H);
     if (world === 'rubra') { sg.addColorStop(0, 'rgba(206,140,98,0.62)'); sg.addColorStop(0.25, 'rgba(150,92,66,0.38)'); sg.addColorStop(0.7, 'rgba(70,40,34,0.12)'); sg.addColorStop(1, 'rgba(40,24,22,0)'); }
     else if (world === 'ignis') { sg.addColorStop(0, 'rgba(255,214,170,0.10)'); sg.addColorStop(1, 'rgba(255,214,170,0)'); }

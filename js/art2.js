@@ -106,7 +106,11 @@ export function colonyFront(ctx, L, k, t, world, night) {
     const x0 = L.left - 120, x1 = L.right + 160;
     if (world === 'rubra') {
       const st = Math.min(1, rubraStorm(t)); if (st <= 0.01) return;
-      ctx.fillStyle = `rgba(150,92,60,${0.35 * st})`; ctx.fillRect(x0 * k, -160 * k, (x1 - x0) * k, 162 * k);
+      // the dust in the air: across the whole view and thinning upward (it was a box with ends and a hard top, which
+      // showed as a pale rectangle over the colony when zoomed out)
+      { const dg = ctx.createLinearGradient(0, 2 * k, 0, -160 * k);
+        dg.addColorStop(0, `rgba(150,92,60,${0.35 * st})`); dg.addColorStop(0.6, `rgba(150,92,60,${0.3 * st})`); dg.addColorStop(1, 'rgba(150,92,60,0)');
+        ctx.fillStyle = dg; { const a = Math.min(x0 * k, -6000), b = Math.max(x1 * k, 6000); ctx.fillRect(a, -160 * k, b - a, 162 * k); } }
       ctx.strokeStyle = `rgba(210,150,105,${0.35 * st})`; ctx.lineWidth = Math.max(1, 0.12 * k);
       ctx.beginPath(); for (let i = 0; i < 70; i++) { const y = -H(i) * 40, sp = 30 + H(i + 9) * 30, x = x0 + (((t * sp + H(i * 3) * 999) % (x1 - x0)) + (x1 - x0)) % (x1 - x0); ctx.moveTo(x * k, y * k); ctx.lineTo((x + 4 + H(i) * 6) * k, (y + 0.3) * k); } ctx.stroke();
     } else if (world === 'ignis') {
@@ -120,7 +124,7 @@ export function colonyFront(ctx, L, k, t, world, night) {
       // earthshine: a soft blue glow low over the ground, fading up into the black sky (no hard edge)
       const eg = ctx.createLinearGradient(0, 4 * k, 0, -60 * k);
       eg.addColorStop(0, `rgba(110,150,220,${0.1 * night})`); eg.addColorStop(0.35, `rgba(110,150,220,${0.05 * night})`); eg.addColorStop(1, 'rgba(110,150,220,0)');
-      ctx.fillStyle = eg; ctx.fillRect((x0 - 600) * k, -60 * k, (x1 - x0 + 1200) * k, 64 * k);
+      ctx.fillStyle = eg; { const a = Math.min((x0 - 600) * k, -6000), b = Math.max((x1 + 600) * k, 6000); ctx.fillRect(a, -60 * k, b - a, 64 * k); }      // (past the screen's edges at any zoom)
     }
   });
 }

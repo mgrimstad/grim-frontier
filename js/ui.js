@@ -1025,7 +1025,8 @@ export function renderLaunch(page) {
   for (const dk of shown) {
     // rockets on their way there right now (so you can see a launch to that world is already in hand)
     const enr = S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mission && x.mission.dest === dk && !['done', 'failed'].includes(x.mission.step)).length;
-    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}${enr ? `<i class="enr">${enr} on the way</i>` : ''}</b><small>${DEST_SUB[dk]()}</small>`);
+    // (the badge goes under the card's text: laid over the top corner it ran into longer names, "Rubra surface")
+    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>${enr ? `<i class="enr">${enr} on the way</i>` : ''}`);
     c.addEventListener('click', () => { S.pick.dest = dk; sfx.click(); refreshPage(); });
     dgrid.appendChild(c);
   }

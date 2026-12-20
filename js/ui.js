@@ -1547,6 +1547,7 @@ export function openMenu() {
   row('Sound', () => S.settings.sound, x => { S.settings.sound = x; audio.enabled = x; music(S.settings.music && x); });
   row('Music', () => S.settings.music, x => { S.settings.music = x; initAudio(); music(x && S.settings.sound); });
   row('Vibration', () => S.settings.haptics, x => { S.settings.haptics = x; });
+  row('Battery saver', () => !!S.settings.saver, x => { S.settings.saver = x; window.dispatchEvent(new Event('resize')); toast(x ? 'Battery saver: fewer frames and pixels, a cooler phone' : 'Battery saver off'); });
   row('Report button', () => S.settings.reportBtn !== false, x => { S.settings.reportBtn = x; $('btn-report').hidden = !x; });
   row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
   wrap.appendChild(el('p', 'tip', `Grim Frontier ${VERSION} · saved on this device`));
@@ -1609,13 +1610,13 @@ export function pageTick() {
   page.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     drag.dy = Math.max(0, e.clientY - drag.y0);
-    if (drag.dy > 6) { page.style.transition = 'none'; page.style.transform = `translateY(${drag.dy}px)`; page.style.opacity = String(Math.max(0.3, 1 - drag.dy / 400)); }
+    if (drag.dy > 6) { App.drawPage = true; page.style.transition = 'none'; page.style.transform = `translateY(${drag.dy}px)`; page.style.opacity = String(Math.max(0.3, 1 - drag.dy / 400)); }
   });
   const end = e => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
     const fast = d.dy > 40 && d.dy / Math.max(1, performance.now() - d.t0) > 0.6;
-    const back = () => { page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; };
+    const back = () => { page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; App.drawPage = false; };
     if (d.dy > 90 || fast) { page.style.transition = 'transform .16s ease-in, opacity .16s'; page.style.transform = 'translateY(40%)'; page.style.opacity = '0'; setTimeout(() => { back(); setTab(App.goalsFrom && App.goalsFrom !== 'goals' ? App.goalsFrom : 'base'); sfx.click(); }, 160); }
     else if (d.dy > 6) { page.style.transition = 'transform .18s ease-out, opacity .18s'; page.style.transform = ''; page.style.opacity = ''; setTimeout(back, 200); }
   };

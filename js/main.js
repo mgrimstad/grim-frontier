@@ -115,7 +115,9 @@ V.hooks.event = (e, v, x) => {
 
 function resize() {
   const r = cv.getBoundingClientRect();
-  App.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // (the canvas's pixels per CSS pixel: a phone's 2.2-3x screen drawn at full density cost far more GPU work, heat and
+  // battery than it showed; 1.75x is sharp on a phone, and the battery saver draws at 1.25x)
+  App.dpr = Math.min(window.devicePixelRatio || 1, G.S.settings.saver ? 1.25 : 1.75);
   App.W = Math.max(1, r.width); App.H = Math.max(1, r.height);
   const w = Math.round(App.W * App.dpr), h = Math.round(App.H * App.dpr);
   if (cv.width === w && cv.height === h) return;
@@ -1037,8 +1039,32 @@ function yardFills() {
 }
 // ---------------------------------------------------------------- frame
 let last = performance.now(), saveT = 0;
+// ---------------------------------------------------------------- frame pacing (heat and battery)
+// The game used to draw every frame the screen offered (60, or 90-120 on newer phones) whatever was on it, which kept
+// a phone's processor and graphics flat out: warm, and the battery draining fast. Now it draws:
+//  · 60 a second only while something moves fast: a finger on the screen (and a moment after), a rocket climbing or
+//    landing in the close-up, a camera cut fading in, the base scrolling to a building
+//  · 30 a second otherwise (the base, a station or colony, the map: their motion is slow)
+//  · 12 a second, without drawing at all, while a page (Launch, Research, Missions) covers the view
+//  · with the battery saver on: 30 at most, 20 when nothing moves fast
+App.touchAt = -1e9;
+// (only a finger on the view itself: scrolling a panel or a page is the browser's own work and needs no redraws)
+for (const ev of ['pointerdown', 'pointermove', 'wheel']) cv.addEventListener(ev, () => { App.touchAt = performance.now(); }, { capture: true, passive: true });
+function frameGap(now) {
+  const saver = G.S.settings.saver;
+  if (App.tab !== 'base' && App.tab !== 'flight' && !App.drawPage) return 1000 / 12;
+  const v = St.active(), c = App.cam;
+  const fast = now - App.touchAt < 1500 || App.baseScrollTo != null || (App.tab === 'flight' && c.fadeAt) ||
+    (App.tab === 'flight' && c.mode === 'close' && v && v.kind === 'ship' && (v.mode === 'flight' || (v.mode === 'landed' && (v.thrusting || (v.mission && v.mission.t0 != null))))) ||
+    (App.tab === 'base' && G.S.vessels.some(x => x.kind === 'ship' && x.body === HOME && (x.mode === 'flight' || x.thrusting) && x.mission && (x.mission.step === 'ascent' || x.mission.step === 'launch')));
+  return fast ? (saver ? 1000 / 30 : 1000 / 60) : (saver ? 1000 / 20 : 1000 / 30);
+}
+let lastFrame = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);           // keep the loop alive even if a frame throws
+  // (a frame is skipped until its time has come; 2 ms of slack so a 60 Hz screen's frames aren't missed by jitter)
+  if (!globalThis.__DET && !globalThis.__noPace && now - lastFrame < frameGap(now) - 2) return;
+  lastFrame = now;
   if (globalThis.__toff) now += globalThis.__toff;      // tests shift the scenery clock
   const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   if (Date.now() - lastReal > 4000) catchUp(true);
@@ -1065,6 +1091,8 @@ function frame(now) {
     const near = App.tab === 'base' ? 1 : Math.max(0, 1 - alt / 1200);
     const wx = near > 0 ? Rn.weatherNow() : null; rain(wx ? smoothRain(wx.rain) * near : 0, near < 1 ? 0.35 : 0.8); }
   if (v && App.tab === 'flight') V.ensurePred(v, G.S.ut);
+  // a page (Launch, Research, Missions) covers the whole view: nothing to draw under it (unless it is being swiped away)
+  if (App.tab !== 'base' && App.tab !== 'flight' && !App.drawPage) return;
   // draw (clear the whole backing store first: its size can be a pixel larger than the CSS box)
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);

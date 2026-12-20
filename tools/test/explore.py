@@ -101,7 +101,8 @@ async def run_save(b, name, save, run, maxn):
     if st['tab'] == 'flight' and not st['modal']:
       if expect and norm(expect) not in norm(st['head']) and norm(expect) not in norm(st['panel']):
         run.find('BAD', f'{where}: tapped "{expect}" but the view shows "{st["head"] or st["active"]}"', save=name, state={k: st[k] for k in ('mode', 'focus', 'active')})
-      if need_on and st['mode'] == 'close' and st['active'] and st['nHits'] and not st['nOn']:
+      # (following a freighter, CLOSE is the freighter's own close-up: the selected craft isn't what is shown)
+      if need_on and st['mode'] == 'close' and st['active'] and st['nHits'] and not st['nOn'] and not str(st['focus']).startswith('run'):
         run.find(sev_off, f'{where}: {st["active"]} is not on screen', save=name)
     new_errs(where)
     return st
@@ -140,7 +141,7 @@ async def run_save(b, name, save, run, maxn):
       for bid, what in (('hud-cam', 'MAP/CLOSE'), ('hud-cam', 'MAP/CLOSE again'), ('hud-focus', 'focus'), ('hud-sys', 'solar system'), ('hud-focus', 'focus'), ('hud-cam', 'MAP/CLOSE')):
         if not await press(bid): continue
         s2 = await look(f'{lab} > {what}', need_on=True)
-        # (following a freighter in flight, CLOSE goes to the colony it serves: it has no close-up of its own)
+        # (following a freighter in flight, CLOSE shows the freighter itself, and MAP goes back to following it)
         if bid != 'hud-sys' and s2['head'] and name0 and s2['head'] != name0 and not s2['focus'].startswith('run') and not st['focus'].startswith('run'):
           run.find('BAD', f'{lab} > {what}: the view switched from "{name0}" to "{s2["head"]}" on its own', save=name)
         await snap(f'{lab} > {what} ({s2["mode"]})')

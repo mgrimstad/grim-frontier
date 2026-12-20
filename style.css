@@ -388,7 +388,11 @@ body.tab-base #panel { height: 48%; }
 #panel.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
 /* (wrapped lists scroll with the panel: a swipe that starts on a name scrolls the page instead of doing nothing) */
 .chips.mods, .chips.local { touch-action: pan-y; overflow: visible; }
-.chips.mods .n { opacity: .55; margin-left: 4px; letter-spacing: 0; }
+/* one line per name, its count a small pill beside it (the count used to drop under long names: ragged rows) */
+.chips.mods .btn.chip { white-space: nowrap; flex-direction: row; align-items: center; }
+.chips.mods .n { display: inline-block; margin-left: 7px; padding: 0 5px; min-width: 9px; border: 1px solid rgba(236,231,220,.22); border-radius: 8px;
+  font: 500 10px/14px 'GF Mono', monospace; letter-spacing: 0; vertical-align: 1px; opacity: .8; text-align: center; }
+.chips.mods .chip.on .n { border-color: var(--sig); }
 /* the grab handle that says a sheet can be swiped down */
 .mbox { position: relative; }
 .mbox .grab { position: absolute; top: 0; left: 0; right: 0; height: 46px; touch-action: none; }

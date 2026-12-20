@@ -241,7 +241,8 @@ function zoomBy(f) {
     c.scale = c.zoom;
   }
 }
-function clampScroll(s) { return Math.max(0, Math.min(Rn.baseSlotX(G.S.plots.length + 2 + (St.complexOpen() ? 1 : 0)) + 80 * Rn.baseK - App.W, s)); }
+// (the launch complex stands left of the pad, so with one built the base scrolls that much further left)
+function clampScroll(s) { const lo = St.complexOpen() ? Rn.baseSlotX(-1) - 90 * Rn.baseK : 0; return Math.max(lo, Math.min(Rn.baseSlotX(G.S.plots.length + 2) + 80 * Rn.baseK - App.W, s)); }
 function tap(x, y) {
   initAudio();
   const now = performance.now(), dbl = now - lastTap < 300; lastTap = now;
@@ -249,12 +250,12 @@ function tap(x, y) {
     const rl = App.baseRail;
     if (rl && y < rl.y + 16) {                   // the overview rail: jump to the nearest building
       const it = rl.items.reduce((a, c) => Math.abs(c.x - x) < Math.abs(a.x - x) ? c : a, rl.items[0]);
-      App.baseSel = it.i; App.baseScrollTo = clampScroll(Rn.baseSlotX(it.i) - App.W / 2);
+      App.baseSel = it.i; App.baseScrollTo = clampScroll(Rn.baseSlotPos(it.i) - App.W / 2);
       sfx.click(); UI.buzz(6); return;
     }
     const h = (App.baseHits || []).find(h => x >= h.x0 && x <= h.x1);
     App.baseSel = h && h.i !== App.baseSel ? h.i : -1;
-    if (App.baseSel >= 0) App.baseScrollTo = clampScroll(Rn.baseSlotX(App.baseSel) - App.W / 2);
+    if (App.baseSel >= 0) App.baseScrollTo = clampScroll(Rn.baseSlotPos(App.baseSel) - App.W / 2);
     sfx.click(); UI.buzz(6); return;
   }
   if (App.tab !== 'flight') return;
@@ -818,10 +819,15 @@ let lastReal = Date.now();
 // warp ends it runs on, a little faster, to the right time of day and then locks back on.
 let bSun = null, bSunAt = 0, skyUT = null, skyAt = 0, skyCut = false;
 const SKY_CAP = 900;
+let skyTab = null;
 function skyClock(now, dt) {
   const UT = G.S.ut;
   if (skyUT != null && now === skyAt) return skyUT;
   if (skyUT == null || now - skyAt > 5000 || UT < skyUT) { skyUT = UT; skyCut = true; }
+  // coming to the Base tab from another one, a sky well behind the game clock cuts straight to the time of day: the
+  // view is changing anyway, and catching up in front of you looked like a sunset in fast-forward
+  if (App.tab === 'base' && skyTab !== 'base' && UT - skyUT > 600) { skyUT = UT; skyCut = true; }
+  skyTab = App.tab;
   skyAt = now;
   const behind = UT - skyUT;
   if (behind <= 0) return skyUT;
@@ -829,12 +835,13 @@ function skyClock(now, dt) {
   // sudden quick sunsets); it catches up with the game clock when you next look at a flight (a cut anyway)
   if (App.tab === 'base') {
     if ((App.rate || 1) > 1.01) { skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 1.5); return skyUT; }
-    // warp over: the sky catches up gradually, never faster than 120x (a whole sunset takes several seconds at least);
+    // warp over: the sky catches up gradually, never faster than 15x;
     // whole days it is behind are skipped first (the same time of day, so nothing changes on screen), so it never
     // races through day and night to catch up
     const day = Math.abs(BODIES[HOME].rot);
     if (behind > day) skyUT += Math.floor(behind / day) * day;
-    skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 120);
+    // (15x: a sunset takes the best part of a minute, as a sunset should look; it was 120x, a few seconds)
+    skyUT = Math.min(UT, skyUT + Math.min(0.1, dt) * 15);
     return skyUT;
   }
   const fast = (App.rate || 1) > SKY_CAP;

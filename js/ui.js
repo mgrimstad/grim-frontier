@@ -616,7 +616,7 @@ function assetPanel(v) {
       mods.forEach((m, i) => { const k = kinds.find(x => x.m === m); if (k) k.idx.push(i); else kinds.push({ m, idx: [i] }); });
       for (const kd of kinds) {
         const at = kd.idx.indexOf(sel), n = kd.idx.length;
-        const c = el('button', `btn chip${at >= 0 ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0].replace(' Module', '') + (n > 1 ? ` <span class="n">${at >= 0 ? `${at + 1}/` : '×'}${n}</span>` : ''));
+        const c = el('button', `btn chip${at >= 0 ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0].replace(' Module', '') + (n > 1 ? `<span class="n">${at >= 0 ? `${at + 1}/${n}` : n}</span>` : ''));
         c.onclick = () => { const nx = at < 0 ? kd.idx[0] : kd.idx[at + 1]; App.selModule = nx == null ? null : { id: v.id, idx: nx }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
         chips.appendChild(c);
       }

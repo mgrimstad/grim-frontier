@@ -32,7 +32,8 @@ STATE = """(() => { const {G, App, St} = __gf, S = G.S, v = S.vessels.find(x => 
     head: (document.getElementById('hud-name').textContent || '').trim(), panel: (document.getElementById('panel').innerText || '').slice(0, 600),
     nHits: hits.length, nOn: on.length, span, modal, cv: [cv.left, cv.top, cv.width, cv.height] }; })()"""
 # screen rects of the HUD controls over the flight view (left out of the edge check: buttons have edges)
-HUDR = "(() => [...document.querySelectorAll('#hud *')].filter(e => e.offsetParent && e.children.length === 0 || e.tagName === 'BUTTON').map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }))()"
+# (and every other panel laid over the view: the toast, the warp card, the countdown - their edges are not the scene's)
+HUDR = "(() => [...document.querySelectorAll('#hud *, #app *')].filter(e => e.id !== 'cv' && e.offsetParent && (e.closest('#hud') ? (e.children.length === 0 || e.tagName === 'BUTTON') : ['absolute', 'fixed'].includes(getComputedStyle(e).position))).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }))()"
 norm = lambda t: re.sub(r'\s+', ' ', (t or '')).strip().lower()
 
 def edges(png, cvr, hud):
@@ -149,7 +150,8 @@ async def run_save(b, name, save, run, maxn):
         await wheel(40, 120); s3 = await look(f'{lab} zoomed all the way out (close)')
         await snap(f'{lab}: close, zoomed out ({s3["closeMul"]:.2f}x)'); await check_edges(f'{lab} close zoomed out')
         # (a station or colony this small has no module positions left to measure: that is a speck too)
-        if (s3['kind'] == 'station' or (s3['kind'] == 'outpost' and s3['vmode'] == 'landed')) and (s3['nOn'] <= 1 or s3['span'] < 20):
+        # (only in the close-up: under heavy warp the game shows the map instead, where everything is small)
+        if s3['mode'] == 'close' and (s3['kind'] == 'station' or (s3['kind'] == 'outpost' and s3['vmode'] == 'landed')) and (s3['nOn'] <= 1 or s3['span'] < 20):
           run.find('LOOK', f'frame {len(frames)}: {lab} zoomed all the way out: only {s3["span"]:.0f} px across, a speck', save=name)
         await wheel(70, -120); s4 = await look(f'{lab} zoomed all the way in (close)', sev_off='LOOK')
         await snap(f'{lab}: close, zoomed in ({s4["closeMul"]:.2f}x)')

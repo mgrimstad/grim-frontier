@@ -81,6 +81,9 @@ export const STATION_MOD = {
   bio:   { L: 8, D: 4.4, c: [214, 222, 206] },
   air:   { L: 5, D: 3.6, c: [216, 215, 210] },
   obs:   { L: 7.5, D: 4, c: [216, 215, 210] },
+  silo:  { L: 14, D: 9, c: [210, 206, 196] },
+  he3t:  { L: 14, D: 8.6, c: [214, 214, 208] },
+  vault: { L: 12, D: 8.6, c: [150, 156, 164] },
 };
 export function stationModule(ctx, m, k, t, sel, seed = 1) {
   const d = STATION_MOD[m] || STATION_MOD.lab, L = d.L * k, D = d.D * k;

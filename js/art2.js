@@ -188,3 +188,53 @@ export function payload(ctx, id, hGame, k, t) {
   const dh = DESIGN_H[id] || 4.6, s = hGame / dh;
   return run('p:' + id, ctx, t, 0, 1, () => drawPayload2(ctx, id, k * s, t));
 }
+
+// a radiator panel in the current art (panelled, a coolant pulse along it, a root bar), going dark in a planet's shadow
+export function radiator(ctx, x, y, w, h, k, o, t, night) { return run('radiator', ctx, t, night, 1, () => K.radiator(ctx, x, y, w, h, k, o)); }
+
+// ---------------------------------------------------------------- station storage modules (big; along x, centred)
+// Metal Silo: a fat pressurised drum with ribbed bands, berthing collars and a cargo hatch; He-3 Tank: a frame
+// carrying three cryogenic spheres (the Ark's sage band) on a manifold; Exotics Vault: an armoured box with a rack of
+// coloured canisters behind a window. Each has a berthing collar at both ends and a name stencil.
+export function storeModule(ctx, m, k, t, sel, seed, night, d) {
+  return run('s:' + m, ctx, t, night, 1, () => {
+    const C = K.C, L = d.L, D = d.D, x0 = -L / 2;
+    const collar = x => { K.block(ctx, x - 0.4, -D * 0.32, 0.8, D * 0.64, C.steelD, k); };
+    if (m === 'silo') {
+      K.cylH(ctx, x0 + 0.6, 0, L - 1.2, D, [212, 208, 198], k, { seg: 6 });
+      ctx.fillStyle = K.rgba([150, 146, 138], 0.9);
+      for (let i = 1; i < 6; i++) ctx.fillRect((x0 + 0.6 + i * (L - 1.2) / 6 - 0.12) * k, -D / 2 * k, Math.max(1, 0.24 * k), D * k);      // ribs
+      K.foil(ctx, x0 + 1.4, -D * 0.38, L * 0.32, D * 0.26, k, seed, false);
+      K.block(ctx, x0 + L * 0.52, -D * 0.36, L * 0.3, D * 0.5, [190, 186, 176], k);                                         // the cargo hatch
+      ctx.strokeStyle = K.rgba([90, 92, 96], 0.6); ctx.lineWidth = K.lw(k, 0.06); ctx.strokeRect((x0 + L * 0.52 + 0.3) * k, (-D * 0.36 + 0.3) * k, (L * 0.3 - 0.6) * k, (D * 0.5 - 0.6) * k);
+      K.stencil(ctx, 'METAL', x0 + L * 0.53, D * 0.3, k, 0.7, [70, 72, 76], 0.8, 'left');
+      K.stripe(ctx, x0 + 0.8, D * 0.4, L - 1.6, 0.18, k);
+    } else if (m === 'he3t') {
+      K.truss(ctx, x0 + 0.5, -D / 2 + 0.6, x0 + L - 0.5, -D / 2 + 0.6, 1, k, C.steel);
+      K.truss(ctx, x0 + 0.5, D / 2 - 0.6, x0 + L - 0.5, D / 2 - 0.6, 1, k, C.steel);
+      K.pipe(ctx, x0 + 0.5, 0, x0 + L - 0.5, 0, k, 0.5, C.steelD);
+      const r = Math.min(D / 2 - 0.4, (L - 1.6) / 6);
+      for (let i = 0; i < 3; i++) {
+        const x = x0 + 0.8 + r + i * (2 * r + 0.0) + (L - 1.6 - 6 * r) / 2 + 0.01;
+        K.sphere(ctx, x, 0, r, K.mix(C.silver, C.bone, 0.35), k);
+        ctx.fillStyle = K.rgba(C.he3, 0.9); ctx.beginPath(); ctx.ellipse(x * k, 0, r * k, r * 0.2 * k, 0, 0, Math.PI); ctx.lineTo((x - r) * k, -0.7 * k); ctx.ellipse(x * k, -0.7 * k, r * k, r * 0.2 * k, 0, Math.PI, 0, true); ctx.fill();
+        if (K.detail(k) > 0.05) K.stencil(ctx, 'He-3', x, r * 0.55, k, 0.55, [70, 72, 76], 0.75, 'center');
+      }
+      // a frost glint now and then where the cold lines run
+      if (Math.sin(t * 0.7 + seed) > 0.9) { ctx.fillStyle = 'rgba(220,240,255,0.5)'; ctx.fillRect((x0 + L * 0.3) * k, -0.2 * k, L * 0.4 * k, Math.max(1, 0.2 * k)); }
+    } else {
+      K.block(ctx, x0 + 0.6, -D / 2, L - 1.2, D, [148, 154, 162], k);
+      ctx.fillStyle = K.rgba([110, 116, 124], 0.9);
+      for (let i = 1; i < 5; i++) ctx.fillRect((x0 + 0.6 + i * (L - 1.2) / 5) * k - 0.5, -D / 2 * k, 1, D * k);                  // armour plates
+      // the window onto the canister rack: exotic materials in their colours
+      const wx = x0 + L * 0.2, ww = L * 0.6, wy = -D * 0.28, wh = D * 0.5;
+      ctx.fillStyle = 'rgba(14,16,22,0.95)'; ctx.fillRect(wx * k, wy * k, ww * k, wh * k);
+      const cols = [[196, 170, 255], [120, 210, 140], [150, 210, 255], [255, 190, 140]];
+      for (let i = 0; i < 8; i++) { const c = cols[i % 4]; ctx.fillStyle = K.glow(c, 0.75 + 0.2 * Math.sin(t * 1.3 + i)); ctx.fillRect((wx + 0.3 + i * (ww - 0.6) / 8) * k, (wy + 0.4) * k, ((ww - 0.6) / 8 - 0.25) * k, (wh - 0.8) * k); }
+      K.stencil(ctx, 'EXOTICS', x0 + 0.9, D * 0.36, k, 0.6, [40, 42, 46], 0.8, 'left');
+      K.stripe(ctx, x0 + 0.8, -D * 0.42, L - 1.6, 0.18, k);
+    }
+    collar(x0 + 0.4); collar(x0 + L - 0.4);
+    if (sel) { ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.strokeRect(-L / 2 * k - 3, -D / 2 * k - 3, L * k + 6, D * k + 6); }
+  });
+}

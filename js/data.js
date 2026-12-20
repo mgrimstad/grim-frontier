@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.15.67';
+export const VERSION = '0.15.68';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -46,6 +46,9 @@ export const PARTS = {
   mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
   mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 60, tech: 'depots', desc: 'Dock to a station: holds 60 t of propellant. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
+  msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks.' },
+  mhe3t:   { name: 'He-3 Tank Module', cat: 'payload', mass: 3.0, cost: 3000, w: 1.25, h: 3.0, payload: 'module', mod: 'he3t', tech: 'logistics', desc: 'Dock to a station: cryogenic helium-3 tanks. Each takes 120 more He-3 from every freighter that docks.' },
+  mvault:  { name: 'Exotics Vault', cat: 'payload', mass: 3.1, cost: 4000, w: 1.25, h: 3.0, payload: 'module', mod: 'vault', tech: 'logistics', desc: 'Dock to a station: a shielded hold for exotic materials. Each takes 250 more of each exotic from every freighter that docks.' },
   arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can full of structural metal (40K) for the Ark. Docks, unloads, and the empty can is scrapped into the build.' },
   freighter: { name: 'Cargo Freighter', cat: 'payload', mass: 3.0, cost: 900, w: 1.25, h: 2.8, payload: 'freighter', tech: 'logistics', desc: 'A reusable cargo lander. Based at a colony, it hauls the colony\'s surplus up to your station and flies back for more.' },
   tank_s:  { name: 'FT-100 Tank', cat: 'tank', mass: 0.125, fuel: 1, cost: 4, w: 1.25, h: 1.9, desc: 'Small fuel tank (1 t fuel).' },
@@ -70,11 +73,11 @@ export const ROCKETS = {
                 desc: 'Straight up and back down with upper-atmosphere data.', dests: { sub: 0 } },
   pathfinder: { name: 'Pathfinder', stack: ['probe', 'PAYLOAD', 'tank_s', 'tank_s', 'eng_ember', 'dec_s', 'tank_s', 'tank_s', 'tank_s', 'tank_s', 'eng_hammer'], pad: 1,
                 desc: 'Light two-stage launcher for small satellites.', dests: { leo: 0.8 } },
-  workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], pad: 2, tech: 'heavy',
+  workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], cost: 4, fuelCost: 2, pad: 2, tech: 'heavy',
                 desc: 'Heavy two-stage launcher. Station modules, Selene, and the near planets.', dests: { leo: 3.2, station: 3.2, ark: 3.2, selene: 3.2, selene_surface: 3.2, rubra: 0.8, aurelia: 0.8 } },
-  voyager:    { name: 'Voyager', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'tank_l', 'eng_titan'], pad: 3, tech: 'nuclear', ascentAlt: 110e3,
+  voyager:    { name: 'Voyager', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'tank_l', 'eng_titan'], cost: 40, fuelCost: 6, pad: 3, tech: 'nuclear', ascentAlt: 110e3,
                 desc: 'Nuclear upper stage. Reaches every world in the system.', dests: { rubra: 0.8, ignis: 0.8, jovus: 0.8 } },
-  colossus:   { name: 'Colossus', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'eng_comet', 'dec_l', 'tank_xl', 'tank_xl', 'eng_titan'], pad: 4, tech: 'colonial', ascentAlt: 110e3,
+  colossus:   { name: 'Colossus', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'eng_comet', 'dec_l', 'tank_xl', 'tank_xl', 'eng_titan'], cost: 60, fuelCost: 8, pad: 4, tech: 'colonial', ascentAlt: 110e3,
                 desc: 'Three stages. Carries whole base modules to the planets.', dests: { rubra_surface: 3.2, ignis_surface: 3.2, jovus_base: 3.2, aurelia_base: 3.2 } },
 };
 export const ROCKET_ORDER = ['pathfinder', 'workhorse', 'voyager', 'colossus'];
@@ -111,13 +114,16 @@ export const PAYLOADS = {
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
   mdepot:  { dests: ['station'], tech: 'depots', grow: 1.9 },
+  msilo:   { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
+  mhe3t:   { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
+  mvault:  { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
   mbio:    { dests: ['station'], tech: 'lifesup', grow: 1.7 },
   mair:    { dests: ['station'], tech: 'eva', max: 2, grow: 1.8 },
   mobs:    { dests: ['station'], tech: 'telescope', max: 2, grow: 2 },
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -329,6 +335,9 @@ export const FREIGHT = {
   export: { metal: 1, fuel: 1, he3: 1 },
   stockHours: 8,
   hold: { metal: 60000, he3: 150, fuel: 120, exo: 250 },
+  // what the station can take in from one docking: a little on its own, much more with storage modules (Metal Silo,
+  // He-3 Tank, Exotics Vault: each adds this much). What doesn't fit rides back down to the colony's yard.
+  intake: { metal: 10000, he3: 25, exo: 60 }, store: { silo: 50000, he3t: 120, vault: 250 },
   bulk: 2.5, bulkTime: 0.75,
   time: { selene: 420, rubra: 1500, ignis: 2100, jovus: 3000, aurelia: 1700 },   // real seconds for a round trip
   fuel: { selene: 6, rubra: 28, ignis: 40, jovus: 64, aurelia: 34 },              // propellant a round trip burns (t)

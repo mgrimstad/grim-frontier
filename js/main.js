@@ -154,6 +154,12 @@ $('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = f
 $('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
 $('hud-cam').addEventListener('click', () => {
   const v = St.active();
+  // following a freighter: CLOSE shows the freighter itself (not its colony), MAP goes back to following it on the map
+  if (App.cam.focus && App.cam.focus.type === 'run' && UI.followedRun()) {
+    App.cam.mode = App.cam.mode === 'close' ? 'map' : 'close'; App.cam.closeMul = 1; App.cam.snap = true;
+    { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE'; }
+    App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); return;
+  }
   if (App.cam.mode !== 'close' && v && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
   App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
@@ -288,12 +294,27 @@ const smooth01 = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3
 // ---------------------------------------------------------------- camera
 // ---------------------------------------------------------------- cargo runs in flight (computed once a frame)
 let runStates = [];
+// Under heavy time warp the ends of a run whip round: a station laps its planet, a colony's world spins. The run's path
+// is built from where they are, so it whipped round with them (the followed freighter spun the whole view, and one
+// docked at the station showed in four places at once). As the turning gets fast (the same pace at which the map pins
+// an orbiting craft above its planet) each such angle eases over to a fixed one, straight up on the map.
+const PIN_UP = Math.PI / 2;
+function pinAng(a, per) {
+  const w = isFinite(per) && per > 0 ? smooth01(((App.rate || 1) / Math.abs(per) - 0.04) / 0.16) : 0;
+  return w > 0 ? a + O.wrapPi(PIN_UP - a) * w : a;
+}
+function pinOrbiter(x, UT) {
+  const p = V.vAbs(x, UT); if (!x.el || x.mode !== 'rails') return p;
+  const B = O.bodyAbs(x.body, UT), dx = p.x - B.x, dy = p.y - B.y, r = Math.hypot(dx, dy), a = pinAng(Math.atan2(dy, dx), O.period(x.el));
+  return { x: B.x + r * Math.cos(a), y: B.y + r * Math.sin(a) };
+}
 function runCtx(UT) {
   return {
     UT,
-    base: w => { const b = St.worldBase(w); if (!b) return null; const orbit = WORLDS[w] && WORLDS[w].where === 'orbit'; return { orbit, pos: orbit ? V.vAbs(b, UT) : null, ang: !orbit && b.surf != null ? O.rotAngle(w, UT) + b.surf : null }; },
-    station: () => { const st = St.homeStation(); return st ? V.vAbs(st, UT) : null; },
-    ark: () => { const a = St.arkVessel(); return a ? V.vAbs(a, UT) : O.bodyAbs(HOME, UT); },
+    base: w => { const b = St.worldBase(w); if (!b) return null; const orbit = WORLDS[w] && WORLDS[w].where === 'orbit'; return { orbit, pos: orbit ? pinOrbiter(b, UT) : null, ang: !orbit && b.surf != null ? pinAng(O.rotAngle(w, UT) + b.surf, BODIES[w].rot) : null }; },
+    station: () => { const st = St.homeStation(); return st ? pinOrbiter(st, UT) : null; },
+    ark: () => { const a = St.arkVessel(); return a ? pinOrbiter(a, UT) : O.bodyAbs(HOME, UT); },
+    pad: () => pinAng(O.rotAngle(HOME, UT) + LAUNCH_SITE, BODIES[HOME].rot),
   };
 }
 function computeRuns() {
@@ -327,6 +348,10 @@ function limitCamera(c, rot0, scale0, dt, snapped) {
   const d = O.wrapPi(c.rot - rot0), mr = 1.2 * T; if (Math.abs(d) > mr) c.rot = rot0 + Math.sign(d) * mr;
   if (scale0 > 0 && c.scale > 0) { const z = Math.log(c.scale / scale0), mz = 4 * T; if (Math.abs(z) > mz) c.scale = scale0 * Math.exp(Math.sign(z) * mz); }
 }
+// the climb used to end in a long pull-back: the close-up turned to the map's way up and zoomed out to the whole planet
+// (the planet showed sideways, then kept shrinking). It now stays on the rocket, as for any craft in space; the map is
+// a tap on MAP away.
+const ASCENT_PULLBACK = false;
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -360,6 +385,7 @@ function updateCamera(dt) {
   //  · 'spin': the view itself would whirl (an orbiter lapping its planet, or a base turning with its world, faster than
   //    ~30 degrees a second) whatever sets the pace (your warp, auto warp, missions in the background); back when it
   //    would be calm again (< ~11 deg/s). A quarter-second spike doesn't flip it; the camera's turn is capped meanwhile.
+  else if (c.focus && c.focus.type === 'run') { /* a followed freighter: its own close-up and map, see below */ }
   else if (c.mode === 'close' && v && (orbiting(v) || v.mode === 'landed') && !(v.mission && v.mission.step === 'reentry')) {
     c.fastFor = predSpin(v) > 0.5 ? (c.fastFor || 0) + dt : 0;
     if (orbiting(v) && (App.rate || 1) > 40 && (!G.S.autoWarp || (v.kind === 'ship' && v.mission && controlled().includes(v))) && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = 'fast'; UI.setCamMode('map'); }
@@ -370,7 +396,23 @@ function updateCamera(dt) {
     c.calmFor = calm ? (c.calmFor || 0) + dt : 0;
     if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 0)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   }
-  if (c.mode === 'close' && v) {
+  // the close-up of a freighter (or lifter) you are following: the craft itself, big, with the world below it or the
+  // stars around it; on the ground or berthed out of sight it hands back to the map
+  let runClose = null;
+  if (c.mode === 'close' && c.focus && c.focus.type === 'run') {
+    const rs = runStates.find(x => x.run === c.focus.run);
+    const near = rs && [rs.st.body, rs.st.from, rs.st.to].filter(b => b && BODIES[b] && BODIES[b].R)
+      .map(b => { const P = O.bodyAbs(b, UT); return { b, P, d: Math.hypot(rs.st.pos.x - P.x, rs.st.pos.y - P.y) }; }).sort((p, q) => (p.d - BODIES[p.b].R) - (q.d - BODIES[q.b].R))[0];
+    if (near && near.d > BODIES[near.b].R * 1.0005) runClose = { rs, near };
+    else c.mode = 'map';
+  }
+  if (runClose) {
+    const { rs, near } = runClose, p = rs.st.pos, R = BODIES[near.b].R, up = Math.atan2(p.y - near.P.y, p.x - near.P.x), alt = near.d - R;
+    c.closeMul = Math.max(0.4, Math.min(3, c.closeMul || 1));
+    scale = App.H * 0.42 / 20 * c.closeMul; rot = Math.PI / 2 - up; cx = p.x; cy = p.y;
+    App.closeSpace = alt > 3000 ? { body: near.b, alt, fade: 1 } : null; Rn.setSkyAnchor(null); c.pullF = 0;
+    key = 'runclose' + rs.name;
+  } else if (c.mode === 'close' && v) {
     const tv = v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v;
     const s = V.vState(tv, UT), a = V.vAbs(tv, UT), up = Math.atan2(s.y, s.x);
     // a rocket on the pad is positioned by its base, in flight by its centre of mass: frame both by the centre of mass
@@ -454,7 +496,7 @@ function updateCamera(dt) {
     // way up, and sliding over to the planet's centre while the rocket stays in view), so the planet grows out of the
     // horizon instead of popping up all at once when the view hands over to the map
     Rn.setSkyAnchor(null); c.pullF = 0;
-    if (v.kind === 'ship' && v.mission && v.mission.step === 'ascent' && v.mode === 'flight' && !c.autoMap) {
+    if (ASCENT_PULLBACK && v.kind === 'ship' && v.mission && v.mission.step === 'ascent' && v.mode === 'flight' && !c.autoMap) {
       const pf = smooth01((alt - edge * 0.45) / (edge * 0.35));
       if (pf > 0) {
         Rn.setSkyAnchor({ x: a.x, y: a.y, f: pf });
@@ -475,7 +517,7 @@ function updateCamera(dt) {
     App.closeSpace = landingDown ? null : alt > 9000 && v.kind === 'ship' ? { body: v.body, alt, fade: airF > 0 ? smooth01((alt - 9000) / 16000) : 1 } : !inAir && alt > 3000 ? { body: v.body, alt, fade: 1 } : null;
     // once the rocket is nearly out of the air, pull back to the far view where the orbit line takes shape
     // (the pull-back above has already brought the view to the map's own framing: a plain cut, no fade to black)
-    if (!c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); c.noFade = true; return updateCamera(dt); }
+    if (ASCENT_PULLBACK && !c.autoMap && v.mission && v.mission.step === 'ascent' && alt > edge * 0.8) { c.autoMap = true; UI.setCamMode('map'); c.noFade = true; return updateCamera(dt); }
   } else {
     App.closeSpace = null; Rn.setSkyAnchor(null);
     if (c.mode === 'close') c.mode = 'map';

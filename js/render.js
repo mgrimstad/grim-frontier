@@ -536,18 +536,24 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
   const [sunx, suny] = w2s(0, 0);
   let ux = sunx - sx, uy = suny - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
   // atmosphere: a soft haze beyond the edge, brightest on the day side, a faint rim on the night side
-  if (b.atm && rpx > 3) {
+  // (not from inside that air: up close in the climb its outer edge and the night side's dark paint lay across the sky
+  // as a hard, dark second horizon above the real one)
+  const haloA = sky && sky.id === id ? 1 - smooth(0, 0.15, sky.a) : 1;
+  if (b.atm && rpx > 3 && haloA > 0.01) {
     const c = SKY[id] || [200, 200, 200];
     const th = Math.max(3, Math.min(rpx * 0.05, b.atm.h * T.scale * 2.2));
     const g = ctx.createRadialGradient(sx, sy, rpx * 0.995, sx, sy, rpx + th);
     g.addColorStop(0, rgba(mixC(c, [255, 255, 255], 0.25), 0.42)); g.addColorStop(0.25, rgba(c, 0.22)); g.addColorStop(0.6, rgba(c, 0.07)); g.addColorStop(1, rgba(c, 0));
     const ring = () => { ctx.beginPath(); ctx.arc(sx, sy, rpx + th, 0, O.TAU); ctx.arc(sx, sy, rpx * 0.995, 0, O.TAU, true); };
-    ctx.save(); ctx.fillStyle = g; ring(); ctx.fill();
+    ctx.save(); ctx.globalAlpha *= haloA; ctx.fillStyle = g; ring(); ctx.fill();
     // fade it out over the night side (painted over with the colour of space)
+    // (not on the stand-in planet far below a craft: the paint ends in a hard edge at the ring's outside, which lay
+    // across the sky in the climb as a dark second horizon)
+    if (inBackdrop) { ctx.restore(); } else {
     const ng = ctx.createLinearGradient(sx + ux * (rpx + th), sy + uy * (rpx + th), sx - ux * (rpx + th), sy - uy * (rpx + th));
     ng.addColorStop(0.35, 'rgba(6,8,12,0)'); ng.addColorStop(0.62, 'rgba(6,8,12,0.75)'); ng.addColorStop(1, 'rgba(6,8,12,0.88)');
     ctx.fillStyle = ng; ring(); ctx.fill();
-    ctx.restore();
+    ctx.restore(); }
   }
   if (rpx < 5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.fill();
@@ -1875,6 +1881,20 @@ function drawFreightMap(ctx, UT) {
     else if (st.path && R0.span > 160) label(ctx, R0.name.replace('Freighter ', ''), px, py + 13, 'rgba(236,231,220,0.5)');
   }
 }
+// the close-up of a followed freighter: the craft itself, nose along its way, engines lit on a burn (pointing ahead on
+// a braking burn); berthed at the station it is drawn by the station, at its berth
+function drawRunClose(ctx) {
+  const R0 = sc_runs.find(x => x.follow); if (!R0 || !R0.st || !R0.st.path) return;
+  const st = R0.st, [px, py] = w2s(st.pos.x, st.pos.y);
+  const [hx, hy] = w2s(st.pos.x + Math.cos(st.head || 0), st.pos.y + Math.sin(st.head || 0));
+  const fk = T.scale * VIS * 0.95, H = LA.freighterHeight() * fk, fire = !!st.burn, t = performance.now() / 1000;
+  if (H < 4) return;
+  ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(hy - py, hx - px) + Math.PI / 2 + (st.burn < 0 ? Math.PI : 0));
+  ctx.translate(0, H / 2);                               // (centred on the craft, not its engine bell)
+  if (fire) drawPlume(ctx, LA.FREIGHTER.w * fk * 0.75, 0.8, 0, fk, LA.freighterHeight());
+  LA.drawFreighter(ctx, fk, { legs: 0, throttle: fire ? 1 : 0, time: t });
+  ctx.restore();
+}
 function drawGlyphCounts(ctx) {
   ctx.save(); ctx.font = "500 9px 'GF Mono', monospace"; ctx.textBaseline = 'middle';
   for (const g of mapGlyphs) if (g.n) { ctx.fillStyle = 'rgba(236,231,220,0.55)'; ctx.fillText(`+${g.n}`, g.x + 6, g.y - 5); }
@@ -2083,7 +2103,8 @@ export function drawScene(ctx, W, H, dpr, sc) {
     // screen: with both on screen their two horizons showed as hard bands across the sky in the climb
     const cb = O.bodyAbs(sc.closeSpace.body, UT), [bx, by] = w2s(cb.x, cb.y), rr = BODIES[sc.closeSpace.body].R * T.scale;
     const gap = Math.hypot(bx - W / 2, by - H / 2) - rr - Math.hypot(W, H) / 2, vis = smooth(0, H * 0.6, gap);
-    const a = (sc.closeSpace.fade ?? 1) * vis;
+    // (and only as the sky thins: in the blue of the upper air there is no planet-from-space to see yet)
+    const a = (sc.closeSpace.fade ?? 1) * vis * (sky && sky.id === sc.closeSpace.body ? 1 - smooth(0.04, 0.3, sky.a) : 1);
     if (a > 0.005) { ctx.globalAlpha = a; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
   }
   sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
@@ -2123,6 +2144,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
   if (mapMode) drawFreightMap(ctx, UT);
+  if (!mapMode) drawRunClose(ctx);
   if (!mapMode) drawPadFront(ctx, UT, sky, active);
   faded(c => drawSmoke(c, UT, active, mapMode, sky, true));
   drawSparks(ctx, UT, active, mapMode);
@@ -3855,6 +3877,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
 export const RING_HUB = 10;
+const STORE_MODS = new Set(['silo', 'he3t', 'vault']);
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
   // a gravity ring turns on its own hub: a spun drum on the end of the spine past the core, never on a module. With a
@@ -3863,11 +3886,20 @@ export function stationLayout(mods) {
   // habitat comes, and from then on new modules go on the far side; nothing already there ever moves)
   let ringN = 0, habSeen = 0, ringX = 0;
   let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
-  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set();
+  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set(); let keel = null;
   const ringCheck = () => { if (habSeen >= 2 && !ringN) { ringN = 1; ringX = left - RING_HUB / 2; left -= RING_HUB; } if (habSeen >= 5 && ringN === 1) ringN = 2; };
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
     if (m === 'hab') habSeen++;
+    // storage modules (Metal Silo, He-3 Tank, Exotics Vault) are big, and branch off the spine: a keel hanging down
+    // from the far end's lower port, each new store docked under the last, so the station grows in a new direction
+    if (STORE_MODS.has(m)) {
+      if (!keel) {
+        const h = [...chain].reverse().find(c => !used.has(`${c.x}|-1`) && c.m !== 'obs');
+        if (h) { used.add(`${h.x}|-1`); keel = { x: h.x, y: -(h.D / 2 + 0.8) }; }
+      }
+      if (keel) { out.push({ m, x: keel.x, y: keel.y - d.L / 2, rot: Math.PI / 2 }); keel.y -= d.L + 0.8; continue; }
+    }
     if (m === 'hab') {
       // habitats hang off the nadir (lower) radial ports: core first, then the nearest spine modules (the upper ports
       // face the truss, which a habitat would run into)
@@ -3910,7 +3942,10 @@ export function vesselSize(v) {
   return 10;
 }
 const lwk = (k, v) => Math.max(0.4, v * k);
-function drawModule(ctx, m, k, sel, t, seed) { if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, vesselNight)) A.stationModule(ctx, m, k, t, sel, seed); }
+function drawModule(ctx, m, k, sel, t, seed) {
+  if (STORE_MODS.has(m) && A2.storeModule(ctx, m, k, t, sel, seed, vesselNight, MOD[m])) return;
+  if (legacyArt || !A2.stationModule(ctx, m, k, t, sel, seed, vesselNight)) A.stationModule(ctx, m, k, t, sel, seed);
+}
 // a girder between two points (screen px): two chords with a zig-zag web between them, w px wide
 function girder(ctx, x0, y0, x1, y1, w, col, web) {
   const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) return;
@@ -4097,7 +4132,10 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   if (uR > 0.02) for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
     const x = L.ring ? gapB + 2 + (q * 2 + (sd > 0 ? 1 : 0)) * 3 : sd * (MOD.core.L / 2 + 2 + q * 3);
-    A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k);
+    // (drawn like the Ark's: panelled, a coolant pulse running along them, a root bar on the truss; and dark in the
+    // planet's shadow like the rest of the station: they stayed white at night)
+    if (legacyArt) { A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k); continue; }
+    if (!A2.radiator(ctx, x - 1.2, ty - 1 - 6.5 * uR, 2.4, 6.5 * uR, k, { root: 'bottom' }, t, vesselNight)) A.radiator(ctx, (x - 1.2) * k, (ty - 1 - 6.5 * uR) * k, 2.4 * k, 6.5 * uR * k, k);
   }
   // solar wing pairs at both ends of the truss
   for (let i = 0; i < wingPairs; i++) {
@@ -4181,7 +4219,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // RCS quads, the heat shield's dark rim), and its service trunk with body-mounted solar cells and radiator fins
   if (mods.length >= 2) {
     const cx = (grow.cap - 0.15) * k;
-    crewCapsule(ctx, cx, k, t);
+    // (its colours are its own, not the station's palette: in the planet's shadow it is dimmed as a whole)
+    if (nf > 0.01) ctx.filter = `brightness(${(1 - nf * 0.9).toFixed(2)}) saturate(${(1 - nf * 0.4).toFixed(2)})`;
+    crewCapsule(ctx, cx, k, t); ctx.filter = 'none';
     if (grow.capMove && Math.sin(t * 9) > -0.2) {             // its thrusters firing as it backs off or comes in
       ctx.fillStyle = 'rgba(235,240,250,0.75)';
       for (const yy of [-1.9, 1.9]) { ctx.beginPath(); ctx.arc(cx + 3.6 * k, yy * k, lwk(k, 0.45), 0, O.TAU); ctx.fill(); }
@@ -4199,25 +4239,32 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
 // whole station, its light blinking. (Spacewalks used to happen only at the airlock.) In the planet's shadow the
 // suits go dark like the hulls, the helmet lights stay on.
 function stationLife(ctx, L, k, t) {
-  const mods = L.mods.filter(p => p.m !== 'air' && MOD[p.m]); if (!mods.length || k < 0.9) return;
+  // (the suit is the airlock's own spacewalker's size, so every crew member out on the hull is the same size; and no
+  // walk on a module whose rails reach out to the gravity ring, where a suit was drawn over the ring)
+  const z = 0.47;
+  const clearOfRing = p => { if (!L.ring) return true; const d = MOD[p.m], c = Math.abs(Math.cos(p.rot)), sn = Math.abs(Math.sin(p.rot));
+    return p.x - (c * 0.45 * d.L + sn * (d.D / 2 + z * 3.2)) > L.ringX + 4.5; };
+  const mods = L.mods.filter(p => p.m !== 'air' && MOD[p.m] && clearOfRing(p)); if (!mods.length || k < 0.9) return;
   const nf = Math.max(0, Math.min(1, vesselNight)) * 0.8, sc = c => `rgb(${c.map(x => Math.round(x * (1 - nf) + 22 * nf)).join(',')})`;
   for (let j = 0; j < Math.min(3, 1 + Math.floor(mods.length / 4)); j++) {
     const P = 74 + j * 29, cyc = Math.floor((t + j * 41) / P), ph = ((t + j * 41) % P) / P;
     if (ph > 0.62) continue;                                                  // inside between walks
     const p = mods[Math.floor(hash(cyc * 13 + j * 7) * mods.length)], d = MOD[p.m], side = hash(cyc * 5 + j) < 0.5 ? -1 : 1;
-    const u = ph / 0.62, fade = Math.min(1, u / 0.06, (1 - u) / 0.06);
+    // out of the airlock and back in: the crew member comes up from behind the module and goes back behind it (the
+    // module hides them; they used to fade in and out in plain view)
+    const u = ph / 0.62, emerge = Math.min(1, u / 0.06, (1 - u) / 0.06);
     // along the rail from one end toward the other, with a stop in the middle to work
     const s0 = hash(cyc * 3 + j * 11) < 0.5 ? -1 : 1, prog = u < 0.4 ? u / 0.4 * 0.5 : u < 0.62 ? 0.5 : 0.5 + (u - 0.62) / 0.38 * 0.45;
-    const along = s0 * (-0.4 + prog * 0.8) * d.L, ry = side * (d.D / 2 + 0.2), working = u >= 0.4 && u < 0.62;
-    const bob = working ? 0 : Math.sin(t * 2.6 + j) * 0.06;                  // hand over hand
-    ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot); ctx.globalAlpha = fade;
+    const along = s0 * (-0.4 + prog * 0.8) * d.L, ry = side * (d.D / 2 + 0.2 - (1 - emerge) * (z * 2.9 + 0.4)), working = u >= 0.4 && u < 0.62;
+    const bob = working || emerge < 1 ? 0 : Math.sin(t * 2.6 + j) * 0.06;    // hand over hand
+    ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot);
+    if (emerge < 1) { ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); ctx.rect(-d.L / 2 * k, -d.D / 2 * k, d.L * k, d.D * k); ctx.clip('evenodd'); }
     // the tether, clipped to the rail a few metres back
     const cx0 = along - s0 * 2.2;
     ctx.strokeStyle = `rgba(225,225,218,${0.6 * (1 - nf * 0.6)})`; ctx.lineWidth = Math.max(0.5, 0.04 * k); ctx.beginPath();
     ctx.moveTo(cx0 * k, side * d.D / 2 * k); ctx.quadraticCurveTo((cx0 + along) / 2 * k, (ry + side * 0.5) * k, along * k, (ry + bob) * k); ctx.stroke();
     // the suit: on its back to the hull, head toward the way it's going
     ctx.translate(along * k, (ry + bob) * k); ctx.rotate(side < 0 ? 0 : Math.PI); ctx.scale(s0, 1);
-    const z = 0.62;                                                           // (a person: about 1.7 m head to boots)
     if (z * 2.7 * k < 5) {
       // seen from far off: a small white figure and its helmet light, so the crews still show as life on the station
       const px = Math.max(1.2, z * k);
@@ -4828,7 +4875,11 @@ export function baseAnchor(v, vessels) {
   return vessels.filter(x => x.kind === 'outpost' && x.body === v.body).sort((a, b) => a.id - b.id)[0] || v;
 }
 // close-up in space: the world below drawn on its own (much smaller) scale, so it reads as a horizon
+let inBackdrop = false;
 function drawBackdrop(ctx, cs, UT, hitsIgnored) {
+  inBackdrop = true; try { drawBackdrop0(ctx, cs, UT, hitsIgnored); } finally { inBackdrop = false; }
+}
+function drawBackdrop0(ctx, cs, UT, hitsIgnored) {
   const saved = { ...T };
   const sB = T.H * 0.3 / Math.max(cs.alt, 15e3);
   setView(T.cx, T.cy, sB, T.rot, T.W, T.H, T.oy);

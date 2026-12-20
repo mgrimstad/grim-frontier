@@ -22,7 +22,7 @@ export function freshState() {
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
     goal: 0, goalsDone: {}, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
-    freighters: [], fcount: 0, goalVer: 2,
+    freighters: [], fcount: 0, holdLaunches: false, goalVer: 2,
     exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {} }, complex: { level: 0, routes: [] },
   };
 }
@@ -105,7 +105,7 @@ export function repair(S) {
   if (!isObj(S.complex)) S.complex = f.complex; S.complex.level = Math.max(0, Math.round(fin(S.complex.level)));
   const okT = r => { if (!Number.isFinite(r.t0) || !Number.isFinite(r.t1)) { r.t0 = null; r.t1 = null; } };
   S.complex.routes = (Array.isArray(S.complex.routes) ? S.complex.routes : []).filter(r => isObj(r) && (r.kind === 'ark' || (r.kind === 'fetch' && FREIGHT.fuel[r.world])));
-  S.complex.routes.forEach(okT);
+  S.complex.routes.forEach(okT); S.holdLaunches = !!S.holdLaunches;
   S.freighters = (S.freighters || []).filter(fr => isObj(fr) && FREIGHT.fuel[fr.world]);
   S.freighters.forEach(fr => { okT(fr); if (typeof fr.id !== 'string') fr.id = 'f' + Math.floor(Math.random() * 1e9); if (typeof fr.name !== 'string') fr.name = 'Freighter'; fr.auto = !!fr.auto; fr.runs = fin(fr.runs); });
   for (const v of S.vessels) {
@@ -384,7 +384,10 @@ export function rocketFor(payload, dest) {
   return ROCKET_ORDER.find(r => ROCKETS[r].dests[dest] != null && ROCKETS[r].dests[dest] >= m) || null;
 }
 export function rocketDiscount() { return 1 - HANGAR.disc * (G.S.hangar - 1); }
-export const rocketMetal = rocket => Math.round(rocketStack(rocket, null).reduce((s, id) => s + PARTS[id].cost, 0) * rocketDiscount());
+// the bigger rockets cost far more to fly than the sum of their parts (their ground crews, range time, the nuclear stage's
+// handling...): at a few hundred metal they cost seconds of a late program's income, and flying one meant nothing
+const rocketMul = rocket => (ROCKETS[rocket] && ROCKETS[rocket].cost) || 1;
+export const rocketMetal = rocket => Math.round(rocketStack(rocket, null).reduce((s, id) => s + PARTS[id].cost, 0) * rocketDiscount() * rocketMul(rocket));
 // a lander scrapped at a colony: about a third of its metal is salvaged, into the colony's cargo yard if there is one
 // (for a freighter to bring home), otherwise straight into stores
 export function salvageLander(v, base) {
@@ -396,8 +399,8 @@ export function salvageLander(v, base) {
 export function launchCost(rocket, payload) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {
-    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? PARTS[payload].cargo : 0)),   // a Supply Pod's metal comes out of your stores
-    fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0),
+    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? PARTS[payload].cargo : 0)),   // a Supply Pod's metal comes out of your stores
+    fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) * ((ROCKETS[rocket] && ROCKETS[rocket].fuelCost) || 1),
   };
 }
 export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(body) * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0)) * (1 + (G.R.track || 0) * (G.R.eff ?? 1));
@@ -464,6 +467,20 @@ export function runBlock(f) {
   if (fu.home > 0 && G.S.res.fuel < fu.home - 1e-6 && !G.S.dev) return `Needs ${Math.ceil(fu.home)} t fuel`;
   return null;
 }
+// a standing route waits at its colony until there is a full load: the yard full (or a whole hold's worth of
+// something in it). Flying off with a part-load every time made freighters fly constantly; a run you start by hand
+// goes whatever the yard holds.
+export function yardFull(f) {
+  const b = worldBase(f.world); if (!b || !b.base) return false;
+  const y = yard(b), c = yardCap(b), r = exportRate(b), hold = freightHold();
+  for (const k of ['metal', 'he3', ...EXO_ORDER]) {
+    if (!(r[k] > 0) && !((y[k] || 0) > 0)) continue;
+    const lim = Math.min(c[k], k === 'metal' ? hold.metal : k === 'he3' ? hold.he3 : hold.exo);
+    if ((y[k] || 0) >= lim * 0.95) return true;
+  }
+  return false;
+}
+const autoBlock = f => runBlock(f) || (yardFull(f) ? null : 'Waiting for a full yard');
 export function startRun(f, at = Date.now()) {
   if (runBlock(f)) return false;
   const b = worldBase(f.world), y = yard(b), fu = runFuel(f), hold = freightHold();
@@ -483,6 +500,11 @@ export function runPhase(f, now = Date.now()) {
   const ph = e < A ? 'liftoff' : e < D / 2 - dock ? 'outbound' : e < D / 2 + dock ? 'station' : e < D - A ? 'inbound' : 'landing';
   return { ph, e, D, A, dock };
 }
+// what the home station takes in from one docking (storage modules raise it); exotics: each kind separately
+export function stationIntake(st = homeStation()) {
+  const I = FREIGHT.intake, P = FREIGHT.store, m = st ? st.station.modules : [], n = k => m.filter(x => x === k).length;
+  return { metal: I.metal + n('silo') * P.silo, he3: I.he3 + n('he3t') * P.he3t, exo: I.exo + n('vault') * P.vault };
+}
 // deliveries at the station, and the end of each run (wall clock, so it all catches up after time away)
 export function tickFreight(now = Date.now(), on = () => {}) {
   for (const f of G.S.freighters) {
@@ -491,27 +513,32 @@ export function tickFreight(now = Date.now(), on = () => {}) {
       const D = (f.t1 - f.t0) / 1000, arrive = f.t0 + (D / 2 - Math.min(40, D * 0.08)) * 1000;
       if (!f.unloaded && now >= arrive) {
         f.unloaded = true;
-        const c = f.cargo || {}, got = { metal: 0, he3: 0, fuel: 0 };
-        if (c.metal) { const before = G.S.res.metal; gain('metal', c.metal); got.metal = G.S.res.metal - before; f.left = Math.max(0, c.metal - got.metal); }
-        if (c.he3) { gain('he3', c.he3); got.he3 = c.he3; }
+        const c = f.cargo || {}, got = { metal: 0, he3: 0, fuel: 0 }, I = stationIntake();
+        // (what the station has no room to take in stays aboard and rides back down to the yard)
+        f.back = {};
+        if (c.metal) { const take = Math.min(c.metal, I.metal), before = G.S.res.metal; gain('metal', take); got.metal = G.S.res.metal - before; f.left = Math.max(0, c.metal - got.metal); got.noRoom = Math.max(0, c.metal - take); }
+        if (c.he3) { const take = Math.min(c.he3, I.he3); gain('he3', take); got.he3 = take; if (c.he3 > take) { f.back.he3 = c.he3 - take; got.noRoomHe3 = f.back.he3; } }
         if (c.fuel) { const left = depotAdd(c.fuel); got.depot = c.fuel - left; if (left > 0) { const b0 = G.S.res.fuel; gain('fuel', left); got.fuel = G.S.res.fuel - b0; } }
         f.total = f.total || { metal: 0, he3: 0, fuel: 0 };
         f.total.metal += c.metal || 0; f.total.he3 += c.he3 || 0; f.total.fuel += c.fuel || 0;
         G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
-        for (const e of EXO_ORDER) if (c[e]) { G.S.exo[e] = (G.S.exo[e] || 0) + c[e]; got[e] = c[e]; G.S.stats.exo = (G.S.stats.exo || 0) + c[e]; }
+        G.S.stats.cargoHe3 -= f.back.he3 || 0;
+        for (const e of EXO_ORDER) if (c[e]) { const take = Math.min(c[e], I.exo); G.S.exo[e] = (G.S.exo[e] || 0) + take; got[e] = take; G.S.stats.exo = (G.S.stats.exo || 0) + take; if (c[e] > take) { f.back[e] = c[e] - take; got.noRoomExo = (got.noRoomExo || 0) + f.back[e]; } }
         on('unload', f, got, c);
       }
       if (now < f.t1) break;
       const end = f.t1;
       // whatever didn't fit in storage at home rode back down to the yard
       if (f.left > 0) { const b = worldBase(f.world); if (b) yard(b).metal = Math.min(yardCap(b).metal, yard(b).metal + f.left); f.left = 0; }
+      if (f.back) { const b = worldBase(f.world); if (b) { const y = yard(b), cp = yardCap(b); for (const k in f.back) y[k] = Math.min(cp[k] || Infinity, (y[k] || 0) + f.back[k]); } f.back = null; }
       f.t0 = null; f.t1 = null; f.cargo = null; f.runs = (f.runs || 0) + 1; G.S.stats.runs = (G.S.stats.runs || 0) + 1;
       on('home', f);
       // a standing route goes straight back out (if it can't, it waits at the colony and tries again)
-      if (f.auto && G.S.tech.autoroute) { if (!startRun(f, end)) { f.waiting = runBlock(f); break; } f.waiting = null; }
+      if (f.auto && G.S.tech.autoroute && !G.S.holdLaunches) { if (autoBlock(f) || !startRun(f, end)) { f.waiting = autoBlock(f); break; } f.waiting = null; }
       else break;
     }
-    if (!f.t1 && f.auto && G.S.tech.autoroute && now - (f.tryAt || 0) > 5000) { f.tryAt = now; if (startRun(f, now)) f.waiting = null; else f.waiting = runBlock(f); }
+    if (!f.t1 && f.auto && G.S.tech.autoroute && !G.S.holdLaunches && now - (f.tryAt || 0) > 5000) { f.tryAt = now; if (!autoBlock(f) && startRun(f, now)) f.waiting = null; else f.waiting = autoBlock(f); }
+    if (!f.t1 && G.S.holdLaunches) f.waiting = 'All launches held';
   }
 }
 export function addFreighter(world) {
@@ -652,10 +679,11 @@ export function tickComplex(now = Date.now(), on = () => {}) {
         on('home', r, c);
       }
       r.t0 = null; r.t1 = null; r.cargo = null; r.runs = (r.runs || 0) + 1; G.S.stats.lifts = (G.S.stats.lifts || 0) + 1;
-      if (!startRoute(r, end)) { r.waiting = routeBlock(r); break; }
+      if (G.S.holdLaunches || !startRoute(r, end)) { r.waiting = G.S.holdLaunches ? 'All launches held' : routeBlock(r); break; }
       r.waiting = null;
     }
-    if (!r.t1 && !r.paused && now - (r.tryAt || 0) > 5000) { r.tryAt = now; if (startRoute(r, now)) r.waiting = null; else r.waiting = routeBlock(r); }
+    if (!r.t1 && G.S.holdLaunches) r.waiting = 'All launches held';
+    else if (!r.t1 && !r.paused && now - (r.tryAt || 0) > 5000) { r.tryAt = now; if (startRoute(r, now)) r.waiting = null; else r.waiting = routeBlock(r); }
   }
   arkFeed();
 }

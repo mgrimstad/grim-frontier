@@ -166,6 +166,7 @@ export function goalDone(gs) {
 // ---------------------------------------------------------------- tabs
 export function setTab(t) {
   try { Report.log('tab', t); } catch (e) {}
+  if (t === 'goals' && App.tab !== 'goals') App.goalsFrom = App.tab;
   App.tab = t;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   const page = $('page');
@@ -224,7 +225,7 @@ function basePanel() {
   const S = G.S, i = App.baseSel;
   const cxi = 3 + S.plots.length;
   const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i === cxi && St.complexOpen() ? { b: 'complex', l: S.complex.level } : i >= 3 && i < cxi ? S.plots[i - 3] : undefined;
-  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}|${slot && slot.b === 'complex' ? S.complex.routes.map(r => r.id + (r.t1 ? 1 : 0) + (r.paused ? 1 : 0)).join(',') + St.arkOpen() : ''}`, p => {
+  setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}|${slot && slot.b === 'complex' ? S.complex.routes.map(r => r.id + (r.t1 ? 1 : 0) + (r.paused ? 1 : 0)).join(',') + St.arkOpen() + S.holdLaunches + S.freighters.map(f => (f.t1 ? 1 : 0) + (f.auto ? 2 : 0) + (f.waiting || '')).join('') : ''}`, p => {
     if (i < 0) return overview(p);
     if (i === 2) return observatory(p);
     if (slot && slot.b === 'complex') return complexCard(p);
@@ -530,6 +531,9 @@ const MOD_INFO = {
   air: ['Airlock', 'Where spacewalks start: the crew goes out to service the experiments on the hull. +15% station science.'],
   obs: ['Observatory', 'A space telescope on a turning mount. Its science grows with every lab aboard.'],
   depot: ['Fuel Depot', `Holds ${PARTS.mdepot.fuelCap} t of propellant. Freighters unload colony fuel here and refuel for the trip back; rockets bound beyond Terra orbit top up here.`],
+  silo: ['Metal Silo', `A big pressurised bulk store. The station takes ${fmt(FREIGHT.store.silo)} more metal from every freighter that docks.`],
+  he3t: ['He-3 Tank Module', `Cryogenic helium-3 tanks. The station takes ${fmt(FREIGHT.store.he3t)} more He-3 from every freighter that docks.`],
+  vault: ['Exotics Vault', `A shielded hold for exotic materials. The station takes ${fmt(FREIGHT.store.vault)} more of each exotic from every freighter that docks.`],
 };
 const BASE_INFO = new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, MOD_TEXT[m] || ''] });
 const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
@@ -673,7 +677,7 @@ function assetPanel(v) {
       const sm = 1 + (fx.space || 0);
       if (v.kind === 'sat' && PARTS[v.sat.part].comm) h += stat('Base bonus', `+${Math.round(COMM_BONUS * 100)}%`) + stat('Network', `${G.R.comms} / 10`);
       else if (v.kind === 'sat') h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Coverage', v.share != null && v.share < 0.999 ? `${Math.round(v.share * 100)}% (overlap)` : '100%');
-      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); return c.need ? stat('Crew', `${Math.min(c.have, c.need)} of ${c.need} lab posts`) : stat('Crew', `${c.have} aboard`); })() + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '');
+      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); return c.need ? stat('Crew', `${Math.min(c.have, c.need)} of ${c.need} lab posts`) : stat('Crew', `${c.have} aboard`); })() + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '') + (G.S.tech.logistics && St.homeStation() === v ? (() => { const I = St.stationIntake(v); return stat('Takes per freighter', `${fmt(I.metal)} metal · ${fmt(I.he3)} He-3 · ${fmt(I.exo)} each exotic`); })() : '');
       st.innerHTML = h;
     });
   });
@@ -690,7 +694,7 @@ export function updateHUD() {
   { const up = $('hud-warp-up'), dn = $('hud-warp-dn'), uD = G.S.warp >= St.WARPS.length - 1, dD = G.S.warp <= 0 && !G.S.autoWarp;
     if (up.disabled !== uD) up.disabled = uD; if (dn.disabled !== dD) dn.disabled = dD; }
   $('hud-cam').textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE';
-  $('hud-cam').style.visibility = v ? 'visible' : 'hidden';
+  $('hud-cam').style.visibility = v || (runFollow && App.cam.focus && App.cam.focus.type === 'run') ? 'visible' : 'hidden';
   // other rockets held at a step until you give the go: a count on the Fleet button so they are never forgotten
   { const nW = G.S.vessels.filter(x => x !== v && x.kind === 'ship' && !x.gone && ((x.mission && x.mission.gate) || x.stageReady)).length, fb = $('fleetn');
     const t = nW ? `${nW} WAITING` : ''; if (fb.textContent !== t) { fb.textContent = t; fb.classList.toggle('wait', nW > 0); } }
@@ -765,7 +769,7 @@ export function setCamMode(mode) {
   // following a freighter only makes sense on the map: the close-up is always the selected craft, so going close
   // (or anywhere else) ends the follow and the panel and the picture agree again
   const following = runFollow && c.focus && c.focus.type === 'run';
-  if (mode === 'close' && runFollow) { runFollow = null; if (c.focus && c.focus.type === 'run') c.focus = null; invalidatePanel(); }
+  if (mode === 'close' && runFollow) { if (c.focus && c.focus.type === 'run') { c.mode = 'close'; c.snap = true; { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = 'MAP'; } return; } runFollow = null; invalidatePanel(); }
   if (mode === 'map' && c.mode === 'close') c.snap = true;       // a cut: easing from a close-up to the map flashes an empty frame
   // and the other way a cut too: easing in from the map made a climbing rocket look as if it raced across the sky
   if (mode === 'close' && c.mode === 'map') c.snap = true;
@@ -911,7 +915,8 @@ export function freightEvent(e, f, got, c) {
   const st = St.homeStation();
   if (e === 'unload') {
     const parts = [got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.he3 >= 0.05 ? `+${fmt(got.he3)} He-3` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : '', ...EXO_ORDER.map(e => got[e] >= 0.05 ? `+${fmt(got[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean);
-    const lost = c && c.metal - got.metal > 1 ? ` · storage full: ${fmt(c.metal - got.metal)} metal rides back to the yard` : '';
+    const room = [got.noRoom >= 1 ? `${fmt(got.noRoom)} metal` : '', got.noRoomHe3 >= 0.05 ? `${fmt(got.noRoomHe3)} He-3` : '', got.noRoomExo >= 0.05 ? `${fmt(got.noRoomExo)} exotics` : ''].filter(Boolean);
+    const lost = room.length ? ` · no room aboard for ${room.join(', ')}: dock storage modules · it rides back to the yard` : c && c.metal - got.metal > 1 ? ` · storage full: ${fmt(c.metal - got.metal)} metal rides back to the yard` : '';
     const what = parts.length ? ' · ' + parts.join(' · ') : lost ? '' : ' · the yard was empty';
     // with several freighters on standing routes these would never stop: a plain delivery shows at most every 20 s,
     // and a "nothing came" (empty yard, storage full) one at most every 3 min
@@ -947,6 +952,9 @@ const PAYLOAD_TEXT = {
   llab: () => 'Science from the Selene base',
   lhe3: () => 'Helium-3 from the Selene base',
   mdepot: () => `Holds ${PARTS.mdepot.fuelCap} t of propellant at the station`,
+  msilo: () => `Station takes ${fmt(FREIGHT.store.silo)} more metal per freighter · now ${fmt(St.stationIntake().metal)}`,
+  mhe3t: () => `Station takes ${fmt(FREIGHT.store.he3t)} more He-3 per freighter · now ${fmt(St.stationIntake().he3)}`,
+  mvault: () => `Station takes ${fmt(FREIGHT.store.vault)} more of each exotic · now ${fmt(St.stationIntake().exo)}`,
   freighter: () => 'Hauls this colony\'s cargo yard up to your station',
   arkpod: () => `${fmt(PARTS.arkpod.cargo)} metal for the Ark's ${St.arkSection() ? St.arkSection().name.toLowerCase() : 'build'}`,
 };
@@ -1015,7 +1023,9 @@ export function renderLaunch(page) {
   const teaser = DEST_ORDER.find(dk => !destOpen(dk));
   if (!shown.includes(S.pick.dest)) S.pick.dest = shown[0] || 'leo';
   for (const dk of shown) {
-    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>`);
+    // rockets on their way there right now (so you can see a launch to that world is already in hand)
+    const enr = S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mission && x.mission.dest === dk && !['done', 'failed'].includes(x.mission.step)).length;
+    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}${enr ? `<i class="enr">${enr} on the way</i>` : ''}</b><small>${DEST_SUB[dk]()}</small>`);
     c.addEventListener('click', () => { S.pick.dest = dk; sfx.click(); refreshPage(); });
     dgrid.appendChild(c);
   }
@@ -1434,6 +1444,7 @@ function complexCard(p) {
     p.appendChild(b); updaters.push(() => { b.disabled = !St.canAfford(up); });
   }
   if (!L) return;
+  launchControl(p);
   p.appendChild(el('h4', 'sub', `Routes <span>${S.complex.routes.length} / ${L} pads in use</span>`));
   const rows = S.complex.routes.map(r => {
     const row = el('div', 'run frow', `<div><b>${r.name} · ${routeLabel(r)}</b><small class="ph"></small></div><span class="rt"></span><div class="progress"><i></i></div>`);
@@ -1463,6 +1474,24 @@ function complexCard(p) {
     }
   });
 }
+// launch control: one switch that holds every automated launch (lifters and freighters on standing routes; a run
+// already under way finishes), and each freighter's own standing route, all in one place
+function launchControl(p) {
+  const S = G.S;
+  const hold = btn(S.holdLaunches ? 'Launches held · tap to resume<small>no lifter or freighter takes off by itself</small>' : 'Hold all launches<small>lifters and freighters stay on the ground until you resume</small>', S.holdLaunches ? 'on' : 'ghost', () => {
+    S.holdLaunches = !S.holdLaunches; for (const x of [...S.freighters, ...S.complex.routes]) { x.waiting = null; x.tryAt = 0; }
+    St.tickFreight(); St.tickComplex(); St.save(); sfx.click(); toast(S.holdLaunches ? 'Automated launches held' : 'Automated launches resumed'); invalidatePanel();
+  });
+  p.appendChild(hold);
+  if (!S.freighters.length) return;
+  p.appendChild(el('h4', 'sub', `Freighters <span>${S.tech.autoroute ? 'a standing route flies when its yard is full' : ''}</span>`));
+  for (const f of S.freighters) {
+    const row = el('div', 'run frow', `<div><b>${f.name} · ${BODIES[f.world].name}</b><small class="ph">${f.t1 ? 'Under way' : f.waiting ? 'Waiting · ' + f.waiting : 'On the pad'}</small></div>`);
+    if (!f.t1) row.appendChild(btn('Fly now', 'sm', () => { if (!St.startRun(f)) { sfx.no(); toast(St.runBlock(f) || 'Not now'); return; } St.save(); sfx.build(); toast(`${f.name} is loading cargo`, 'good'); invalidatePanel(); }));
+    if (S.tech.autoroute) row.appendChild(btn(f.auto ? 'Standing route: on' : 'Standing route: off', 'sm ghost' + (f.auto ? ' on' : ''), () => { f.auto = !f.auto; f.waiting = null; St.save(); sfx.click(); St.tickFreight(); invalidatePanel(); }));
+    p.appendChild(row);
+  }
+}
 export function complexEvent(e, r, x) {
   if (document.hidden) return;
   if (e === 'ark') toast(`${r.name} docked at the Ark · ${fmt(x)} metal for the ${St.arkSection() ? St.arkSection().name.toLowerCase() : 'build'}`, 'good');
@@ -1475,6 +1504,7 @@ function renderGoals(page) {
   const S = G.S;
   page.innerHTML = '';
   const nDone = St.goalsDoneCount();
+  page.appendChild(el('div', 'pg-grab'));
   page.appendChild(el('div', 'pg-head', `<h2>Missions</h2><span>${nDone} / ${St.GOALS.length}</span>`));
   // the next thing to do comes first; the long goal sits under it until the Ark is being built, then it leads
   const arkFirst = St.arkOpen() && !S.ark.departed;
@@ -1565,6 +1595,32 @@ export function pageTick() {
   if (sig !== lastSig) { lastSig = sig; refreshPage(); }
 }
 
+// ---------------------------------------------------------------- swipe the Missions page down to put it away
+// (it opens from a tap on the mission bar, easily made by accident): a drag down from its top, at the top of the
+// page, slides it away and goes back to where you were
+{
+  const page = $('page');
+  let drag = null;
+  page.addEventListener('pointerdown', e => {
+    if (App.tab !== 'goals' || e.button > 0 || page.scrollTop > 0) return;
+    if (!e.target.closest('.pg-grab, .pg-head') || e.target.closest('button, a')) return;
+    drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0 };
+  });
+  page.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dy = Math.max(0, e.clientY - drag.y0);
+    if (drag.dy > 6) { page.style.transition = 'none'; page.style.transform = `translateY(${drag.dy}px)`; page.style.opacity = String(Math.max(0.3, 1 - drag.dy / 400)); }
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    const fast = d.dy > 40 && d.dy / Math.max(1, performance.now() - d.t0) > 0.6;
+    const back = () => { page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; };
+    if (d.dy > 90 || fast) { page.style.transition = 'transform .16s ease-in, opacity .16s'; page.style.transform = 'translateY(40%)'; page.style.opacity = '0'; setTimeout(() => { back(); setTab(App.goalsFrom && App.goalsFrom !== 'goals' ? App.goalsFrom : 'base'); sfx.click(); }, 160); }
+    else if (d.dy > 6) { page.style.transition = 'transform .18s ease-out, opacity .18s'; page.style.transform = ''; page.style.opacity = ''; setTimeout(back, 200); }
+  };
+  page.addEventListener('pointerup', end); page.addEventListener('pointercancel', end);
+}
 // ---------------------------------------------------------------- swipe a pop-up sheet down to close it
 // from its title area (or the dimmed screen above it): the sheet follows the finger and closes past ~90 px or on a
 // quick flick; less than that springs back. A sheet you must answer (sticky) doesn't move.

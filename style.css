@@ -399,3 +399,9 @@ body.tab-base #panel { height: 48%; }
 .mbox .grab::before { content: ''; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255,255,255,.16); }
 .mbox h2 { touch-action: none; position: relative; }
 #modal[data-sticky="1"] .mbox .grab { display: none; }
+
+.pcard { position: relative; }
+.pcard b .enr { position: absolute; top: 9px; right: 9px; font-style: normal; font-family: 'GF Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: 0.04em; color: #f06a2c; border: 1px solid rgba(240,106,44,0.5); border-radius: 9px; padding: 1px 6px; line-height: 14px; }
+.pg-grab { height: 22px; margin: -10px 0 -6px; position: relative; touch-action: none; }
+.pg-grab::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255,255,255,.16); }
+#page .pg-grab + .pg-head { touch-action: pan-x; }

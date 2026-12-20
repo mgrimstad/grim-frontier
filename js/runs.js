@@ -91,7 +91,7 @@ function ends(run, ctx) {
   const UT = ctx.UT;
   const cb = run.world ? ctx.base(run.world) : null;
   const colony = run.world ? (cb ? { body: run.world, kind: cb.orbit ? 'orbit' : 'surface', pos: cb.orbit ? cb.pos : null, ang: cb.ang } : { body: run.world, kind: 'surface' }) : null;
-  const pad = { body: HOME, kind: 'surface', ang: O.rotAngle(HOME, UT) + LAUNCH_SITE };
+  const pad = { body: HOME, kind: 'surface', ang: ctx.pad ? ctx.pad() : O.rotAngle(HOME, UT) + LAUNCH_SITE };
   if (run.kind === 'ark') { const a = ctx.ark(); return { out: [pad, { body: HOME, kind: 'orbit', pos: a }] }; }
   if (run.kind === 'fetch') return { out: [pad, colony] };
   // freighter: colony → station → colony

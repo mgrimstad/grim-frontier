@@ -168,6 +168,102 @@
       "status": "fixed",
       "v": "0.15.67",
       "what": "City lights steady: softened and turned in half-pixel steps"
+    },
+    {
+      "id": "r1797773763250",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Spacewalks keep clear of the gravity ring"
+    },
+    {
+      "id": "r1797773804173",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Standing routes fly only when the yard is full; Fly now flies at once"
+    },
+    {
+      "id": "r1797774053470",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "No dark second horizon in the climb; the planet below shows once the sky thins"
+    },
+    {
+      "id": "r1797774110437",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "The climb stays on the rocket: no turning sideways"
+    },
+    {
+      "id": "r1797774136383",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "No automatic zoom out to the whole planet in the climb"
+    },
+    {
+      "id": "r1797774212506",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Big rockets cost far more to fly; destinations show rockets on the way"
+    },
+    {
+      "id": "r1797774400920",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Radiators (Ark style) and the crew capsule go dark at night"
+    },
+    {
+      "id": "r1797774737033",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Swipe the Missions page down to put it away"
+    },
+    {
+      "id": "r1797774871424",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Launch Complex: hold all launches, and every freighter's route and Fly now"
+    },
+    {
+      "id": "r1797775010537",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "CLOSE on a freighter shows the freighter itself"
+    },
+    {
+      "id": "r1797775116609",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Metal Silo, He-3 Tank and Exotics Vault modules on a keel below the station"
+    },
+    {
+      "id": "r1797775324969",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Freighter paths no longer whirl round under time warp"
+    },
+    {
+      "id": "r1797775358649",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "Fixed with the steady freighter paths under warp"
+    },
+    {
+      "id": "r1797775403584",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "CLOSE on a freighter shows the freighter itself"
+    },
+    {
+      "id": "r1797775445966",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "A freighter at the station waits above the planet under warp, as the station does"
+    },
+    {
+      "id": "r1797775509865",
+      "status": "fixed",
+      "v": "0.15.68",
+      "what": "All spacewalkers one size; they climb out from behind a module and back"
     }
   ]
 }

@@ -79,12 +79,7 @@ export function colonyBack(ctx, L, k, t, world, night) {
   return run('cb:' + world, ctx, t, night, 1, () => {
     const x0 = L.left - 120, x1 = L.right + 160;
     if (world === 'selene') {
-      const ex = L.right + 40, ey = -70, er = 7;
-      const eg = ctx.createRadialGradient((ex - er * 0.3) * k, (ey - er * 0.2) * k, 0, ex * k, ey * k, er * k); eg.addColorStop(0, '#9cc0e8'); eg.addColorStop(0.7, '#3f6fa8'); eg.addColorStop(1, '#22406a');
-      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.5)'; for (const [a, b, c] of [[-2.5, -2, 2.6], [0.7, -3.6, 2], [-1, 2.2, 3]]) { ctx.beginPath(); ctx.ellipse((ex + a) * k, (ey + b) * k, c * k, c * 0.3 * k, 0.2, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(ex * k, ey * k, er * k, -Math.PI / 2, Math.PI / 2); ctx.ellipse(ex * k, ey * k, er * 0.35 * k, er * k, 0, Math.PI / 2, -Math.PI / 2, true); ctx.fill();
-      const hz = ctx.createRadialGradient(ex * k, ey * k, er * k, ex * k, ey * k, er * 1.35 * k); hz.addColorStop(0, 'rgba(120,170,255,0.25)'); hz.addColorStop(1, 'rgba(120,170,255,0)'); ctx.fillStyle = hz; ctx.fillRect((ex - er * 1.5) * k, (ey - er * 1.5) * k, er * 3 * k, er * 3 * k);
+      // (Terra in the sky is drawn by the renderer now, from the planet's own textures: see skyGlobe)
     } else if (world === 'ignis') {
       const vx = L.left - 50, top = -60;
       ctx.fillStyle = 'rgba(40,36,36,0.7)'; ctx.beginPath(); ctx.moveTo((vx - 40) * k, 0); ctx.lineTo((vx - 4) * k, -16 * k); ctx.lineTo((vx + 4) * k, -16 * k); ctx.lineTo((vx + 44) * k, 0); ctx.fill();

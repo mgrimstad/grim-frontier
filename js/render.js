@@ -1559,7 +1559,13 @@ function tinyOrbit(v, UT) {
 function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (v.gone) return;      // broken up: only its pieces are drawn now
   if (mapMode && tinyOrbit(v, UT)) return;
-  const a = V.vAbs(v, UT);
+  let a = V.vAbs(v, UT);
+  // on the map, something standing on a world turns with the world as it is drawn: under heavy warp the globe turns
+  // on its steady visual clock (visRot), and a colony at the real angle raced round it on its own
+  if (mapMode && v.mode === 'landed' && BODIES[v.body].R * T.scale < 1500) {
+    const b = BODIES[v.body], p = O.bodyAbs(v.body, UT), u = visRot(v.body, UT) + v.surf, r = Math.hypot(a.x - p.x, a.y - p.y);
+    a = { x: p.x + r * Math.cos(u), y: p.y + r * Math.sin(u) };
+  }
   const [sx, sy] = w2s(a.x, a.y);
   if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
@@ -1689,7 +1695,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
         ctx.restore();
       } else if (anc === v) {      // other outposts are part of the same base
         const mods = v.base ? v.base.modules : ['hub'], n = mods.length;
-        const ang = O.rotAngle(v.body, UT) + v.surf, sa = screenAngle(ang);
+        const ang = (mapMode && BODIES[v.body].R * T.scale < 1500 ? visRot(v.body, UT) : O.rotAngle(v.body, UT)) + v.surf, sa = screenAngle(ang);
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
         // (the colony you are watching is drawn in full at any zoom: a big one, zoomed out, used to turn into the map's
         // one-dome marker)
@@ -1990,7 +1996,12 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   if (siteDraw) {
     ctx.save(); ctx.globalAlpha = siteF;
-    siteScenery(ctx, W, H, siteDraw.gy, siteDraw.scroll, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
+    // zoomed out over the pad, the town and hills behind it shrink with everything else (drawn at their own fixed size
+    // they towered over a rocket that had shrunk away), and thin out as the view pulls back
+    // (drawn wider and taller by as much as it is shrunk, so it still reaches every edge of the screen)
+    const z = Math.max(0.05, Math.min(1, sc.zoom || 1)), sW = W / z, sH = siteDraw.gy + (H - siteDraw.gy) / z;
+    if (z < 1) { ctx.translate(W / 2, siteDraw.gy); ctx.scale(z, z); ctx.translate(-sW / 2, -siteDraw.gy); ctx.globalAlpha = siteF * (0.35 + 0.65 * smooth(0.15, 0.6, z)); }
+    siteScenery(ctx, sW, sH, siteDraw.gy, siteDraw.scroll / z + (sW - W) / 2, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
     ctx.restore();
   }
   const hits = [];
@@ -2027,7 +2038,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const a = (sc.closeSpace.fade ?? 1) * vis;
     if (a > 0.005) { ctx.globalAlpha = a; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
   }
-  sc_vessels = vessels; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
+  sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
@@ -2129,7 +2140,7 @@ function drawWrecks(ctx, UT, wrecks, sky) {
   }
 }
 
-let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_runs = [];
+let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_runs = [], sc_UT = 0;
 // ---------------------------------------------------------------- effects
 // pings: soft rings when a new asset comes online
 const pings = [];
@@ -3917,6 +3928,10 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // gravity ring on its hub: the ring (a pressurised tube with windows) turns about the station's long axis, on spokes
   // from a spun drum between two bearing collars. Seen nearly edge-on; it stays inside the truss's reach
   const rX = (L.ringX || 0) * k, spinA = t * 0.12;
+  // (its colours go to the night like the modules' hulls do: it used to stay fully lit in the planet's shadow while the
+  // rest of the station went dark; the sunlit highlight goes altogether)
+  const nf = Math.max(0, Math.min(1, vesselNight)) * 0.82, NA = [20, 28, 46];
+  const nc = (c, a = 1) => `rgba(${c.map((x, j) => Math.round(x + (NA[j] - x) * nf)).join(',')},${a})`;
   const ring = (front) => {
     if (!L.ring) return;
     for (let q = 0; q < L.ring; q++) {
@@ -3933,13 +3948,13 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       // nothing flips as a girder swings through edge-on
       const spokes = () => { if (part >= 1) for (let sp = 0; sp < 4; sp++) { const a = spinA + sp * O.TAU / 4, c = Math.cos(a); if ((c >= 0) !== front) continue;
         const hR = MOD.core.D * 0.41, hx = rX + c * 0.9 * k, hy = Math.sin(a) * hR * k, ex = rX + c * rx * 0.97 * k, ey = Math.sin(a) * (ry - tube * 0.5) * k;
-        const f = Math.min(1, Math.max(0, (c + 0.35) / 0.7)), sm = f * f * (3 - 2 * f), m2 = (A, B) => `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * sm)).join(',')})`;
+        const f = Math.min(1, Math.max(0, (c + 0.35) / 0.7)), sm = f * f * (3 - 2 * f), m2 = (A, B) => nc(A.map((v, j) => Math.round(v + (B[j] - v) * sm)));
         girder(ctx, hx, hy, ex, ey, lwk(k, 1.1), m2([90, 95, 102], [163, 169, 178]), m2([67, 71, 77], [123, 129, 138])); } };
       spokes();
-      arc(0, tube, front ? '#d4cfc2' : '#5f5c55');
+      arc(0, tube, front ? nc([212, 207, 194]) : nc([95, 92, 85]));
       arc(-tube * 0.3, tube * 0.4, front ? 'rgba(60,58,54,0.42)' : 'rgba(20,20,22,0.45)');
       arc(-tube * 0.44, tube * 0.12, 'rgba(10,10,12,0.35)');
-      arc(tube * 0.24, tube * 0.26, front ? 'rgba(246,243,234,0.75)' : 'rgba(150,146,136,0.35)');
+      if (nf < 0.75) arc(tube * 0.24, tube * 0.26, front ? nc([246, 243, 234], 0.75 * (1 - nf / 0.75)) : nc([150, 146, 136], 0.35 * (1 - nf / 0.75)));
       // the end being welded: a bright flicker and sparks where the next segment goes on
       if (part < 1 && thMax >= aS && thMax <= a0 + Math.PI / 2) {
         const wx = rX + Math.cos(thMax) * rx * k, wy = Math.sin(thMax) * ry * k, fl = 0.5 + 0.5 * Math.sin(t * 37);
@@ -4338,6 +4353,49 @@ function arrivalPose(arr, i, x1) {
   const low = ez((u - 2) / 2.2), drive = ez((u - 4.2) / 5.8), open = ez((u - 10) / 2);
   return { u, x: arr.fromX + (x1 - arr.fromX) * drive, y: -6.5 * (1 - low), s: 0.62 + 0.38 * open, cart: u >= 3.6 && u < 11, cartA: 1 - ez((u - 10.3) / 0.7), driving: u > 4.2 && u < 10, open, hidden: u < 2 };
 }
+// a planet seen in another world's sky: its own surface, clouds and city lights (the same textures the map and the
+// flight view use), lit from where the sun really is, with a night side and a thin glow of atmosphere at the limb.
+// (cx, cy, r in the context's own units; 'from' is the world the sky belongs to.) It replaced a hand-drawn blue disc
+// with three white ovals, which looked like a cartoon next to everything else.
+function skyGlobe(ctx, id, cx, cy, r, from) {
+  if (r < 1.5) return;
+  const UT = sc_UT, b = BODIES[id], tex = texFor(id), half = tex.N / 2, ra = visRot(id, UT);
+  // which way the sun is, in this context's own frame (the colony scene is turned to its world's surface)
+  const pb = O.bodyAbs(id, UT), [ax, ay] = w2s(pb.x, pb.y), [bx, by] = w2s(0, 0);
+  let vx = bx - ax, vy = by - ay; const m = ctx.getTransform(), det = m.a * m.d - m.b * m.c || 1;
+  let ux = (m.d * vx - m.c * vy) / det, uy = (-m.b * vx + m.a * vy) / det; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  ctx.save();
+  // the atmosphere's glow just past the limb, on the day side
+  if (b.atm) { const g = ctx.createRadialGradient(cx, cy, r * 0.98, cx, cy, r * 1.22); g.addColorStop(0, 'rgba(150,195,255,0.45)'); g.addColorStop(1, 'rgba(120,170,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * 1.22, 0, O.TAU); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, O.TAU); ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  const place = (img, extra = 0) => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(ra + extra); ctx.scale(r / half, r / half); ctx.drawImage(img, -half, -half, tex.N, tex.N); ctx.restore(); };
+  place(tex.cv);
+  if (tex.clouds) { ctx.globalAlpha = 0.85; place(tex.clouds, UT * 2e-5); ctx.globalAlpha = 1; }
+  // the night side, with a soft terminator
+  const ng = ctx.createLinearGradient(cx + ux * r, cy + uy * r, cx - ux * r, cy - uy * r);
+  ng.addColorStop(0, 'rgba(255,248,235,0.08)'); ng.addColorStop(0.44, 'rgba(0,0,0,0)'); ng.addColorStop(0.58, 'rgba(3,5,12,0.8)'); ng.addColorStop(1, 'rgba(3,5,12,0.94)');
+  ctx.fillStyle = ng; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  // its cities on the night side
+  if (tex.lights && r > 4) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7;
+    ctx.save(); ctx.beginPath();
+    // (only past the terminator: a half-plane on the far side from the sun)
+    const px = -uy, py = ux, d = r * 0.12;
+    ctx.moveTo(cx - ux * d + px * r * 2, cy - uy * d + py * r * 2); ctx.lineTo(cx - ux * d - px * r * 2, cy - uy * d - py * r * 2);
+    ctx.lineTo(cx - ux * r * 2 - px * r * 2, cy - uy * r * 2 - py * r * 2); ctx.lineTo(cx - ux * r * 2 + px * r * 2, cy - uy * r * 2 + py * r * 2); ctx.closePath(); ctx.clip();
+    place(tex.lights); ctx.restore();
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+  // the limb darkens a little (it's a ball, not a disc), and a thin bright rim of air on the lit side
+  const lg = ctx.createRadialGradient(cx, cy, r * 0.7, cx, cy, r); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(0,0,10,0.35)');
+  ctx.fillStyle = lg; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.restore();
+  if (b.atm) { ctx.save(); ctx.strokeStyle = 'rgba(170,210,255,0.5)'; ctx.lineWidth = Math.max(0.6, r * 0.05); ctx.beginPath();
+    const a0 = Math.atan2(uy, ux); ctx.arc(cx, cy, r * 0.99, a0 - 1.2, a0 + 1.2); ctx.stroke(); ctx.restore(); }
+  void from;
+}
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
@@ -4350,6 +4408,8 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     else { sg.addColorStop(0, 'rgba(200,204,214,0.07)'); sg.addColorStop(1, 'rgba(200,204,214,0)'); }
     ctx.fillStyle = sg; ctx.fillRect(x0, -H, x1 - x0, H); }
   if (!legacyArt) A2.colonyBack(ctx, L, k, t, world, opt.night || 0);
+  // the planet a moon's colony sees hanging in its sky (Terra over Selene): the real globe, as the map draws it
+  if (!legacyArt && BODIES[world] && BODIES[world].parent && BODIES[world].parent !== 'sol') skyGlobe(ctx, BODIES[world].parent, (L.right + 40) * k, -70 * k, 7 * k, world);
   if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
   A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
   // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil

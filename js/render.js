@@ -734,7 +734,7 @@ function drawGroundLocal(ctx, id, p, UT, sky) {
 // Seeded by position on the surface, so everything stays put as the camera moves.
 const FEATURE_SKIP = [];
 let siteF = 0, skySunAt = null, skyMoonAt = null;
-let groundClip = null, groundClipBody = null, sc_active = null, sc_rate = 1, sc_dpr = 1;
+let groundClip = null, groundClipBody = null, sc_active = null, sc_rate = 1, sc_dpr = 1, sc_subject = null;   // (sc_subject: what a close-up is of, when that isn't the selected craft)
 function groundDetail(ctx, id, p, UT, aMid, span, day, top) {
   const b = BODIES[id], ra = O.rotAngle(id, UT);
   const near = mixC(top, [0, 0, 0], 0.35), lit = mixC(top, [255, 240, 220], 0.18 + 0.2 * day);
@@ -825,13 +825,23 @@ function flushBodyLabels(ctx) { pendingLabels.sort((a, b) => b.p - a.p).forEach(
 // riding side by side (the ship's name beside a creeping 'AP 412 KM' during an insertion burn) blink on and off
 // frame to frame as they shuffle across the edge. Keyed by the text with its numbers taken out.
 const labelShown = new Map();
+// and in time: a label that shows or hides holds that for at least half a second. Spacing alone wasn't enough under
+// time warp, where labels slide past each other fast and the SPACE CENTER name blinked on and off frame by frame (the
+// flicker bot's finding)
+const labelHold = new Map();
+function holdVis(key, want) {
+  const now = performance.now(), st = labelHold.get(key);
+  if (!st) { if (labelHold.size > 400) labelHold.clear(); labelHold.set(key, { on: want, t: now }); return want; }
+  if (want !== st.on && now - st.t > 500) { st.on = want; st.t = now; }
+  return st.on;
+}
 function label(ctx, text, x, y, color) {
   const w = text.length * 8 + 14, h = 16, key = text.replace(/[\d.,]+/g, '#');
   const was = labelShown.get(key), m = was === true ? -4 : was === false ? 6 : 0;   // a label seen for the first time: the plain test
   const hit = placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + m && Math.abs(r.y - y) < h + m);
   if (labelShown.size > 400) labelShown.clear();
   labelShown.set(key, !hit);
-  if (hit) return;
+  if (!holdVis('l:' + key, !hit)) return;
   drawLabel(ctx, text, x, y, w, color);
 }
 // a label with places to fall back to (above a ship, else below it): it keeps the place it had while that stays usable
@@ -843,7 +853,8 @@ function labelAt(ctx, text, spots, color) {
   if (i == null || !spots[i] || !free(spots[i][0], spots[i][1], -4)) i = spots.findIndex(([x, y]) => free(x, y, 3));
   if (labelSlot.size > 400) labelSlot.clear();
   labelSlot.set(text, i < 0 ? null : i);
-  if (i < 0) return;
+  if (!holdVis('a:' + text, i >= 0)) return;
+  if (i < 0) { i = labelHold.get('a:' + text).last; if (i == null || !spots[i]) return; } else labelHold.get('a:' + text).last = i;
   drawLabel(ctx, text, spots[i][0], spots[i][1], w, color);
 }
 function drawLabel(ctx, text, x, y, w, color) {
@@ -1603,7 +1614,12 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     a = { x: p.x + r * Math.cos(u), y: p.y + r * Math.sin(u) };
   }
   const [sx, sy] = w2s(a.x, a.y);
-  if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx, sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
+  // under heavy warp on the map an orbiter is shown waiting above its planet (see below): its tap target goes there
+  // too (it stayed on the real, whirling position, where nothing was drawn)
+  let pin = 0, px = sx, py = sy;
+  if (mapMode && v.mode === 'rails' && v.el && v.el.e < 1) { const per = O.period(v.el); pin = isFinite(per) && per > 0 ? smooth(0.04, 0.2, sc_rate / per) : 0; }
+  if (pin > 0.03) { const pb = O.bodyAbs(v.body, UT), [bx, by] = w2s(pb.x, pb.y), rr = Math.max(4, BODIES[v.body].R * T.scale); px = bx; py = by - rr - 9; }
+  if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx: pin > 0.5 ? px : sx, sy: pin > 0.5 ? py : sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
   const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1150 : vesselSize(v) * 2.5) * T.scale);
@@ -1614,8 +1630,10 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (mapMode && v.kind !== 'ship') {
     // under heavy warp an orbiter laps its planet several times a second: its marker would jump about at random, so
     // it fades away and the orbit line stands for it until time slows
+    // (the one you're following stays in sight: waiting just above the planet, like a pinned ship; it used to vanish)
+    if (isActive && pin > 0.03) { ctx.globalAlpha = pin; mapGlyph(ctx, v, px, py, pin >= 0.5); ctx.globalAlpha = 1; }
     if (v.mode === 'rails' && v.el) { const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0, al = 1 - smooth(0.04, 0.2, rps); if (al < 0.03) return; ctx.globalAlpha = al; }
-    mapGlyph(ctx, v, sx, sy, isActive); ctx.globalAlpha = 1; return;
+    mapGlyph(ctx, v, sx, sy, isActive && pin < 0.5); ctx.globalAlpha = 1; return;
   }
   if (v.kind === 'ship') {
     const hM = partsHeight(v.parts) || 1;
@@ -1697,7 +1715,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
   } else if (v.kind === 'ark') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
-    if ((!isActive || mapMode) && v.mode === 'rails' && v.el) {      // whipping round under heavy warp: fade into the orbit line
+    if ((!isActive || mapMode) && !(v.id === sc_subject && !mapMode) && v.mode === 'rails' && v.el) {      // whipping round under heavy warp: fade into the orbit line
       const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0, al = 1 - smooth(0.04, 0.2, rps);
       if (al < 0.03) return;
       ctx.globalAlpha = al;
@@ -1718,7 +1736,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   } else if (v.kind === 'sat' || v.kind === 'station' || v.kind === 'outpost') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
     // under heavy time warp an orbiter would whip round its planet several times a second: let it fade into its orbit line
-    if ((!isActive || mapMode) && v.mode === 'rails' && v.el) {
+    if ((!isActive || mapMode) && !(v.id === sc_subject && !mapMode) && v.mode === 'rails' && v.el) {
       const per = O.period(v.el), rps = isFinite(per) && per > 0 ? sc_rate / per : 0;
       const al = 1 - smooth(0.04, 0.2, rps);
       if (al < 0.03) return;
@@ -1772,7 +1790,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   }
   if (mapMode) {
     const b = O.bodyAbs(v.body, UT), [bx, by] = w2s(b.x, b.y);
-    if (isActive && Math.hypot(sx - bx, sy - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; { const hw = v.name.length * 4 + 7 + 14; labelAt(ctx, v.name, [[sx, sy + d], [sx, sy - d], [sx + hw, sy], [sx - hw, sy]], 'rgba(236,231,220,0.9)'); } }      // (beside it when above and below are taken)
+    const lx = pin > 0.5 ? px : sx, ly = pin > 0.5 ? py : sy;          // (pinned above its planet under warp: named there)
+    if (isActive && Math.hypot(lx - bx, ly - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; { const hw = v.name.length * 4 + 7 + 14; labelAt(ctx, v.name, [[lx, ly + d], [lx, ly - d], [lx + hw, ly], [lx - hw, ly]], 'rgba(236,231,220,0.9)'); } }      // (beside it when above and below are taken)
   }  ctx.globalAlpha = 1;
 }
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
@@ -1797,7 +1816,10 @@ function litVessel(ctx, v, UT, hits, dpr) {
   lg.addColorStop(0, 'rgba(255,246,230,0.08)'); lg.addColorStop(0.45, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(4,6,14,0.5)');
   g.fillStyle = lg; g.fillRect(0, 0, T.W, T.H);
   // the shadow itself (lighter than before: the modules dim their own hulls for the night, and the lit windows have to read)
-  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${0.55 * shade})`; g.fillRect(0, 0, T.W, T.H); }
+  // (a station's modules dim their own hulls for the night, so its overlay is light; a satellite, a ship, an orbital
+  // base's ring and radiators, the Ark have no night art of their own and were left a pale grey in the dark: the night
+  // bot's finding)
+  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${(v.kind === 'station' ? 0.55 : 0.8) * shade})`; g.fillRect(0, 0, T.W, T.H); }
   g.globalCompositeOperation = 'source-over';
   // and the lit windows glow out of the dark again, with a soft spill of light round each
   if (lit && lit.length) {
@@ -1868,6 +1890,9 @@ function drawFreightMap(ctx, UT) {
         ctx.strokeStyle = R0.follow ? 'rgba(236,231,220,0.35)' : 'rgba(236,231,220,0.12)';
         clippedPath(ctx, pts.slice(0, k + 1)); ctx.stroke();
         ctx.strokeStyle = R0.follow ? 'rgba(240,106,44,0.85)' : 'rgba(240,106,44,0.32)'; ctx.setLineDash([4, 5]);
+        // (the dashes keep their places along the path: started afresh at the moving craft each frame they crawled
+        // and shimmered along the whole line)
+        { let L = 0; for (let i = 1; i <= k; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); ctx.lineDashOffset = L + Math.hypot(px - pts[k][0], py - pts[k][1]); }
         clippedPath(ctx, [[px, py], ...pts.slice(k + 1)]); ctx.stroke();
         ctx.restore();
       }
@@ -2107,7 +2132,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const a = (sc.closeSpace.fade ?? 1) * vis * (sky && sky.id === sc.closeSpace.body ? 1 - smooth(0.04, 0.3, sky.a) : 1);
     if (a > 0.005) { ctx.globalAlpha = a; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
   }
-  sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || [];
+  sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || []; sc_subject = sc.subject || null;
   FEATURE_SKIP.length = 0;
   for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
@@ -2174,11 +2199,13 @@ function drawSiteMark(ctx, UT, craft) {
   ctx.fillStyle = '#f06a2c'; ctx.strokeStyle = 'rgba(10,12,16,0.85)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(tx, ty - 3.2); ctx.lineTo(tx + 3.2, ty); ctx.lineTo(tx, ty + 3.2); ctx.lineTo(tx - 3.2, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
   // (its name steps aside while the craft you're watching flies right over it: the craft's own name matters more there)
-  if (rpx > 22 && !(craft && Math.hypot(craft[0] - x, craft[1] - y) < 70)) {
+  if (rpx > 22) {
     ctx.font = "500 9px 'GF Mono', ui-monospace, monospace"; ctx.textBaseline = 'middle';
-    const right = nx >= -0.2; ctx.textAlign = right ? 'left' : 'right';
+    // (the side it's on holds until the mark is clearly round the other way: it flipped sides frame by frame under warp)
+    const was = labelHold.get('sc-side'), right = was ? (was.r ? nx >= -0.45 : nx >= 0.05) : nx >= -0.2;
+    labelHold.set('sc-side', { r: right, on: true, t: 0 }); ctx.textAlign = right ? 'left' : 'right';
     const lx = tx + (right ? 6 : -6), ly = ty + ny * 2;
-    if (!placedLabels.some(r => Math.abs(r.x - lx) < (r.w + 80) / 2 && Math.abs(r.y - ly) < 12)) {
+    if (holdVis('spacecenter', !(craft && Math.hypot(craft[0] - x, craft[1] - y) < 70) && !placedLabels.some(r => Math.abs(r.x - lx) < (r.w + 80) / 2 && Math.abs(r.y - ly) < 12))) {
       ctx.fillStyle = 'rgba(236,231,220,0.8)'; ctx.fillText('SPACE CENTER', lx, ly);
       placedLabels.push({ x: lx + (right ? 36 : -36), y: ly, w: 76 });
     }

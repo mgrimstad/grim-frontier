@@ -20,7 +20,7 @@ export function freshState() {
     plots, pad: 1, hangar: 1, obs: 1, tech: {}, survey: { runs: [], done: {} }, dev: false, wrecks: [], autoWarp: true,
     pick: { payload: 'sat1', dest: 'leo' },
     vessels: [], active: null, nextId: 1, count: { rocket: 0, sat: 0, station: 0 },
-    goal: 0, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
+    goal: 0, goalsDone: {}, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
     freighters: [], fcount: 0, goalVer: 2,
     exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {} }, complex: { level: 0, routes: [] },
@@ -52,6 +52,7 @@ export function load() {
         for (const k of ['vessels', 'plots', 'freighters', 'wrecks']) if (k in d && !Array.isArray(d[k])) delete d[k];
         for (const k of ['res', 'tech', 'stats', 'settings', 'survey', 'count', 'seen']) if (k in d && (d[k] === null || typeof d[k] !== 'object' || Array.isArray(d[k]))) delete d[k];
         if (d.vessels) d.vessels = d.vessels.filter(v => v && typeof v === 'object' && BODIES[v.body] && ['ship', 'sat', 'station', 'outpost', 'ark'].includes(v.kind));
+        if (d.vessels) for (const v of d.vessels) for (const k of PAGE_CLOCK) delete v[k];          // (older saves kept them)
         if (d.plots) d.plots = d.plots.map(p => p && typeof p === 'object' && (BUILDINGS[p.b] || p.b === 'lab') && Number.isFinite(p.l) && p.l >= 1 ? p : null);
         const S = Object.assign(f, d, { stats: Object.assign(f.stats, d.stats), settings: Object.assign(f.settings, d.settings), res: Object.assign(f.res, d.res),
                                         survey: Object.assign(f.survey, d.survey) });
@@ -66,6 +67,9 @@ export function load() {
         S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
         if ((d.goalVer || 1) < 2) { const old = GOALS.filter(g => !g.v2); const g = old[S.goal]; S.goal = g ? GOALS.indexOf(g) : GOALS.length; S.goalVer = 2; }
+        // missions used to go strictly in order: a save from then has every one before its current goal done (and
+        // those were paid for already). (Checked on the saved data: the new game's empty list is merged in above.)
+        if (!d.goalsDone || typeof d.goalsDone !== 'object' || Array.isArray(d.goalsDone)) { S.goalsDone = {}; const n = Math.max(0, Math.min(GOALS.length, Math.round(+S.goal || 0))); for (let i = 0; i < n; i++) S.goalsDone[GOALS[i].text] = 1; }
         // older saves: several separate outposts become one Selene base (hub + mines)
         const outs = S.vessels.filter(v => v.kind === 'outpost' && !v.base);
         if (outs.length) {
@@ -93,6 +97,8 @@ export function repair(S) {
   for (const k in S.exo) S.exo[k] = Math.max(0, fin(+S.exo[k]));
   S.warp = Math.min(WARPS.length - 1, Math.max(0, Math.round(fin(S.warp)))); S.autoWarp = S.autoWarp !== false;
   S.goal = Math.max(0, Math.min(GOALS.length, Math.round(fin(S.goal))));
+  // (missions used to go strictly in order: a save from then has every one before S.goal done)
+  if (!S.goalsDone || typeof S.goalsDone !== 'object' || Array.isArray(S.goalsDone)) { S.goalsDone = {}; for (let i = 0; i < Math.min(S.goal, GOALS.length); i++) S.goalsDone[GOALS[i].text] = 1; }
   for (const k of ['pad', 'hangar', 'obs']) S[k] = Math.max(1, Math.round(fin(S[k], 1)));
   if (!isObj(S.pick) || (S.pick.payload && !PARTS[S.pick.payload]) || !DESTS[S.pick.dest]) S.pick = f.pick;
   if (!isObj(S.ark)) S.ark = f.ark; S.ark.sec = Math.max(0, Math.min(ARK.sections.length, Math.round(fin(S.ark.sec)))); if (!isObj(S.ark.got)) S.ark.got = {};
@@ -117,7 +123,10 @@ export function repair(S) {
   if (S.active != null && !S.vessels.some(v => v.id === S.active)) S.active = null;
   return S;
 }
-const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone', '_arrive']);
+// (the last ones are times on this page's own clock, performance.now(), which starts again from zero when the app is
+// reopened: saved, a stage drop "18 minutes in the future" held a background burn at real time for that long)
+const PAGE_CLOCK = ['_sepAt', '_rkAt', '_iaAt', '_iaFrom', '_legAt', '_rcsAt', '_rcsPrev', '_rcsRate'];
+const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone', '_arrive', ...PAGE_CLOCK]);
 // another tab took over the game: this one stops writing so it can't overwrite that tab's progress
 let savingPaused = false;
 export function pauseSaving(v) { savingPaused = !!v; }
@@ -744,15 +753,26 @@ export const GOALS = [
   { text: 'Complete the Ark', check: S => S.ark.sec >= ARK.sections.length, reward: { he3: 2000 } },
   { text: 'Launch the Exodus', check: S => !!S.ark.departed, reward: { science: 1 } },
 ];
+// Missions are open: each one counts (and pays) the moment it is achieved, in any order. The list's order is a
+// suggestion: S.goal is the first one not done yet, the "suggested mission" on the bar. (They used to go strictly in
+// order: you could do several later ones first, and then they all closed at once when the one holding them did.)
+export const goalDone = g => !!(G.S.goalsDone && G.S.goalsDone[g.text]);
 export const goalProgress = () => GOALS[G.S.goal] || null;
+export const goalsDoneCount = () => GOALS.filter(goalDone).length;
 export function checkGoals(onDone) {
-  const S = G.S; let guard = 0;
-  while (GOALS[S.goal] && GOALS[S.goal].check(S) && guard++ < 5) {
-    const g = GOALS[S.goal];
+  const S = G.S, got = [];
+  if (!S.goalsDone) S.goalsDone = {};
+  for (const g of GOALS) {
+    if (S.goalsDone[g.text]) continue;
+    let ok = false; try { ok = g.check(S); } catch (e) { ok = false; }
+    if (!ok) continue;
+    S.goalsDone[g.text] = 1;
     for (const k in g.reward) gain(k, g.reward[k]);
-    S.goal++;
-    onDone(g);
+    got.push(g);
   }
+  let i = 0; while (i < GOALS.length && S.goalsDone[GOALS[i].text]) i++;
+  S.goal = i;
+  if (got.length) onDone(got);
 }
 
 // ---------------------------------------------------------------- naming

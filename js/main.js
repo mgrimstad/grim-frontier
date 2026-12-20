@@ -59,7 +59,8 @@ Report.install();
 $('btn-report').addEventListener('click', () => { sfx.click(); Report.openReport(); });
 $('btn-report').hidden = G.S && G.S.settings && G.S.settings.reportBtn === false;
 V.hooks.event = (e, v, x) => {
-  try { Report.log('event', `${e} ${v && v.name || ''}${x != null && typeof x !== 'object' ? ' ' + x : ''}`); } catch (err) {}
+  // (not the asks for time warp: one every frame, they pushed everything else out of a report's log)
+  if (e !== 'warp') try { Report.log('event', `${e} ${v && v.name || ''}${x != null && typeof x !== 'object' ? ' ' + x : ''}`); } catch (err) {}
   const S = G.S, isActive = v.id === S.active, hears = isActive && App.tab === 'flight';     // (no sound you can't see the cause of)
   if (e === 'crash') {
     sfx.boom(); UI.buzz(250);
@@ -130,7 +131,20 @@ window.addEventListener('resize', () => { resize(); UI.invalidatePanel(); });
 if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 
 // tabs, HUD buttons
-for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { initAudio(); sfx.click(); UI.setTab(b.dataset.tab); });
+// tapping Flight from another tab shows a flight in progress (a launch first, then the newest mission under way), not
+// whatever craft happened to be looked at last; with nothing flying it opens the Fleet list to pick from
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => {
+  initAudio(); sfx.click();
+  if (b.dataset.tab === 'flight' && App.tab !== 'flight') {
+    const S = G.S, cur = St.active(), busy = St.enRoute().filter(v => v.kind === 'ship' && !v.gone);
+    const pick = St.flying() || busy.slice().sort((a, b2) => (b2.launchUT || 0) - (a.launchUT || 0))[0];
+    if (pick && !(cur && busy.includes(cur))) { S.active = pick.id; UI.setCamMode(pick.mode === 'flight' || pick.mode === 'landed' ? 'close' : App.cam.mode); }
+    UI.setTab('flight');
+    if (!busy.length && !(cur && cur.kind === 'ship' && cur.mission)) UI.openVessels();
+    return;
+  }
+  UI.setTab(b.dataset.tab);
+});
 $('btn-menu').addEventListener('click', UI.openMenu);
 $('hud-name').addEventListener('click', UI.openVessels);
 $('fleetbtn').addEventListener('click', () => { initAudio(); sfx.click(); UI.openVessels(); });
@@ -276,7 +290,7 @@ let runStates = [];
 function runCtx(UT) {
   return {
     UT,
-    base: w => { const b = St.worldBase(w); if (!b) return null; const orbit = WORLDS[w] && WORLDS[w].where === 'orbit'; return { orbit, pos: orbit ? V.vAbs(b, UT) : null }; },
+    base: w => { const b = St.worldBase(w); if (!b) return null; const orbit = WORLDS[w] && WORLDS[w].where === 'orbit'; return { orbit, pos: orbit ? V.vAbs(b, UT) : null, ang: !orbit && b.surf != null ? O.rotAngle(w, UT) + b.surf : null }; },
     station: () => { const st = St.homeStation(); return st ? V.vAbs(st, UT) : null; },
     ark: () => { const a = St.arkVessel(); return a ? V.vAbs(a, UT) : O.bodyAbs(HOME, UT); },
   };
@@ -494,7 +508,7 @@ function updateCamera(dt) {
   // is the player's own pinch or wheel
   const tNow = performance.now();
   // (a stage separation changes the framing too, but that is followed by easing, never a cut)
-  const sepEase = v && v._sepAt && tNow - v._sepAt < 5000;
+  const sepEase = v && sepRecent(v, 5000, tNow);
   if (c.lastKey === key && c.tgtScale > 0 && tNow - (c.userZoomAt || 0) > 400 && !sepEase &&
       (Math.abs(Math.log(scale / c.tgtScale)) > Math.log(2.5) || Math.abs(O.wrapPi(rot - (c.tgtRot || 0))) > 0.5)) { c.snap = true; if (!(c.noFade || tNow - (c.noFadeAt || -1e9) < 300)) c.fadeAt = tNow; }
   // the same view turning steadily (a colony carried round as its world spins, quickly under time warp): the camera
@@ -557,6 +571,8 @@ function nextEvent() {
   return t;
 }
 const isPowered = x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0);
+// a stage dropped within the last ms milliseconds (never "in the future")
+function sepRecent(x, ms, now = performance.now()) { const d = x && x._sepAt != null ? now - x._sepAt : -1; return d >= 0 && d < ms; }
 function govern() {
   const S = G.S, v = St.active(), flying = controlled(), why = [], PH = St.PHYS_WARP_MAX, TOP = St.WARPS.length - 1;
   const g = { flying, event: nextEvent(), physics: flying.some(isPowered), why, autoIdx: 0, coast: false, capIdx: TOP, rateCap: 1e5 };
@@ -569,7 +585,7 @@ function govern() {
     if (x.mode === 'landed' && (x.throttle > 0 || (step === 'launch' && m.t0 != null))) { c = 0; why.push(`${x.name}: lift-off`); }
     if (x.mode === 'flight') {
       const alt = V.altitude(x, S.ut);
-      if (alt < 2500 || V.stageSecondsLeft(x) < 4 || (x._sepAt && performance.now() - x._sepAt < 6500)) { c = 0; why.push(`${x.name}: low or staging`); }
+      if (alt < 2500 || V.stageSecondsLeft(x) < 4 || sepRecent(x, 6500)) { c = 0; why.push(`${x.name}: low or staging`); }
       else c = Math.min(c, x.landing || step === 'final' ? 1 : (x.burning || x.throttle > 0 || x.auto === 'ascent') ? 2 : PH);
     }
     if (step === 'final' && (m.dest === 'station' || m.dest === 'ark')) c = Math.min(c, 1);
@@ -612,7 +628,7 @@ function govern() {
         if (m.step === 'ascent') w = alt < 12000 ? 0 : alt < edge * 0.6 ? 1 : 2;
         else if (m.step === 'reentry') w = alt < 12e3 ? 1 : 3;
         else w = 2;                                                           // burns in space (4x)
-        if (V.stageSecondsLeft(v) < 4 || (v._sepAt && performance.now() - v._sepAt < 6500)) w = 0;   // staging in real time
+        if (V.stageSecondsLeft(v) < 4 || sepRecent(v, 6500)) w = 0;   // staging in real time
       }
       else if (m.step === 'reentry') w = alt > edge ? 4 : 3;                 // falling into the air: a steady 10x, watched
       else if (v.gentle || (m.seq && S.ut - m.seq.t0 < 30)) w = 0;          // a delivery and the stage turning away from it
@@ -787,7 +803,7 @@ function bookkeeping(dt) {
   if (St.ensureArk(S.ut)) { UI.toast('The Ark\'s docking frame is in orbit · Missions tab for the build', 'good'); St.save(); }
   for (const ev of (G.events || []).splice(0)) if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
   St.recalc();
-  St.checkGoals(g => { sfx.goal(); UI.buzz(30); UI.goalDone(g); St.save(); });
+  St.checkGoals(gs => { sfx.goal(); UI.buzz(30); UI.goalDone(gs); St.save(); });
   UI.updateTop();
   UI.updateHUD();
   document.querySelector('#tabs [data-tab="base"]').classList.toggle('dot', S.survey.runs.length < St.surveySlots() && St.surveyList(1).some(p => St.canAfford(p.cost)));
@@ -939,6 +955,7 @@ function catchFrame(realDt) {
   j.welcome();
 }
 document.addEventListener('visibilitychange', () => {
+  try { Report.log('app', document.hidden ? 'closed' : `opened after ${Math.round((Date.now() - lastReal) / 1000)} s`); } catch (err) {}
   if (document.hidden) { St.save(); engine(0, 0); music(false); rain(0); }
   else { catchUp(true); last = performance.now(); if (G.S.settings.music && G.S.settings.sound) music(true); }
 });
@@ -1028,6 +1045,7 @@ function frame(now) {
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,
       sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
+      zoom: App.tab === 'flight' && App.cam.mode === 'close' ? App.cam.closeMul : 1,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
     // the fade-in after a camera cut (see updateCamera)

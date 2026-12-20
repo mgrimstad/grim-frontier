@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.15.69';
+export const VERSION = '0.15.70';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -73,7 +73,7 @@ export const ROCKETS = {
                 desc: 'Straight up and back down with upper-atmosphere data.', dests: { sub: 0 } },
   pathfinder: { name: 'Pathfinder', stack: ['probe', 'PAYLOAD', 'tank_s', 'tank_s', 'eng_ember', 'dec_s', 'tank_s', 'tank_s', 'tank_s', 'tank_s', 'eng_hammer'], pad: 1,
                 desc: 'Light two-stage launcher for small satellites.', dests: { leo: 0.8 } },
-  workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], cost: 4, fuelCost: 2, pad: 2, tech: 'heavy',
+  workhorse:  { name: 'Workhorse', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'eng_wisp', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'eng_titan'], cost: 8, fuelCost: 2, pad: 2, tech: 'heavy',
                 desc: 'Heavy two-stage launcher. Station modules, Selene, and the near planets.', dests: { leo: 3.2, station: 3.2, ark: 3.2, selene: 3.2, selene_surface: 3.2, rubra: 0.8, aurelia: 0.8 } },
   voyager:    { name: 'Voyager', stack: ['probe', 'PAYLOAD', 'tank_m', 'tank_m', 'tank_m', 'eng_atom', 'dec_s', 'adapter', 'tank_l', 'tank_l', 'tank_l', 'eng_titan'], cost: 40, fuelCost: 6, pad: 3, tech: 'nuclear', ascentAlt: 110e3,
                 desc: 'Nuclear upper stage. Reaches every world in the system.', dests: { rubra: 0.8, ignis: 0.8, jovus: 0.8 } },

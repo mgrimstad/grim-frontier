@@ -472,13 +472,14 @@ export function runBlock(f) {
 // goes whatever the yard holds.
 export function yardFull(f) {
   const b = worldBase(f.world); if (!b || !b.base) return false;
-  const y = yard(b), c = yardCap(b), r = exportRate(b), hold = freightHold();
-  for (const k of ['metal', 'he3', ...EXO_ORDER]) {
-    if (!(r[k] > 0) && !((y[k] || 0) > 0)) continue;
-    const lim = Math.min(c[k], k === 'metal' ? hold.metal : k === 'he3' ? hold.he3 : hold.exo);
-    if ((y[k] || 0) >= lim * 0.95) return true;
-  }
-  return false;
+  const y = yard(b), c = yardCap(b), r = exportRate(b), hold = freightHold(), H = k => k === 'metal' ? hold.metal : k === 'he3' ? hold.he3 : hold.exo;
+  const ks = ['metal', 'he3', ...EXO_ORDER].filter(k => r[k] > 0 || (y[k] || 0) > 0);
+  // a whole hold's worth of anything
+  if (ks.some(k => (y[k] || 0) >= H(k) * 0.95)) return true;
+  // or the yard is full of what the colony mainly exports: a yard that can only hold a sliver of something (a few
+  // He-3 at a colony that makes hardly any) doesn't count, or it sent the freighter off for every few units of it
+  const main = ks.filter(k => c[k] >= H(k) * 0.2), use = main.length ? main : ks;
+  return use.some(k => (y[k] || 0) >= c[k] * 0.95);
 }
 const autoBlock = f => runBlock(f) || (yardFull(f) ? null : 'Waiting for a full yard');
 export function startRun(f, at = Date.now()) {

@@ -55,6 +55,11 @@ Needs Python 3 with Playwright (`pip install playwright && playwright install ch
 | perf | times frames with the CPU slowed 4x: base, station, colony, Ark, map, launch (runs alone) | no scene over 25% slower than this machine's baseline (`~/.cache/gf-perf.json`) |
 | film | (everyday: 6 representative scenarios, ~15 min; `film-all` in `full`: 16 scenarios, ~50 min, including three with 4 to 6 flights at once and a seeded player hopping between them) flies missions and looks around the Ark, station and a colony while doing what players do: flipping close/map mid-transition, spamming the time arrows, switching craft through the fleet list, leaving for another tab, turning the phone sideways, pinch zoom (~10 min, runs alone) | no dark frames, sudden jumps, or zoom/turn leaps in one frame; and the sheets get looked at (below) |
 | longsession | 150 rounds of switching views, warping and launching, heap measured after GC (`full` only) | heap, DOM nodes, canvases and listeners don't keep growing |
+| explore | works through the player's saves: every Fleet entry, every camera button, zoomed all the way in and out (runs alone) | what was tapped is on screen; no specks, no boxes in the sky |
+| steady | follows every craft and freighter on the map and close up at 1x, 100x, 10,000x, 100,000x (from player reports: a view circling, spinning, zooming out by itself) | nothing serious: no spinning, circling, constant cuts or switching to another craft; LOST / JUMPS / ZOOM are listed to look at |
+| flicker | films 14 frames in a row in each kind of view (from reports: city lights flickering, a freighter "four times") | no name drawn in two places or hopping about; views with lots of flickering pixels are listed with heat maps to look at |
+| night | every station, orbital base, a satellite and the Ark close up in sun and in shadow (from reports: parts left bright at night) | no big patch of pale hull left at night |
+| layout | opens every panel and page in the player's saves (each building, the Launch Complex, each craft, Launch, Research, Missions, the menu) on a phone-sized screen (from reports: "UI cut off", a list that wouldn't scroll) | nothing sticking out or cut off, no text over text, nothing that can't be scrolled to |
 
 After each release, add its saves to the corpus: `python3 tools/test/make_saves.py current` (it can also rebuild
 saves for old releases: `make_saves.py v0.15.40`). After an intended speed or balance change, take the new numbers as
@@ -106,6 +111,28 @@ To review: search Drive for `title contains 'gf-report'`, download the .txt (JSO
     python3 tools/test/report.py /path/gf-report-....txt [--secs 6]
 
 which writes /tmp/gf-test/reports/<id>/summary.txt (note, situation, log tail), sheet.jpg (screenshot + stills) and replay_N.png. The replay loads the save into the sandbox, puts the camera and watched craft back as they were, and runs on from that moment, so you can watch the bug happen again and test a fix the same way.
+
+## Bots from player reports (steady.py, flicker.py, night.py, layout.py)
+
+Each grew out of a class of bug the player kept finding by hand. They play from the same saves as the explorer (the
+newest player saves and the late preset) and take `--url` to test another copy (an older release served elsewhere:
+`git worktree add /tmp/old <ref>` and serve it on another port). Each was checked against the release before the fix
+it stands for: steady flags the freighter circling of v0.15.67 (11 to 36 turns in 2.5 s), flicker its label hopping
+and ~27,000 flickering pixels, night its unshaded radiators (44% of the daytime pale hull still showing).
+* `steady.py [save] [--v]`: per craft, reloads the save so following the others at 100,000x hasn't moved the game on.
+  Output `/tmp/gf-test/steady/` (a sheet of the flagged moments) and `steady.json`.
+* `flicker.py [save] [--limit PX]`: undoes the camera's pan before counting, so a dashed line or text sliding past
+  doesn't count; only pixels flipping 3+ times in 14 frames do. Output: frame | heat map, and an enlarged strip of the
+  hottest spot (`*_zoom.jpg`).
+* `night.py [save] [--all]`: pale, colourless pixels around the craft at night against in the sun. `--all` saves the
+  day | night | marked sheets for every craft, not only flagged ones.
+* `layout.py [save]`: the problems are outlined in magenta on a screenshot of the panel (`/tmp/gf-test/layout/`).
+  Text overlap is checked line by line, and a badge laid over things by its whole pill; content scrolling under a
+  sticky bar doesn't count. (It found the "on the way" badge running into "Rubra surface" on the Launch page.)
+* `playthrough.py` also checks launch prices (no big rocket costing only seconds of the metal income of the time) and
+  that freighters don't fly constantly with part loads.
+
+When a new kind of report comes in, ask whether one of these (or a new one) could have caught it, and extend it.
 
 ## The explorer (explore.py)
 

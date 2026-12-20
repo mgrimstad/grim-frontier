@@ -87,6 +87,10 @@
       for (const w of sciWorlds) { const d = w === 'terra' ? 'leo' : w; if (St.satsAt(w) && St.satsAt(w) + flights.filter(f => f.dest === d).length < 4) push(S.tech.science ? 'sat2' : 'sat1', d); }
       return L;
     }
+    const prices = {};
+    // freighter runs, and how full they flew (a report: a freighter flying off again and again with a part load)
+    const freight = { runs: 0, metal: 0, first: null };
+    const freightLog = (e, f, got, c) => { if (e !== 'unload') return; freight.runs++; freight.metal += (c && c.metal) || 0; if (freight.first == null) freight.first = now; };
     function tryLaunch() {
       if (now < padFreeAt) return false;
       if (HUM && now - lastLaunch < HUM.launchGap * 1000) return false;
@@ -95,6 +99,10 @@
         // don't sink everything into extra science satellites while a milestone needs the metal
         S.res.metal -= x.bill.metal; S.res.fuel -= x.bill.fuel || 0; if (x.bill.depot) St.depotTake(x.bill.depot);
         padFreeAt = now + PAD_S[x.dest] * 1000; launches++; lastLaunch = now;
+        // what the launch cost against the metal income at the time, per rocket (the cheapest seen): a launch that
+        // costs a few seconds of income is one the player can't feel (a report: launch costs "laughably low")
+        { const inc = Math.max(1e-6, (G.R.metal || 0) * 60), mins = x.bill.metal / inc, k = x.rk;
+          if (!prices[k] || mins < prices[k].mins) prices[k] = { mins: +mins.toFixed(3), metal: Math.round(x.bill.metal), perMin: Math.round(inc), day: +day().toFixed(2), pl: x.pl }; }
         flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest }); return true;
       }
       return false;
@@ -159,7 +167,7 @@
     }
     function tickWorld(dt) {
       St.recalc(); St.econTick(dt); setClock();
-      St.tickFreight(now); St.tickComplex(now); St.tickSurveys(now);
+      St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now);
       for (let i = flights.length - 1; i >= 0; i--) if (flights[i].at <= now) { outcome(flights[i].pl, flights[i].dest); flights.splice(i, 1); St.recalc(); }
       St.checkGoals(() => {});
       { const n = St.goalsDoneCount(); if (n !== goalSeen) { for (const g of St.GOALS) if (St.goalDone(g) && !seenGoals.has(g.text)) { seenGoals.add(g.text); note(`goal ${St.GOALS.indexOf(g) + 1}: ${g.text}`); } goalSeen = n; } }
@@ -170,7 +178,7 @@
       const plan = (d === 0 && prof.firstDay) ? prof.firstDay : prof.sessions;
       for (const [hour, mins] of plan) {
         const t = 1.8e12 + d * 864e5 + hour * 36e5;
-        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a)); } St.tickFreight(now); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
+        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a)); } St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
         padFreeAt = now + padRem; padRem = 0;
         sessions++;
         const end = now + mins * 60e3; let k = 0;
@@ -183,7 +191,7 @@
         padRem = Math.max(0, padFreeAt - now);
       }
     }
-    return { departed, days: +day().toFixed(2), activeMin: Math.round(activeSec / 60), sessions, launches, goal: S.goal, log,
+    return { departed, days: +day().toFixed(2), activeMin: Math.round(activeSec / 60), sessions, launches, goal: S.goal, log, prices, freight: Object.assign({}, freight, { days: freight.first == null ? 0 : +((now - freight.first) / 864e5).toFixed(2), n: S.freighters.length, hold: St.freightHold().metal }),
              res: S.res, ark: S.ark, colonists: St.totalColonists(), plots: S.plots, pad: S.pad, R: { metal: G.R.metal, sci: G.R.science, he3: G.R.he3, cap: G.R.metalCap }, complex: S.complex, needs: St.arkNeeds(), stations: St.stations().map(x => x.station.modules), bases: St.bases().map(b => [b.body, b.base.modules.length, Math.round(b.base.pop), St.colonyCap(b)]), routeBlock: S.complex.routes.map(r => St.routeBlock(r)) };
   };
 })();

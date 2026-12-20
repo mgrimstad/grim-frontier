@@ -37,6 +37,17 @@ async def main():
       gaps = [(marks[i + 1] - marks[i], marks[i]) for i in range(len(marks) - 1)]; gap, at = max(gaps)
       if not r['departed']: run.find('high', f"never launched the Ark in {days} game days", goal=r['goal'], last=[x['s'] for x in r['log'][-4:]])
       if gap > PROF[nm]['stall']: run.find('med', f"no progress for {gap:.1f} game days from day {at:.1f}", next=[x['s'] for x in r['log'] if x['d'] >= at][:3])
+      # launch prices: the big rockets should never cost only seconds of the metal income at the time
+      for rk, pr2 in (r.get('prices') or {}).items():
+        if rk in ('voyager', 'colossus', 'workhorse') and pr2['mins'] < (0.5 if rk != 'workhorse' else 0.15):
+          run.find('med', f"{rk} launch cost only {pr2['mins'] * 60:.0f} s of metal income ({pr2['metal']} metal at {pr2['perMin']}/min, day {pr2['day']})")
+      fr = r.get('freight') or {}
+      if fr.get('runs') and fr.get('days', 0) > 0.5:
+        per = fr['runs'] / fr['days'] / max(1, fr['n']); avg = fr['metal'] / fr['runs']
+        run.note(f"freighters: {fr['runs']} runs in {fr['days']} days, {per:.1f} a day each, {avg:.0f} metal a run on average")
+        # (flying often with full holds is a big economy at work; flying often half empty is the waste)
+        if per > 20 and avg < 0.5 * fr.get('hold', 1e9): run.find('med', f"each freighter flies {per:.0f} runs a game day with part loads ({avg:.0f} metal a run of a {fr['hold']:.0f} hold)")
+      run.note('cheapest launches (minutes of metal income): ' + ', '.join(f"{k} {v['mins']}" for k, v in sorted((r.get('prices') or {}).items())))
       # open the finished game in the real UI: every tab and the Ark, a few seconds each
       await ev(pg, "() => { __gf.St.recalc(); __gf.St.save(); }")
       for tab in ['base', 'research', 'flight']:

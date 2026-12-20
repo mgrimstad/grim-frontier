@@ -108,6 +108,66 @@
       "status": "fixed",
       "v": "0.15.66",
       "what": "Terra over Selene is the real globe with clouds and city lights"
+    },
+    {
+      "id": "r1797739076955",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Town behind the pad slides with the ground when you zoom (and its sky reaches the top)"
+    },
+    {
+      "id": "r1797739130673",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Pad arms keep the last rocket's height and swing smoothly to a new one"
+    },
+    {
+      "id": "r1797739196114",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Floodlights bigger, follow the rocket up, fade out gradually"
+    },
+    {
+      "id": "r1797739290251",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Module list on one line, counts as small pills"
+    },
+    {
+      "id": "r1797739377957",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Craft circling a planet under warp now wait still above it on the map"
+    },
+    {
+      "id": "r1797739540759",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Base sky catches up at 15x (a sunset takes ~a minute) or cuts when you arrive"
+    },
+    {
+      "id": "r1797739569648",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Launch complex now stands left of the main pad"
+    },
+    {
+      "id": "r1797739607416",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Complex tanks are detailed Horton spheres on columns"
+    },
+    {
+      "id": "r1797739818972",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "Spacewalks at modules all over the station, plus an inspection drone"
+    },
+    {
+      "id": "r1797739885568",
+      "status": "fixed",
+      "v": "0.15.67",
+      "what": "City lights steady: softened and turned in half-pixel steps"
     }
   ]
 }

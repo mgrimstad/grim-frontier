@@ -589,7 +589,14 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       const N0 = Math.ceil(rpx * 2 + 2), q = Math.min(1, 380 / N0), n = Math.max(8, Math.ceil(N0 * q)), r2 = rpx * q;
       const lc = lightCanvas(n), lg = lc.getContext('2d');
       lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, n, n);
-      lg.save(); lg.translate(n / 2, n / 2); lg.rotate(T.rot + ra + Math.PI); lg.scale(r2 / half, -r2 / half); lg.drawImage(tex.lights, -half, -half, tex.N, tex.N); lg.restore();
+      // (from a softened copy when the texture is shrunk: single-pixel cities, resampled at a slightly different turn
+      // every frame, blinked on and off like fireflies)
+      const lsrc = r2 / half < 1.6 ? softLights(tex) : tex.lights;
+      lg.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in lg) lg.imageSmoothingQuality = 'high';
+      // (and turned in steps of half a pixel at the rim: between steps the lights are drawn exactly the same, so they
+      // hold still instead of shimmering as the planet creeps round)
+      const stp = 0.5 / Math.max(8, r2), rq = Math.round((T.rot + ra + Math.PI) / stp) * stp;
+      lg.save(); lg.translate(n / 2, n / 2); lg.rotate(rq); lg.scale(r2 / half, -r2 / half); lg.drawImage(lsrc, -half, -half, tex.N, tex.N); lg.restore();
       lg.globalCompositeOperation = 'destination-in';
       const m = lg.createLinearGradient(n / 2 + ux * r2, n / 2 + uy * r2, n / 2 - ux * r2, n / 2 - uy * r2);
       m.addColorStop(0.5, 'rgba(0,0,0,0)'); m.addColorStop(0.62, 'rgba(0,0,0,0.9)'); m.addColorStop(1, 'rgba(0,0,0,1)');
@@ -1053,16 +1060,39 @@ function drawPadFront(ctx, UT, sky, v) {
   ctx.fillStyle = steel; ctx.fillRect(-3.6, -1.1, 7.2, 0.7); ctx.fillRect(-3.4, -0.4, 0.8, 3.2); ctx.fillRect(2.6, -0.4, 0.8, 3.2);
   ctx.fillRect(-2.7, -1.8, 0.5, 0.7); ctx.fillRect(2.2, -1.8, 0.5, 0.7);
   if (firing) { ctx.fillStyle = `rgba(255,160,80,${0.4 + Math.random() * 0.2})`; ctx.fillRect(-2.6, 1.2, 5.2, 1.4); }
-  // floodlights: on a night countdown, lamps on the deck edge light the vehicle standing on the mount
-  { const m = v && v.mission, onPad = v && v.body === HOME && V.altitude(v, UT) < 30 && !(m && m.t0 != null && UT > m.t0 + 8);
-    if (onPad && C.day < 0.45) {
-      const nite = Math.min(1, (0.45 - C.day) / 0.25);
+  // floodlights: at night, big lamps on the deck edge light the rocket on the mount, and keep it in their beams as it
+  // climbs: they turn to follow it, stay lit on the ground as the pad drops out of view, and fade as it gets far off
+  // (they used to switch off 8 s after liftoff, still in plain view, and only ever aimed 42 m up)
+  { const alt = v && v.body === HOME ? V.altitude(v, UT) : Infinity;
+    if (v && alt < 3000 && C.day < 0.45 && !(v.mission && v.mission.step === 'done')) {
+      const nite = Math.min(1, (0.45 - C.day) / 0.25), far = 1 - smooth(500, 2600, alt);
+      // where the rocket is in this pad's own frame (the frame is metres about the mount)
+      const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), m0 = ctx.getTransform(), mi = m0.inverse(), dp = window.devicePixelRatio || 1;
+      // (its height in this frame's units: metres drawn at VIS, through the screen scale)
+      let hm = 40; try { hm = partsHeight(v.parts) * VIS; } catch (e) { /* keep 40 */ }
+      const rp = mi.transformPoint({ x: sx * dp, y: sy * dp }), rh = Math.max(6, hm * T.scale * dp / (Math.hypot(m0.a, m0.b) || 1));
+      const tx = rp.x, ty = rp.y - rh * 0.45 * Math.max(0.3, 1 - alt / 900), half = rh * 0.42 + 4;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const sd of [-1, 1]) { const lx = sd * (D - 2.5), g = ctx.createLinearGradient(lx, -1, 0, -40);
-        g.addColorStop(0, `rgba(255,240,210,${0.22 * nite})`); g.addColorStop(1, 'rgba(255,240,210,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(lx, -1); ctx.lineTo(-sd * 1.5, -42); ctx.lineTo(sd * 5, -42); ctx.closePath(); ctx.fill(); }
+      for (const sd of [-1, 1]) {
+        const lx = sd * (D - 2.5), ly = -2.2, g = ctx.createLinearGradient(lx, ly, tx, ty);
+        g.addColorStop(0, `rgba(255,240,210,${0.3 * nite * far})`); g.addColorStop(0.7, `rgba(255,240,210,${0.12 * nite * far})`); g.addColorStop(1, 'rgba(255,240,210,0)');
+        // a cone from the lamp opening out to the rocket's width
+        const dx = tx - lx, dy = ty - ly, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, ex = tx + dx / dl * half, ey = ty + dy / dl * half;
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(lx - nx * 0.8, ly - ny * 0.8); ctx.lineTo(ex - nx * half, ey - ny * half); ctx.lineTo(ex + nx * half, ey + ny * half); ctx.lineTo(lx + nx * 0.8, ly + ny * 0.8); ctx.closePath(); ctx.fill();
+        // the lamp's own glare
+        const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, 4); lg.addColorStop(0, `rgba(255,246,224,${0.55 * nite})`); lg.addColorStop(1, 'rgba(255,246,224,0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 4, 0, O.TAU); ctx.fill();
+      }
       ctx.restore();
-      for (const sd of [-1, 1]) { ctx.fillStyle = '#2a2e34'; ctx.fillRect(sd * (D - 2.5) - 0.6, -1.4, 1.2, 1); ctx.fillStyle = `rgba(255,246,224,${0.9 * nite})`; ctx.fillRect(sd * (D - 2.5) - 0.4, -1.5, 0.8, 0.3); }
+      // the lamp housings: a bank of three heads on a short stand, tilted at the rocket
+      for (const sd of [-1, 1]) {
+        const lx = sd * (D - 2.5), ang = Math.atan2(ty - -2.2, tx - lx);
+        ctx.fillStyle = '#2a2e34'; ctx.fillRect(lx - 0.25, -1.6, 0.5, 1.6);
+        ctx.save(); ctx.translate(lx, -2.2); ctx.rotate(ang);
+        ctx.fillStyle = '#2a2e34'; ctx.fillRect(-0.9, -1.4, 1.5, 2.8);
+        ctx.fillStyle = `rgba(255,246,224,${0.95 * nite})`; for (const o of [-0.9, 0, 0.9]) ctx.fillRect(0.55, o - 0.38, 0.22, 0.76);
+        ctx.restore();
+      }
     } }
   // sound-suppression deluge: from T-4 the deck floods, water fans up from the rainbirds on both sides of the mount
   { const m = v && v.mission, left = m && m.t0 != null ? m.t0 - UT : 99, on = v && v.body === HOME && left < 4 && left > -12 && V.altitude(v, UT) < 400;
@@ -1648,7 +1678,16 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     } else {
       // on the map the arrow shows where the craft is going (its heading only while the engine burns)
       const st = V.vState(v, UT), fire = v.mode === 'flight' && v.thrusting;
-      icon(ctx, sx, sy, screenAngle(iconAngle(v, fire, fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire);
+      // under heavy warp, a craft circling its planet many times a second whipped round it like a spinning top: it
+      // fades from its orbit and is shown waiting just above the planet instead, pointing up, still (the orbit line
+      // stays drawn)
+      let pin = 0;
+      if (v.mode === 'rails' && v.el && v.el.e < 1) { const per = O.period(v.el); pin = isFinite(per) && per > 0 ? smooth(0.04, 0.2, sc_rate / per) : 0; }
+      if (pin < 0.97) { ctx.globalAlpha = 1 - pin; icon(ctx, sx, sy, screenAngle(iconAngle(v, fire, fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire); ctx.globalAlpha = 1; }
+      if (pin > 0.03) {
+        const pb = O.bodyAbs(v.body, UT), [bx, by] = w2s(pb.x, pb.y), rr = Math.max(4, BODIES[v.body].R * T.scale);
+        ctx.globalAlpha = pin; icon(ctx, bx, by - rr - 9, -Math.PI / 2, isActive ? '#ffffff' : '#8b9099', false); ctx.globalAlpha = 1;
+      }
     }
   } else if (v.kind === 'ark') {
     const st = V.vState(v, UT), up = Math.atan2(st.y, st.x), t = performance.now() / 1000;
@@ -1998,10 +2037,19 @@ export function drawScene(ctx, W, H, dpr, sc) {
     ctx.save(); ctx.globalAlpha = siteF;
     // zoomed out over the pad, the town and hills behind it shrink with everything else (drawn at their own fixed size
     // they towered over a rocket that had shrunk away), and thin out as the view pulls back
-    // (drawn wider and taller by as much as it is shrunk, so it still reaches every edge of the screen)
-    const z = Math.max(0.05, Math.min(1, sc.zoom || 1)), sW = W / z, sH = siteDraw.gy + (H - siteDraw.gy) / z;
-    if (z < 1) { ctx.translate(W / 2, siteDraw.gy); ctx.scale(z, z); ctx.translate(-sW / 2, -siteDraw.gy); ctx.globalAlpha = siteF * (0.35 + 0.65 * smooth(0.15, 0.6, z)); }
-    siteScenery(ctx, sW, sH, siteDraw.gy, siteDraw.scroll / z + (sW - W) / 2, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
+    // It is drawn 1/z as big in every direction about the middle of the ground line, so after shrinking it still
+    // reaches every edge (its own sky included: drawn short, its top edge showed as a line across the sky), and it
+    // slides by the same distance on screen as the ground does (its slide was shrunk too, so it drifted against the
+    // ground as you zoomed).
+    // (in 2% steps: the backdrop is cached by its size, and a size that changed every frame redrew it every frame)
+    const z = Math.max(0.06, Math.min(1, Math.round((sc.zoom || 1) * 50) / 50)), gy = siteDraw.gy;
+    let scW = W, scH = H, scG = gy, scS = siteDraw.scroll;
+    if (z < 1) {
+      ctx.translate(W / 2, gy); ctx.scale(z, z); ctx.translate(-W / (2 * z), -gy / z);
+      scW = W / z; scH = H / z; scG = gy / z; scS = 700 - (700 - siteDraw.scroll) / z - (W / (2 * z) - W / 2);
+      ctx.globalAlpha = siteF * (0.35 + 0.65 * smooth(0.15, 0.6, z));
+    }
+    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
     ctx.restore();
   }
   const hits = [];
@@ -2572,6 +2620,12 @@ function drawPuff(ctx, x, y, size, age, e, p, day) {
 export const BASE_SLOT_W = 140;
 export let baseK = 1;                       // scale of the base scene (bigger on tall screens)
 export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
+// where a slot is drawn: the launch complex keeps its slot number (last) for taps and its panel, but stands just left
+// of the main pad, down the coast, rather than after every other building (baseSlots: the last drawn layout)
+let baseSlots = [];
+export function baseSlotPos(i) { return baseSlots[i] && baseSlots[i].b === 'complex' ? baseSlotX(-1) : baseSlotX(i); }
+export function baseLeftX() { return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
+export function baseRightX() { let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
 const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', wind: 'Wind Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
@@ -3064,9 +3118,11 @@ export function drawBase(ctx, W, H, o) {
     } }
   const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
   if (baseCx) slots.push({ b: 'complex', l: baseCx.level });
+  baseSlots = slots;
   const hits = [];
   // lamp posts along the service road, between the buildings
-  for (let i = 0; i < slots.length - 1; i++) {
+  for (let i = -1; i < slots.length - 1; i++) {
+    if (i < 0 && !baseCx) continue;
     const x = baseSlotX(i) + BASE_SLOT_W * K / 2 - scroll;
     if (x < -60 || x > W + 60) continue;
     const top = gy - 46 * K, base = gy;
@@ -3078,9 +3134,9 @@ export function drawBase(ctx, W, H, o) {
     ctx.fillStyle = '#ffd9a0'; ctx.fillRect(x - 5 * K, top + 2 * K, 3 * K, 1.2 * K);
   }
 
-  const span0 = baseSlotX(0) - scroll, span1 = baseSlotX(slots.length - 1) - scroll;
+  const span0 = baseLeftX() - scroll, span1 = baseRightX() - scroll;
   slots.forEach((p, i) => {
-    const x = baseSlotX(i) - scroll;
+    const x = baseSlotPos(i) - scroll;
     hits.push({ i, x0: x - SW / 2, x1: x + SW / 2 });
     if (x < -SW || x > W + SW) return;
     ctx.save(); ctx.translate(x, gy);
@@ -3141,12 +3197,12 @@ export function drawBase(ctx, W, H, o) {
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(rx0, ry, rx1 - rx0, 1);
   const rail = [];
   slots.forEach((p2, i) => {
-    const fx = rx0 + (rx1 - rx0) * ((baseSlotX(i) - baseSlotX(0)) / total);
+    const fx = rx0 + (rx1 - rx0) * ((baseSlotPos(i) - baseLeftX()) / total);
     rail.push({ i, x: fx });
     ctx.fillStyle = sel === i ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)';
     ctx.fillRect(fx - 1, ry - 2, 2, 5);
   });
-  const v0 = rx0 + (rx1 - rx0) * ((scroll + 0 - (baseSlotX(0) - 90 * K)) / (total + 180 * K));
+  const v0 = rx0 + (rx1 - rx0) * ((scroll + 0 - (baseLeftX() - 90 * K)) / (total + 180 * K));
   const vw = (rx1 - rx0) * (W / (total + 180 * K));
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(Math.max(rx0 - 2, v0), ry - 5, Math.min(vw, rx1 - rx0), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
@@ -3441,6 +3497,7 @@ function castShadow(ctx, type, L) {
   ctx.fillStyle = g; ctx.beginPath();
   ctx.moveTo(-x0, 0); ctx.lineTo(x1, 0); ctx.lineTo(x1 - dir * 6, d); ctx.lineTo(-x0, d); ctx.closePath(); ctx.fill();
 }
+const padArm = { h: null, target: 0, at: 0 };
 export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
   const lv = Math.min(L, 10);
   // contact shadow
@@ -3451,7 +3508,17 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
     const SITE = 0.55 * A2.BK, has = rocket && rocket.length, hM = has ? partsHeight(rocket) * VIS / SITE : 0;
     const dr = has ? (c, k) => drawRocket(c, rocket, k * VIS / SITE, { fairing: rocket.some(p => PARTS[p.id || p].payload) }) : null;
     const towerArt = type === 'pad' ? Math.min(160, Math.max(24, padTowerRocketH(L) + 8)) / SITE - 8 : undefined;
-    if (litBuilding(ctx, type, c => A2.building(c, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, hM, towerArt))) { castShadow(ctx, type, L); return; }
+    // the arms stay set for the last rocket while the pad is empty, and swing smoothly to a new rocket's height (they
+    // dropped to a small rocket's height the moment one left, then jumped up when the next stood there)
+    let armH = hM;
+    if (type === 'pad' && !ghost) {
+      const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (padArm.at || now)) / 1000)); padArm.at = now;
+      if (hM > 0) padArm.target = hM;
+      if (padArm.h == null) padArm.h = padArm.target || 30;
+      if (padArm.target) padArm.h += (padArm.target - padArm.h) * Math.min(1, dt * 2.2);
+      armH = padArm.h;
+    }
+    if (litBuilding(ctx, type, c => A2.building(c, type, L, t, 1 - baseDay, has ? rocket : null, ghost, dr, armH, towerArt))) { castShadow(ctx, type, L); return; }
   }
   switch (type) {
     case 'pad': {
@@ -3690,7 +3757,9 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
         break;
       }
       // propellant farm and the blockhouse behind the pads
-      sphereTank(ctx, -52, -16, 10); sphereTank(ctx, -40, -14, 8);
+      // the lifters' propellant: two Horton spheres on their columns, like the fuel plant's (they were plain shaded balls
+      // hanging in the air, lit up white at night)
+      hortonSphere(ctx, -54, 7, t); hortonSphere(ctx, -40, 5.6, t + 1);
       block(ctx, 34, 0, 26, 14, COL.face, 4);
       ctx.fillStyle = '#14181e'; ctx.fillRect(38, -9, 18, 3);
       ctx.fillStyle = baseDay < 0.5 ? 'rgba(255,214,160,0.85)' : 'rgba(170,190,210,0.35)'; for (let x = 39; x < 55; x += 4) ctx.fillRect(x, -8.5, 2, 2);
@@ -4118,10 +4187,67 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       for (const yy of [-1.9, 1.9]) { ctx.beginPath(); ctx.arc(cx + 3.6 * k, yy * k, lwk(k, 0.45), 0, O.TAU); ctx.fill(); }
     }
   }
+  stationLife(ctx, L, k, t);
   // nav lights
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
   ctx.fillStyle = on ? '#4fbf6e' : '#103a1c'; ctx.fillRect(tr * k, ty * k - 1, 2.5, 2.5);
+}
+// life around the station: crews out on spacewalks at different modules, each on its own schedule (up to three at
+// once, now here, now there), crawling hand over hand along a module's handrail clipped on by a short tether, stopping
+// to work with their helmet lights on, then going back in; and a small inspection drone drifting slowly round the
+// whole station, its light blinking. (Spacewalks used to happen only at the airlock.) In the planet's shadow the
+// suits go dark like the hulls, the helmet lights stay on.
+function stationLife(ctx, L, k, t) {
+  const mods = L.mods.filter(p => p.m !== 'air' && MOD[p.m]); if (!mods.length || k < 0.9) return;
+  const nf = Math.max(0, Math.min(1, vesselNight)) * 0.8, sc = c => `rgb(${c.map(x => Math.round(x * (1 - nf) + 22 * nf)).join(',')})`;
+  for (let j = 0; j < Math.min(3, 1 + Math.floor(mods.length / 4)); j++) {
+    const P = 74 + j * 29, cyc = Math.floor((t + j * 41) / P), ph = ((t + j * 41) % P) / P;
+    if (ph > 0.62) continue;                                                  // inside between walks
+    const p = mods[Math.floor(hash(cyc * 13 + j * 7) * mods.length)], d = MOD[p.m], side = hash(cyc * 5 + j) < 0.5 ? -1 : 1;
+    const u = ph / 0.62, fade = Math.min(1, u / 0.06, (1 - u) / 0.06);
+    // along the rail from one end toward the other, with a stop in the middle to work
+    const s0 = hash(cyc * 3 + j * 11) < 0.5 ? -1 : 1, prog = u < 0.4 ? u / 0.4 * 0.5 : u < 0.62 ? 0.5 : 0.5 + (u - 0.62) / 0.38 * 0.45;
+    const along = s0 * (-0.4 + prog * 0.8) * d.L, ry = side * (d.D / 2 + 0.2), working = u >= 0.4 && u < 0.62;
+    const bob = working ? 0 : Math.sin(t * 2.6 + j) * 0.06;                  // hand over hand
+    ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot); ctx.globalAlpha = fade;
+    // the tether, clipped to the rail a few metres back
+    const cx0 = along - s0 * 2.2;
+    ctx.strokeStyle = `rgba(225,225,218,${0.6 * (1 - nf * 0.6)})`; ctx.lineWidth = Math.max(0.5, 0.04 * k); ctx.beginPath();
+    ctx.moveTo(cx0 * k, side * d.D / 2 * k); ctx.quadraticCurveTo((cx0 + along) / 2 * k, (ry + side * 0.5) * k, along * k, (ry + bob) * k); ctx.stroke();
+    // the suit: on its back to the hull, head toward the way it's going
+    ctx.translate(along * k, (ry + bob) * k); ctx.rotate(side < 0 ? 0 : Math.PI); ctx.scale(s0, 1);
+    const z = 0.62;                                                           // (a person: about 1.7 m head to boots)
+    if (z * 2.7 * k < 5) {
+      // seen from far off: a small white figure and its helmet light, so the crews still show as life on the station
+      const px = Math.max(1.2, z * k);
+      ctx.fillStyle = sc([236, 235, 230]); ctx.fillRect(-px * 0.7, -px * 2.6, px * 1.4, px * 2.2);
+      ctx.fillStyle = 'rgba(255,248,226,0.95)'; ctx.fillRect(px * 0.3, -px * 3.2, px * 0.9, px * 0.7);
+      ctx.restore(); continue;
+    }
+    ctx.fillStyle = sc([236, 235, 230]); ctx.fillRect(-z * 0.55 * k, -z * 1.9 * k, z * 1.1 * k, z * 1.5 * k);
+    ctx.fillStyle = sc([212, 210, 204]); ctx.fillRect(-z * 0.95 * k, -z * 1.85 * k, z * 0.4 * k, z * 1.2 * k);
+    ctx.fillStyle = sc([236, 235, 230]); ctx.beginPath(); ctx.arc(0, -z * 2.25 * k, z * 0.48 * k, 0, O.TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc(z * 0.12 * k, -z * 2.25 * k, z * 0.3 * k, -1.2, 1.2); ctx.fill();
+    ctx.strokeStyle = sc([236, 235, 230]); ctx.lineWidth = Math.max(0.6, z * 0.3 * k); ctx.lineCap = 'round'; ctx.beginPath();
+    const reach = working ? Math.sin(t * 3.1 + j) * 0.35 : Math.sin(t * 2.6 + j) * 0.25;
+    ctx.moveTo(z * 0.4 * k, -z * 1.6 * k); ctx.lineTo(z * 1.15 * k, (-z * 1.0 + reach * z) * k);
+    ctx.moveTo(-z * 0.2 * k, -z * 0.45 * k); ctx.lineTo(-z * 0.35 * k, z * 0.3 * k); ctx.moveTo(z * 0.2 * k, -z * 0.45 * k); ctx.lineTo(z * 0.4 * k, z * 0.25 * k); ctx.stroke(); ctx.lineCap = 'butt';
+    // helmet light, and while working a little glow at the hands
+    ctx.fillStyle = 'rgba(255,250,230,0.95)'; ctx.fillRect(z * 0.3 * k, -z * 2.3 * k, z * 0.18 * k, z * 0.12 * k);
+    if (nf > 0.25) { const hg = ctx.createRadialGradient(z * 0.5 * k, -z * 2.2 * k, 0, z * 0.5 * k, -z * 2.2 * k, z * 3 * k); hg.addColorStop(0, `rgba(255,246,220,${0.35 * nf})`); hg.addColorStop(1, 'rgba(255,246,220,0)'); ctx.fillStyle = hg; ctx.fillRect(-z * 3 * k, -z * 5.5 * k, z * 7 * k, z * 7 * k); }
+    if (working && Math.sin(t * 7 + j * 3) > 0.6) { ctx.fillStyle = 'rgba(200,225,255,0.85)'; ctx.beginPath(); ctx.arc(z * 1.2 * k, (-z * 1.0 + reach * z) * k, Math.max(0.6, z * 0.18 * k), 0, O.TAU); ctx.fill(); }
+    ctx.restore();
+  }
+  // the inspection drone: round the station on a slow, tilted loop, now in front, now behind the far end
+  const xs = L.mods.map(p => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs), mid = (x0 + x1) / 2, rx = (x1 - x0) / 2 + 6, ryy = 9;
+  const a = t * O.TAU / 150, dx = mid + Math.cos(a) * rx, dy = Math.sin(a) * ryy - 2;
+  ctx.save(); ctx.translate(dx * k, dy * k);
+  const ds = Math.max(1.2, 0.55 * k);
+  ctx.fillStyle = sc([120, 126, 134]); ctx.fillRect(-ds / 2, -ds / 2, ds, ds);
+  ctx.fillStyle = sc([60, 66, 74]); ctx.fillRect(-ds * 0.9, -ds * 0.12, ds * 1.8, ds * 0.24);              // its little solar wings
+  if (Math.sin(t * 4) > 0.75) { ctx.fillStyle = 'rgba(120,255,170,0.95)'; ctx.fillRect(-ds * 0.15, -ds * 0.85, ds * 0.3, ds * 0.3); }
+  ctx.restore();
 }
 // sunlight on a station module in space: no air to soften it, so the side away from the sun falls into deep shade
 // and the lit side catches a hard highlight. The module is drawn into a layer and shaded on its own pixels only.
@@ -4353,6 +4479,15 @@ function arrivalPose(arr, i, x1) {
   const low = ez((u - 2) / 2.2), drive = ez((u - 4.2) / 5.8), open = ez((u - 10) / 2);
   return { u, x: arr.fromX + (x1 - arr.fromX) * drive, y: -6.5 * (1 - low), s: 0.62 + 0.38 * open, cart: u >= 3.6 && u < 11, cartA: 1 - ez((u - 10.3) / 0.7), driving: u > 4.2 && u < 10, open, hidden: u < 2 };
 }
+// the city-lights texture, blurred a little and brightened to match: every city covers more than one pixel, so it
+// stays steady however the texture is turned and shrunk (made once per texture)
+function softLights(tex) {
+  if (tex.lightsSoft) return tex.lightsSoft;
+  const c = document.createElement('canvas'); c.width = c.height = tex.N; const g = c.getContext('2d');
+  g.filter = 'blur(1.4px)'; g.drawImage(tex.lights, 0, 0); g.filter = 'none';
+  g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9; g.drawImage(c, 0, 0); g.globalAlpha = 1;
+  return (tex.lightsSoft = c);
+}
 // a planet seen in another world's sky: its own surface, clouds and city lights (the same textures the map and the
 // flight view use), lit from where the sun really is, with a night side and a thin glow of atmosphere at the limb.
 // (cx, cy, r in the context's own units; 'from' is the world the sky belongs to.) It replaced a hand-drawn blue disc
@@ -4385,7 +4520,7 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
     const px = -uy, py = ux, d = r * 0.12;
     ctx.moveTo(cx - ux * d + px * r * 2, cy - uy * d + py * r * 2); ctx.lineTo(cx - ux * d - px * r * 2, cy - uy * d - py * r * 2);
     ctx.lineTo(cx - ux * r * 2 - px * r * 2, cy - uy * r * 2 - py * r * 2); ctx.lineTo(cx - ux * r * 2 + px * r * 2, cy - uy * r * 2 + py * r * 2); ctx.closePath(); ctx.clip();
-    place(tex.lights); ctx.restore();
+    place(softLights(tex)); ctx.restore();
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
   // the limb darkens a little (it's a ball, not a disc), and a thin bright rim of air on the lit side

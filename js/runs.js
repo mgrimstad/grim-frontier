@@ -124,8 +124,16 @@ export function runState(run, ph, ctx) {
   for (const x of plan.segs) { const n = x.label === 'Transfer orbit' ? 90 : 40; for (let i = 0; i <= n; i++) path.push(x.f(i / n)); }
   // how far out the camera should sit to frame this part of the flight
   const near = s.label === 'Transfer orbit' ? null : (s.t0 < 0.5 ? from.body : to.body);
-  let view;
-  if (near) { const B = O.bodyAbs(near, ctx.UT); view = Math.max(BODIES[near].R * 2.2, Math.hypot(pos.x - B.x, pos.y - B.y) * 1.8); }
+  // and where it should look: near a planet the planet stays put in the middle and the craft goes round it (the
+  // camera riding on the craft swung the whole planet round the screen every lap: "circular movement"); it hands
+  // over to riding along with the craft through the escape spiral, and back through the capture
+  let view, center = pos;
+  if (near) {
+    const B = O.bodyAbs(near, ctx.UT), d = Math.hypot(pos.x - B.x, pos.y - B.y);
+    const w = s.label.startsWith('Escaping') ? su * su : s.label.startsWith('Capture') ? (1 - su) * (1 - su) : 0;
+    view = Math.max(BODIES[near].R * 2.4, d * 2.4) * (1 - w) + Math.max(BODIES[near].R * 2.2, d * 1.8) * w;
+    center = { x: B.x + (pos.x - B.x) * w, y: B.y + (pos.y - B.y) * w };
+  }
   else { const A0 = O.bodyAbs(from.body, ctx.UT), B1 = O.bodyAbs(to.body, ctx.UT); view = Math.hypot(A0.x - B1.x, A0.y - B1.y) * 0.75; }
-  return { pos, head, label: s.label, burn: s.burn, path, body: near || plan.C, u, view, from: from.body, to: to.body };
+  return { pos, head, label: s.label, burn: s.burn, path, body: near || plan.C, u, view, center, from: from.body, to: to.body };
 }

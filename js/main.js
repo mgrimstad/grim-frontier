@@ -158,7 +158,7 @@ $('hud-cam').addEventListener('click', () => {
   const v = St.active();
   // following a freighter: CLOSE shows the freighter itself (not its colony), MAP goes back to following it on the map
   if (App.cam.focus && App.cam.focus.type === 'run' && UI.followedRun()) {
-    App.cam.mode = App.cam.mode === 'close' ? 'map' : 'close'; App.cam.closeMul = 1; App.cam.snap = true;
+    App.cam.mode = App.cam.mode === 'close' || App.cam.runWarpMap ? 'map' : 'close'; App.cam.runWarpMap = false; App.cam.closeMul = 1; App.cam.snap = true;
     { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE'; }
     App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); return;
   }
@@ -398,20 +398,33 @@ function updateCamera(dt) {
     c.calmFor = calm ? (c.calmFor || 0) + dt : 0;
     if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 0)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   }
-  // the close-up of a freighter (or lifter) you are following: the craft itself, big, with the world below it or the
+  const rs0path = rs => !!(rs && rs.st && rs.st.path);
+// the close-up of a freighter (or lifter) you are following: the craft itself, big, with the world below it or the
   // stars around it; on the ground or berthed out of sight it hands back to the map
-  let runClose = null;
+  let runClose = null; App.closeSubject = null;
   if (c.mode === 'close' && c.focus && c.focus.type === 'run') {
     const rs = runStates.find(x => x.run === c.focus.run);
     const near = rs && [rs.st.body, rs.st.from, rs.st.to].filter(b => b && BODIES[b] && BODIES[b].R)
       .map(b => { const P = O.bodyAbs(b, UT); return { b, P, d: Math.hypot(rs.st.pos.x - P.x, rs.st.pos.y - P.y) }; }).sort((p, q) => (p.d - BODIES[p.b].R) - (q.d - BODIES[q.b].R))[0];
     if (near && near.d > BODIES[near.b].R * 1.0005) runClose = { rs, near };
     else c.mode = 'map';
+    // berthed at a station that laps its planet many times a second under heavy warp: like any craft's close-up, it
+    // hands over to the map until time slows (the camera chasing the whirling station cut and spun 50 times in 2.5 s)
+    const ds = runClose && !rs0path(rs) && /station/i.test(rs.st.label) ? St.homeStation() : null;
+    if (ds && ds.el && (App.rate || 1) / O.period(ds.el) > 0.05) { runClose = null; c.mode = 'map'; c.runWarpMap = true; }
+  } else if (c.runWarpMap && c.mode === 'map' && c.focus && c.focus.type === 'run') {
+    const st = St.homeStation();
+    if (!st || !st.el || (App.rate || 1) / O.period(st.el) < 0.02) { c.mode = 'close'; c.runWarpMap = false; }
   }
+  if (!(c.focus && c.focus.type === 'run')) c.runWarpMap = false;
   if (runClose) {
-    const { rs, near } = runClose, p = rs.st.pos, R = BODIES[near.b].R, up = Math.atan2(p.y - near.P.y, p.x - near.P.x), alt = near.d - R;
+    // (berthed at the station or the Ark it is drawn at its berth there: the close-up is of that, where it really is;
+    // under warp the run's own position is the pinned one, off in empty space)
+    const dockAt = !rs0path(runClose.rs) ? (/station/i.test(runClose.rs.st.label) ? St.homeStation() : /Ark/.test(runClose.rs.st.label) ? St.arkVessel() : null) : null;
+    App.closeSubject = dockAt ? dockAt.id : null;          // (drawn even under warp, when other orbiters fade out)
+    const { rs, near } = runClose, p = dockAt ? V.vAbs(dockAt, UT) : rs.st.pos, R = BODIES[near.b].R, up = Math.atan2(p.y - near.P.y, p.x - near.P.x), alt = Math.hypot(p.x - near.P.x, p.y - near.P.y) - R;
     c.closeMul = Math.max(0.4, Math.min(3, c.closeMul || 1));
-    scale = App.H * 0.42 / 20 * c.closeMul; rot = Math.PI / 2 - up; cx = p.x; cy = p.y;
+    scale = App.H * 0.42 / (dockAt ? 60 : 20) * c.closeMul; rot = Math.PI / 2 - up; cx = p.x; cy = p.y;     // (berthed: wide enough to take in the station and it)
     App.closeSpace = alt > 3000 ? { body: near.b, alt, fade: 1 } : null; Rn.setSkyAnchor(null); c.pullF = 0;
     key = 'runclose' + rs.name;
   } else if (c.mode === 'close' && v) {
@@ -538,7 +551,7 @@ function updateCamera(dt) {
       // following a cargo run: the camera rides along and frames each part of the flight (planet close-ups for the
       // lift-off and the capture, the whole transfer between them)
       const rs = runStates.find(x => x.run === c.focus.run);
-      if (rs) { f = rs.st.pos; runView = rs.st.view; }
+      if (rs) { f = rs.st.center || rs.st.pos; runView = rs.st.view; }
       else { const fr = c.focus.run; const far = fr && (fr.world || HOME); c.focus = { type: 'body', id: far && BODIES[far] ? (fr.t1 || G.S.freighters.includes(fr) ? far : HOME) : HOME }; c.zoom = App.H * 0.42 / (BODIES[c.focus.id].R * 3); }
     }
     if (!f) f = O.bodyAbs(c.focus.id, UT);
@@ -1117,7 +1130,7 @@ function frame(now) {
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
       UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
-      nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1,
+      nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1, subject: App.closeSubject,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,

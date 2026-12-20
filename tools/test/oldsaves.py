@@ -28,7 +28,10 @@ async def check(b, path):
   name = os.path.basename(path)[:-5]; run = Run('old_' + name.replace('.', '_'))
   raw = open(path).read(); d = json.loads(raw); d.pop('_made', None); raw = json.dumps(d); want = snap_of_save(d)
   ctx = await b.new_context(viewport={'width': 412, 'height': 860}, is_mobile=True, has_touch=True)
-  await ctx.add_init_script('window.__DET=true;' + INIT + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(raw)))
+  # (the clock starts when the save was made: this checks what a load keeps, not what a night's catch-up does to
+  # flights in the air - a mission that arrives hands its rocket over, which read as "vessels lost")
+  t_save = d.get('t') or 0
+  await ctx.add_init_script('window.__DET=true;' + INIT + (f"\nwindow.__vt.d0 = {t_save} + 50;" if t_save else '') + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(raw)))
   pg = await ctx.new_page()
   pg.on('pageerror', lambda e: run.errs.append('PE ' + str(e) + ' ' + (e.stack or '')[:300]))
   pg.on('console', lambda m: run.errs.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)

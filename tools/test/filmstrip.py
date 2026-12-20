@@ -95,6 +95,10 @@ SCEN = {
   # the Colossus climb with the view flipped during the pull-back into the map, then time spammed
   'colossus_pullback': dict(dest='rubra_surface', payload='freighter', frames=40000, until=lambda s, f, c: s['step'] not in ('launch', 'ascent') and f > 300, acts=[
     ('toggle view', alt_over(38000)), ('toggle view', after('toggle view', 40)), ('warp spam', alt_over(52000))]),
+  # pinching right out in the first kilometre of a climb, over the pad and the town behind it (the scenery has to
+  # shrink with the rocket, not tower over it)
+  'pad_zoomout': dict(dest='rubra_surface', payload='freighter', frames=9000, until=lambda s, f, c: s['alt'] > 3500, acts=[
+    ('pinch zoom out', alt_over(200)), ('pinch zoom out', alt_over(400)), ('pinch zoom out', alt_over(700)), ('pinch zoom out', alt_over(1000))]),
   # a heavy climb with the phone turned sideways and back, and a pinch zoom
   'workhorse_sideways': dict(dest='station', payload='mhab', frames=60000, until=lambda s, f, c: s['step'] == 'done', acts=[
     ('turn sideways', alt_over(8000)), ('pinch zoom out', alt_over(14000)), ('turn upright', alt_over(24000)), ('pinch zoom in', after('turn upright', 30)),

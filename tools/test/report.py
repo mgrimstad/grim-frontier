@@ -26,7 +26,7 @@ def summary(d):
   for e in d.get('log') or []: L.append(f"  {(e['t'] - t0) / 1000:7.1f}s  ut {e.get('ut')}  {e['kind']:6s} {e['msg']}")
   return '\n'.join(L)
 
-async def replay(d, out, secs, zooms=None):
+async def replay(d, out, secs, zooms=None, away=0):
   run = Run('report_' + d['id'])
   async with async_playwright() as p:
     b = await browser_launch(p)
@@ -51,17 +51,20 @@ async def replay(d, out, secs, zooms=None):
     for z in zooms or []:            # (--zooms: the same moment at several close-view zooms)
       await pg.evaluate(f"__gf.App.cam.closeMul = {z}"); await pg.evaluate("window.__step(20, 1000/60)")
       pth = os.path.join(out, f'zoom_{z}.png'); await pg.screenshot(path=pth); shots.append(pth)
-    for i in range(0 if zooms else secs + 1):
+    if away:                       # (--away N: the app closed for N seconds, then opened again; frames every 1/4 s after)
+      await pg.evaluate("window.__step(30, 1000/60)")
+      await pg.evaluate(f"(() => {{ window.__vt.d0 += {away} * 1000; document.dispatchEvent(new Event('visibilitychange')); }})()")
+    for i in range(0 if zooms else (secs * 4 + 1 if away else secs + 1)):
       pth = os.path.join(out, f'replay_{i}.png'); await pg.screenshot(path=pth); shots.append(pth)
-      await pg.evaluate("window.__step(60, 1000/60)")
+      await pg.evaluate("window.__step(15, 1000/60)" if away else "window.__step(60, 1000/60)")
     await b.close()
   return shots, run.errs
 
-def sheet(d, png, shots, out):
+def sheet(d, png, shots, out, away=0):
   ims = []
   if png and os.path.exists(png): ims.append(('player', Image.open(png).convert('RGB')))
   for st in d.get('stills') or []: ims.append((f"{(st['t'] - d['stills'][-1]['t']) / 1000:.0f}s before", Image.open(io.BytesIO(base64.b64decode(st['img'].split(',')[1]))).convert('RGB')))
-  for i, s in enumerate(shots): ims.append((os.path.basename(s)[:-4] if 'zoom_' in s else f'replay +{i}s', Image.open(s).convert('RGB')))
+  for i, s in enumerate(shots): ims.append((os.path.basename(s)[:-4] if 'zoom_' in s else (f'reopened +{i / 4:.2f}s' if away else f'replay +{i}s'), Image.open(s).convert('RGB')))
   h = 520; row = []
   for lab, im in ims: row.append((lab, im.resize((round(im.width * h / im.height), h))))
   W = sum(im.width for _, im in row) + 6 * len(row); S = Image.new('RGB', (W, h + 22), (18, 18, 22)); dr = ImageDraw.Draw(S); x = 0
@@ -69,13 +72,14 @@ def sheet(d, png, shots, out):
   p = os.path.join(out, 'sheet.jpg'); S.save(p, quality=85); return p
 
 async def main():
-  zooms = None
+  zooms = None; away = 0
+  if '--away' in sys.argv: i = sys.argv.index('--away'); away = float(sys.argv[i + 1]); del sys.argv[i:i + 2]
   if '--zooms' in sys.argv: i = sys.argv.index('--zooms'); zooms = [float(x) for x in sys.argv[i + 1].split(',')]; del sys.argv[i:i + 2]
   src = sys.argv[1]; secs = int(sys.argv[2]) if len(sys.argv) > 2 else 4
   d = json.load(open(src)); out = os.path.join('/tmp/gf-test/reports', d['id']); os.makedirs(out, exist_ok=True)
   png = os.path.splitext(src)[0] + '.png'
   open(os.path.join(out, 'summary.txt'), 'w').write(summary(d))
-  shots, errs = await replay(d, out, secs, zooms) if d.get('save') else ([], ['no save in the report'])
-  p = sheet(d, png, shots, out)
+  shots, errs = await replay(d, out, secs, zooms, away) if d.get('save') else ([], ['no save in the report'])
+  p = sheet(d, png, shots, out, away)
   print(summary(d)); print('replay errors:', errs[:5]); print('sheet:', p)
 if __name__ == "__main__": asyncio.run(main())

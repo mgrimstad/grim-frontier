@@ -126,8 +126,10 @@ async def run_save(b, name, save, run, maxn):
       if key in seen or (maxn and len(seen) >= maxn): continue
       seen.add(key)
       lab = it['label']
+      # (picked by its name, not its place: a flight that lands while the explorer works shifts the rows)
       await fleet_items(pg, all_)
-      await pg.evaluate(f"document.querySelectorAll('#modal .fleet .vrow, #modal .fleet .ctile')[{i}].click()")
+      found = await pg.evaluate("(lab) => { const r = [...document.querySelectorAll('#modal .fleet .vrow, #modal .fleet .ctile')].find(e => ((e.querySelector('b') || e).textContent.trim()) === lab); if (r) r.click(); return !!r; }", lab)
+      if not found: await pg.evaluate("__gf.UI.closeModal()"); continue
       await stepf()
       st = await look(f'Fleet > {lab}', expect=lab)
       await snap(f'{lab}: tapped ({st["tab"]} {st["mode"]})')
@@ -137,7 +139,8 @@ async def run_save(b, name, save, run, maxn):
       for bid, what in (('hud-cam', 'MAP/CLOSE'), ('hud-cam', 'MAP/CLOSE again'), ('hud-focus', 'focus'), ('hud-sys', 'solar system'), ('hud-focus', 'focus'), ('hud-cam', 'MAP/CLOSE')):
         if not await press(bid): continue
         s2 = await look(f'{lab} > {what}', need_on=True)
-        if bid != 'hud-sys' and s2['head'] and name0 and s2['head'] != name0 and not s2['focus'].startswith('run'):
+        # (following a freighter in flight, CLOSE goes to the colony it serves: it has no close-up of its own)
+        if bid != 'hud-sys' and s2['head'] and name0 and s2['head'] != name0 and not s2['focus'].startswith('run') and not st['focus'].startswith('run'):
           run.find('BAD', f'{lab} > {what}: the view switched from "{name0}" to "{s2["head"]}" on its own', save=name)
         await snap(f'{lab} > {what} ({s2["mode"]})')
       # the zoom limits, close-up and on the map

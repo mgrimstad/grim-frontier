@@ -385,3 +385,13 @@ body.tab-base #panel { height: 48%; }
 .catchbar i { display: block; height: 100%; width: 0; background: var(--sig); transition: width .2s; }
 .reports .rok { color: var(--he3); font-weight: 500; }
 .reports .rdone > span { opacity: .75; }
+#panel.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+/* (wrapped lists scroll with the panel: a swipe that starts on a name scrolls the page instead of doing nothing) */
+.chips.mods, .chips.local { touch-action: pan-y; overflow: visible; }
+.chips.mods .n { opacity: .55; margin-left: 4px; letter-spacing: 0; }
+/* the grab handle that says a sheet can be swiped down */
+.mbox { position: relative; }
+.mbox .grab { position: absolute; top: 0; left: 0; right: 0; height: 46px; touch-action: none; }
+.mbox .grab::before { content: ''; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255,255,255,.16); }
+.mbox h2 { touch-action: none; position: relative; }
+#modal[data-sticky="1"] .mbox .grab { display: none; }

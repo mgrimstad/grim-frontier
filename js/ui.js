@@ -155,9 +155,12 @@ export function updateTop() {
   gb.querySelector('.gp i').style.width = p ? `${p[0] / p[1] * 100}%` : '0%';
   gb.querySelector('.gp').style.opacity = p ? 1 : 0;
 }
-export function goalDone(g) {
+// one mission done: its name and reward. Several at once (an old save's first load): one note for them all
+export function goalDone(gs) {
   pulse($('goalbar'), 'done');
-  toast(`${g.text} · +${fmtCost(g.reward)}`, 'good');
+  if (gs.length === 1) { toast(`Mission complete: ${gs[0].text} · +${fmtCost(gs[0].reward)}`, 'good'); return; }
+  const tot = {}; for (const g of gs) for (const k in g.reward) tot[k] = (tot[k] || 0) + g.reward[k];
+  toast(`${gs.length} missions complete · +${fmtCost(tot)}`, 'good');
 }
 
 // ---------------------------------------------------------------- tabs
@@ -196,9 +199,11 @@ function setPanel(key, build) {
   const same = lastPanel.split('|').slice(0, 3).join('|') === key.split('|').slice(0, 3).join('|');
   panelKey = lastPanel = key; updaters = [];
   const p = $('panel'), keep = same ? p.scrollTop : 0;
+  // scrolled down, the top edge fades out instead of slicing through a line of text (it looked cut off)
+  if (!p._fadeHook) { p._fadeHook = true; p.addEventListener('scroll', () => p.classList.toggle('scrolled', p.scrollTop > 2), { passive: true }); }
   p.innerHTML = '';
   build(p);
-  p.scrollTop = keep;
+  p.scrollTop = keep; p.classList.toggle('scrolled', p.scrollTop > 2);
   for (const u of updaters) u();
   if (!same) pulse(p, 'fadein');
 }
@@ -605,11 +610,16 @@ function assetPanel(v) {
     if (v.kind === 'station' || isBase) {
       const INFO = isBase ? BASE_INFO : MOD_INFO, mods = isBase ? v.base.modules : v.station.modules;
       const chips = el('div', 'chips mods');
-      mods.forEach((m, i) => {
-        const c = el('button', `btn chip${i === sel ? ' on' : ''}`, (INFO[m] || [m])[0].replace(' Module', ''));
-        c.onclick = () => { App.selModule = i === sel ? null : { id: v.id, idx: i }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
+      // one name per kind of module, with a count ("He-3 Extractor ×4"); tapping it again steps through each of them
+      // in turn, then lets go (a long colony used to list the same name over and over)
+      const kinds = [];
+      mods.forEach((m, i) => { const k = kinds.find(x => x.m === m); if (k) k.idx.push(i); else kinds.push({ m, idx: [i] }); });
+      for (const kd of kinds) {
+        const at = kd.idx.indexOf(sel), n = kd.idx.length;
+        const c = el('button', `btn chip${at >= 0 ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0].replace(' Module', '') + (n > 1 ? ` <span class="n">${at >= 0 ? `${at + 1}/` : '×'}${n}</span>` : ''));
+        c.onclick = () => { const nx = at < 0 ? kd.idx[0] : kd.idx[at + 1]; App.selModule = nx == null ? null : { id: v.id, idx: nx }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
         chips.appendChild(c);
-      });
+      }
       p.appendChild(chips);
       if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
       else p.appendChild(el('p', 'tip', isBase ? `Tap a module to inspect it. Colonists move in over time, up to the room your habitats give them. More people, more output.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
@@ -891,7 +901,9 @@ export function openVessels() {
 function runHome(f) { return G.S.freighters.includes(f) ? G.S.vessels.find(v => v.kind === 'outpost' && v.body === f.world) || null : null; }
 // watching a freighter or lifter: the map follows it along its flight
 let runFollow = null;
-export function followRun(f) { runFollow = f; App.cam.focus = { type: 'run', run: f }; setCamMode('map'); App.cam.focus = { type: 'run', run: f }; }
+// (centred on the freighter, at its own framing: a pan or pinch left over from looking at something else used to stay,
+// so the camera rode along pointed at empty space)
+export function followRun(f) { runFollow = f; App.cam.focus = { type: 'run', run: f }; setCamMode('map'); App.cam.focus = { type: 'run', run: f }; App.cam.off = { x: 0, y: 0 }; App.cam.runMul = 1; App.cam.snap = true; App.cam.noFade = true; App.cam.noFadeAt = performance.now(); }
 export function followedRun() { return runFollow; }
 // a freighter reached the station, or got home
 const freightToastAt = {};
@@ -1462,19 +1474,25 @@ export function complexEvent(e, r, x) {
 function renderGoals(page) {
   const S = G.S;
   page.innerHTML = '';
-  page.appendChild(el('div', 'pg-head', `<h2>Missions</h2><span>${S.goal} / ${St.GOALS.length}</span>`));
+  const nDone = St.goalsDoneCount();
+  page.appendChild(el('div', 'pg-head', `<h2>Missions</h2><span>${nDone} / ${St.GOALS.length}</span>`));
   // the next thing to do comes first; the long goal sits under it until the Ark is being built, then it leads
   const arkFirst = St.arkOpen() && !S.ark.departed;
   if (arkFirst) exodusCard(page);
-  page.appendChild(el('h3', '', 'Next missions'));
-  page.appendChild(el('div', 'progress', `<i style="width:${S.goal / St.GOALS.length * 100}%"></i>`));
-  St.GOALS.forEach((g, i) => {
-    if (i < S.goal - 3 || i > S.goal + 3) return;
-    const st = i < S.goal ? 'done' : i === S.goal ? 'cur' : 'todo';
-    const p = st === 'cur' && g.p ? g.p() : null;
+  // the suggested one first, then the other open ones (any can be done in any order: each counts as soon as it's
+  // achieved), then the last few done
+  page.appendChild(el('div', 'progress', `<i style="width:${nDone / St.GOALS.length * 100}%"></i>`));
+  const row = (g, i, st) => {
+    const p = st !== 'done' && g.p ? g.p() : null;
     page.appendChild(el('div', 'goal ' + st, `<span class="gi">${st === 'done' ? '✓' : String(i + 1).padStart(2, '0')}</span><div><b>${g.text}</b>
-      <small>${st === 'cur' && g.hint ? g.hint + ' · ' : ''}${fmtCost(g.reward)}</small>${p ? `<div class="mini"><i style="width:${p[0] / p[1] * 100}%"></i></div>` : ''}</div>`));
-  });
+      <small>${st === 'cur' ? 'Suggested · ' : ''}${st !== 'done' && g.hint ? g.hint + ' · ' : ''}${fmtCost(g.reward)}</small>${p ? `<div class="mini"><i style="width:${p[0] / p[1] * 100}%"></i></div>` : ''}</div>`));
+  };
+  const open = St.GOALS.map((g, i) => [g, i]).filter(([g]) => !St.goalDone(g));
+  page.appendChild(el('h3', '', 'Open missions'));
+  open.slice(0, 7).forEach(([g, i], k) => row(g, i, k === 0 ? 'cur' : 'todo'));
+  if (open.length > 7) page.appendChild(el('p', 'tip', `+${open.length - 7} more after these`));
+  const done = St.GOALS.map((g, i) => [g, i]).filter(([g]) => St.goalDone(g));
+  if (done.length) { page.appendChild(el('h3', '', 'Done')); done.slice(-3).reverse().forEach(([g, i]) => row(g, i, 'done')); }
   if (!arkFirst) exodusCard(page);
   page.appendChild(el('h3', '', 'Program'));
   const vs = S.vessels;
@@ -1537,7 +1555,7 @@ let lastSig = '';
 export function pageTick() {
   const S = G.S, t = App.tab;
   if ($('page').hidden) { lastSig = ''; return; }
-  let sig = t + '|' + (St.flying() ? St.flying().id : '') + '|' + S.goal;
+  let sig = t + '|' + (St.flying() ? St.flying().id : '') + '|' + S.goal + '|' + St.goalsDoneCount();
   if (t === 'launch') {
     const rk = St.rocketFor(S.pick.payload, S.pick.dest);
     sig += '|' + (rk ? St.canAfford(St.launchCost(rk, S.pick.payload)) : '') + '|' + St.canAfford(St.launchCost('sounding', null)) + '|' + Math.floor(Date.now() / 15000);
@@ -1545,4 +1563,33 @@ export function pageTick() {
   if (t === 'goals') sig += '|' + S.ark.sec + '|' + St.arkCanFinish() + '|' + Math.floor(Date.now() / 4000);
   if (t === 'tech') sig += '|' + TECH.map(x => St.canAfford(St.techCost(x)) ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);
   if (sig !== lastSig) { lastSig = sig; refreshPage(); }
+}
+
+// ---------------------------------------------------------------- swipe a pop-up sheet down to close it
+// from its title area (or the dimmed screen above it): the sheet follows the finger and closes past ~90 px or on a
+// quick flick; less than that springs back. A sheet you must answer (sticky) doesn't move.
+{
+  const m = $('modal'), box = m.querySelector('.mbox');
+  let drag = null;
+  m.addEventListener('pointerdown', e => {
+    if (m.dataset.sticky || e.button > 0) return;
+    // (the grab strip and the title take the touch themselves - touch-action: none - so the browser doesn't turn the
+    // drag into a scroll of the sheet and cancel it)
+    const onTop = e.target === m || ((e.target.classList.contains('grab') || e.target.id === 'modal-title') && box.scrollTop <= 0);
+    if (!onTop || e.target.closest('button, input, textarea, select, a')) return;
+    drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0 };
+  });
+  m.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dy = Math.max(0, e.clientY - drag.y0);
+    if (drag.dy > 6) { box.style.transition = 'none'; box.style.transform = `translateY(${drag.dy}px)`; }
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    const fast = d.dy > 40 && d.dy / Math.max(1, performance.now() - d.t0) > 0.6;
+    if (d.dy > 90 || fast) { box.style.transition = 'transform .16s ease-in'; box.style.transform = 'translateY(100%)'; setTimeout(() => { closeModal(); box.style.transition = ''; box.style.transform = ''; }, 160); }
+    else if (d.dy > 6) { box.style.transition = 'transform .18s ease-out'; box.style.transform = ''; setTimeout(() => { box.style.transition = ''; }, 200); }
+  };
+  m.addEventListener('pointerup', end); m.addEventListener('pointercancel', end);
 }

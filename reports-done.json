@@ -1,9 +1,113 @@
 {
   "about": "Player reports Claude has reviewed. The game's Menu > Reports marks these done (and clears them after a few days). id = the report's id inside its .txt file.",
   "done": [
-    { "id": "r1797693109779", "status": "fixed", "v": "0.15.63", "what": "Parked freighter opens its colony" },
-    { "id": "r1797693239658", "status": "fixed", "v": "0.15.65", "what": "Dust-storm haze box; colony zoom-out limit" },
-    { "id": "r1797693302915", "status": "fixed", "v": "0.15.63", "what": "Station zoom-out limit" },
-    { "id": "r1797693698223", "status": "test", "v": "", "what": "Test report" }
+    {
+      "id": "r1797693109779",
+      "status": "fixed",
+      "v": "0.15.63",
+      "what": "Parked freighter opens its colony"
+    },
+    {
+      "id": "r1797693239658",
+      "status": "fixed",
+      "v": "0.15.65",
+      "what": "Dust-storm haze box; colony zoom-out limit"
+    },
+    {
+      "id": "r1797693302915",
+      "status": "fixed",
+      "v": "0.15.63",
+      "what": "Station zoom-out limit"
+    },
+    {
+      "id": "r1797693698223",
+      "status": "test",
+      "v": "",
+      "what": "Test report"
+    },
+    {
+      "id": "r1797725374060",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Voyager stuck after reopening: a saved page-clock time held its burn at 1x"
+    },
+    {
+      "id": "r1797725645467",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Shaking on open: colonies now turn with the planet as drawn; page-clock times no longer saved"
+    },
+    {
+      "id": "r1797723497720",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Panel top fades when scrolled; parked freighter opens its colony"
+    },
+    {
+      "id": "r1797723550077",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Lift-off shortened from 24 s to 14 s"
+    },
+    {
+      "id": "r1797723595621",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Selene-Terra runs drop straight down to Terra instead of looping far out"
+    },
+    {
+      "id": "r1797723801770",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Endless zoom-out came from that far loop; path fixed"
+    },
+    {
+      "id": "r1797723851107",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Following a freighter centres on it (old pan offset cleared)"
+    },
+    {
+      "id": "r1797723973756",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Pad scenery shrinks with the rocket when you zoom out"
+    },
+    {
+      "id": "r1797723730092",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Station ring darkens in shadow like the rest"
+    },
+    {
+      "id": "r1797723643358",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Module list grouped (He-3 Extractor x4) and scrolls from anywhere"
+    },
+    {
+      "id": "r1797724047240",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Swipe a sheet down from its top to close it"
+    },
+    {
+      "id": "r1797724206120",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Missions open: each counts when achieved, one is suggested"
+    },
+    {
+      "id": "r1797724293584",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Flight tab goes to your flight in progress, or Fleet if none"
+    },
+    {
+      "id": "r1797723412351",
+      "status": "fixed",
+      "v": "0.15.66",
+      "what": "Terra over Selene is the real globe with clouds and city lights"
+    }
   ]
 }

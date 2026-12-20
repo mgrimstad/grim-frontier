@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.15.65';
+export const VERSION = '0.15.66';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -334,7 +334,7 @@ export const FREIGHT = {
   fuel: { selene: 6, rubra: 28, ignis: 40, jovus: 64, aurelia: 34 },              // propellant a round trip burns (t)
   reserve: 3,                                                           // round trips of fuel the yard keeps back for refuelling
   depotShare: 0.5,                                                      // most of a launch's fuel the depot can supply
-  anim: 24,                                                             // seconds of liftoff / landing you can watch
+  anim: 14,                                                             // seconds of liftoff / landing you can watch
   names: ['Kestrel', 'Heron', 'Osprey', 'Petrel', 'Tern', 'Albatross', 'Gannet', 'Shrike', 'Swift', 'Plover', 'Curlew', 'Skua'],
 };
 export const COMM_BONUS = 0.04, COMM_MAX = 10;

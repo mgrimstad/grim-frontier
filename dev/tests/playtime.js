@@ -21,7 +21,7 @@
     const setClock = () => { window.__vt.skew = now - (window.__vt.d0 + window.__vt.t); };
     setClock(); St.recalc();
     const log = [], flights = [];
-    let padFreeAt = 0, padRem = 0, activeSec = 0, sessions = 0, goalSeen = S.goal, departed = false, launches = 0;
+    let padFreeAt = 0, padRem = 0, activeSec = 0, sessions = 0, goalSeen = 0, seenGoals = new Set(), departed = false, launches = 0;
     const day = () => (now - 1.8e12) / 864e5;
     const note = s => log.push({ d: +day().toFixed(2), act: Math.round(activeSec / 60), s });
     // ---- launches
@@ -162,7 +162,7 @@
       St.tickFreight(now); St.tickComplex(now); St.tickSurveys(now);
       for (let i = flights.length - 1; i >= 0; i--) if (flights[i].at <= now) { outcome(flights[i].pl, flights[i].dest); flights.splice(i, 1); St.recalc(); }
       St.checkGoals(() => {});
-      if (S.goal !== goalSeen) { for (let g = goalSeen; g < S.goal; g++) note(`goal ${g + 1}: ${St.GOALS[g].text}`); goalSeen = S.goal; }
+      { const n = St.goalsDoneCount(); if (n !== goalSeen) { for (const g of St.GOALS) if (St.goalDone(g) && !seenGoals.has(g.text)) { seenGoals.add(g.text); note(`goal ${St.GOALS.indexOf(g) + 1}: ${g.text}`); } goalSeen = n; } }
     }
     // ---- the day
     const DAYS = prof.maxDays || 200;

@@ -3,7 +3,7 @@
 // flight plan: lift-off, a parking orbit, an escape spiral out of the sphere of influence, a transfer arc, a capture
 // spiral, and a rendezvous with the station (or a powered descent to the pad). Every point is built from the
 // bodies' positions at the current game time, so the path always joins the planets where they are now.
-import { BODIES, HOME } from './data.js';
+import { BODIES, HOME, LAUNCH_SITE } from './data.js';
 import * as O from './orbit.js';
 
 const TAU = Math.PI * 2;
@@ -29,7 +29,8 @@ function legPlan(from, to, UT, ascentFrac) {
   const oB = O.bodyAbs(from.body, UT), dB = O.bodyAbs(to.body, UT), cB = O.bodyAbs(C, UT);
   const rp0 = parkR(from.body), rp1 = parkR(to.body);
   // where the leg starts: on the surface below the parking orbit, or at the orbital base itself
-  const a0 = from.pos ? Math.atan2(from.pos.y - oB.y, from.pos.x - oB.x) : Math.atan2(cB.y - oB.y, cB.x - oB.x) + 2.2;
+  // (a run from a colony lifts off from the colony's own pad, not some other point on the world)
+  const a0 = from.pos ? Math.atan2(from.pos.y - oB.y, from.pos.x - oB.x) : from.ang != null ? from.ang : Math.atan2(cB.y - oB.y, cB.x - oB.x) + 2.2;
   const r0s = from.pos ? Math.hypot(from.pos.x - oB.x, from.pos.y - oB.y) : BODIES[from.body].R;
   const A = from.kind === 'surface' ? Math.max(0.04, ascentFrac) : 0.03;
   const L = to.kind === 'surface' ? Math.max(0.04, ascentFrac) : 0.06;
@@ -51,10 +52,14 @@ function legPlan(from, to, UT, ascentFrac) {
     seg(0.04, 'Matching orbit', 1, u => ({ x: pEnd.x + (tp.x - pEnd.x) * ez(u), y: pEnd.y + (tp.y - pEnd.y) * ez(u) }));
   } else {
     // 3. escape spiral out to the edge of the sphere of influence
-    const soi0 = Math.min(BODIES[from.body].soi, 60 * BODIES[from.body].R) * 0.9, aEsc = aPark + Math.PI * 1.2;
+    // (a run between a moon and its own planet stays well inside the moon's orbit at the planet's end: Selene to Terra
+    // used to swing out to the edge of Terra's whole sphere, three times as far as Selene, and loop back in)
+    const moonR = O.bodyAbs(from.body, UT), apart = Math.hypot(moonR.x - dB.x, moonR.y - dB.y);
+    const soiOf = (b, other) => Math.min(BODIES[b].soi, 60 * BODIES[b].R, b === C ? apart * 0.45 : Infinity) * 0.9;
+    const soi0 = soiOf(from.body), aEsc = aPark + Math.PI * 1.2;
     seg(0.09, `Escaping ${BODIES[from.body].name}`, 1, u => add(oB, polar(rp0 + (soi0 - rp0) * u * u, aPark + (aEsc - aPark) * u)));
     // 5. (built first, so the transfer arc knows where to aim) capture spiral in from the edge of the target's sphere
-    const soi1 = Math.min(BODIES[to.body].soi, 60 * BODIES[to.body].R) * 0.9;
+    const soi1 = soiOf(to.body);
     const aCapEnd = to.pos ? Math.atan2(to.pos.y - dB.y, to.pos.x - dB.x) : Math.atan2(cB.y - dB.y, cB.x - dB.x) + 2.2;
     const aCap = aCapEnd - Math.PI * 1.2;
     // 4. the transfer arc between the two spheres, in the shared frame (a Hohmann-like half ellipse)
@@ -74,7 +79,9 @@ function legPlan(from, to, UT, ascentFrac) {
   }
   // 6. the last part: docking (a short creep) or a powered descent to the pad below
   const pLast = segs[segs.length - 1].f(1), aL = Math.atan2(pLast.y - dB.y, pLast.x - dB.x), rL = Math.hypot(pLast.x - dB.x, pLast.y - dB.y);
-  if (to.kind === 'surface') seg(1 - t, 'Landing', -1, u => add(dB, polar(rL + (BODIES[to.body].R - rL) * ez(u), aL + 0.6 * u)));
+  // (and lands on the colony's pad: the descent sweeps round to it)
+  const aLand = to.ang != null ? aL + (((to.ang - aL) % TAU) + TAU) % TAU : aL + 0.6;
+  if (to.kind === 'surface') seg(1 - t, 'Landing', -1, u => add(dB, polar(rL + (BODIES[to.body].R - rL) * ez(u), aL + (aLand - aL) * u)));
   else seg(1 - t, 'Docking', 0, () => pLast);
   return { segs, C };
 }
@@ -82,9 +89,11 @@ function legPlan(from, to, UT, ascentFrac) {
 // home end of a run: the station for freighters, the pad for Launch Complex lifters, the Ark for Ark supply
 function ends(run, ctx) {
   const UT = ctx.UT;
-  const colony = run.world ? (ctx.base(run.world) ? { body: run.world, kind: ctx.base(run.world).orbit ? 'orbit' : 'surface', pos: ctx.base(run.world).orbit ? ctx.base(run.world).pos : null } : { body: run.world, kind: 'surface' }) : null;
-  if (run.kind === 'ark') { const a = ctx.ark(); return { out: [{ body: HOME, kind: 'surface' }, { body: HOME, kind: 'orbit', pos: a }] }; }
-  if (run.kind === 'fetch') return { out: [{ body: HOME, kind: 'surface' }, colony] };
+  const cb = run.world ? ctx.base(run.world) : null;
+  const colony = run.world ? (cb ? { body: run.world, kind: cb.orbit ? 'orbit' : 'surface', pos: cb.orbit ? cb.pos : null, ang: cb.ang } : { body: run.world, kind: 'surface' }) : null;
+  const pad = { body: HOME, kind: 'surface', ang: O.rotAngle(HOME, UT) + LAUNCH_SITE };
+  if (run.kind === 'ark') { const a = ctx.ark(); return { out: [pad, { body: HOME, kind: 'orbit', pos: a }] }; }
+  if (run.kind === 'fetch') return { out: [pad, colony] };
   // freighter: colony → station → colony
   const st = ctx.station();
   return { out: [colony, st ? { body: HOME, kind: 'orbit', pos: st } : { body: HOME, kind: 'orbit', pos: O.bodyAbs(HOME, UT) }] };

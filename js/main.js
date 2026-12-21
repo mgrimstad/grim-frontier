@@ -154,8 +154,12 @@ $('hud-warp-up').addEventListener('click', () => { const S = G.S; S.autoWarp = f
 $('hud-warp-dn').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp > 0) S.warp--; sfx.click(); });
 // tapping the speed readout toggles automatic time warp
 $('hud-warp').addEventListener('click', () => { const S = G.S; S.autoWarp = !S.autoWarp; App.warpTo = null; if (!S.autoWarp) S.warp = 0; UI.toast(S.autoWarp ? 'Auto time warp on' : 'Auto time warp off · use ◀ ▶'); sfx.click(); });
+// the player taking the camera while it shows the planets lining up for a launch window: it stays theirs for that wait
+const leaveSys = () => { const c = App.cam, v = St.active(); if (c.sysWarp) { c.sysWarp = false; if (v && v.mission) c.sysSkip = v.id + ':' + (v.mission.t0 || 0); } };
 $('hud-cam').addEventListener('click', () => {
-  const v = St.active();
+  const v = St.active(), wasSys = App.cam.sysWarp; leaveSys();
+  // (out of the planets-lining-up view: back to the craft's own map)
+  if (wasSys) { App.cam.off = { x: 0, y: 0 }; UI.setCamMode('map'); App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); return; }
   // following a freighter: CLOSE shows the freighter itself (not its colony), MAP goes back to following it on the map
   if (App.cam.focus && App.cam.focus.type === 'run' && UI.followedRun()) {
     App.cam.mode = App.cam.mode === 'close' || App.cam.runWarpMap ? 'map' : 'close'; App.cam.runWarpMap = false; App.cam.closeMul = 1; App.cam.snap = true;
@@ -167,9 +171,9 @@ $('hud-cam').addEventListener('click', () => {
   App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
   sfx.click();
 });
-$('hud-sys').addEventListener('click', () => { UI.focusBody('sol'); App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); });      // (asked for: a cut)
+$('hud-sys').addEventListener('click', () => { leaveSys(); UI.focusBody('sol'); App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); });      // (asked for: a cut)
 $('hud-focus').addEventListener('click', () => {
-  const v = St.active();
+  const v = St.active(); leaveSys();
   if (v) { App.cam.focus = { type: 'vessel', id: v.id }; App.cam.off = { x: 0, y: 0 }; UI.setCamMode('map'); }
   else UI.focusBody(HOME);
   App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;
@@ -369,10 +373,15 @@ function updateCamera(dt) {
   const winWait = !!(m && m.step === 'window' && tb && BODIES[tb] && BODIES[tb].parent === 'sol' && BODIES[v.body].parent === 'sol' && (App.rate || 1) > 40);
   // framed a little high, so the planets sit above the waiting card at the bottom of the view
   const sysView = () => { c.mode = 'map'; c.focus = { type: 'body', id: 'sol' }; c.zoom = App.H * 0.42 / (Math.max(BODIES[v.body].a, BODIES[tb].a) * 1.25); c.off = { x: 0, y: -App.H * 0.13 / c.zoom }; };
-  if (winWait) {
-    if (!c.sysWarp) { c.sysWarp = true; c.sysId = v.id; c.sysBack = c.mode === 'close' || c.warpMap; c.warpMap = false; sysView(); }
-    else if (c.mode === 'close') sysView();
-  } else if (c.sysWarp && (!v || v.id !== c.sysId || (App.rate || 1) < 6)) {
+  // (it holds for the whole wait, not just while the clock is fast: missions flying in the background slow the clock
+  // now and then, and each slowdown flipped the view back to the planet and then out again, over and over; and once
+  // you leave it by hand it stays left for that wait)
+  // (something put the close view up meanwhile: the wait's view is over, and the close view's own guard against
+  // whirling under warp takes over at once)
+  if (c.sysWarp && c.mode === 'close') { c.sysWarp = false; if (v && m) c.sysSkip = v.id + ':' + (m.t0 || 0); }
+  const stillWaiting = !!(c.sysWarp && v && v.id === c.sysId && m && m.step === 'window');
+  if (winWait && !c.sysWarp && !(c.sysSkip === v.id + ':' + (m.t0 || 0))) { c.sysWarp = true; c.sysId = v.id; c.sysBack = c.mode === 'close' || c.warpMap; c.warpMap = false; sysView(); }
+  else if (c.sysWarp && !stillWaiting) {
     const back = c.sysBack && v && v.id === c.sysId; c.sysWarp = false;
     if (back) { UI.setCamMode('close'); c.closeMul = 1; } else if (v && v.id === c.sysId) UI.setCamMode('map');
   }
@@ -396,7 +405,8 @@ function updateCamera(dt) {
   else if (c.warpMap) {
     const calm = !v || !(orbiting(v) || v.mode === 'landed') || (c.warpMap === 'spin' ? predSpin(v) < 0.2 : (App.rate || 1) < 6 && predSpin(v) < 0.2);
     c.calmFor = calm ? (c.calmFor || 0) + dt : 0;
-    if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 0)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
+    // (a moment of calm first: a brief slowdown for something in the background no longer flicks the view in and out)
+    if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 1.5)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
   }
   const rs0path = rs => !!(rs && rs.st && rs.st.path);
 // the close-up of a freighter (or lifter) you are following: the craft itself, big, with the world below it or the
@@ -450,6 +460,9 @@ function updateCamera(dt) {
     // on the ground at home, before and just after liftoff: no zooming far out (the base would shrink to nothing
     // next to the rocket) or far in
     if (v.kind === 'ship' && v.body === HOME && v.onPad !== false && padAlt < 400 && (v.mode === 'landed' || v.mode === 'flight')) c.closeMul = Math.min(4, Math.max(0.7, c.closeMul));
+    // and in the low climb from any world, no zooming out past the scenery either (the rocket shrank to a speck over an
+    // empty plain, the launch site and its hills gone)
+    if (v.kind === 'ship' && v.mode === 'flight' && v.mission && (v.mission.step === 'launch' || v.mission.step === 'ascent') && alt < edge * 0.5) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
     { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; if ((v.kind === 'outpost' || v.kind === 'station') && c.closeMul < 0.3) c.closeMul = 0.3; }     // (the same limits as zooming by hand: a zoom left over from a rocket doesn't shrink a colony or station to a speck)
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
@@ -506,7 +519,10 @@ function updateCamera(dt) {
     // zoomed out by hand, a close view stops before the planet would be drawn as the whole globe instead of the ground
     // close by (a different picture: the launch site, the grass and the sunset sky all went in one frame); further out
     // is the map's job
-    if (c.closeMul < 1 && B && B.R) scale = Math.max(scale, Math.min(scale / c.closeMul, 42000 / B.R));
+    { const s0 = scale; if (c.closeMul < 1 && B && B.R) scale = Math.max(scale, Math.min(scale / c.closeMul, 42000 / B.R));
+      // (the zoom this view really has, limits included: the scenery behind the pad is drawn at it, eased like the
+      // camera itself, so it grows and shrinks with the ground instead of sliding against it)
+      c.zoomEff = c.closeMul * scale / s0; }
     // the upper climb: the close-up turns, step by step, into the map's own framing (zooming out, turning to the map's
     // way up, and sliding over to the planet's centre while the rocket stays in view), so the planet grows out of the
     // horizon instead of popping up all at once when the view hands over to the map
@@ -595,6 +611,7 @@ function updateCamera(dt) {
   if (!(c.scale > 0) || !isFinite(c.scale)) c.scale = scale;
   c.scale = Math.exp(Math.log(c.scale) + (Math.log(scale) - Math.log(c.scale)) * k);
   c.rot = c.rot + O.wrapPi(rot - c.rot) * k;
+  { const zt = c.mode === 'close' && c.zoomEff > 0 ? c.zoomEff : 1; c.zoomVis = snapped || !(c.zoomVis > 0) ? zt : Math.exp(Math.log(c.zoomVis) + (Math.log(zt) - Math.log(c.zoomVis)) * k); }
   limitCamera(c, rot0, scale0, dt, snapped);
   c.lastCx = cx + c.lagX; c.lastCy = cy + c.lagY;
   // in the map, centre below the readouts at the top (name, time warp, altitude...) so orbit markers never sit under them
@@ -1082,6 +1099,8 @@ function frame(now) {
   const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   if (Date.now() - lastReal > 4000) catchUp(true);
   lastReal = Date.now();
+  // what you are looking at, kept with the save, so the game opens where you left it
+  { const vw = G.S.view || (G.S.view = {}); if (vw.tab !== App.tab || vw.active !== G.S.active || vw.cam !== App.cam.mode) { vw.tab = App.tab; vw.active = G.S.active; vw.cam = App.cam.mode; } }
   St.econTick(realDt);
   UI.tickTop(realDt);
   stageTimer(realDt);
@@ -1135,7 +1154,7 @@ function frame(now) {
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,
       sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
-      zoom: App.tab === 'flight' && App.cam.mode === 'close' ? App.cam.closeMul : 1,
+      zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
     // the fade-in after a camera cut (see updateCamera)
@@ -1189,10 +1208,18 @@ if (G.S.ark.leaving && !G.S.ark.departed) { G.S.ark.departed = true; const ark =
 resize();
 document.body.classList.toggle('dev', !!G.S.dev);
 lastReal = G.S.t || Date.now();
-UI.setTab(G.S.vessels.some(v => v.id === G.S.active) ? 'flight' : 'base');
-if (App.tab === 'flight') UI.setCamMode(St.active() && St.active().kind === 'ship' && St.active().mode !== 'rails' ? 'close' : 'map');
+// opening the game: back where you left it (the same tab; in flight, the same craft and view), or at the space center
+// when that can't be had (it used to open on whatever craft was last selected: often a satellite deployed long ago)
+const VIEW_TABS = ['base', 'flight', 'launch', 'research', 'goals'];
+{ const vw = G.S.view || {}, has = G.S.vessels.some(v => v.id === G.S.active);
+  const tab = VIEW_TABS.includes(vw.tab) ? (vw.tab === 'flight' ? (has && vw.active === G.S.active ? 'flight' : 'base') : vw.tab) : 'base';
+  UI.setTab(tab);
+  if (App.tab === 'flight') UI.setCamMode(vw.cam === 'map' || vw.cam === 'close' ? vw.cam : St.active() && St.active().kind === 'ship' && St.active().mode !== 'rails' ? 'close' : 'map'); }
 UI.updateTop();
-catchUp(true);
+{ const a0 = G.S.active; catchUp(true);
+  // (and if the craft you were watching finished its flight while you were away, the space center rather than whatever
+  // the selection moved on to)
+  if (App.tab === 'flight' && G.S.active !== a0) UI.setTab('base'); }
 if (!G.S.seen.welcome) { G.S.seen.welcome = true; UI.showWelcome(); St.save(); }
 requestAnimationFrame(t => { last = t; frame(t); });
 

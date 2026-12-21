@@ -1084,14 +1084,19 @@ function drawPadFront(ctx, UT, sky, v) {
     if (v && alt < 3000 && C.day < 0.45 && !(v.mission && v.mission.step === 'done')) {
       const nite = Math.min(1, (0.45 - C.day) / 0.25), far = 1 - smooth(500, 2600, alt);
       // where the rocket is in this pad's own frame (the frame is metres about the mount)
-      const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), m0 = ctx.getTransform(), mi = m0.inverse(), dp = window.devicePixelRatio || 1;
+      const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), m0 = ctx.getTransform(), mi = m0.inverse(), dp = sc_dpr || 1;     // (the canvas's own pixel scale: it is capped below the phone's, and using the phone's aimed the beams off to the side)
       // (its height in this frame's units: metres drawn at VIS, through the screen scale)
       let hm = 40; try { hm = partsHeight(v.parts) * VIS; } catch (e) { /* keep 40 */ }
       const rp = mi.transformPoint({ x: sx * dp, y: sy * dp }), rh = Math.max(6, hm * T.scale * dp / (Math.hypot(m0.a, m0.b) || 1));
-      const tx = rp.x, ty = rp.y - rh * 0.45 * Math.max(0.3, 1 - alt / 900), half = rh * 0.42 + 4;
+      const tx0 = rp.x, ty0 = rp.y - rh * 0.45 * Math.max(0.3, 1 - alt / 900), half0 = rh * 0.42 + 4;
+      // the beams reach no higher than the top of the service tower: past that they still turn after the rocket, but end
+      // there (a pad lamp lighting a rocket kilometres up looked like a searchlight)
+      const thM = Math.min(160, Math.max(24, padTowerRocketH(siteBase ? siteBase.pad : 1) + 8));
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (const sd of [-1, 1]) {
-        const lx = sd * (D - 2.5), ly = -2.2, g = ctx.createLinearGradient(lx, ly, tx, ty);
+        const lx = sd * (D - 2.5), ly = -2.2, cut = ty0 < -thM ? (ly + thM) / (ly - ty0) : 1;
+        const tx = lx + (tx0 - lx) * cut, ty = ly + (ty0 - ly) * cut, half = half0 * Math.max(0.35, cut);
+        const g = ctx.createLinearGradient(lx, ly, tx, ty);
         g.addColorStop(0, `rgba(255,240,210,${0.3 * nite * far})`); g.addColorStop(0.7, `rgba(255,240,210,${0.12 * nite * far})`); g.addColorStop(1, 'rgba(255,240,210,0)');
         // a cone from the lamp opening out to the rocket's width
         const dx = tx - lx, dy = ty - ly, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, ex = tx + dx / dl * half, ey = ty + dy / dl * half;
@@ -1103,7 +1108,7 @@ function drawPadFront(ctx, UT, sky, v) {
       ctx.restore();
       // the lamp housings: a bank of three heads on a short stand, tilted at the rocket
       for (const sd of [-1, 1]) {
-        const lx = sd * (D - 2.5), ang = Math.atan2(ty - -2.2, tx - lx);
+        const lx = sd * (D - 2.5), ang = Math.atan2(ty0 - -2.2, tx0 - lx);
         ctx.fillStyle = '#2a2e34'; ctx.fillRect(lx - 0.25, -1.6, 0.5, 1.6);
         ctx.save(); ctx.translate(lx, -2.2); ctx.rotate(ang);
         ctx.fillStyle = '#2a2e34'; ctx.fillRect(-0.9, -1.4, 1.5, 2.8);
@@ -2087,14 +2092,15 @@ export function drawScene(ctx, W, H, dpr, sc) {
     // slides by the same distance on screen as the ground does (its slide was shrunk too, so it drifted against the
     // ground as you zoomed).
     // (in 2% steps: the backdrop is cached by its size, and a size that changed every frame redrew it every frame)
-    const z = Math.max(0.06, Math.min(1, Math.round((sc.zoom || 1) * 50) / 50)), gy = siteDraw.gy;
+    // (zoomed in, it grows the same way, drawn at a finer pixel scale so it stays sharp)
+    const z = Math.max(0.06, Math.min(4, Math.round((sc.zoom || 1) * 50) / 50)), gy = siteDraw.gy;
     let scW = W, scH = H, scG = gy, scS = siteDraw.scroll;
-    if (z < 1) {
+    if (z !== 1) {
       ctx.translate(W / 2, gy); ctx.scale(z, z); ctx.translate(-W / (2 * z), -gy / z);
       scW = W / z; scH = H / z; scG = gy / z; scS = 700 - (700 - siteDraw.scroll) / z - (W / (2 * z) - W / 2);
       ctx.globalAlpha = siteF * (0.35 + 0.65 * smooth(0.15, 0.6, z));
     }
-    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr, weatherNow());
+    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr * Math.max(1, z), weatherNow());
     ctx.restore();
   }
   const hits = [];
@@ -2352,7 +2358,7 @@ export function addFairing(v, UT, open) {
     // clear, tumbling slowly; in the climb they are pushed off sideways and fall away
     const sp = open ? (v.mission && v.mission.dest === 'station' ? 1.4 : 0.6) : 2.5, fw = open ? 0.15 : -1;      // (faster apart when a module has to fly out past them)
     const info = LA.modelFor(ids, v.rocket), MF = info && info.M.fairing, off = MF && v._fbOff != null ? v._fbOff : below;
-    const d = { kind: 'fairing', side, w: MF ? MF.w : 1.25 * 1.14, h: MF ? MF.h : hF, liv: MF ? info.M.livery : null, body: v.body, owner: v.id,
+    const d = { kind: 'fairing', side, w: MF ? MF.w : 1.25 * 1.14, h: MF ? MF.h : hF, liv: MF ? info.M.livery : null, bw: MF ? info.M.w : null, body: v.body, owner: v.id,
                 x: s.x + ux * off + rx * side * (MF ? 0.02 : 0.3), y: s.y + uy * off + ry * side * (MF ? 0.02 : 0.3),
                 vx: s.vx, vy: s.vy, heading: v.heading, spin: side * -0.5, ut: UT, born: performance.now(), life: open ? 45 : 9 };
     // (next to the station they drift back behind the stage, not sideways into the station or the module's path)
@@ -2411,7 +2417,7 @@ function drawDebris(ctx, UT, active, mapMode, front = false) {
     ctx.translate(x, y); ctx.rotate(screenAngle(d.heading)); ctx.translate(0, hM * k / 2);
     if (d.kind === 'fairing') {
       const w = d.w * k, h = d.h * k;
-      if (d.liv) LA.fairingHalf(ctx, d.liv, w, h, k, d.side);
+      if (d.liv) LA.fairingHalf(ctx, d.liv, w, h, k, d.side, d.bw ? d.bw * k : w);
       else { ctx.beginPath(); ctx.rect(d.side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip(); drawFairing(ctx, w, h, 0); }
     } else drawRocket(ctx, d.parts, k, { heat: d.hot ? 0.8 * fade : 0 });
     ctx.restore();
@@ -3823,11 +3829,13 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
         // where its lifter is: parked, rising, gone, or on the way back down
         let alt = 0, show = true, fire = false, legs = 1;
         if (r && r.ph) {
-          if (r.ph === 'liftoff') { const e = Math.max(0, r.e - 2.5); alt = e * e * 0.9; fire = r.e > 1.2; legs = smooth(6, 1, alt); }
-          else if (r.ph === 'landing') { const u = Math.max(0, r.D - r.e - 1.5); alt = u * u * 0.9; fire = alt > 0.05; legs = smooth(6, 1, alt); }
+          // (climbs clear off the top of the screen by the end of the lift-off, like a colony's freighter)
+          const top = Math.max(60, Math.min(20000, upExit(ctx, px, -3) + LA.freighterHeight() * 7.2 * 1.4));
+          if (r.ph === 'liftoff') { alt = freighterAlt(r, top); fire = r.e > 1.2; legs = smooth(6, 1, alt); }
+          else if (r.ph === 'landing') { alt = freighterAlt(r, top); fire = alt > 0.05; legs = smooth(6, 1, alt); }
           else if (r.ph !== 'parked') show = false;
         }
-        if (!show || alt > 400) return;
+        if (!show) return;
         const fk = 7.2;
         if (fire && alt < 30) {
           if (!puffW) { puffW = puffSprite(false); puffF = puffSprite(true); puffD = puffSprite('dark'); }
@@ -3913,17 +3921,23 @@ export function stationLayout(mods) {
   // habitat comes, and from then on new modules go on the far side; nothing already there ever moves)
   let ringN = 0, habSeen = 0, ringX = 0;
   let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
-  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set(); let keel = null;
+  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set(); let keel = null, upKeel = null, stores = 0;
   const ringCheck = () => { if (habSeen >= 2 && !ringN) { ringN = 1; ringX = left - RING_HUB / 2; left -= RING_HUB; } if (habSeen >= 5 && ringN === 1) ringN = 2; };
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
     if (m === 'hab') habSeen++;
     // storage modules (Metal Silo, He-3 Tank, Exotics Vault) are big, and branch off the spine: a keel hanging down
     // from the far end's lower port, each new store docked under the last, so the station grows in a new direction
+    // (every second one goes up instead, from the same module's upper port, through the truss: one long line hanging
+    // down looked lopsided)
     if (STORE_MODS.has(m)) {
       if (!keel) {
         const h = [...chain].reverse().find(c => !used.has(`${c.x}|-1`) && c.m !== 'obs');
-        if (h) { used.add(`${h.x}|-1`); keel = { x: h.x, y: -(h.D / 2 + 0.8) }; }
+        if (h) { used.add(`${h.x}|-1`); keel = { x: h.x, y: -(h.D / 2 + 0.8), D: h.D }; }
+      }
+      if (keel && stores++ % 2 === 1) {
+        if (!upKeel) upKeel = { x: keel.x, y: keel.D / 2 + 0.8 };
+        out.push({ m, x: upKeel.x, y: upKeel.y + d.L / 2, rot: Math.PI / 2, up: true }); upKeel.y += d.L + 0.8; continue;
       }
       if (keel) { out.push({ m, x: keel.x, y: keel.y - d.L / 2, rot: Math.PI / 2 }); keel.y -= d.L + 0.8; continue; }
     }
@@ -3944,7 +3958,7 @@ export function stationLayout(mods) {
     ringCheck();
   }
   const arrays = Math.min(6, 1 + Math.floor(mods.length / 2));     // wing pairs, split between both ends of the truss
-  return { mods: out, left, right, arrays, ring: ringN, ringX };
+  return { mods: out, left, right, arrays, ring: ringN, ringX, upX: upKeel ? upKeel.x : null };
 }
 // a station's drawn extent along its spine, in layout units (ring edge or truss end, to the far end of the truss)
 function stationSpan(v) {
@@ -4181,6 +4195,8 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;
     let z0 = tl + 3, z1 = -2.2;
     if (z1 - z0 < 8) { z0 = 2.2; z1 = L.ring ? Math.min(tr - 3, L.right) : tr - 3; }
+    // (and clear of storage modules rising through the truss: the longer side of them)
+    if (L.upX != null && L.upX > z0 - 4 && L.upX < z1 + 4) { const a = L.upX - 4.5 - z0, b = z1 - (L.upX + 4.5); if (a >= b) z1 = L.upX - 4.5; else z0 = L.upX + 4.5; }
     const atRing = L.ring && (grow.building || grow.ringDrum < 1);
     if (z1 - z0 >= 8 || atRing) {
       // (a bigger arm than before, long enough to reach the ring's hub from the end of the truss)
@@ -4483,17 +4499,25 @@ function colonyLayer(ctx, L, k, t, pop, world, night) {
 }
 // a freighter on its colony pad: parked, lifting off (engines lit, dust thrown out) or settling back down
 const FR_VIS = VIS * 0.95;
-// the climb is paced to the whole lift-off phase: it clears the top of the view just as the phase ends (before, it shot
-// out of frame in a few seconds and the pad stood empty for the rest of the lift-off)
+// the climb is paced to the whole lift-off phase and ends just off the top of the screen, wherever that is: it climbs
+// clear out of view as the phase ends (it used to stop at a fixed height, mid-sky on a tall screen, and vanish there)
 function freighterAlt(r, top) {
   const A = Math.max(4, r.A || 24), span = A - 3.5;
-  if (r.ph === 'liftoff') { const u = Math.min(1, Math.max(0, (r.e - 2.5) / span)); return top * 1.15 * u * u; }
-  if (r.ph === 'landing') { const u = Math.min(1, Math.max(0, (r.D - r.e - 1.5) / span)); return top * 1.15 * u * u; }
+  if (r.ph === 'liftoff') { const u = Math.min(1, Math.max(0, (r.e - 2.5) / span)); return top * u * u; }
+  if (r.ph === 'landing') { const u = Math.min(1, Math.max(0, (r.D - r.e - 1.5) / span)); return top * u * u; }
   return 0;
+}
+// how far straight up (local -y, in the current drawing units) from (x, y) the edge of the screen is
+function upExit(ctx, x, y) {
+  const m = ctx.getTransform(), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f, ux = -m.c, uy = -m.d, W = ctx.canvas.width, H = ctx.canvas.height;
+  let t = Infinity;
+  if (uy < -1e-9) t = Math.min(t, -Y / uy); else if (uy > 1e-9) t = Math.min(t, (H - Y) / uy);
+  if (ux < -1e-9) t = Math.min(t, -X / ux); else if (ux > 1e-9) t = Math.min(t, (W - X) / ux);
+  return isFinite(t) && t > 0 ? t : 0;
 }
 function padFreighter(ctx, px, k, r, t, night) {
   if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;
-  const top = Math.max(40, Math.min(240, (T.H > 10 ? T.H * 0.45 : 300) / Math.max(0.1, k))), alt = freighterAlt(r, top), firing = (r.ph === 'liftoff' && r.e > 1.2) || (r.ph === 'landing' && alt > 0.05);
+  const top = Math.max(40, Math.min(6000, upExit(ctx, px * k, -0.4 * k) / Math.max(0.01, k) + LA.freighterHeight() * FR_VIS * 1.4)), alt = freighterAlt(r, top), firing = (r.ph === 'liftoff' && r.e > 1.2) || (r.ph === 'landing' && alt > 0.05);
   const legs = r.ph === 'parked' ? 1 : smooth(9, 2, alt);
   // dust thrown off the pad
   if (firing && alt < 60) {

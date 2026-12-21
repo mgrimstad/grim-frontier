@@ -3,7 +3,7 @@
 // Bigelow B330 inflatable, Canadarm2), and The Martian / For All Mankind for how believable hardware is detailed.
 // Everything is sized so that it fits the fairing that carried it: survey and comm birds ≤ 2.4 m wide stowed, station
 // modules 2.6–3 m wide (the habitat inflates to 4 m once docked).
-import { lightRect, ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time, growRack, plant } from '../kit.js';
+import { lightRect, ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, foil, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, greeble, hash, night, bell, mark, style, time, growRack, plant, hazard } from '../kit.js';
 
 // ================================================================ satellites (centred on the bus; f = how unfolded, 0..1)
 export function drawSat2(ctx, id, k, t, f = 1) {
@@ -508,3 +508,125 @@ export function berths(ctx, L, k, t, gap, yUp = false) {
     else { const s2 = Math.sign(py) || 1; berth(ctx, p.x, py - s2 * (d.L / 2 + gap / 2), 'v', gap, MOD2.core.D * 0.9, k, t, i); }
   });
 }
+
+// ---------------------------------------------------------------- station storage modules (v11)
+// Drawn along x, centred, in the game's metres (L, D: the module's berth length and its clearance). Each is a proper
+// piece of station hardware in the same language as the pressurised modules: a barrel with conical end bulkheads and
+// berthing rings, debris-shield tiles, gold handrails.
+//  · Metal Silo: a fat white bulk store, two orange hoops, a big round bulk-transfer hatch and grapple fixtures
+//  · He-3 Tank: three cryogenic spheres in white insulation (each with the He-3 sage band and a strap ring) on struts
+//    from a slim manifold spine, between two berthing adapters; frost glints on the cold lines
+//  · Exotics Vault: an armoured barrel, standoff shield plates, hazard chevrons at both ends, and a row of portholes
+//    onto the canister racks inside, each glowing in its material's colour
+function endCones(ctx, body, L, D, ring, col, k) {
+  for (const s of [-1, 1]) {
+    const x0 = s * body / 2, x1 = s * L / 2;
+    const g = ctx.createLinearGradient(0, -D / 2 * k, 0, D / 2 * k);
+    g.addColorStop(0, rgba(shade(col, 0.75))); g.addColorStop(0.24, rgba(shade(col, 0.98))); g.addColorStop(0.8, rgba(shade(col, 0.5))); g.addColorStop(1, rgba(shade(col, 0.42)));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0 * k, -D / 2 * k); ctx.lineTo(x1 * k, -ring / 2 * k); ctx.lineTo(x1 * k, ring / 2 * k); ctx.lineTo(x0 * k, D / 2 * k); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect((x0 - (s > 0 ? 0 : lw(k, 0.06) / k)) * k, -D / 2 * k, lw(k, 0.06), D * k);
+    // the berthing ring at the end, with its latches
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? x1 - 0.3 : x1) * k, -ring * 0.5 * k, 0.3 * k, ring * k);
+    if (detail(k) > 0.25) { ctx.fillStyle = rgba(C.steel); for (const f of [-0.36, -0.12, 0.12, 0.36]) ctx.fillRect((s > 0 ? x1 - 0.42 : x1 + 0.3) * k, (f * ring - 0.08) * k, 0.12 * k, 0.16 * k); }
+  }
+}
+function tiles(ctx, x0, w, D, k, seed, nx, ny) {
+  const d = detail(k); if (d <= 0.1) return;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const f = hash(seed * 7 + i * 3 + j * 11) * 0.08 - 0.04;
+    ctx.fillStyle = f > 0 ? `rgba(255,255,255,${f * d})` : `rgba(0,0,0,${-f * d * 1.4})`;
+    ctx.fillRect((x0 + i * w / nx + 0.05) * k, (-D / 2 + j * D / ny + 0.05) * k, (w / nx - 0.1) * k, (D / ny - 0.1) * k);
+  }
+}
+function rails(ctx, x0, x1, D, k) {
+  if (detail(k) < 0.15) return;
+  ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.06); ctx.beginPath();
+  for (const y of [-D * 0.43, D * 0.43]) { ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 6) { ctx.moveTo(x * k, y * k); ctx.lineTo(x * k, (y - Math.sign(y) * 0.14) * k); } }
+  ctx.stroke();
+}
+function grapple(ctx, x, y, k) {
+  if (detail(k) < 0.3) return;
+  ctx.fillStyle = 'rgba(40,42,46,0.8)'; ctx.fillRect((x - 0.28) * k, (y - 0.28) * k, 0.56 * k, 0.56 * k);
+  ctx.fillStyle = 'rgba(226,228,230,0.95)'; ctx.fillRect((x - 0.06) * k, (y - 0.2) * k, Math.max(1, 0.12 * k), 0.4 * k);
+}
+export function drawStore2(ctx, m, L, Dc, k, t, seed = 1) {
+  if (m === 'silo') {
+    const D = Dc * 0.8, cone = L * 0.1, body = L - 2 * cone, col = [218, 214, 204];
+    cylH(ctx, -body / 2, 0, body, D, col, k, { seg: body / 6, stringers: true });
+    endCones(ctx, body, L, D, D * 0.46, col, k);
+    tiles(ctx, -body / 2, body, D, k, seed, 6, 3);
+    // two orange hoops and the name
+    for (const f of [-0.43, 0.43]) { ctx.fillStyle = rgba(C.orange, 0.95); ctx.fillRect((f * body - 0.14) * k, -D / 2 * k, Math.max(1, 0.28 * k), D * k); }
+    stencil(ctx, 'METAL SILO', -body * 0.37, D * 0.22, k, 0.62, [80, 80, 82], 0.8, 'left');
+    stencil(ctx, 'BULK STORE', -body * 0.37, D * 0.33, k, 0.34, [110, 110, 112], 0.7, 'left');
+    // the bulk-transfer hatch: a big round door in a dark ring, bolted
+    { const hx = body * 0.2, r = D * 0.2;
+      ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(hx * k, -D * 0.04 * k, (r + 0.25) * k, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createRadialGradient((hx - r * 0.3) * k, (-D * 0.04 - r * 0.3) * k, 0, hx * k, -D * 0.04 * k, r * k); g.addColorStop(0, rgba(shade(col, 1.05))); g.addColorStop(1, rgba(shade(col, 0.7)));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx * k, -D * 0.04 * k, r * k, 0, Math.PI * 2); ctx.fill();
+      if (detail(k) > 0.2) { ctx.fillStyle = rgba(C.steelD); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.fillRect((hx + Math.cos(a) * (r + 0.12) - 0.06) * k, (-D * 0.04 + Math.sin(a) * (r + 0.12) - 0.06) * k, 0.12 * k, 0.12 * k); }
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.moveTo((hx - r * 0.6) * k, -D * 0.04 * k); ctx.lineTo((hx + r * 0.6) * k, -D * 0.04 * k); ctx.stroke(); } }
+    rails(ctx, -body * 0.46, body * 0.46, D, k);
+    grapple(ctx, -body * 0.2, -D * 0.22, k); grapple(ctx, body * 0.36, D * 0.2, k);
+    if (detail(k) > 0.2) { block(ctx, body * 0.32, -D / 2 - 0.3, body * 0.12, 0.32, C.graphite, k); navLight(ctx, -body / 2 + 0.3, -D * 0.4, k, 'strobe', t, seed); }
+  } else if (m === 'he3t') {
+    const D = Dc * 0.86, ad = 1.2, ring = D * 0.4, sp = D * 0.2;
+    // the manifold spine and its cold lines
+    cylH(ctx, -L / 2 + ad, 0, L - 2 * ad, sp, C.steel, k, {});
+    pipe(ctx, -L / 2 + ad, -sp * 0.7, L / 2 - ad, -sp * 0.7, k, 0.12, [196, 204, 210]);
+    pipe(ctx, -L / 2 + ad, sp * 0.7, L / 2 - ad, sp * 0.7, k, 0.12, [196, 204, 210]);
+    // berthing adapters at both ends
+    for (const s of [-1, 1]) { const x0 = s > 0 ? L / 2 - ad : -L / 2; cylH(ctx, x0, 0, ad, ring, C.bone, k, {}); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s > 0 ? L / 2 - 0.3 : -L / 2) * k, -ring * 0.55 * k, 0.3 * k, ring * 1.1 * k); }
+    const r = Math.min(D / 2, (L - 2 * ad - 0.8) / 6), gap = (L - 2 * ad - 6 * r) / 4;
+    for (let i = 0; i < 3; i++) {
+      const x = -L / 2 + ad + gap + r + i * (2 * r + gap);
+      // struts out to the spine (behind the tank)
+      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.16); ctx.beginPath();
+      for (const s of [-1, 1]) { ctx.moveTo((x - r * 0.7) * k, s * r * 0.72 * k); ctx.lineTo((x - r * 1.05) * k, s * sp * 0.4 * k); ctx.moveTo((x + r * 0.7) * k, s * r * 0.72 * k); ctx.lineTo((x + r * 1.05) * k, s * sp * 0.4 * k); }
+      ctx.stroke();
+      sphere(ctx, x, 0, r, [232, 230, 222], k);
+      // insulation quilting, the He-3 band and a strap ring
+      ctx.save(); ctx.beginPath(); ctx.arc(x * k, 0, r * k, 0, Math.PI * 2); ctx.clip();
+      if (detail(k) > 0.2) { ctx.strokeStyle = 'rgba(0,0,0,0.07)'; ctx.lineWidth = lw(k, 0.04); ctx.beginPath(); for (let j = -2; j <= 2; j++) { ctx.moveTo((x + j * r * 0.38) * k, -r * k); ctx.quadraticCurveTo((x + j * r * 0.5) * k, 0, (x + j * r * 0.38) * k, r * k); } ctx.stroke(); }
+      const g = ctx.createLinearGradient(0, -r * k, 0, r * k); g.addColorStop(0, rgba(shade(C.he3, 1.1), 0.95)); g.addColorStop(1, rgba(shade(C.he3, 0.6), 0.95));
+      ctx.fillStyle = g; ctx.fillRect((x - r) * k, -r * 0.16 * k, 2 * r * k, r * 0.32 * k);
+      ctx.strokeStyle = rgba(C.gold, 0.8); ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); ctx.ellipse(x * k, 0, r * 0.2 * k, r * k, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      stencil(ctx, 'He-3', x, -r * 0.48, k, Math.min(0.6, r * 0.22), [80, 84, 86], 0.8, 'center');
+      // the cryocooler's little radiator fin on top
+      if (detail(k) > 0.15) { ctx.fillStyle = rgba(C.radiator); ctx.fillRect((x - r * 0.22) * k, (-r - 0.55) * k, r * 0.44 * k, 0.5 * k); ctx.fillStyle = 'rgba(0,0,0,0.15)'; for (let q = 1; q < 4; q++) ctx.fillRect((x - r * 0.22 + q * r * 0.11) * k, (-r - 0.55) * k, lw(k, 0.03), 0.5 * k); }
+    }
+    // a frost glint now and then where the cold lines run
+    if (Math.sin(t * 0.7 + seed) > 0.9) { ctx.fillStyle = 'rgba(220,240,255,0.55)'; ctx.fillRect((-L * 0.3) * k, (-sp * 0.7 - 0.06) * k, L * 0.6 * k, Math.max(1, 0.12 * k)); }
+  } else {
+    const D = Dc * 0.74, cone = L * 0.1, body = L - 2 * cone, col = [150, 156, 166];
+    cylH(ctx, -body / 2, 0, body, D, col, k, { seg: body / 5 });
+    endCones(ctx, body, L, D, D * 0.5, shade(col, 0.85), k);
+    // standoff shield plates along the crown and the keel, each a lit edge over a shadow gap
+    const np = 5, pw = body / np;
+    for (let i = 0; i < np; i++) for (const s of [-1, 1]) {
+      const x = -body / 2 + i * pw + 0.12, y = s < 0 ? -D / 2 - 0.22 : D / 2 - 0.55, w = pw - 0.24, h = 0.77;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x * k, (y + 0.1) * k, w * k, h * k);
+      const g = ctx.createLinearGradient(0, y * k, 0, (y + h) * k); g.addColorStop(0, rgba(shade(col, s < 0 ? 1.2 : 0.95))); g.addColorStop(1, rgba(shade(col, s < 0 ? 0.9 : 0.6)));
+      ctx.fillStyle = g; ctx.fillRect(x * k, y * k, w * k, (h - 0.1) * k);
+      if (detail(k) > 0.3) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (const fx of [0.15, w - 0.25]) ctx.fillRect((x + fx) * k, (y + h * 0.4) * k, 0.1 * k, 0.1 * k); }
+    }
+    // hazard chevrons at both ends
+    for (const s of [-1, 1]) { const x = s < 0 ? -body / 2 + 0.2 : body / 2 - 0.2 - 0.7; hazard(ctx, x, -D * 0.28, 0.7, D * 0.56, k); }
+    // a row of portholes onto the canister racks, each glowing in its material's colour
+    const cols = [[196, 170, 255], [120, 210, 140], [150, 210, 255], [255, 190, 140]], n = 4, rr = Math.min(D * 0.17, body / (n * 3.2));
+    for (let i = 0; i < n; i++) {
+      const x = -body * 0.32 + i * body * 0.64 / (n - 1), c = cols[i % 4], pulse = 0.7 + 0.25 * Math.sin(t * 1.3 + i * 1.7);
+      ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(x * k, -D * 0.02 * k, (rr + 0.18) * k, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createRadialGradient(x * k, -D * 0.02 * k, 0, x * k, -D * 0.02 * k, rr * k); g.addColorStop(0, glowC(c, pulse)); g.addColorStop(0.7, glowC(shade(c, 0.6), pulse * 0.8)); g.addColorStop(1, 'rgba(10,12,16,0.95)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x * k, -D * 0.02 * k, rr * k, 0, Math.PI * 2); ctx.fill();
+      if (detail(k) > 0.25) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; for (const dx of [-0.45, 0, 0.45]) ctx.fillRect((x + dx * rr - 0.04) * k, (-D * 0.02 - rr) * k, lw(k, 0.08), 2 * rr * k); }   // the canisters' outlines
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc((x - rr * 0.35) * k, (-D * 0.02 - rr * 0.35) * k, rr * 0.22 * k, 0, Math.PI * 2); ctx.fill();
+      lightRect(ctx, (x - rr) * k, (-D * 0.02 - rr) * k, 2 * rr * k, 2 * rr * k, c);
+    }
+    stencil(ctx, 'EXOTICS VAULT', -body * 0.32 - rr, D * 0.3, k, 0.5, [40, 42, 46], 0.85, 'left');
+    stripe(ctx, -body / 2 + 0.2, -D * 0.36, body - 0.4, 0.14, k);
+    grapple(ctx, body * 0.42, D * 0.18, k);
+  }
+}
+const glowC = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;

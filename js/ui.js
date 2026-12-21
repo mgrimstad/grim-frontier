@@ -697,7 +697,13 @@ export function updateHUD() {
   $('hud-cam').style.visibility = v || (runFollow && App.cam.focus && App.cam.focus.type === 'run') ? 'visible' : 'hidden';
   // other rockets held at a step until you give the go: a count on the Fleet button so they are never forgotten
   { const nW = G.S.vessels.filter(x => x !== v && x.kind === 'ship' && !x.gone && ((x.mission && x.mission.gate) || x.stageReady)).length, fb = $('fleetn');
-    const t = nW ? `${nW} WAITING` : ''; if (fb.textContent !== t) { fb.textContent = t; fb.classList.toggle('wait', nW > 0); } }
+    const t = nW ? `${nW} WAITING` : '', hr = document.querySelector('#hud .hrow');
+    if (fb.textContent !== t || (hr && !hr.dataset.fw)) {
+      fb.textContent = t; fb.classList.toggle('wait', nW > 0);
+      // (the craft's name chip starts after the Fleet button, however wide its count makes it: a fixed spot let
+      // "1 WAITING" run under the name; measured only when the count changes)
+      const fw = $('fleetbtn').offsetWidth; if (hr && fw) { hr.dataset.fw = fw; hr.style.left = (12 + fw + 8) + 'px'; }
+    } }
   const tel = $('hud-tel'), cnt = $('hud-count'), stg = $('hud-stage');
   // one action button: STAGE when a stage is spent, otherwise whatever step the mission is waiting on
   const gate = v && v.mission && v.mission.gate, ready = !!(v && (v.stageReady || gate));
@@ -970,6 +976,14 @@ const DEST_SUB = {
   aurelia: () => 'Cloudy inner planet', rubra: () => 'The red planet', ignis: () => 'Scorched, close to the sun', jovus: () => 'The gas giant',
 };
 // a cargo freighter only goes to a colony you have actually founded
+// rockets flying to a destination right now, and a short line naming what they carry
+const enroute = dk => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mission && x.mission.dest === dk && !['done', 'failed'].includes(x.mission.step));
+function enrouteText(dk) {
+  const L = enroute(dk); if (!L.length) return '';
+  const n = {}; for (const x of L) { const nm = x.cargo && PARTS[x.cargo] ? PARTS[x.cargo].name : 'Rocket'; n[nm] = (n[nm] || 0) + 1; }
+  const k = Object.keys(n), part = k.slice(0, 2).map(m => (n[m] > 1 ? n[m] + '× ' : '') + m).join(', ');
+  return part + (k.length > 2 ? ` +${L.length - k.slice(0, 2).reduce((a, m) => a + n[m], 0)}` : '') + ' on the way';
+}
 const payFits = (id, dk) => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id) && !(PAYLOADS[id].freighter && !St.worldBase(DESTS[dk].body));
 const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => payFits(id, dk));
 const hasTechOf = P => !P.tech || G.S.tech[P.tech];
@@ -1024,9 +1038,10 @@ export function renderLaunch(page) {
   if (!shown.includes(S.pick.dest)) S.pick.dest = shown[0] || 'leo';
   for (const dk of shown) {
     // rockets on their way there right now (so you can see a launch to that world is already in hand)
-    const enr = S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mission && x.mission.dest === dk && !['done', 'failed'].includes(x.mission.step)).length;
+    // (named by what they carry: "Metal Silo on the way", "2× Mine, Habitat on the way")
+    const enr = enrouteText(dk);
     // (the badge goes under the card's text: laid over the top corner it ran into longer names, "Rubra surface")
-    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>${enr ? `<i class="enr">${enr} on the way</i>` : ''}`);
+    const c = el('button', 'pcard' + (S.pick.dest === dk ? ' on' : ''), `<b>${DESTS[dk].short}</b><small>${DEST_SUB[dk]()}</small>${enr ? `<i class="enr">${enr}</i>` : ''}`);
     c.addEventListener('click', () => { S.pick.dest = dk; sfx.click(); refreshPage(); });
     dgrid.appendChild(c);
   }
@@ -1039,8 +1054,9 @@ export function renderLaunch(page) {
   const grid = el('div', 'pgrid'); page.appendChild(grid);
   for (const id of opts) {
     const d = PARTS[id], block = payloadBlock(id), own = St.ownedAt(id, dest0);      // (how many are already at this destination)
+    const going = enroute(dest0).filter(x => x.cargo === id).length;                    // (and how many are flying there now)
     const c = el('button', 'pcard' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''),
-      `<b>${d.name}${own ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>`);
+      `<b>${d.name}${own ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>${going ? `<i class="enr">${going} on the way</i>` : ''}`);
     c.addEventListener('click', () => { if (block) { toast(block); return; } S.pick.payload = id; sfx.click(); refreshPage(); });
     grid.appendChild(c);
   }
@@ -1177,6 +1193,9 @@ export function finishMission(v, how) {
     if (v.mode === 'rails') { const s0 = V.vState(v, UT), r0 = Math.hypot(s0.x, s0.y) || 1, back = how === 'dock' ? 0.7 : 1.0, down = how === 'dock' ? 1.5 : 2.4;
       V.setOrbitState(v, { x: s0.x, y: s0.y, vx: s0.vx - Math.cos(v.heading) * back - s0.x / r0 * down, vy: s0.vy - Math.sin(v.heading) * back - s0.y / r0 * down }, UT); }     // (time to watch a new module fly over to its berth)
     if (asset) ping(asset.id);
+    // docked a module while watching: the view goes straight over to the station (or the Ark), to see it berth there;
+    // the spent stage flies itself home
+    if (how === 'dock' && asset && S.active === v.id) { S.active = asset.id; App.cam.focus = { type: 'vessel', id: asset.id }; setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; invalidatePanel(); }
   } else if (how === 'land' && S.active === v.id && asset) {
     // the lander stands on its pad; the view moves straight over to the colony (main.js, a moment after touchdown) to
     // watch the module come off, then robots scrap the lander (no crew needed) and its metal goes to the colony's yard.
@@ -1651,3 +1670,5 @@ export function pageTick() {
   };
   m.addEventListener('pointerup', end); m.addEventListener('pointercancel', end);
 }
+// (the Fleet button's width is measured for the name chip beside it: again once the fonts have loaded)
+if (typeof document !== 'undefined' && document.fonts) document.fonts.ready.then(() => { const hr = document.querySelector('#hud .hrow'); if (hr) delete hr.dataset.fw; });

@@ -153,7 +153,8 @@ function boosterEngines(ctx, w, y0, n, k, fire, steel) {
 }
 // bell length and exit width of an upper stage's engines (kept in one place: the drawing, the plume and how far the
 // engines hang below the stage all use it)
-const UPPER = { len: { nuclear: 0.6, upper: 0.72 }, bw: n => n > 1 ? 0.44 : 0.66 };
+// (a cluster stays within the stage's own width: three bells at the two-engine size stuck out 40% past the body)
+const UPPER = { len: { nuclear: 0.6, upper: 0.72 }, bw: n => n > 1 ? Math.min(0.44, 0.94 / ((n - 1) * 1.08 + 1)) : 0.66 };
 export function upperBells(w, n, nuclear) {
   const bw = UPPER.bw(n) * w, len = (nuclear ? UPPER.len.nuclear : UPPER.len.upper) * w;
   const xs = []; for (let i = 0; i < n; i++) xs.push(n > 1 ? (i - (n - 1) / 2) * bw * 1.08 : 0);
@@ -200,15 +201,24 @@ function legs(ctx, w, y0, k, f, L) {
     if (f > 0.85) { ctx.fillStyle = '#2b2d31'; ctx.beginPath(); ctx.ellipse(fx, fy, lw, lw * 0.3, 0, 0, TAU); ctx.fill(); }
   }
 }
-function fairingShape(ctx, w, h, y0, k, L) {
-  const top = y0 - h, cylH = h * 0.5, x = -w / 2;
+// (base: the width of the stage it sits on; a fairing wider than that flares out from it over a short cone, a
+// boat-tail, instead of standing out from it in a step)
+function fairingShape(ctx, w, h, y0, k, L, base = w) {
+  const top = y0 - h, cylH = h * 0.5, x = -w / 2, bt = base < w * 0.97 ? Math.min(h * 0.22, (w - base) * 1.3) : 0, bx = -base / 2;
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
   if (L.steel) { g.addColorStop(0, '#5f6368'); g.addColorStop(0.18, '#e6e8ea'); g.addColorStop(0.5, '#c4c8cc'); g.addColorStop(1, '#4a4f55'); }
   else { const c = L === LIVERY.carbon ? [226, 224, 218] : L.body; g.addColorStop(0, rgba(mixC(c, [0, 0, 0], 0.35))); g.addColorStop(0.16, rgba(mixC(c, [255, 255, 255], 0.35))); g.addColorStop(0.4, rgba(c)); g.addColorStop(0.85, rgba(mixC(c, [0, 0, 0], 0.4))); g.addColorStop(1, rgba(mixC(c, [0, 0, 0], 0.55))); }
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 - cylH);
-  ctx.bezierCurveTo(x, top + h * 0.18, -w * 0.12, top, 0, top); ctx.bezierCurveTo(w * 0.12, top, w / 2, top + h * 0.18, w / 2, y0 - cylH); ctx.lineTo(w / 2, y0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx, y0);
+  if (bt) ctx.bezierCurveTo(bx, y0 - bt * 0.45, x, y0 - bt * 0.55, x, y0 - bt);
+  ctx.lineTo(x, y0 - cylH);
+  ctx.bezierCurveTo(x, top + h * 0.18, -w * 0.12, top, 0, top); ctx.bezierCurveTo(w * 0.12, top, w / 2, top + h * 0.18, w / 2, y0 - cylH);
+  ctx.lineTo(w / 2, y0 - bt); if (bt) ctx.bezierCurveTo(w / 2, y0 - bt * 0.55, -bx, y0 - bt * 0.45, -bx, y0);
+  ctx.closePath(); ctx.fill();
+  if (bt) {      // a faint line where the flare meets the straight wall
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x, y0 - bt - LW(k, 0.03), w, LW(k, 0.06));
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(-LW(k, 0.03), top + h * 0.04, LW(k, 0.06), h * 0.96);       // the separation seam
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, y0 - LW(k, 0.1), w, LW(k, 0.1));
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(bx, y0 - LW(k, 0.1), base, LW(k, 0.1));
 }
 
 // draw a launcher (or what is left of one) upward from y = 0; returns the height in px
@@ -266,7 +276,7 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
   }
   anchors.stTop = y;
   if (top === M.stages.length - 1) {
-    if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L); y -= M.fairing.h * k; }
+    if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L, wk); y -= M.fairing.h * k; }
     else if (M.nose) {
       const h = M.nose * k, g = ctx.createLinearGradient(-wk / 2, 0, wk / 2, 0); g.addColorStop(0, '#77746e'); g.addColorStop(0.3, '#f2f0ea'); g.addColorStop(1, '#5f5d58');
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-wk / 2, y); ctx.bezierCurveTo(-wk / 2, y - h * 0.4, -wk * 0.12, y - h, 0, y - h); ctx.bezierCurveTo(wk * 0.12, y - h, wk / 2, y - h * 0.4, wk / 2, y); ctx.closePath(); ctx.fill();
@@ -289,9 +299,9 @@ export const lastLegLift = () => legLift;
 let anchors = { stTop: null, bodyBot: null, lift: 0 };
 export const lastAnchors = () => anchors;
 // one half of a launcher's fairing, as drawn on the rocket (same size, shape and livery), standing on y = 0
-export function fairingHalf(ctx, livery, w, h, k, side) {
+export function fairingHalf(ctx, livery, w, h, k, side, base = w) {
   ctx.save(); ctx.beginPath(); ctx.rect(side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip();
-  fairingShape(ctx, w, h, 0, k, LIVERY[livery] || LIVERY.carbon); ctx.restore();
+  fairingShape(ctx, w, h, 0, k, LIVERY[livery] || LIVERY.carbon, base); ctx.restore();
 }
 // how far below y = 0 the engines of an upper stage hang when it is the bottom stage (so it can stand on them / legs)
 export function engineHang(info, k) {

@@ -264,6 +264,90 @@
       "status": "fixed",
       "v": "0.15.68",
       "what": "All spacewalkers one size; they climb out from behind a module and back"
+    },
+    {
+      "id": "r1797795887834",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "The game opens where you left it (same tab, craft and view), or at the space center if that craft finished while you were away"
+    },
+    {
+      "id": "r1797795973991",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "A colony's freighter climbs all the way off the top of the screen"
+    },
+    {
+      "id": "r1797796060564",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Launch Complex lifters climb all the way off the top of the screen"
+    },
+    {
+      "id": "r1797796179631",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Spotlights aim at the rocket again (they used the phone's pixel scale, not the canvas's)"
+    },
+    {
+      "id": "r1797796196025",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Spotlight beams end at the top of the service tower"
+    },
+    {
+      "id": "r1797796314287",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Badges name what is on the way (\"Metal Silo on the way\"), and each payload shows how many are flying"
+    },
+    {
+      "id": "r1797796465924",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Wider fairings flare out from the stage on a short boat-tail"
+    },
+    {
+      "id": "r1797796508327",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Docking a module switches the view to the station"
+    },
+    {
+      "id": "r1797796832728",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "The name chip starts after the Fleet button, however wide its waiting count"
+    },
+    {
+      "id": "r1797796870379",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Metal Silo, He-3 Tank and Exotics Vault redrawn; every second storage module goes up through the truss"
+    },
+    {
+      "id": "r1797805065160",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Colossus upper-stage engines fit within the stage"
+    },
+    {
+      "id": "r1797805120757",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "Pad scenery grows and shrinks with the zoom, eased like the camera"
+    },
+    {
+      "id": "r1797805282018",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "The planets-lining-up view holds for the whole launch-window wait (no flipping); leaving it by hand sticks"
+    },
+    {
+      "id": "r1797805416851",
+      "status": "fixed",
+      "v": "0.15.71",
+      "what": "No zooming out past the scenery in the low climb, from any world"
     }
   ]
 }

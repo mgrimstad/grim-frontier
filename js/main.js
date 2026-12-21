@@ -1001,7 +1001,7 @@ function catchUp(show) {
   if (away < 2) return;
   const job = startCatch(Math.min(St.OFFLINE_CAP, away + (S.catchLeft || 0)));
   const before = { ...S.res };
-  St.recalc(); St.econTick(away, St.awaySci(away));
+  St.recalc(); St.econTick(away, St.awaySci(away), true);
   let runs = 0; St.tickFreight(now, e => { if (e === 'home') runs++; }); St.tickComplex(now, e => { if (e === 'home' || e === 'ark') runs++; });
   const d = k => S.res[k] - before[k], full = S.res.metal >= G.R.metalCap - 1 || S.res.fuel >= G.R.fuelCap - 0.1;
   const gained = d('metal') >= 1 || d('fuel') >= 0.1 || d('science') >= 1 || d('he3') > 0.05 || runs > 0;

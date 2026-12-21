@@ -13,7 +13,9 @@ export const ARK_BOX = { left: -440, right: 362, top: -125, bottom: 125 };
 // state: { built: number of sections finished, cur: index under construction or -1, prog 0..1, t, blueprint: bool }
 function drawArk3_(ctx, k, st) {
   const t = st.t || 0, built = st.built || 0;
-  const show = i => st.blueprint ? 'ghost' : i < built ? 'done' : i === st.cur ? 'build' : 'none';
+  // (st.order: the sections in the order they are built, when that differs from the drawing's own list)
+  const at = i => st.order ? st.order.indexOf(ARK_SECTIONS[i]) : i;
+  const show = i => st.blueprint ? 'ghost' : at(i) < built ? 'done' : at(i) === st.cur ? 'build' : 'none';
   // ghost outlines of everything not yet built, so the shape of the whole ship is always readable
   ARK_SECTIONS.forEach((id, i) => { const s = show(i); if (s === 'ghost' || s === 'none' && st.ghosts !== false) ghost(ctx, id, k); });
   // the keel first (everything mounts to it), then the rest back to front

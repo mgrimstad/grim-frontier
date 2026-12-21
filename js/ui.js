@@ -90,15 +90,23 @@ export function openLedger(k) {
   if (k === 'metal') { add('Terra mines', src.metal.base); add('Colonies', src.metal.outposts); add('Salvage crews', R.haul); }
   else if (k === 'fuel') { add('Terra refineries', src.fuel.base); add('Colonies', src.fuel.outposts); }
   else if (k === 'science') { add('Satellites', src.science.satellites); add('Stations', src.science.station); add('Colonies', src.science.outposts); }
-  else if (k === 'he3') add('Colonies', R.he3);
+  else if (k === 'he3') { add('Colonies', R.he3); need.push('Voyager (30) and Colossus (100) launches'); }
   else if (exo) rows.push(stat('Made at', BODIES[exo.world] ? BODIES[exo.world].name : '—'), stat('Comes home by', 'freighter or colony run'));
   else if (k === 'colonists') rows.push(stat('Colonies', St.bases().length));
   // what it's needed for
   const open = TECH.filter(t => !S.tech[t.id] && St.techState(t) !== 'locked'), tc = t => St.techCost(t)[k] || 0;
   const rs = open.filter(t => tc(t) > 0);
   if (rs.length) need.push(`Research: ${rs.slice(0, 4).map(t => `${t.name} (${fmt(tc(t))})`).join(', ')}${rs.length > 4 ? ` and ${rs.length - 4} more` : ''}`);
-  if (k === 'metal') need.push('Buildings, launches, freighters and the Launch Complex');
-  if (k === 'fuel') need.push('Every launch, freighter and lifter run');
+  if (k === 'metal' || k === 'fuel') {
+    // the cheapest base upgrade and the launch picked on the Launch tab, so "what is this for" has a number
+    let best = null;
+    S.plots.forEach(p => { if (p && p.l < St.maxLevel(p.b)) { const c = St.upgradeCost(p.b, p.l); if (c[k] && (!best || c[k] < best.c)) best = { c: c[k], name: `${BUILDINGS[p.b].name} to level ${p.l + 1}` }; } });
+    if (best) need.push(`Next base upgrade: ${best.name}, ${fmt(best.c)}${k === 'fuel' ? ' t' : ''}`);
+    const pk = S.pick || {}, rk = pk.payload && pk.dest && pk.dest !== 'sub' && St.payloadUnlocked(pk.payload) ? St.rocketFor(pk.payload, pk.dest) : null;
+    if (rk) { const b = St.launchBill(rk, pk.payload, pk.dest); if (b[k]) need.push(`The launch you have picked (${PARTS[pk.payload].name}): ${fmt(b[k])}${k === 'fuel' ? ' t' : ''}`); }
+    need.push(k === 'metal' ? 'Buildings, launches, freighters and the Launch Complex' : 'Every launch, freighter and lifter run; the Ark\'s propellant farm');
+  }
+
   if (k === 'colonists') need.push('Crew for colony modules; with a Construction Dock, sleepers for the Ark ride up by freighter');
   const ark = St.arkStillNeeds(k === 'colonists' ? 'sleepers' : k);
   if (St.arkOpen() && ark > 0) need.push(`The Ark: ${fmt(ark)} more${k === 'science' ? ' (taken as the bridge is built)' : ' from the station hold'}${['metal', 'he3', 'fuel'].includes(k) ? ` · ${fmt(St.holdGet(k))} up there now` : ''}`);
@@ -1022,7 +1030,7 @@ const PAYLOAD_TEXT = {
   mvault: () => `+${fmt(SHIPYARD.per.vault * St.holdMul())} of each exotic in the hold · +${fmt(FREIGHT.store.vault)} per freighter`,
   mdock: () => St.docks() ? `A second berth: room for ${SHIPYARD.dockCrew} more crew on the Ark` : 'Turns Station Alpha into the Ark\'s shipyard',
   freighter: () => 'Hauls this colony\'s cargo yard up to your station',
-  arkpod: () => `${fmt(St.podCargo('arkpod'))} metal into the shipyard hold, delivered to the Ark's berth`,
+  arkpod: () => `${fmt(St.podCargo('arkpod'))} metal and ${fmt(St.podFuel('arkpod'))} t fuel into the shipyard hold`,
 };
 const payText = id => (PAYLOAD_TEXT[id] || (() => { const d = PARTS[id]; return d.world ? (d.mod === 'hub' ? `Founds the ${WORLDS[d.world].name}` : MOD_TEXT[d.mod]) : d.desc || ''; }))();
 const baseSub = w => { const b = St.worldBase(w); return b ? `${St.tierName(St.colonyTier(b))} · ${b.base.modules.length} module${b.base.modules.length > 1 ? 's' : ''} · ${Math.floor(St.colonyPop(b))} people` : `Found the ${WORLDS[w].name}`; };
@@ -1195,7 +1203,7 @@ export function finishMission(v, how) {
     if (asset) { S.vessels.push(asset); asset._born = performance.now(); }
   } else if (how === 'dock' && v.mission.dest === 'ark') {
     const pi = V.payloadIndex(v), ark = St.arkVessel();
-    if (ark && pi >= 0) { const amt = St.podCargo(v.parts[pi].id), left = St.holdAdd('metal', amt); if (left > 0) St.gain('metal', left); asset = ark; S.stats.docks++; toast(`Supply Pod unloaded into the shipyard hold · ${fmt(amt - left)} metal${left > 0 ? ` (${fmt(left)} had no room, sent home)` : ''}`, 'good'); }
+    if (ark && pi >= 0) { const id = v.parts[pi].id, amt = St.podCargo(id), left = St.holdAdd('metal', amt), fu = St.podFuel(id), fl = St.holdAdd('fuel', fu); if (left > 0) St.gain('metal', left); if (fl > 0) St.gain('fuel', fl); asset = ark; S.stats.docks++; toast(`Supply Pod unloaded into the shipyard hold · ${fmt(amt - left)} metal, ${fmt(fu - fl)} t fuel${left + fl > 0 ? ' (what had no room went home)' : ''}`, 'good'); }
   } else if (how === 'dock') {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
@@ -1399,7 +1407,7 @@ const RES_NAME = { metal: 'Metal', he3: 'He-3', science: 'Science', fuel: 'Fuel'
 const RES_COL = { metal: '#ece7dc', he3: '#9fc7b5', science: '#8fa8d0', fuel: '#d8a44a', colonists: '#f2c27a', sleepers: '#f2c27a', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].color])) };
 function arkState() {
   const N = St.arkNeeds(), prog = N ? Math.min(1, N.work / N.workNeed) : 1;
-  return { built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9 };
+  return { order: ARK.sections.map(x => x.id), built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9 };
 }
 export { arkState };
 function blueprint(box, mode) {
@@ -1435,8 +1443,8 @@ function exodusCard(page) {
   if (!St.arkOpen()) {
     // what it will take, so the goal is visible from day one
     const W = (w, label) => `<li class="${St.worldBase(w) ? 'ok' : ''}">${label}</li>`;
-    card.appendChild(el('p', 'tip', 'The Ark is built at Station Alpha, which becomes a shipyard: its hold is stocked with metal from Terra and the colonies, one exotic material from each outer world, and sleepers from the colonies, and crews at its Construction Docks build the sections from it.'));
-    card.appendChild(el('ul', 'xreq', W('ignis', 'Ignis Foundry · iridium') + W('rubra', 'Rubra Colony · biomass') + W('jovus', 'Jovus Refinery · metallic hydrogen') + W('aurelia', 'Aurelia Skyhook · aerogel') +
+    card.appendChild(el('p', 'tip', 'The Ark is built at Station Alpha, which becomes a shipyard: crews at its Construction Docks build the sections from the station hold. The keel needs only metal; each later section needs what a newer colony makes (Rubra\'s biomass and colonists for the rings, Ignis iridium for the drive, Jovus metallic hydrogen for the tanks, Aurelia aerogel for the shield), so the Ark grows as the program does.'));
+    card.appendChild(el('ul', 'xreq', W('rubra', 'Rubra Colony · biomass, colonists (to start)') + W('ignis', 'Ignis Foundry · iridium') + W('jovus', 'Jovus Refinery · metallic hydrogen') + W('aurelia', 'Aurelia Skyhook · aerogel') +
       `<li class="${S.complex.level ? 'ok' : ''}">Automated Launch Complex · lifts supplies to the station</li><li class="${S.tech.exodus ? 'ok' : ''}">Research the Exodus Initiative</li><li class="${St.docks() ? 'ok' : ''}">A Construction Dock at Station Alpha</li>`));
     return;
   }
@@ -1460,7 +1468,9 @@ function exodusBuild(box) {
     const left = (N.workNeed - N.work), eta = N.rate > 0 && !N.why ? ` · about ${fmtH(left / N.rate)} at this pace` : '';
     const wr = el('div', 'nrow', `<span>Work</span><div class="progress"><i style="width:${Math.min(100, N.work / N.workNeed * 100)}%;background:#f06a2c"></i></div><b>${fmt(N.work)} / ${fmt(N.workNeed)} h</b>`); rows.appendChild(wr);
     for (const r of N.rows) needRow(rows, r.k, r.got, r.need).appendChild(el('small', 'inhold', r.k === 'science' ? `you have ${fmt(r.hold)}` : `hold ${fmt(r.hold)}`));
-    box.appendChild(el('p', `tip${N.why ? ' warn' : ''}`, N.why ? `${N.why}.` : `${fmt(N.rate)} crew-hours an hour${eta}. Materials go in from the station hold as the work goes on, even while you're away.`));
+    box.appendChild(el('p', `tip${N.why ? ' warn' : ''}`, N.why ? `${N.why}.` : `${fmt(N.rate)} crew-hours an hour${eta}. Materials go in from the station hold as the work goes on, even while you're away${S.tech.crewrot ? '' : ' (at half pace until Crew Rotation)'}.`));
+    // the whole Ark at this pace (work only: materials and research can add to it)
+    { const rest = ARK.sections.slice(S.ark.sec + 1).reduce((n, s) => n + s.work, 0) + left; if (N.rate > 0) box.appendChild(el('p', 'tip', `The whole Ark: ${fmt(rest)} crew-hours of work left, about ${fmtH(rest / N.rate)} with the app open at this pace${ARK.sections.slice(S.ark.sec).some(s => s.tech && !S.tech[s.tech]) ? ', plus the research still to come' : ''}.`)); }
     crewControl(box);
   } else {
     // every section done: the last load for the crossing comes out of the hold, then go
@@ -1486,7 +1496,8 @@ function holdCard(box, live) {
   const cell = (k, label, col) => { const cap = St.holdCap(k), got = St.holdGet(k), need = St.arkStillNeeds(k); return `<span class="xe"><i style="background:${col}"></i>${label} <b>${fmt(got)}</b><small>${cap === Infinity ? '' : ` / ${fmt(cap)}`}${need > 0 ? ` · Ark needs ${fmt(need)}` : ''}</small></span>`; };
   const fill = () => { wh.innerHTML = `<span class="k">Station hold${st ? '' : ' · no station yet'}</span>` + cell('metal', 'Metal', RES_COL.metal) + cell('he3', 'He-3', RES_COL.he3) + cell('fuel', 'Fuel', RES_COL.fuel) +
     EXO_ORDER.map(e => cell(e, EXO[e].name, EXO[e].color)).join('') + cell('sleepers', 'Sleepers', RES_COL.sleepers) +
-    (S.stats.rodeBack >= 1 ? `<span class="xe rb">Rode back for want of room <b>${fmt(S.stats.rodeBack)} metal</b></span>` : ''); };
+    ((S.stats.rodeBack || 0) + (S.stats.rodeBackExo || 0) + (S.stats.rodeBackHe3 || 0) >= 1 ? `<span class="xe rb">Rode back for want of room <b>${[S.stats.rodeBack >= 1 ? `${fmt(S.stats.rodeBack)} metal` : '', S.stats.rodeBackHe3 >= 1 ? `${fmt(S.stats.rodeBackHe3)} He-3` : '', S.stats.rodeBackExo >= 1 ? `${fmt(S.stats.rodeBackExo)} exotics` : ''].filter(Boolean).join(' · ')}</b></span>` : '') +
+    (st && EXO_ORDER.some(e => St.holdRoom(e) < 1) ? `<span class="xe warn">Vault full: ${EXO_ORDER.filter(e => St.holdRoom(e) < 1).map(e => EXO[e].name.toLowerCase()).join(', ')} now rides back. Dock an Exotics Vault for room.</span>` : ''); };
   fill(); if (live) { let at = 0; updaters.push(() => { const n = performance.now(); if (n - at > 1000) { at = n; fill(); } }); }
   if (live) return;
   const tips = [];

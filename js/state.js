@@ -23,7 +23,7 @@ export function freshState() {
     goal: 0, goalsDone: {}, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
     freighters: [], fcount: 0, holdLaunches: false, goalVer: 2,
-    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {}, work: 0, dep: {} }, hold: { metal: 0, he3: 0, sleepers: 0 }, complex: { level: 0, routes: [] },
+    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {}, work: 0, dep: {}, ov: 2 }, hold: { metal: 0, he3: 0, sleepers: 0 }, complex: { level: 0, routes: [] },
   };
 }
 export function resetAll() {
@@ -104,6 +104,9 @@ export function repair(S) {
   if (!isObj(S.ark)) S.ark = f.ark; S.ark.sec = Math.max(0, Math.min(ARK.sections.length, Math.round(fin(S.ark.sec)))); if (!isObj(S.ark.got)) S.ark.got = {};
   for (const k in S.ark.got) S.ark.got[k] = Math.max(0, fin(+S.ark.got[k]));
   S.ark.work = Math.max(0, fin(S.ark.work)); if (!isObj(S.ark.dep)) S.ark.dep = {};
+  // (before v0.17 the sections were built keel, drive, tanks, rings, shield, bridge: keep what was built that still
+  // leads the new order, keel, rings, drive, tanks, shield, bridge)
+  if (S.ark.ov !== 2) { const old = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'].slice(0, S.ark.sec), n = ARK.sections.findIndex(x => !old.includes(x.id)); if (n >= 0 && n < S.ark.sec) { S.ark.sec = n; S.ark.got = {}; S.ark.work = 0; } S.ark.ov = 2; }
   if (S.ark.fuel > 0) { S.ark.dep.he3 = (S.ark.dep.he3 || 0) + fin(S.ark.fuel); S.ark.fuel = 0; }       // (He-3 committed for the crossing before v0.16)
   if (S.ark.crew != null) S.ark.crew = Math.max(0, Math.round(fin(S.ark.crew)));
   if (!isObj(S.hold)) S.hold = f.hold; for (const k of ['metal', 'he3', 'sleepers']) S.hold[k] = Math.max(0, fin(+S.hold[k]));
@@ -286,11 +289,11 @@ export function gain(res, amt) {
 // that a quarter (the labs' data piles up faster than the program can use it). A night away still leaves a few new
 // projects to research in the morning, not a whole page of them. Metal and fuel stop at the storage caps anyway.
 export function awaySci(away) { const h = 3600; return Math.min(away, h) + 0.5 * Math.min(Math.max(0, away - h), 3 * h) + 0.25 * Math.max(0, away - 4 * h); }
-export function econTick(dt, sciDt = dt) {
+export function econTick(dt, sciDt = dt, away = false) {
   gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * sciDt); gain('he3', (G.R.he3 || 0) * sciDt);
   stockTick(dt);
   growColonies(dt);
-  arkTick(dt);
+  arkTick(away && !G.S.tech.crewrot ? dt * SHIPYARD.away : dt);
   // salvage crews work through the wreck sites, oldest first
   const W = G.S.wrecks;
   if (W.length && G.R.haulCap > 0) {
@@ -410,7 +413,10 @@ export function launchCost(rocket, payload) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {
     metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? podCargo(payload) : 0)),   // a Supply Pod's metal comes out of your stores
-    fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) * ((ROCKETS[rocket] && ROCKETS[rocket].fuelCost) || 1),
+    // (the Assembly Hall trims the propellant bill too; a Supply Pod's propellant cargo comes out of your stores)
+    fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) * ((ROCKETS[rocket] && ROCKETS[rocket].fuelCost) || 1) * d + (payload ? podFuel(payload) : 0),
+    // the nuclear and heavy stages burn helium-3 in their reactors and kick stages
+    he3: (ROCKETS[rocket] && ROCKETS[rocket].he3) || 0,
   };
 }
 export const SAT_RATE_H = (part, body) => SAT_SCI * PARTS[part].sci * worldSci(body) * 3600 * (1 + (G.R.fx ? G.R.fx.space : 0)) * (1 + (G.R.track || 0) * (G.R.eff ?? 1));
@@ -455,7 +461,7 @@ export const beyondHome = dest => !!(DESTS_[dest] && DESTS_[dest].body && DESTS_
 export function launchBill(rocket, payload, dest) {
   const c = launchCost(rocket, payload);
   const dep = beyondHome(dest) ? Math.min(depotFuel(), c.fuel * FREIGHT.depotShare) : 0;
-  return { metal: c.metal, fuel: c.fuel - dep, depot: dep };
+  return { metal: c.metal, fuel: c.fuel - dep, depot: dep, he3: c.he3 };
 }
 // freighters: { id, name, world, t0, t1 (ms wall clock, null when parked), auto, cargo, runs, total }
 export const freighters = world => G.S.freighters.filter(f => !world || f.world === world);
@@ -504,7 +510,7 @@ export function startRun(f, at = Date.now()) {
   f.cargo = { metal: Math.min(y.metal, hold.metal), he3: Math.min(y.he3, hold.he3), fuel: Math.min(spare, hold.fuel) };
   y.metal -= f.cargo.metal; y.he3 -= f.cargo.he3; y.fuel -= f.cargo.fuel;
   for (const e of EXO_ORDER) if (y[e] > 0) { f.cargo[e] = Math.min(y[e], hold.exo); y[e] -= f.cargo[e]; }
-  const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * (G.S.tech.bulk ? FREIGHT.bulk : 1)); if (sl > 0) f.cargo.sleepers = sl;
+  const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * (G.S.tech.bulk ? FREIGHT.bulk : 1) * (G.S.tech.sleeperx ? 2 : 1)); if (sl > 0) f.cargo.sleepers = sl;
   f.t0 = at; f.t1 = at + runTime(f.world) * 1000; f.unloaded = false;
   return true;
 }
@@ -547,6 +553,8 @@ export function tickFreight(now = Date.now(), on = () => {}) {
         G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
         G.S.stats.cargoHe3 -= f.back.he3 || 0;
         for (const e of EXO_ORDER) if (c[e]) { const lim = Math.min(c[e], I.exo), take = lim - holdAdd(e, lim); got[e] = take; G.S.stats.exo = (G.S.stats.exo || 0) + take; if (c[e] > take) { f.back[e] = c[e] - take; got.noRoomExo = (got.noRoomExo || 0) + f.back[e]; } }
+        G.S.stats.rodeBackHe3 = (G.S.stats.rodeBackHe3 || 0) + (f.back.he3 || 0);
+        G.S.stats.rodeBackExo = (G.S.stats.rodeBackExo || 0) + EXO_ORDER.reduce((n, e) => n + (f.back[e] || 0), 0);
         on('unload', f, got, c);
       }
       if (now < f.t1) break;
@@ -585,7 +593,7 @@ export function holdCap(k) {
   if (k === 'metal') return (H.metal + nMod('silo') * P.silo) * m;
   if (k === 'he3') return (H.he3 + nMod('he3t') * P.he3t) * m;
   if (k === 'sleepers') return homeStation() ? (H.sleepers + nMod('hab') * P.hab + nMod('bio') * P.bio) * m : 0;
-  if (EXO[k]) return homeStation() ? (H.exo + nMod('vault') * P.vault) * m : Infinity;
+  if (EXO[k]) return homeStation() ? (H.exo + nMod('vault') * P.vault * (G.S.tech.compact ? 1.5 : 1)) * m : Infinity;
   return 0;
 }
 export function holdGet(k) { return k === 'fuel' ? depotFuel() : k === 'science' ? (G.S.res.science || 0) : EXO[k] ? (G.S.exo[k] || 0) : (G.S.hold[k] || 0); }
@@ -606,7 +614,8 @@ function holdTake(k, amt) {
 }
 // what the Ark still wants of something, all sections to come and the crossing included
 export function arkStillNeeds(k) {
-  if (!arkOpen() || G.S.ark.departed) return 0;
+  if (G.S.ark.departed) return 0;
+  if (!arkOpen()) return ARK.sections.reduce((n, sec) => n + (sec.need[k] || 0), 0) + (ARK.depart[k] || 0);     // (stocking ahead, before the Exodus)
   let n = 0;
   ARK.sections.forEach((sec, i) => { if (i >= G.S.ark.sec && sec.need[k]) n += sec.need[k] - (i === G.S.ark.sec ? (G.S.ark.got[k] || 0) : 0); });
   if (ARK.depart[k]) n += ARK.depart[k] - (G.S.ark.dep[k] || 0);
@@ -664,10 +673,9 @@ export function arkProgress() {
 function arkTick(dt) {
   const S = G.S; if (!arkOpen() || S.ark.departed || !arkVessel()) return;
   const sec = arkSection(), got = S.ark.got;
-  if (!sec) {                                           // all built: the last load for the crossing
-    for (const k in ARK.depart) { const room = ARK.depart[k] - (S.ark.dep[k] || 0); if (room > 0) S.ark.dep[k] = (S.ark.dep[k] || 0) + holdTake(k, room); }
-    return;
-  }
+  // the last load for the crossing goes aboard while the bridge is being built (and after), so it isn't a wait at the end
+  if (S.ark.sec >= ARK.sections.length - 1) for (const k in ARK.depart) { if (sec && sec.need[k]) continue; const room = ARK.depart[k] - (S.ark.dep[k] || 0); if (room > 0) S.ark.dep[k] = (S.ark.dep[k] || 0) + holdTake(k, room); }
+  if (!sec) return;
   S.ark.short = null;
   if ((sec.tech && !S.tech[sec.tech]) || dockCrew() <= 0) return;
   let dw = Math.min(buildRate() * dt / 3600, sec.work - S.ark.work);
@@ -711,7 +719,7 @@ export function routeBlock(r) {
   if (r.t1) return 'Under way';
   if (r.paused) return 'Paused';
   if (r.kind === 'ark') {
-    if (!shipyardOpen()) return 'Needs a Construction Dock at the station';
+    if (!homeStation() || !(nMod('silo') + nMod('he3t') + nMod('depot'))) return 'Needs storage modules at the station (a Silo, He-3 Tank or Fuel Depot)';
     const L = supplyLoad();
     if (!(L.metal >= 1000 || L.fuel >= 500 || L.he3 >= 50)) return L.wanted ? 'Waiting for stock above the reserve' : 'The hold has all the Ark needs for now';
   } else {
@@ -723,7 +731,7 @@ export function routeBlock(r) {
 }
 // a shipyard supply run lifts metal, fuel and He-3 from Terra's stores to the station hold: only what the hold has
 // room for and the Ark still wants (less what's already on the way), and never your metal below half your storage (but
-// never holding back more than 200K), fuel below half its tanks, or He-3 below 2,000 (research wants it too)
+// never holding back more than 200K), fuel below half its tanks, or He-3 below 10,000 (research wants it too)
 const inFlight = k => G.S.complex.routes.reduce((n, r) => n + (r.kind === 'ark' && r.t1 && !r.done ? (r.cargo && r.cargo[k]) || 0 : 0), 0);
 export const liftMul = () => (G.S.tech.bulk ? 1.5 : 1) * (G.S.tech.tugs ? 1.5 : 1);
 export function supplyLoad() {
@@ -735,12 +743,13 @@ export function supplyLoad() {
   };
   one('metal', COMPLEX.arkLift, Math.min((G.R.metalCap || 0) * COMPLEX.reserve, COMPLEX.reserveMax));
   one('fuel', COMPLEX.liftFuel, (G.R.fuelCap || 0) * 0.5);
-  one('he3', COMPLEX.liftHe3, 2000);
+  one('he3', COMPLEX.liftHe3, 10000);
   return out;
 }
 export const arkLift = () => supplyLoad().metal;
 // a Supply Pod's metal (a level 5 pad stacks two)
 export const podCargo = id => (PARTS[id].cargo || 0) * (G.S.pad >= 5 ? 2 : 1);
+export const podFuel = id => (PARTS[id].fuelCargo || 0) * (G.S.pad >= 5 ? 2 : 1);
 export function startRoute(r, at = Date.now()) {
   if (routeBlock(r)) return false;
   if (!G.S.dev) G.S.res.fuel -= routeFuel(r);
@@ -771,7 +780,7 @@ export function tickComplex(now = Date.now(), on = () => {}) {
             r.cargo = { metal: Math.min(y.metal, hold.metal * 1.5), he3: Math.min(y.he3, hold.he3 * 1.5) };
             y.metal -= r.cargo.metal; y.he3 -= r.cargo.he3;
             for (const e of EXO_ORDER) if (y[e] > 0) { r.cargo[e] = Math.min(y[e], hold.exo * 1.5); y[e] -= r.cargo[e]; }
-            const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * 1.5); if (sl > 0) r.cargo.sleepers = sl;
+            const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * 1.5 * (G.S.tech.sleeperx ? 2 : 1)); if (sl > 0) r.cargo.sleepers = sl;
           }
         }
       }
@@ -835,6 +844,7 @@ export function tickSurveys(now = Date.now()) {
 
 // ---------------------------------------------------------------- goals
 const n = (cur, target) => [Math.min(cur, target), target];
+const arkHas = (S, id) => ARK.sections.findIndex(x => x.id === id) < S.ark.sec;      // (a section is built)
 export const GOALS = [
   { text: 'Fly a sounding rocket', hint: 'Launch tab', check: S => S.stats.sounding >= 1, reward: { metal: 40 } },
   { text: 'Put a Survey Satellite into Terra orbit', hint: 'Launch tab', check: () => satsAt('terra', 'sat1') >= 1, reward: { science: 10 } },
@@ -883,9 +893,9 @@ export const GOALS = [
   { text: 'Found the Aurelia Skyhook', hint: 'Aurelia Skyhook research · a satellite at Aurelia first', check: () => !!worldBase('aurelia'), reward: { science: 600000 } },
   { text: 'Bring home every exotic material', hint: 'Freighters or Launch Complex colony runs', check: S => EXO_ORDER.every(e => (S.exo[e] || 0) > 0 || (S.ark.sec > 0 && ARK.sections.slice(0, S.ark.sec).some(x => x.need[e]))), p: () => n(EXO_ORDER.filter(e => (G.S.exo[e] || 0) > 0).length, 4), reward: { he3: 400 } },
   { text: 'Research the Exodus Initiative', check: S => S.tech.exodus, reward: { metal: 500000 } },
-  { text: 'Lay the Ark\'s keel', hint: 'Missions tab: the Exodus card', check: S => S.ark.sec >= 1, reward: { science: 800000 } },
-  { text: 'Light the Ark\'s fusion drive', check: S => S.ark.sec >= 2, reward: { he3: 800 } },
-  { text: 'Spin up the habitat rings', check: S => S.ark.sec >= 4, reward: { science: 2000000 } },
+  { text: 'Lay the Ark\'s keel', hint: 'Missions tab: the Exodus card', check: S => arkHas(S, 'keel'), reward: { science: 800000 } },
+  { text: 'Spin up the habitat rings', check: S => arkHas(S, 'rings'), reward: { science: 2000000 } },
+  { text: 'Light the Ark\'s fusion drive', check: S => arkHas(S, 'drive'), reward: { he3: 800 } },
   { text: 'Complete the Ark', check: S => S.ark.sec >= ARK.sections.length, reward: { he3: 2000 } },
   { text: 'Launch the Exodus', check: S => !!S.ark.departed, reward: { science: 1 } },
 ];

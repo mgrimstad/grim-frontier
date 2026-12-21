@@ -673,7 +673,7 @@ export function drawArk(ctx, k, st) {
   // a bare docking frame before the keel: the place the build starts from
   if (st.built === 0 && st.mode !== 'blueprint') frame(ctx, k);
   order.forEach((id, i) => {
-    const state = i < st.built ? 'done' : i === st.cur ? 'build' : 'ghost';
+    const j = st.order ? st.order.indexOf(id) : i, state = j < st.built ? 'done' : j === st.cur ? 'build' : 'ghost';
     if (state === 'ghost' && st.mode !== 'blueprint') return;
     const [x0, x1] = ARK_SPAN[id];
     if (state === 'done') {

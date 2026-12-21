@@ -21,7 +21,7 @@
     const setClock = () => { window.__vt.skew = now - (window.__vt.d0 + window.__vt.t); };
     setClock(); St.recalc();
     const log = [], flights = [];
-    let padFreeAt = 0, padRem = 0, activeSec = 0, sessions = 0, goalSeen = 0, seenGoals = new Set(), departed = false, launches = 0;
+    let lastSec = 0, lastQ = 0, padFreeAt = 0, padRem = 0, activeSec = 0, sessions = 0, goalSeen = 0, seenGoals = new Set(), departed = false, launches = 0;
     const day = () => (now - 1.8e12) / 864e5;
     const note = s => log.push({ d: +day().toFixed(2), act: Math.round(activeSec / 60), s });
     // ---- launches
@@ -38,7 +38,7 @@
       if (pl === 'stcore') { addSat('sat1', 'terra'); const v = S.vessels[S.vessels.length - 1]; v.kind = 'station'; v.sat = null; v.station = { modules: ['core'], fuel: 0 }; return; }
       if (dest === 'station') { St.stations()[0].station.modules.push(PARTS[pl].mod); S.stats.docks++; return; }
       if (pl === 'freighter') { St.addFreighter(body); return; }
-      if (pl === 'arkpod') { const left = St.arkDeliver('metal', PARTS.arkpod.cargo); if (left > 0) St.gain('metal', left); return; }
+      if (pl === 'arkpod') { const left = St.holdAdd('metal', St.podCargo('arkpod')); if (left > 0) St.gain('metal', left); return; }
       const w = body, mod = PARTS[pl].mod, b = St.worldBase(w);
       if (!b) { const a = V.newVessel('outpost', WORLDS[w].name, w); a.mode = WORLDS[w].where === 'orbit' ? 'rails' : 'landed'; a.surf = 0.4; a.base = { modules: ['hub'], pop: COLONY.arrive || 0, founded: now }; S.vessels.push(a); }
       else { b.base.modules.push(mod); }
@@ -48,7 +48,7 @@
       if (pl && !(PAYLOADS[pl] && St.payloadUnlocked(pl))) return null;
       if (pl && !PAYLOADS[pl].dests.includes(dest)) return null;
       if (!St.destUnlocked(dest)) return null;
-      if (pl && PAYLOADS[pl].max && St.owned(pl) >= PAYLOADS[pl].max) return null;
+      if (pl && St.payloadMax(pl) && St.owned(pl) >= St.payloadMax(pl)) return null;
       if (pl && PARTS[pl].world && PARTS[pl].mod === 'hub' && WORLDS[PARTS[pl].world].needSat && !St.satsAt(PARTS[pl].world)) return null;
       const rk = pl ? St.rocketFor(pl, dest) : 'sounding'; if (!rk || !St.rocketUnlocked(rk)) return null;
       if (dest === 'station' && !St.stations().length) return null;
@@ -73,7 +73,14 @@
       if (!St.stations().length) push('stcore', 'leo');
       else { const m = St.stations()[0].station.modules, c = k => m.filter(x => x === k).length;
         if (c('lab') + fly('mlab') < 3) push('mlab', 'station'); if (c('hab') + fly('mhab') < 2) push('mhab', 'station');
-        if (c('bio') + fly('mbio') < 1) push('mbio', 'station'); if (c('air') + fly('mair') < 1) push('mair', 'station'); if (c('obs') + fly('mobs') < 1) push('mobs', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station'); }
+        if (c('bio') + fly('mbio') < 1) push('mbio', 'station'); if (c('air') + fly('mair') < 1) push('mair', 'station'); if (c('obs') + fly('mobs') < 1) push('mobs', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station');
+        // storage modules once freight flies; the shipyard (docks, crew quarters, more tanks) once the Exodus is on
+        if (S.tech.logistics && St.freighters().length) { if (c('silo') + fly('msilo') < 1) push('msilo', 'station'); if (c('he3t') + fly('mhe3t') < 1) push('mhe3t', 'station'); if (c('vault') + fly('mvault') < 1) push('mvault', 'station'); }
+        if (S.tech.exodus) {
+          const dk = S.tech.drydock ? 2 : 1; if (c('dock') + fly('mdock') < dk) push('mdock', 'station');
+          if (c('hab') + fly('mhab') < 4) push('mhab', 'station'); if (c('bio') + fly('mbio') < 2) push('mbio', 'station'); if (c('air') + fly('mair') < 2) push('mair', 'station');
+          if (c('silo') + fly('msilo') < 3) push('msilo', 'station'); if (c('he3t') + fly('mhe3t') < 3) push('mhe3t', 'station'); if (c('vault') + fly('mvault') < 2) push('mvault', 'station'); if (c('depot') + fly('mdepot') < 4) push('mdepot', 'station');
+        } }
       if (!St.worldBase('selene') && !fly('outpost')) push('outpost', 'selene_surface');
       const sid = { he3: 'lhe3', hab: 'lhab', mine: 'lmine', ice: 'lice', lab: 'llab' };
       for (const w of ['selene', 'rubra', 'ignis', 'jovus', 'aurelia']) {
@@ -82,7 +89,7 @@
         if (S.tech.logistics && !St.freighters(w).length && !flights.some(f => f.pl === 'freighter' && f.dest === dest)) push('freighter', dest);
         for (const [m, n] of colonyPlan[w]) if (modCount(w, m) < n) push(w === 'selene' ? sid[m] : `${w}_${m}`, dest);
       }
-      if (St.arkVessel() && St.arkSection() && St.arkSection().need.metal && (S.ark.got.metal || 0) < St.arkSection().need.metal && !S.complex.routes.some(r => r.kind === 'ark')) push('arkpod', 'ark');
+      if (St.arkVessel() && St.docks() && St.arkStillNeeds('metal') > St.holdGet('metal') && St.holdRoom('metal') > St.podCargo('arkpod') && !S.complex.routes.some(r => r.kind === 'ark')) push('arkpod', 'ark');
       // more science satellites where they pay most
       for (const w of sciWorlds) { const d = w === 'terra' ? 'leo' : w; if (St.satsAt(w) && St.satsAt(w) + flights.filter(f => f.dest === d).length < 4) push(S.tech.science ? 'sat2' : 'sat1', d); }
       return L;
@@ -101,7 +108,8 @@
         padFreeAt = now + PAD_S[x.dest] * 1000; launches++; lastLaunch = now;
         // what the launch cost against the metal income at the time, per rocket (the cheapest seen): a launch that
         // costs a few seconds of income is one the player can't feel (a report: launch costs "laughably low")
-        { const inc = Math.max(1e-6, (G.R.metal || 0) * 60), mins = x.bill.metal / inc, k = x.rk;
+        // (before the Exodus: once the shipyard is on, the extra crew modules and airlocks are mop-up launches)
+        if (!S.tech.exodus) { const inc = Math.max(1e-6, (G.R.metal || 0) * 60), mins = x.bill.metal / inc, k = x.rk;
           if (!prices[k] || mins < prices[k].mins) prices[k] = { mins: +mins.toFixed(3), metal: Math.round(x.bill.metal), perMin: Math.round(inc), day: +day().toFixed(2), pl: x.pl }; }
         flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest }); return true;
       }
@@ -157,13 +165,14 @@
     function surveyStep() { for (const p of St.surveyList(4)) if (St.startSurvey(p)) note(`survey ${p.id}`); }
     function logisticsStep() {
       for (const f of S.freighters) { if (S.tech.autoroute) f.auto = true; else if (!f.t1) St.startRun(f, now); }
-      if (S.tech.complex) while (S.complex.routes.length < St.complexSlots()) St.addRoute('ark');
+      if (S.tech.complex && St.docks()) while (S.complex.routes.length < St.complexSlots()) St.addRoute('ark');
     }
     function arkStep() {
       if (!St.arkVessel()) { if (S.tech.exodus) St.ensureArk(S.ut); return; }
-      St.arkFeed(); St.arkCommit('he3'); St.arkCommit('science');
-      const s = St.arkFinishSection(); if (s) note(`ARK section done: ${s.id}`);
-      if (!St.arkSection()) { St.arkCommitFuel(); if (St.arkCanDepart()) { S.ark.departed = true; departed = true; note('EXODUS LAUNCHED'); } }
+      if (St.docks()) S.ark.crew = St.dockCrewMax();          // (a player set on the Ark puts every hand on it)
+      if (S.ark.sec !== lastSec) { note(`ARK section done: ${D.ARK.sections[lastSec].id} · hold ${Math.round(St.holdGet('metal'))} metal, crew ${St.dockCrew()}`); lastSec = S.ark.sec; }
+      { const q = Math.floor(St.arkProgress() * 20); if (q > lastQ) { lastQ = q; note(`ARK ${q * 5}% · short of ${S.ark.short || 'nothing'} · hold ${Math.round(St.holdGet('metal'))} metal ${Math.round(St.holdGet('he3'))} He-3 ${Math.round(St.holdGet('fuel'))} t fuel ${Math.round(St.holdGet('sleepers'))} sleepers`); } }
+      if (!St.arkSection() && St.arkCanDepart()) { S.ark.departed = true; departed = true; note('EXODUS LAUNCHED'); }
     }
     function tickWorld(dt) {
       St.recalc(); St.econTick(dt); setClock();

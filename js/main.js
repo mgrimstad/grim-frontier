@@ -148,6 +148,7 @@ for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('c
   UI.setTab(b.dataset.tab);
 });
 $('btn-menu').addEventListener('click', UI.openMenu);
+for (const [id, k] of [['r-metal', 'metal'], ['r-fuel', 'fuel'], ['r-sci', 'science'], ['r-he3', 'he3']]) $(id).addEventListener('click', () => { sfx.click(); UI.openLedger(k); });
 $('hud-name').addEventListener('click', UI.openVessels);
 $('fleetbtn').addEventListener('click', () => { initAudio(); sfx.click(); UI.openVessels(); });
 $('hud-warp-up').addEventListener('click', () => { const S = G.S; S.autoWarp = false; App.warpTo = null; if (S.warp < St.WARPS.length - 1) S.warp++; sfx.click(); });
@@ -874,9 +875,12 @@ function bookkeeping(dt) {
   }
   for (const p of St.tickSurveys()) { sfx.done(); UI.surveyDone(p); St.save(); }
   St.tickFreight(Date.now(), (e, f, got, c) => { UI.freightEvent(e, f, got, c); St.save(); });
-  St.tickComplex(Date.now(), (e, r, x) => { UI.complexEvent(e, r, x); St.save(); });
+  St.tickComplex(Date.now(), (e, r, x, y) => { UI.complexEvent(e, r, x, y); St.save(); });
   if (St.ensureArk(S.ut)) { UI.toast('The Ark\'s docking frame is in orbit · Missions tab for the build', 'good'); St.save(); }
-  for (const ev of (G.events || []).splice(0)) if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
+  for (const ev of (G.events || []).splice(0)) {
+    if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
+    else if (ev.e === 'arkSection') { UI.toast(`The Ark's ${ev.sec.name.toLowerCase()} is complete`, 'good'); sfx.section && sfx.section(); St.save(); UI.invalidatePanel(); }
+  }
   St.recalc();
   St.checkGoals(gs => { sfx.goal(); UI.buzz(30); UI.goalDone(gs); St.save(); });
   UI.updateTop();

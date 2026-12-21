@@ -3912,7 +3912,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
 export const RING_HUB = 10;
-const STORE_MODS = new Set(['silo', 'he3t', 'vault']);
+const STORE_MODS = new Set(['silo', 'he3t', 'vault', 'dock']);
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
   // a gravity ring turns on its own hub: a spun drum on the end of the spine past the core, never on a module. With a

@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 import * as O from './orbit.js';
 
@@ -23,7 +23,7 @@ export function freshState() {
     goal: 0, goalsDone: {}, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
     freighters: [], fcount: 0, holdLaunches: false, goalVer: 2,
-    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {} }, complex: { level: 0, routes: [] },
+    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {}, work: 0, dep: {} }, hold: { metal: 0, he3: 0, sleepers: 0 }, complex: { level: 0, routes: [] },
   };
 }
 export function resetAll() {
@@ -102,6 +102,11 @@ export function repair(S) {
   for (const k of ['pad', 'hangar', 'obs']) S[k] = Math.max(1, Math.round(fin(S[k], 1)));
   if (!isObj(S.pick) || (S.pick.payload && !PARTS[S.pick.payload]) || !DESTS[S.pick.dest]) S.pick = f.pick;
   if (!isObj(S.ark)) S.ark = f.ark; S.ark.sec = Math.max(0, Math.min(ARK.sections.length, Math.round(fin(S.ark.sec)))); if (!isObj(S.ark.got)) S.ark.got = {};
+  for (const k in S.ark.got) S.ark.got[k] = Math.max(0, fin(+S.ark.got[k]));
+  S.ark.work = Math.max(0, fin(S.ark.work)); if (!isObj(S.ark.dep)) S.ark.dep = {};
+  if (S.ark.fuel > 0) { S.ark.dep.he3 = (S.ark.dep.he3 || 0) + fin(S.ark.fuel); S.ark.fuel = 0; }       // (He-3 committed for the crossing before v0.16)
+  if (S.ark.crew != null) S.ark.crew = Math.max(0, Math.round(fin(S.ark.crew)));
+  if (!isObj(S.hold)) S.hold = f.hold; for (const k of ['metal', 'he3', 'sleepers']) S.hold[k] = Math.max(0, fin(+S.hold[k]));
   if (!isObj(S.complex)) S.complex = f.complex; S.complex.level = Math.max(0, Math.round(fin(S.complex.level)));
   const okT = r => { if (!Number.isFinite(r.t0) || !Number.isFinite(r.t1)) { r.t0 = null; r.t1 = null; } };
   S.complex.routes = (Array.isArray(S.complex.routes) ? S.complex.routes : []).filter(r => isObj(r) && (r.kind === 'ark' || (r.kind === 'fetch' && FREIGHT.fuel[r.world])));
@@ -142,8 +147,8 @@ export function onSaveFail(fn) { saveFailHook = fn; }
 
 // ---------------------------------------------------------------- research effects
 export function techFx() {
-  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0, exo: 0 };
-  for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] += t.fx[k];
+  const fx = { metal: 0, fuel: 0, lab: 0, space: 0, store: 0, recover: 0, lunar: 0, exo: 0, hold: 0, dock: 0 };
+  for (const t of TECH) if (t.fx && G.S.tech[t.id]) for (const k in t.fx) fx[k] = (fx[k] || 0) + t.fx[k];
   for (const p of PROJECTS) if (G.S.survey.done[p.id]) for (const k of ['metal', 'fuel', 'space']) if (p.fx[k]) fx[k] += p.fx[k];
   return fx;
 }
@@ -160,6 +165,7 @@ export function recalc() {
     metal += s.metal || 0; fuel += s.fuel || 0; track += s.track || 0;
     metalCap += s.metalCap || 0; fuelCap += s.fuelCap || 0;
   }
+  demand += COMPLEX.power * ((S.complex && S.complex.level) || 0);           // the Launch Complex's pads and lifters
   const eff = demand > 0 ? Math.min(1, supply / demand) : 1;
   let sats = 0, station = 0, comms = 0, outposts = 0, lunarM = 0, lunarF = 0, lunarS = 0, he3 = 0;
   const perBody = {};
@@ -194,12 +200,12 @@ export function stationCrew(m) {
   const c = k => m.filter(x => x === k).length, life = !!G.S.tech.lifesup;
   return { have: STATION_CREW.core + c('hab') * (life ? STATION_CREW.hab : STATION_CREW.habNoLife) + c('bio') * STATION_CREW.bio, need: c('lab') * STATION_CREW.lab };
 }
-export function stationSci(m) {
+export function stationSci(m, away = 0) {
   const c = k => m.filter(x => x === k).length, labs = c('lab'), cr = stationCrew(m);
-  const run = labs ? Math.min(labs, cr.have / STATION_CREW.lab) : 0;                     // labs' worth that can be staffed
+  const run = labs ? Math.min(labs, Math.max(0, cr.have - away) / STATION_CREW.lab) : 0;   // labs' worth that can be staffed (crew at the docks aren't in the labs)
   const labSum = (1 - Math.pow(LAB_FALLOFF, run)) / (1 - LAB_FALLOFF);
   const obs = Math.min(2, c('obs')) * STSCI.obs * (1 + 0.5 * labs);
-  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * Math.min(2, c('air')));      // (habitats and biospheres: crew only)
+  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * Math.min(2, c('air'))) * (1 + 0.1 * Math.min(2, c('bio')));   // (biospheres: crew, and fresher air for the experiments)
 }
 export function vesselScience(v) {
   if (v.mode === 'flight') return 0;
@@ -207,7 +213,7 @@ export function vesselScience(v) {
   if (v.kind === 'sat' && v.sat) return SAT_SCI * (v.sat.sci || (PARTS[v.sat.part] && PARTS[v.sat.part].sci) || 0) * worldSci(v.body) * (v.share ?? 1);
   if (v.kind === 'station' && v.station) {
     const m = v.station.modules;
-    return stationSci(m) * mult;
+    return stationSci(m, v === homeStation() ? dockCrew() : 0) * mult;
   }
   return 0;
 }
@@ -284,6 +290,7 @@ export function econTick(dt, sciDt = dt) {
   gain('metal', G.R.metal * dt); gain('fuel', G.R.fuel * dt); gain('science', G.R.science * sciDt); gain('he3', (G.R.he3 || 0) * sciDt);
   stockTick(dt);
   growColonies(dt);
+  arkTick(dt);
   // salvage crews work through the wreck sites, oldest first
   const W = G.S.wrecks;
   if (W.length && G.R.haulCap > 0) {
@@ -297,9 +304,10 @@ export function econTick(dt, sciDt = dt) {
   }
 }
 export const RES = ['metal', 'fuel', 'science', 'he3'];
-export function canAfford(c) { if (G.S.dev) return true; const r = G.S.res; return RES.every(k => (c[k] || 0) <= (r[k] || 0) + 1e-9); }
-export function pay(c) { if (G.S.dev) return; const r = G.S.res; for (const k of RES) r[k] = (r[k] || 0) - (c[k] || 0); }
-export const techCost = t => t.he3 ? { science: t.cost, he3: t.he3 } : { science: t.cost };
+// (costs can include exotic materials too: they come out of the station's hold, G.S.exo)
+export function canAfford(c) { if (G.S.dev) return true; const r = G.S.res, x = G.S.exo; return RES.every(k => (c[k] || 0) <= (r[k] || 0) + 1e-9) && EXO_ORDER.every(k => (c[k] || 0) <= (x[k] || 0) + 1e-9); }
+export function pay(c) { if (G.S.dev) return; const r = G.S.res, x = G.S.exo; for (const k of RES) r[k] = (r[k] || 0) - (c[k] || 0); for (const k of EXO_ORDER) if (c[k]) x[k] = Math.max(0, (x[k] || 0) - c[k]); }
+export const techCost = t => Object.assign(t.he3 ? { science: t.cost, he3: t.he3 } : { science: t.cost }, t.exo || {});
 
 // ---------------------------------------------------------------- buildings
 export const count = type => G.S.plots.reduce((n, p) => n + (p && p.b === type ? 1 : 0), 0);
@@ -370,6 +378,8 @@ export function ownedAt(payload, dest) {
     return G.S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload && v.body === b).length;
   return owned(payload);
 }
+// (a second Construction Dock needs the Orbital Drydock research)
+export const payloadMax = id => id === 'mdock' ? (G.S.tech.drydock ? 2 : 1) : PAYLOADS[id].max;
 export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
 export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase(PAYLOADS[id].world || 'selene'));
 export const destUnlocked = id => hasTech(DESTS[id].tech);
@@ -399,7 +409,7 @@ export function salvageLander(v, base) {
 export function launchCost(rocket, payload) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {
-    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? PARTS[payload].cargo : 0)),   // a Supply Pod's metal comes out of your stores
+    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? podCargo(payload) : 0)),   // a Supply Pod's metal comes out of your stores
     fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) * ((ROCKETS[rocket] && ROCKETS[rocket].fuelCost) || 1),
   };
 }
@@ -432,7 +442,7 @@ function stockTick(dt) {
 }
 // the station's fuel depot
 export const homeStation = () => stations(HOME)[0] || null;
-export function depotCap() { const st = homeStation(); return st ? st.station.modules.filter(m => m === 'depot').length * PARTS.mdepot.fuelCap : 0; }
+export function depotCap() { const st = homeStation(); return st ? st.station.modules.filter(m => m === 'depot').length * PARTS.mdepot.fuelCap * holdMul() : 0; }
 export function depotFuel() { const st = homeStation(); return st ? Math.min(depotCap(), st.station.fuel || 0) : 0; }
 export function depotAdd(t) {
   const st = homeStation(), cap = depotCap(); if (!st || cap <= 0) return t;
@@ -450,7 +460,9 @@ export function launchBill(rocket, payload, dest) {
 // freighters: { id, name, world, t0, t1 (ms wall clock, null when parked), auto, cargo, runs, total }
 export const freighters = world => G.S.freighters.filter(f => !world || f.world === world);
 export const freightHold = () => { const k = G.S.tech.bulk ? FREIGHT.bulk : 1; return { metal: FREIGHT.hold.metal * k, he3: FREIGHT.hold.he3 * k, fuel: FREIGHT.hold.fuel * k, exo: FREIGHT.hold.exo * k }; };
-export const runTime = world => FREIGHT.time[world] * (G.S.tech.bulk ? FREIGHT.bulkTime : 1) * (G.S.dev ? 0.1 : 1);
+// (each comm satellite over Terra trims 2% off every freighter and lifter trip: better tracking, tighter windows)
+export const commTrim = () => 1 - 0.02 * Math.min(COMM_MAX, (G.R && G.R.comms) || 0);
+export const runTime = world => FREIGHT.time[world] * (G.S.tech.bulk ? FREIGHT.bulkTime : 1) * commTrim() * (G.S.dev ? 0.1 : 1);
 // what a run burns, and where it comes from: the colony's yard first (it refuels there), then the depot, then Terra
 export function runFuel(f) {
   const need = FREIGHT.fuel[f.world], b = worldBase(f.world), y = b ? yard(b) : { fuel: 0 };
@@ -473,13 +485,14 @@ export function runBlock(f) {
 export function yardFull(f) {
   const b = worldBase(f.world); if (!b || !b.base) return false;
   const y = yard(b), c = yardCap(b), r = exportRate(b), hold = freightHold(), H = k => k === 'metal' ? hold.metal : k === 'he3' ? hold.he3 : hold.exo;
-  const ks = ['metal', 'he3', ...EXO_ORDER].filter(k => r[k] > 0 || (y[k] || 0) > 0);
+  // (an exotic the station hold has no room for doesn't count: it would only ride back, and kept the yard 'full' for ever)
+  const ks = ['metal', 'he3', ...EXO_ORDER].filter(k => (r[k] > 0 || (y[k] || 0) > 0) && !(EXO[k] && holdRoom(k) < 1));
   // a whole hold's worth of anything
   if (ks.some(k => (y[k] || 0) >= H(k) * 0.95)) return true;
   // or the yard is full of what the colony mainly exports: a yard that can only hold a sliver of something (a few
   // He-3 at a colony that makes hardly any) doesn't count, or it sent the freighter off for every few units of it
   const main = ks.filter(k => c[k] >= H(k) * 0.2), use = main.length ? main : ks;
-  return use.some(k => (y[k] || 0) >= c[k] * 0.95);
+  return use.length > 0 && use.some(k => (y[k] || 0) >= c[k] * 0.95);
 }
 const autoBlock = f => runBlock(f) || (yardFull(f) ? null : 'Waiting for a full yard');
 export function startRun(f, at = Date.now()) {
@@ -491,6 +504,7 @@ export function startRun(f, at = Date.now()) {
   f.cargo = { metal: Math.min(y.metal, hold.metal), he3: Math.min(y.he3, hold.he3), fuel: Math.min(spare, hold.fuel) };
   y.metal -= f.cargo.metal; y.he3 -= f.cargo.he3; y.fuel -= f.cargo.fuel;
   for (const e of EXO_ORDER) if (y[e] > 0) { f.cargo[e] = Math.min(y[e], hold.exo); y[e] -= f.cargo[e]; }
+  const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * (G.S.tech.bulk ? FREIGHT.bulk : 1)); if (sl > 0) f.cargo.sleepers = sl;
   f.t0 = at; f.t1 = at + runTime(f.world) * 1000; f.unloaded = false;
   return true;
 }
@@ -517,21 +531,29 @@ export function tickFreight(now = Date.now(), on = () => {}) {
         const c = f.cargo || {}, got = { metal: 0, he3: 0, fuel: 0 }, I = stationIntake();
         // (what the station has no room to take in stays aboard and rides back down to the yard)
         f.back = {};
-        if (c.metal) { const take = Math.min(c.metal, I.metal), before = G.S.res.metal; gain('metal', take); got.metal = G.S.res.metal - before; f.left = Math.max(0, c.metal - got.metal); got.noRoom = Math.max(0, c.metal - take); }
-        if (c.he3) { const take = Math.min(c.he3, I.he3); gain('he3', take); got.he3 = take; if (c.he3 > take) { f.back.he3 = c.he3 - take; got.noRoomHe3 = f.back.he3; } }
+        // with a Construction Dock aboard, metal and He-3 go into the shipyard's hold first; the rest down to Terra's stores
+        const yardOn = shipyardOpen();
+        if (c.metal) {
+          const take = Math.min(c.metal, I.metal), toHold = yardOn ? take - holdAdd('metal', take) : 0, before = G.S.res.metal;
+          gain('metal', take - toHold); got.hold = toHold; got.metal = G.S.res.metal - before;
+          f.left = Math.max(0, c.metal - toHold - got.metal); got.noRoom = Math.max(0, c.metal - take);
+          G.S.stats.rodeBack = (G.S.stats.rodeBack || 0) + f.left;
+        }
+        if (c.he3) { const take = Math.min(c.he3, I.he3), toHold = yardOn ? take - holdAdd('he3', take) : 0; gain('he3', take - toHold); got.he3 = take; got.holdHe3 = toHold; if (c.he3 > take) { f.back.he3 = c.he3 - take; got.noRoomHe3 = f.back.he3; } }
         if (c.fuel) { const left = depotAdd(c.fuel); got.depot = c.fuel - left; if (left > 0) { const b0 = G.S.res.fuel; gain('fuel', left); got.fuel = G.S.res.fuel - b0; } }
+        if (c.sleepers) { const left = holdAdd('sleepers', c.sleepers); got.sleepers = c.sleepers - left; if (left > 0) f.back.sleepers = left; }
         f.total = f.total || { metal: 0, he3: 0, fuel: 0 };
         f.total.metal += c.metal || 0; f.total.he3 += c.he3 || 0; f.total.fuel += c.fuel || 0;
         G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
         G.S.stats.cargoHe3 -= f.back.he3 || 0;
-        for (const e of EXO_ORDER) if (c[e]) { const take = Math.min(c[e], I.exo); G.S.exo[e] = (G.S.exo[e] || 0) + take; got[e] = take; G.S.stats.exo = (G.S.stats.exo || 0) + take; if (c[e] > take) { f.back[e] = c[e] - take; got.noRoomExo = (got.noRoomExo || 0) + f.back[e]; } }
+        for (const e of EXO_ORDER) if (c[e]) { const lim = Math.min(c[e], I.exo), take = lim - holdAdd(e, lim); got[e] = take; G.S.stats.exo = (G.S.stats.exo || 0) + take; if (c[e] > take) { f.back[e] = c[e] - take; got.noRoomExo = (got.noRoomExo || 0) + f.back[e]; } }
         on('unload', f, got, c);
       }
       if (now < f.t1) break;
       const end = f.t1;
       // whatever didn't fit in storage at home rode back down to the yard
       if (f.left > 0) { const b = worldBase(f.world); if (b) yard(b).metal = Math.min(yardCap(b).metal, yard(b).metal + f.left); f.left = 0; }
-      if (f.back) { const b = worldBase(f.world); if (b) { const y = yard(b), cp = yardCap(b); for (const k in f.back) y[k] = Math.min(cp[k] || Infinity, (y[k] || 0) + f.back[k]); } f.back = null; }
+      if (f.back) { const b = worldBase(f.world); if (b) { const y = yard(b), cp = yardCap(b); for (const k in f.back) if (k === 'sleepers') b.base.pop += f.back[k]; else y[k] = Math.min(cp[k] || Infinity, (y[k] || 0) + f.back[k]); } f.back = null; }
       f.t0 = null; f.t1 = null; f.cargo = null; f.runs = (f.runs || 0) + 1; G.S.stats.runs = (G.S.stats.runs || 0) + 1;
       on('home', f);
       // a standing route goes straight back out (if it can't, it waits at the colony and tries again)
@@ -548,42 +570,123 @@ export function addFreighter(world) {
   S.freighters.push(f); return f;
 }
 
+// ---------------------------------------------------------------- the shipyard: Station Alpha's hold
+// What the Ark is built from waits in the station's hold: metal, He-3 and sleepers here, fuel in the Fuel Depots, the
+// exotic materials in G.S.exo (the hold's vaults). Freighters fill it (once a Construction Dock is aboard), the Launch
+// Complex's supply runs and Supply Pods lift to it from Terra, and the dock crews build from it.
+const nMod = k => { const st = homeStation(); return st ? st.station.modules.filter(m => m === k).length : 0; };
+export const holdMul = () => 1 + ((G.R && G.R.fx && G.R.fx.hold) || 0);
+export const docks = () => nMod('dock');
+export const shipyardOpen = () => docks() > 0;
+export const HOLD_KEYS = ['metal', 'he3', 'fuel', ...EXO_ORDER, 'sleepers'];
+export function holdCap(k) {
+  const H = SHIPYARD.hold, P = SHIPYARD.per, m = holdMul();
+  if (k === 'fuel') return depotCap();
+  if (k === 'metal') return (H.metal + nMod('silo') * P.silo) * m;
+  if (k === 'he3') return (H.he3 + nMod('he3t') * P.he3t) * m;
+  if (k === 'sleepers') return homeStation() ? (H.sleepers + nMod('hab') * P.hab + nMod('bio') * P.bio) * m : 0;
+  if (EXO[k]) return homeStation() ? (H.exo + nMod('vault') * P.vault) * m : Infinity;
+  return 0;
+}
+export function holdGet(k) { return k === 'fuel' ? depotFuel() : k === 'science' ? (G.S.res.science || 0) : EXO[k] ? (G.S.exo[k] || 0) : (G.S.hold[k] || 0); }
+export const holdRoom = k => Math.max(0, holdCap(k) - holdGet(k));
+// put into the hold; returns what didn't fit
+export function holdAdd(k, amt) {
+  if (!(amt > 0)) return 0;
+  if (k === 'fuel') return depotAdd(amt);
+  const put = Math.min(amt, holdRoom(k));
+  if (EXO[k]) G.S.exo[k] = (G.S.exo[k] || 0) + put; else G.S.hold[k] = (G.S.hold[k] || 0) + put;
+  return amt - put;
+}
+function holdTake(k, amt) {
+  if (!(amt > 0)) return 0;
+  if (k === 'fuel') return depotTake(amt);
+  if (k === 'science') { const t = Math.min(amt, G.S.res.science || 0); G.S.res.science -= t; return t; }
+  const o = EXO[k] ? G.S.exo : G.S.hold, t = Math.min(amt, o[k] || 0); o[k] = (o[k] || 0) - t; return t;
+}
+// what the Ark still wants of something, all sections to come and the crossing included
+export function arkStillNeeds(k) {
+  if (!arkOpen() || G.S.ark.departed) return 0;
+  let n = 0;
+  ARK.sections.forEach((sec, i) => { if (i >= G.S.ark.sec && sec.need[k]) n += sec.need[k] - (i === G.S.ark.sec ? (G.S.ark.got[k] || 0) : 0); });
+  if (ARK.depart[k]) n += ARK.depart[k] - (G.S.ark.dep[k] || 0);
+  return Math.max(0, n);
+}
+// Construction Docks: station crew assigned there build the Ark (the rest staff the labs)
+export function dockCrew() {
+  const st = homeStation(), d = docks(); if (!st || !d) return 0;
+  // (until you set it, the docks take the crew the labs don't need: docking one never empties the labs by surprise)
+  const c = stationCrew(st.station.modules), want = G.S.ark.crew == null ? c.have - c.need : G.S.ark.crew;
+  return Math.max(0, Math.min(d * SHIPYARD.dockCrew, c.have, want));
+}
+export const dockCrewMax = () => { const st = homeStation(); return st ? Math.min(docks() * SHIPYARD.dockCrew, stationCrew(st.station.modules).have) : 0; };
+// crew-hours of work per hour: airlocks (spacewalks) and Construction Drones speed every hand
+export const buildRate = () => dockCrew() * (1 + SHIPYARD.air * Math.min(2, nMod('air'))) * (1 + ((G.R.fx && G.R.fx.dock) || 0)) * (G.S.dev ? 20 : 1);
+// colonists board a freighter for the hold's cryo berths while the Ark wants sleepers (a colony keeps half its room)
+export function boardSleepers(b, max) {
+  if (!shipyardOpen() || !b || !b.base) return 0;
+  const want = arkStillNeeds('sleepers') - holdGet('sleepers') - G.S.freighters.reduce((n, f) => n + ((f.t1 && f.cargo && !f.unloaded && f.cargo.sleepers) || 0), 0);
+  const spare = Math.floor(colonyPop(b) - colonyCap(b) * SHIPYARD.keepPop);
+  const n = Math.max(0, Math.min(max, want, spare, Math.floor(holdRoom('sleepers'))));
+  if (n > 0) b.base.pop -= n;
+  return n;
+}
+
 // ---------------------------------------------------------------- the Ark
 export const arkOpen = () => !!G.S.tech.exodus;
 export const arkVessel = () => G.S.vessels.find(v => v.kind === 'ark') || null;
 export const arkSection = () => ARK.sections[G.S.ark.sec] || null;          // null once every section is built
 export const arkBuilt = () => Math.min(G.S.ark.sec, ARK.sections.length);
 export const totalColonists = () => bases().reduce((n, b) => n + colonyPop(b), 0);
-// what the current section still needs, and whether its research is done
+export const sleepersAboard = () => ARK.sections.slice(0, G.S.ark.sec).reduce((n, s) => n + (s.need.sleepers || 0), 0) + (G.S.ark.got.sleepers || 0) + (G.S.ark.dep.sleepers || 0);
+// the current section: what it is built from (put in so far, and waiting in the hold), its work, and what holds it up
 export function arkNeeds() {
   const sec = arkSection(); if (!sec) return null;
-  const got = G.S.ark.got, out = [];
-  for (const k in sec.need) out.push({ k, need: sec.need[k], got: Math.min(sec.need[k], got[k] || 0) });
-  return { sec, rows: out, tech: !sec.tech || !!G.S.tech[sec.tech], colonists: sec.colonists || 0 };
+  const got = G.S.ark.got, rows = [];
+  for (const k in sec.need) rows.push({ k, need: sec.need[k], got: Math.min(sec.need[k], got[k] || 0), hold: holdGet(k) });
+  return { sec, rows, tech: !sec.tech || !!G.S.tech[sec.tech], work: G.S.ark.work, workNeed: sec.work, rate: buildRate(), why: arkWhy() };
+}
+// why the build isn't moving (null if it is)
+export function arkWhy() {
+  const sec = arkSection(); if (!sec) return null;
+  if (!arkVessel()) return 'No Ark in orbit yet';
+  if (sec.tech && !G.S.tech[sec.tech]) return `Needs ${TECH.find(t => t.id === sec.tech).name} research`;
+  if (!docks()) return 'Needs a Construction Dock at the station';
+  if (dockCrew() <= 0) return 'No crew at the docks: dock Habitats or Biospheres for more, or move crew from the labs (station panel)';
+  return G.S.ark.short ? `Waiting for ${G.S.ark.short} in the hold` : null;
 }
 export function arkProgress() {
-  const n = ARK.sections.length, N = arkNeeds();
-  if (!N) return 1;
-  const part = N.rows.reduce((a, r) => a + r.got / r.need, 0) / N.rows.length;
-  return (G.S.ark.sec + part * 0.999) / (n + 1);
+  const n = ARK.sections.length, sec = arkSection();
+  if (!sec) { const D = ARK.depart, ks = Object.keys(D); return (n + ks.reduce((a, k) => a + Math.min(1, (G.S.ark.dep[k] || 0) / D[k]), 0) / ks.length * 0.999) / (n + 1); }
+  return (G.S.ark.sec + Math.min(1, G.S.ark.work / sec.work) * 0.999) / (n + 1);
 }
-// deliveries: metal lifted up (pods, supply runs) and the exotic materials in the station warehouse feed the current section
-export function arkDeliver(k, amt) {
-  const sec = arkSection(); if (!sec || !sec.need[k]) return amt;
-  const got = G.S.ark.got, room = Math.max(0, sec.need[k] - (got[k] || 0)), put = Math.min(room, amt);
-  got[k] = (got[k] || 0) + put; return amt - put;                        // returns what didn't fit
+// the docks at work (in econTick, so it carries on while you're away): materials go in as the work goes on
+function arkTick(dt) {
+  const S = G.S; if (!arkOpen() || S.ark.departed || !arkVessel()) return;
+  const sec = arkSection(), got = S.ark.got;
+  if (!sec) {                                           // all built: the last load for the crossing
+    for (const k in ARK.depart) { const room = ARK.depart[k] - (S.ark.dep[k] || 0); if (room > 0) S.ark.dep[k] = (S.ark.dep[k] || 0) + holdTake(k, room); }
+    return;
+  }
+  S.ark.short = null;
+  if ((sec.tech && !S.tech[sec.tech]) || dockCrew() <= 0) return;
+  let dw = Math.min(buildRate() * dt / 3600, sec.work - S.ark.work);
+  for (const k in sec.need) {
+    const per = sec.need[k] / sec.work, owed = per * (S.ark.work + dw) - (got[k] || 0), have = holdGet(k);
+    if (owed > have + 1e-9) { dw = Math.max(0, Math.min(dw, ((got[k] || 0) + have) / per - S.ark.work)); S.ark.short = S.ark.short || (k === 'science' ? 'science' : RES_NAME[k] || k); }
+  }
+  if (dw <= 0) return;
+  for (const k in sec.need) {
+    const target = Math.min(sec.need[k], sec.need[k] / sec.work * (S.ark.work + dw)), take = target - (got[k] || 0);
+    if (take > 0) got[k] = (got[k] || 0) + holdTake(k, take);
+  }
+  S.ark.work += dw;
+  if (S.ark.work >= sec.work - 1e-6 && Object.keys(sec.need).every(k => (got[k] || 0) >= sec.need[k] - 1e-3)) {
+    S.ark.sec++; S.ark.got = {}; S.ark.work = 0; S.ark.short = null; S.ark.doneAt = Date.now(); S.stats.arkSections = S.ark.sec;
+    (G.events = G.events || []).push({ e: 'arkSection', sec });
+  }
 }
-export function arkFeed() {
-  const sec = arkSection(); if (!sec) return;
-  for (const e of EXO_ORDER) if (sec.need[e] && G.S.exo[e] > 0) G.S.exo[e] = arkDeliver(e, G.S.exo[e]);
-}
-// He-3 and science are your own currency: you commit them by hand
-export function arkCommit(k) {
-  const sec = arkSection(); if (!sec || !sec.need[k]) return 0;
-  const room = Math.max(0, sec.need[k] - (G.S.ark.got[k] || 0)), put = Math.min(room, G.S.res[k] || 0);
-  if (put <= 0) return 0;
-  G.S.res[k] -= put; G.S.ark.got[k] = (G.S.ark.got[k] || 0) + put; return put;
-}
+const RES_NAME = { metal: 'metal', he3: 'He-3', fuel: 'fuel', sleepers: 'sleepers', iridium: 'iridium', biomass: 'biomass', mhyd: 'metallic hydrogen', aerogel: 'aerogel' };
 // the Ark appears in orbit (a bare docking frame at first) once the Exodus Initiative is researched
 export function ensureArk(UT) {
   if (!arkOpen() || G.S.ark.departed || arkVessel()) return null;
@@ -593,37 +696,24 @@ export function ensureArk(UT) {
   v.mode = 'rails'; v.heading = ph + Math.PI / 2;
   G.S.vessels.push(v); return v;
 }
-export function arkCanFinish() {
-  const N = arkNeeds(); if (!N) return false;
-  return N.tech && N.rows.every(r => r.got >= r.need - 1e-6) && totalColonists() >= N.colonists;
-}
-export function arkFinishSection() {
-  if (!arkCanFinish()) return null;
-  const sec = arkSection(); G.S.ark.sec++; G.S.ark.got = {}; G.S.ark.doneAt = Date.now(); G.S.stats.arkSections = G.S.ark.sec;
-  return sec;
-}
-// the crossing itself
-export const arkDepartNeeds = () => ({ he3: ARK.depart.he3, colonists: ARK.depart.colonists, he3Got: G.S.ark.fuel || 0 });
-export function arkCommitFuel() { const room = ARK.depart.he3 - (G.S.ark.fuel || 0), put = Math.min(room, G.S.res.he3 || 0); if (put > 0) { G.S.res.he3 -= put; G.S.ark.fuel = (G.S.ark.fuel || 0) + put; } return put; }
-export const arkCanDepart = () => !arkSection() && (G.S.ark.fuel || 0) >= ARK.depart.he3 - 1e-6 && totalColonists() >= ARK.depart.colonists && !G.S.ark.departed && !G.S.ark.leaving;
+// the crossing itself: the last load comes out of the hold on its own once every section is built
+export const arkDepartNeeds = () => Object.keys(ARK.depart).map(k => ({ k, need: ARK.depart[k], got: Math.min(ARK.depart[k], G.S.ark.dep[k] || 0), hold: holdGet(k) }));
+export const arkCanDepart = () => !arkSection() && arkDepartNeeds().every(r => r.got >= r.need - 1e-6) && !G.S.ark.departed && !G.S.ark.leaving;
 
 // ---------------------------------------------------------------- the Automated Launch Complex
 export const complexOpen = () => !!G.S.tech.complex;
 export const complexSlots = () => G.S.complex.level;
 export const complexUpCost = () => { const L = G.S.complex.level; return L >= COMPLEX.max ? null : { metal: COMPLEX.cost[L], he3: COMPLEX.he3[L] }; };
-const cxSpeed = () => (G.S.tech.complex2 ? 0.65 : 1) * (G.S.dev ? 0.1 : 1);
+const cxSpeed = () => (G.S.tech.complex2 ? 0.65 : 1) * commTrim() / Math.max(0.25, (G.R && G.R.eff) ?? 1) * (G.S.dev ? 0.1 : 1);   // (short of power, the lifters wait)
 export function routeTime(r) { return (r.kind === 'ark' ? COMPLEX.arkTime : FREIGHT.time[r.world] * COMPLEX.fetchTime) * cxSpeed(); }
 export function routeFuel(r) { return r.kind === 'ark' ? COMPLEX.arkFuel : FREIGHT.fuel[r.world] * COMPLEX.fetchFuel; }
 export function routeBlock(r) {
   if (r.t1) return 'Under way';
   if (r.paused) return 'Paused';
   if (r.kind === 'ark') {
-    if (!arkVessel()) return 'No Ark in orbit yet';
-    const sec = arkSection(); if (!sec || !sec.need.metal || (G.S.ark.got.metal || 0) >= sec.need.metal) return 'The Ark needs no metal right now';
-    // (a run flies for less than 1000 only to finish off the last few units of a section, or it could never complete)
-    const want = sec.need.metal - (G.S.ark.got.metal || 0) - G.S.complex.routes.reduce((n, q) => n + (q.kind === 'ark' && q.t1 && !q.done ? (q.cargo && q.cargo.metal) || 0 : 0), 0);
-    if (want <= 0) return 'Waiting for the runs under way';
-    if (arkLift() < Math.min(1000, want - 1e-6)) return 'Waiting for metal above the reserve';
+    if (!shipyardOpen()) return 'Needs a Construction Dock at the station';
+    const L = supplyLoad();
+    if (!(L.metal >= 1000 || L.fuel >= 500 || L.he3 >= 50)) return L.wanted ? 'Waiting for stock above the reserve' : 'The hold has all the Ark needs for now';
   } else {
     const b = worldBase(r.world); if (!b) return 'Its colony is gone';
     if (!yardOpen()) return 'Needs Lunar Logistics';
@@ -631,18 +721,31 @@ export function routeBlock(r) {
   if (!G.S.dev && G.S.res.fuel < routeFuel(r)) return `Needs ${Math.ceil(routeFuel(r))} t fuel`;
   return null;
 }
-// a supply run never takes your metal below half your storage (but never holds back more than 200K: with big storage
-// that reserve could never be reached and the Ark's supply runs would wait forever), and only what the section still needs
-export function arkLift() {
-  const sec = arkSection(); if (!sec || !sec.need.metal) return 0;
-  const want = sec.need.metal - (G.S.ark.got.metal || 0) - G.S.complex.routes.reduce((n, r) => n + (r.kind === 'ark' && r.t1 && !r.done ? (r.cargo && r.cargo.metal) || 0 : 0), 0);
-  return Math.max(0, Math.min(COMPLEX.arkLift * (G.S.tech.bulk ? 1.5 : 1), want, (G.S.res.metal || 0) - Math.min((G.R.metalCap || 0) * COMPLEX.reserve, COMPLEX.reserveMax)));
+// a shipyard supply run lifts metal, fuel and He-3 from Terra's stores to the station hold: only what the hold has
+// room for and the Ark still wants (less what's already on the way), and never your metal below half your storage (but
+// never holding back more than 200K), fuel below half its tanks, or He-3 below 2,000 (research wants it too)
+const inFlight = k => G.S.complex.routes.reduce((n, r) => n + (r.kind === 'ark' && r.t1 && !r.done ? (r.cargo && r.cargo[k]) || 0 : 0), 0);
+export const liftMul = () => (G.S.tech.bulk ? 1.5 : 1) * (G.S.tech.tugs ? 1.5 : 1);
+export function supplyLoad() {
+  const R = G.S.res, out = { wanted: false };
+  const one = (k, max, reserve) => {
+    const want = Math.max(0, Math.min(holdRoom(k), arkStillNeeds(k) - holdGet(k)) - inFlight(k));
+    if (want > 1e-6) out.wanted = true;
+    out[k] = Math.max(0, Math.min(max * liftMul(), want, (R[k] || 0) - reserve));
+  };
+  one('metal', COMPLEX.arkLift, Math.min((G.R.metalCap || 0) * COMPLEX.reserve, COMPLEX.reserveMax));
+  one('fuel', COMPLEX.liftFuel, (G.R.fuelCap || 0) * 0.5);
+  one('he3', COMPLEX.liftHe3, 2000);
+  return out;
 }
+export const arkLift = () => supplyLoad().metal;
+// a Supply Pod's metal (a level 5 pad stacks two)
+export const podCargo = id => (PARTS[id].cargo || 0) * (G.S.pad >= 5 ? 2 : 1);
 export function startRoute(r, at = Date.now()) {
   if (routeBlock(r)) return false;
   if (!G.S.dev) G.S.res.fuel -= routeFuel(r);
   r.cargo = {};
-  if (r.kind === 'ark') { r.cargo.metal = arkLift(); G.S.res.metal -= r.cargo.metal; }
+  if (r.kind === 'ark') { const L = supplyLoad(); for (const k of ['metal', 'fuel', 'he3']) { r.cargo[k] = L[k]; G.S.res[k] -= L[k]; } }
   r.t0 = at; r.t1 = at + routeTime(r) * 1000; r.done = false;
   return true;
 }
@@ -660,7 +763,7 @@ export function tickComplex(now = Date.now(), on = () => {}) {
       const half = r.t0 + (r.t1 - r.t0) / 2;
       if (!r.done && now >= half) {
         r.done = true;
-        if (r.kind === 'ark') { const left = arkDeliver('metal', r.cargo.metal || 0); if (left > 0) gain('metal', left); on('ark', r, r.cargo.metal - left); r.cargo = {}; }
+        if (r.kind === 'ark') { const c = r.cargo || {}, put = {}; for (const k of ['metal', 'fuel', 'he3']) { const left = holdAdd(k, c[k] || 0); put[k] = (c[k] || 0) - left; if (left > 0) gain(k, left); } on('ark', r, put.metal, put); r.cargo = {}; }
         else {
           const b = worldBase(r.world);
           if (b) {
@@ -668,14 +771,19 @@ export function tickComplex(now = Date.now(), on = () => {}) {
             r.cargo = { metal: Math.min(y.metal, hold.metal * 1.5), he3: Math.min(y.he3, hold.he3 * 1.5) };
             y.metal -= r.cargo.metal; y.he3 -= r.cargo.he3;
             for (const e of EXO_ORDER) if (y[e] > 0) { r.cargo[e] = Math.min(y[e], hold.exo * 1.5); y[e] -= r.cargo[e]; }
+            const sl = boardSleepers(b, SHIPYARD.sleepersPerRun * 1.5); if (sl > 0) r.cargo.sleepers = sl;
           }
         }
       }
       if (now < r.t1) break;
       const end = r.t1;
       if (r.kind !== 'ark' && r.cargo) {
-        const c = r.cargo; gain('metal', c.metal || 0); gain('he3', c.he3 || 0);
-        for (const e of EXO_ORDER) if (c[e]) { G.S.exo[e] = (G.S.exo[e] || 0) + c[e]; G.S.stats.exo = (G.S.stats.exo || 0) + c[e]; }
+        // (a colony run lands at the Complex on Terra: with a dock aboard the station, its metal and He-3 go up to the hold
+        // on the same lifter; exotics and sleepers always do)
+        const c = r.cargo, yardOn = shipyardOpen();
+        gain('metal', yardOn ? holdAdd('metal', c.metal || 0) : c.metal || 0); gain('he3', yardOn ? holdAdd('he3', c.he3 || 0) : c.he3 || 0);
+        for (const e of EXO_ORDER) if (c[e]) { const left = holdAdd(e, c[e]), b = worldBase(r.world); G.S.stats.exo = (G.S.stats.exo || 0) + c[e] - left; if (left > 0 && b) yard(b)[e] += left; }
+        if (c.sleepers) { const left = holdAdd('sleepers', c.sleepers), b = worldBase(r.world); if (left > 0 && b) b.base.pop += left; }
         G.S.stats.cargoHe3 = (G.S.stats.cargoHe3 || 0) + (c.he3 || 0);
         on('home', r, c);
       }
@@ -686,7 +794,6 @@ export function tickComplex(now = Date.now(), on = () => {}) {
     if (!r.t1 && G.S.holdLaunches) r.waiting = 'All launches held';
     else if (!r.t1 && !r.paused && now - (r.tryAt || 0) > 5000) { r.tryAt = now; if (startRoute(r, now)) r.waiting = null; else r.waiting = routeBlock(r); }
   }
-  arkFeed();
 }
 
 // ---------------------------------------------------------------- observatory

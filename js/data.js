@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.15.71';
+export const VERSION = '0.16.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -45,11 +45,12 @@ export const PARTS = {
   mbio:    { name: 'Biosphere Module', cat: 'payload', mass: 2.6, cost: 90, w: 1.25, h: 2.6, payload: 'module', mod: 'bio', tech: 'lifesup', desc: 'Dock to a station: hydroponic greenhouse. Feeds 4 more crew and +10% station science.' },
   mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
   mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
-  mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 60, tech: 'depots', desc: 'Dock to a station: holds 60 t of propellant. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
+  mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20000, tech: 'depots', desc: 'Dock to a station: holds 20,000 t of propellant in the station hold. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
   msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks.' },
   mhe3t:   { name: 'He-3 Tank Module', cat: 'payload', mass: 3.0, cost: 3000, w: 1.25, h: 3.0, payload: 'module', mod: 'he3t', tech: 'logistics', desc: 'Dock to a station: cryogenic helium-3 tanks. Each takes 120 more He-3 from every freighter that docks.' },
   mvault:  { name: 'Exotics Vault', cat: 'payload', mass: 3.1, cost: 4000, w: 1.25, h: 3.0, payload: 'module', mod: 'vault', tech: 'logistics', desc: 'Dock to a station: a shielded hold for exotic materials. Each takes 250 more of each exotic from every freighter that docks.' },
-  arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can full of structural metal (40K) for the Ark. Docks, unloads, and the empty can is scrapped into the build.' },
+  mdock:   { name: 'Construction Dock', cat: 'payload', mass: 3.2, cost: 6000, w: 1.25, h: 3.0, payload: 'module', mod: 'dock', tech: 'exodus', desc: 'Dock to a station: a berth and work platform for building the Ark. Station crew assigned to it build the sections from what is in the station hold.' },
+  arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can full of structural metal (40K; 80K from a level 5 pad) for the station hold. Docks, unloads, and the empty can is scrapped into the build.' },
   freighter: { name: 'Cargo Freighter', cat: 'payload', mass: 3.0, cost: 900, w: 1.25, h: 2.8, payload: 'freighter', tech: 'logistics', desc: 'A reusable cargo lander. Based at a colony, it hauls the colony\'s surplus up to your station and flies back for more.' },
   tank_s:  { name: 'FT-100 Tank', cat: 'tank', mass: 0.125, fuel: 1, cost: 4, w: 1.25, h: 1.9, desc: 'Small fuel tank (1 t fuel).' },
   tank_m:  { name: 'FT-400 Tank', cat: 'tank', mass: 0.5, fuel: 4, cost: 12, w: 1.25, h: 3.75, tech: 'rocketry', desc: 'Long fuel tank (4 t fuel).' },
@@ -121,9 +122,10 @@ export const PAYLOADS = {
   mair:    { dests: ['station'], tech: 'eva', max: 2, grow: 1.8 },
   mobs:    { dests: ['station'], tech: 'telescope', max: 2, grow: 2 },
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
+  mdock:   { dests: ['station'], tech: 'exodus', max: 2, grow: 2.5 },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'mdock', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -137,14 +139,17 @@ export const BUILDINGS = {
   wind:  { name: 'Wind Farm', cost: 30, grow: 1.5, desc: 'Turbines on the plot: power from the wind. Generates power for the base.' },
   track: { name: 'Tracking Station', cost: 80, grow: 1.6, desc: 'Dishes that download data from your satellites and stations: more science from everything you fly. Makes none by itself. Uses power.' },
   store: { name: 'Storage Yard', cost: 50, grow: 1.5, desc: 'Raises how much metal and fuel you can hold.' },
-  salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from crashed rocket stages and turn it into metal.' },
+  salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from rocket stages that come down downrange (every Voyager and Colossus first stage does) and turn it into metal.' },
 };
 // each plot takes one specific building (plots 9-12 are found by observatory surveys)
 export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'wind', 'salvage', 'track', 'mine', 'fuel', 'track'];      // (a wind farm on the base's own ground: it used to be zoned for the 11th plot, which few players ever reach)
 export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
+export const BOOSTER_SCRAP = 0.3;    // share of a Voyager's or Colossus's metal its first stage leaves downrange
 export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'track', 'store'];
-// output doubles at levels 10, 25 and 50
-const mult = L => L * (L >= 10 ? 2 : 1) * (L >= 25 ? 2 : 1) * (L >= 50 ? 2 : 1);
+// output doubles at levels 10, 25 and 50, and every 5th level is a milestone worth another +10% (so a tap late on
+// still moves toward something you can feel: +5% each)
+export const milestone = L => 1 + 0.05 * Math.floor(L / 5);
+const mult = L => L * (L >= 10 ? 2 : 1) * (L >= 25 ? 2 : 1) * (L >= 50 ? 2 : 1) * milestone(L);
 export function bstats(type, L) {
   const m = mult(L);
   switch (type) {
@@ -152,7 +157,7 @@ export function bstats(type, L) {
     case 'fuel':  return { fuel: 0.03 * m, power: -2 * L };
     case 'solar': case 'wind': return { power: 4 * m };
     // a tracking station multiplies satellite science: +7% per level, more from level 10
-    case 'track': return { track: 0.035 * L * (L >= 10 ? 1.5 : 1), power: -2 * L };
+    case 'track': return { track: 0.035 * L * (L >= 10 ? 1.5 : 1) * milestone(L), power: -2 * L };
     case 'salvage': return { haul: 0.15 * m, power: -1 * L };
     case 'store': { const k = (Math.pow(1.45, L) - 1) / 0.45; return { metalCap: 400 * k, fuelCap: 40 * k }; }
   }
@@ -205,26 +210,31 @@ export const TECH = [
   { id: 'lunarhe3', g: 'program', name: 'Helium-3 Mining', cost: 24000, req: ['lunar'], needBase: true, unlocks: 'He-3 Extractors for the Selene base. Helium-3 is what the outer system runs on.' },
   { id: 'colonial', g: 'program', name: 'Colonial Program', cost: 240000, he3: 60, req: ['interplanetary', 'lunarhe3', 'precision', 'radshield'], unlocks: 'The Colossus launcher (Pad Lv 4) and a permanent colony on Rubra. Needs a satellite there first.' },
   { id: 'foundry', g: 'program', name: 'Ignis Foundry', cost: 960000, he3: 300, req: ['colonial', 'nuclear'], unlocks: 'A metal foundry on scorching Ignis. Needs a satellite there first.' },
-  { id: 'refinery', g: 'program', name: 'Jovus Refinery', cost: 1900000, he3: 800, req: ['foundry'], unlocks: 'An orbital refinery skimming helium-3 from Jovus. Needs a satellite there first.' },
+  { id: 'refinery', g: 'program', name: 'Jovus Refinery', cost: 1900000, he3: 800, exo: { biomass: 300 }, req: ['foundry'], unlocks: 'An orbital refinery skimming helium-3 from Jovus. Needs a satellite there first.' },
   { id: 'drills1', g: 'upgrade', name: 'Automated Drills', cost: 40, req: [], fx: { metal: 0.25 }, unlocks: '+25% metal from mines.' },
   { id: 'refine1', g: 'upgrade', name: 'Cryogenic Refining', cost: 80, req: [], fx: { fuel: 0.25 }, unlocks: '+25% fuel from fuel plants.' },
   { id: 'labs1',   g: 'upgrade', name: 'Signal Processing', cost: 100, req: [], fx: { space: 0.25 }, unlocks: '+25% science from satellites.' },
   { id: 'store1',  g: 'upgrade', name: 'Pressure Vessels', cost: 150, req: [], fx: { store: 1 }, unlocks: 'Doubles metal and fuel storage.' },
   { id: 'data1',   g: 'upgrade', name: 'Data Compression', cost: 3200, req: ['comms'], fx: { space: 0.25 }, unlocks: '+25% science from satellites and stations.' },
-  { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 9600, req: ['heavy', 'heatshield'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the rocket\'s metal.' },
+  { id: 'reuse1',  g: 'upgrade', name: 'Stage Recovery', cost: 9600, req: ['heavy', 'heatshield'], fx: { recover: 0.3 }, unlocks: 'Upper stages fly home from Terra orbit and land. Each landing returns 30% of the launch\'s metal, payload included.' },
   { id: 'depots', g: 'program', name: 'Orbital Refuelling', cost: 14000, req: ['orbital', 'lunar'], unlocks: 'Fuel Depot modules for the station. Missions beyond Terra orbit top up there and need up to half as much fuel from the ground.' },
   { id: 'logistics', g: 'program', name: 'Lunar Logistics', cost: 64000, req: ['depots', 'lunarice'], needBase: true, unlocks: 'Cargo Freighters. Colonies stockpile their surplus in a cargo yard; a freighter based there hauls it up to your station: extra metal, He-3 and depot fuel.' },
   { id: 'autoroute', g: 'upgrade', name: 'Cargo Automation', cost: 240000, req: ['logistics'], unlocks: 'Standing routes: freighters fly run after run on their own, even while the app is closed.' },
-  { id: 'bulk', g: 'upgrade', name: 'Bulk Freight', cost: 1400000, he3: 150, req: ['autoroute', 'colonial'], unlocks: 'Freighters carry 2.5x the cargo and turn around 25% faster.' },
-  { id: 'skyhook', g: 'program', name: 'Aurelia Skyhook', cost: 1400000, he3: 400, req: ['colonial', 'nuclear'], unlocks: 'An orbital base at Aurelia that trails scoops through the cloud tops: the feedstock for aerogel. Needs a satellite there first.' },
+  { id: 'bulk', g: 'upgrade', name: 'Bulk Freight', cost: 1400000, he3: 150, exo: { biomass: 200 }, req: ['autoroute', 'colonial'], unlocks: 'Freighters carry 2.5x the cargo and turn around 25% faster.' },
+  { id: 'skyhook', g: 'program', name: 'Aurelia Skyhook', cost: 1400000, he3: 400, exo: { biomass: 300 }, req: ['colonial', 'nuclear'], unlocks: 'An orbital base at Aurelia that trails scoops through the cloud tops: the feedstock for aerogel. Needs a satellite there first.' },
   { id: 'complex', g: 'program', name: 'Automated Launch Complex', cost: 480000, he3: 100, req: ['autoroute'], unlocks: 'A second launch site down the coast. Its reusable rockets fly standing routes on their own: lifting metal to the Ark, or flying out to a colony and bringing its cargo yard home.' },
   { id: 'exodus', g: 'program', name: 'Exodus Initiative', cost: 2400000, he3: 600, req: ['refinery', 'complex'], unlocks: 'Begin the Ark: a ship to carry your people out of the solar system. Built section by section in orbit around Terra, from metal and the exotic materials of every world.' },
-  { id: 'fusion', g: 'program', name: 'Fusion Drive', cost: 3200000, he3: 1200, req: ['exodus'], unlocks: 'The Ark\'s main engine: a helium-3 fusion torch shielded with Ignis iridium.' },
-  { id: 'cryo', g: 'program', name: 'Cryosleep', cost: 4000000, he3: 600, req: ['exodus'], unlocks: 'Colonists sleep through the crossing. Lets the Ark\'s habitat rings be built.' },
-  { id: 'starnav', g: 'program', name: 'Interstellar Navigation', cost: 6400000, he3: 1500, req: ['fusion', 'cryo'], unlocks: 'Charts the way out: the Ark\'s command and navigation section.' },
-  { id: 'complex2', g: 'upgrade', name: 'Rapid Turnaround', cost: 1900000, req: ['complex'], unlocks: 'Launch Complex rockets turn around 35% faster.' },
-  { id: 'exo1', g: 'upgrade', name: 'Exotic Extraction', cost: 1300000, he3: 300, req: ['logistics', 'foundry'], fx: { exo: 0.5 }, unlocks: '+50% iridium, biomass, metallic hydrogen and aerogel from your colonies.' },
-  { id: 'exo2', g: 'upgrade', name: 'Deep Extraction', cost: 4800000, he3: 1500, req: ['exo1', 'exodus'], fx: { exo: 1 }, unlocks: '+100% exotic materials from your colonies.' },
+  { id: 'fusion', g: 'program', name: 'Fusion Drive', cost: 3200000, he3: 1200, exo: { iridium: 800 }, req: ['exodus'], unlocks: 'The Ark\'s main engine: a helium-3 fusion torch shielded with Ignis iridium.' },
+  { id: 'cryo', g: 'program', name: 'Cryosleep', cost: 4000000, he3: 600, exo: { biomass: 1500 }, req: ['exodus'], unlocks: 'Colonists sleep through the crossing. Lets the Ark\'s habitat rings be built.' },
+  { id: 'starnav', g: 'program', name: 'Interstellar Navigation', cost: 4000000, he3: 1500, exo: { mhyd: 1000, aerogel: 1000 }, req: ['fusion', 'cryo', 'starcharts'], unlocks: 'Charts the way out: the Ark\'s command and navigation section.' },
+  { id: 'starcharts', g: 'program', name: 'Stellar Cartography', cost: 3200000, he3: 800, exo: { aerogel: 500 }, req: ['exodus'], unlocks: 'Maps the nearby stars and picks where the Ark is going. Needed for Interstellar Navigation.' },
+  { id: 'drydock', g: 'upgrade', name: 'Orbital Drydock', cost: 3200000, he3: 800, req: ['exodus'], unlocks: 'Room for a second Construction Dock at the station: twice the crew on the Ark.' },
+  { id: 'drones', g: 'upgrade', name: 'Construction Drones', cost: 2400000, he3: 600, exo: { iridium: 600 }, req: ['exodus', 'eva'], fx: { dock: 0.5 }, unlocks: '+50% building speed at the Construction Docks.' },
+  { id: 'cryohold', g: 'upgrade', name: 'Cryogenic Holds', cost: 1600000, he3: 400, exo: { biomass: 500 }, req: ['complex'], fx: { hold: 1 }, unlocks: 'Doubles everything the station hold can take, sleepers included.' },
+  { id: 'tugs', g: 'upgrade', name: 'Heavy Lifters', cost: 2800000, he3: 600, req: ['complex2'], unlocks: 'Launch Complex supply runs carry 50% more.' },
+  { id: 'complex2', g: 'upgrade', name: 'Rapid Turnaround', cost: 1900000, exo: { biomass: 400 }, req: ['complex'], unlocks: 'Launch Complex rockets turn around 35% faster.' },
+  { id: 'exo1', g: 'upgrade', name: 'Exotic Extraction', cost: 1300000, he3: 300, exo: { iridium: 200 }, req: ['logistics', 'foundry'], fx: { exo: 0.5 }, unlocks: '+50% iridium, biomass, metallic hydrogen and aerogel from your colonies.' },
+  { id: 'exo2', g: 'upgrade', name: 'Deep Extraction', cost: 4800000, he3: 1500, exo: { iridium: 500, mhyd: 500 }, req: ['exo1', 'exodus'], fx: { exo: 1 }, unlocks: '+100% exotic materials from your colonies.' },
   { id: 'lunarhab', g: 'program', name: 'Lunar Habitation', cost: 19000, req: ['lunar'], needBase: true, unlocks: 'Habitat modules for the Selene base: +15% base output each.' },
   { id: 'lunarice', g: 'program', name: 'Polar Ice Mining', cost: 29000, req: ['lunar'], needBase: true, unlocks: 'Ice Extractor modules: the Selene base makes rocket fuel.' },
   { id: 'lunarlab', g: 'program', name: 'Lunar Science', cost: 48000, req: ['lunarhab'], needBase: true, unlocks: 'Lunar Lab modules: science from the Selene base.' },
@@ -234,13 +244,13 @@ export const TECH = [
   { id: 'store2',  g: 'upgrade', name: 'Orbital Warehousing', cost: 64000, req: ['store1', 'orbital'], fx: { store: 2 }, unlocks: 'Triples storage.' },
   { id: 'labs2',   g: 'upgrade', name: 'Quantum Computing', cost: 96000, req: ['labs1'], fx: { space: 0.5 }, unlocks: '+50% science from satellites.' },
   { id: 'data2',   g: 'upgrade', name: 'Laser Relays', cost: 480000, req: ['data1', 'interplanetary'], fx: { space: 0.5 }, unlocks: '+50% science from satellites and stations.' },
-  { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 640000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the rocket\'s metal.' },
-  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 2400000, he3: 1500, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
+  { id: 'reuse2',  g: 'upgrade', name: 'Rapid Reuse', cost: 640000, req: ['reuse1'], fx: { recover: 0.3 }, unlocks: 'Landed stages return 60% of the launch\'s metal, payload included.' },
+  { id: 'drills3', g: 'upgrade', name: 'Asteroid Prospecting', cost: 2400000, he3: 1500, exo: { iridium: 600 }, req: ['drills2', 'nuclear'], fx: { metal: 1 }, unlocks: '+100% metal from mines and outposts.' },
 ];
 // The pace of the game: research past the first few cheap steps costs more the further along it is (x1 up to 1,000
 // science, rising to x2 for the last projects), and the Ark takes more to build, so the program grows over a couple of weeks of play rather
 // than one. (Set once here, so every screen, goal and test reads the same price.)
-export const PACE = { sci: 0.4, sciMax: 2.0, ark: 1.5 };
+export const PACE = { sci: 0.5, sciMax: 3.0, ark: 3, arkWork: 3 };
 for (const t of TECH) {
   if (t.cost <= 1000) continue;
   const k = Math.min(PACE.sciMax, 1 + PACE.sci * Math.log10(t.cost / 1000)), nice = x => { const p = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / p) * p; };
@@ -282,21 +292,37 @@ export const EXO_ORDER = ['iridium', 'biomass', 'mhyd', 'aerogel'];
 // the Ark: built section by section in orbit around Terra. need: what each section takes (metal has to be lifted up there)
 export const ARK = {
   alt: 320e3,
+  // need: what each section is built from. Metal, He-3, fuel, the exotics and sleepers come out of the station hold;
+  // science out of your own. work: crew-hours at the Construction Dock (the materials go in as the work goes on)
   sections: [
-    { id: 'keel', name: 'Keel & spine', need: { metal: 1e6 }, text: 'A long pressurised truss: everything else hangs from it.' },
-    { id: 'drive', name: 'Fusion drive', tech: 'fusion', need: { metal: 1.2e6, he3: 2500, iridium: 300 }, text: 'A helium-3 torch behind an iridium shadow shield, with radiators the size of fields.' },
-    { id: 'tanks', name: 'Propellant farm', need: { metal: 1e6, mhyd: 350 }, text: 'Rows of spheres full of metallic hydrogen: reaction mass for a crossing measured in centuries.' },
-    { id: 'rings', name: 'Habitat rings', tech: 'cryo', need: { metal: 1.5e6, biomass: 400 }, colonists: 300, text: 'Two counter-rotating rings with gravity, farms and cryosleep halls.' },
-    { id: 'shield', name: 'Shield & life support', need: { metal: 1e6, aerogel: 300 }, text: 'An aerogel-and-water dust shield on the bow, and the systems that keep everyone breathing.' },
-    { id: 'bridge', name: 'Command & navigation', tech: 'starnav', need: { metal: 6e5, science: 2e6 }, text: 'The bridge, the long-range dish, and a star catalogue to steer by.' },
+    { id: 'keel', name: 'Keel & spine', need: { metal: 2.4e6 }, work: 240, text: 'A long pressurised truss: everything else hangs from it.' },
+    { id: 'drive', name: 'Fusion drive', tech: 'fusion', need: { metal: 2.7e6, he3: 12000, iridium: 4500 }, work: 480, text: 'A helium-3 torch behind an iridium shadow shield, with radiators the size of fields.' },
+    { id: 'tanks', name: 'Propellant farm', need: { metal: 2.25e6, mhyd: 5000, fuel: 400000 }, work: 360, text: 'Rows of spheres full of metallic hydrogen and propellant: reaction mass for a crossing measured in centuries.' },
+    { id: 'rings', name: 'Habitat rings', tech: 'cryo', need: { metal: 3.4e6, biomass: 6000, sleepers: 300 }, work: 600, text: 'Two counter-rotating rings with gravity, farms and cryosleep halls. The first sleepers move in as they go up.' },
+    { id: 'shield', name: 'Shield & life support', need: { metal: 2.25e6, aerogel: 4500 }, work: 400, text: 'An aerogel-and-water dust shield on the bow, and the systems that keep everyone breathing.' },
+    { id: 'bridge', name: 'Command & navigation', tech: 'starnav', need: { metal: 1.35e6, science: 3e6 }, work: 300, text: 'The bridge, the long-range dish, and a star catalogue to steer by.' },
   ],
-  depart: { he3: 4000, colonists: 400 },
+  // the last load before the crossing: fuel for the drive and the rest of the sleepers (no building work)
+  depart: { he3: 12000, fuel: 300000, sleepers: 100 },
 };
-for (const sec of ARK.sections) for (const k in sec.need) if (k !== 'science') sec.need[k] = Math.round(sec.need[k] * PACE.ark);
+// (sleepers stay as they are: 400 people is the story, whatever the pace)
+for (const sec of ARK.sections) { for (const k in sec.need) if (k !== 'sleepers') sec.need[k] = Math.round(sec.need[k] * PACE.ark); sec.work *= PACE.arkWork; }
+for (const k in ARK.depart) if (k !== 'sleepers') ARK.depart[k] = Math.round(ARK.depart[k] * PACE.ark);
+// the shipyard: what Station Alpha's hold takes on its own, and what each module adds (the Fuel Depot's fuelCap too);
+// sleepers wait in cryo berths; crew at each Construction Dock builds; airlocks, Construction Drones speed it
+export const SHIPYARD = {
+  hold: { metal: 200000, he3: 1000, fuel: 20000, exo: 500, sleepers: 20 },
+  per: { silo: 1000000, he3t: 4000, vault: 2000, hab: 20, bio: 40 },
+  dockCrew: 12, air: 0.25,
+  sleepersPerRun: 12,              // colonists a freighter carries up per run while the Ark wants sleepers
+  keepPop: 0.5,                    // ...but never below this share of the colony's room
+};
 // the Automated Launch Complex: reusable rockets on standing routes (real-time runs, like freighters)
 export const COMPLEX = {
   cost: [250000, 900000, 2500000, 5000000], he3: [100, 300, 800, 1500], max: 4,
-  arkLift: 60000,                // metal a supply run lifts to the Ark
+  arkLift: 60000,                // metal a supply run lifts to the station hold
+  liftFuel: 15000, liftHe3: 400,  // ...and fuel and He-3, when the hold has room for them
+  power: 20,                     // Terra power each complex level draws
   arkTime: 480, arkFuel: 60,     // seconds per round trip, propellant per run
   fetchTime: 1.25, fetchFuel: 2, // colony runs: times a freighter's trip and fuel
   reserve: 0.5,                  // a supply run never takes your metal below this share of storage
@@ -335,9 +361,9 @@ export const FREIGHT = {
   export: { metal: 1, fuel: 1, he3: 1 },
   stockHours: 8,
   hold: { metal: 60000, he3: 150, fuel: 120, exo: 250 },
-  // what the station can take in from one docking: a little on its own, much more with storage modules (Metal Silo,
-  // He-3 Tank, Exotics Vault: each adds this much). What doesn't fit rides back down to the colony's yard.
-  intake: { metal: 10000, he3: 25, exo: 60 }, store: { silo: 50000, he3t: 120, vault: 250 },
+  // what the station can take in from one docking: one ordinary hold on its own; the storage modules (Metal Silo,
+  // He-3 Tank, Exotics Vault) each add this much, for Bulk Freight's bigger holds. What doesn't fit rides back down.
+  intake: { metal: 60000, he3: 150, exo: 250 }, store: { silo: 50000, he3t: 120, vault: 250 },
   bulk: 2.5, bulkTime: 0.75,
   time: { selene: 420, rubra: 1500, ignis: 2100, jovus: 3000, aurelia: 1700 },   // real seconds for a round trip
   fuel: { selene: 6, rubra: 28, ignis: 40, jovus: 64, aurelia: 34 },              // propellant a round trip burns (t)

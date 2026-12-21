@@ -429,6 +429,11 @@ const PAY2 = {
   sat2: (ctx, k, t) => { ctx.save(); ctx.translate(0, -3.4 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'sat2', k, t, 0); ctx.restore(); },
   comm1: (ctx, k, t) => { ctx.save(); ctx.translate(0, -2.2 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'comm1', k, t, 0); ctx.restore(); },
   stcore: modStowed('core'), mlab: modStowed('lab', C.sci), mhab: modStowed('hab'), mdepot: modStowed('depot', C.fuel), mbio: modStowed('bio'), mair: modStowed('air'), mobs: modStowed('obs'),
+  mdock: (ctx, k, t) => {
+    // the dock rides folded: the cradle's bays stacked flat, the cab on top, hazard bands round it
+    block(ctx, -1.15, -4.6, 2.3, 3.4, shade(C.steel, 0.85), k); truss(ctx, -0.9, -1.3, -0.9, -4.5, 0.4, k); truss(ctx, 0.9, -1.3, 0.9, -4.5, 0.4, k);
+    hazard(ctx, -1.15, -1.5, 2.3, 0.3, k); cylV(ctx, 0, -4.6, 2.1, 1.4, [222, 218, 208], k, {}); windows(ctx, -0.7, -5.4, 3, 0.55, k, 0.36, 0.26, 3);
+  },
   arkpod: (ctx, k) => { block(ctx, -1.15, -4.2, 2.3, 4.2, shade(C.bone, 0.95), k); ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 1; i < 4; i++) ctx.fillRect(-1.15 * k, -i * 1.05 * k, 2.3 * k, lw(k, 0.05)); stripe(ctx, -1.15, -3.6, 2.3, 0.12, k); ctx.fillStyle = rgba(C.carbon); ctx.fillRect(0.95 * k, -2.4 * k, 0.2 * k, 0.4 * k); stencil(ctx, 'ARK SUPPLY', 0, -1.6, k, 0.32, [60, 60, 60], 0.8, 'center'); },
   freighter: (ctx, k, t) => drawFreighter2(ctx, k * 0.55, t, { legs: 0 }),
   outpost: surfStowed('hub'), lmine: surfStowed('mine'), lhab: surfStowed('hab'), lhabx: surfStowed('habx'), lice: surfStowed('ice', C.fuel), llab: surfStowed('lab', C.sci), lhe3: surfStowed('he3', C.he3),
@@ -550,6 +555,38 @@ function grapple(ctx, x, y, k) {
   ctx.fillStyle = 'rgba(226,228,230,0.95)'; ctx.fillRect((x - 0.06) * k, (y - 0.2) * k, Math.max(1, 0.12 * k), 0.4 * k);
 }
 export function drawStore2(ctx, m, L, Dc, k, t, seed = 1) {
+  if (m === 'dock') {
+    // the Construction Dock: an open box-truss cradle (the berth the Ark's sections are built against), a pressurised
+    // control cab with windows at the root end, two crane booms over the work face, hazard bands and floodlights
+    const D = Dc * 0.9, cab = L * 0.2, x0 = -L / 2 + cab, x1 = L / 2 - 0.4;
+    // the cradle: top and bottom chords and the bays between them
+    truss(ctx, x0, -D / 2 + 0.35, x1, -D / 2 + 0.35, 0.7, k, C.steel);
+    truss(ctx, x0, D / 2 - 0.35, x1, D / 2 - 0.35, 0.7, k, C.steel);
+    const nb = 5, bw = (x1 - x0) / nb;
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.14); ctx.beginPath();
+    for (let i = 0; i <= nb; i++) { const x = x0 + i * bw; ctx.moveTo(x * k, (-D / 2 + 0.35) * k); ctx.lineTo(x * k, (D / 2 - 0.35) * k); if (i < nb) { ctx.moveTo(x * k, (-D / 2 + 0.35) * k); ctx.lineTo((x + bw) * k, (D / 2 - 0.35) * k); } }
+    ctx.stroke();
+    // the work face: a run of grapple fixtures along the inner chord
+    if (detail(k) > 0.2) for (let i = 0; i < nb; i++) { const x = x0 + (i + 0.5) * bw; block(ctx, x - 0.3, -0.35, 0.6, 0.7, C.graphite, k); }
+    // hazard bands at both ends of the cradle
+    hazard(ctx, x0, -D / 2, 0.45, D, k); hazard(ctx, x1 - 0.45, -D / 2, 0.45, D, k);
+    // the control cab
+    cylH(ctx, -L / 2, 0, cab, D * 0.62, [222, 218, 208], k, { seg: cab / 2 });
+    windows(ctx, -L / 2 + 0.5, -D * 0.12, Math.max(2, Math.round(cab / 0.9)), 0.8, k, 0.42, 0.3, seed + 5);
+    stencil(ctx, 'CONSTRUCTION DOCK', -L / 2 + 0.4, D * 0.2, k, 0.3, [90, 90, 92], 0.8, 'left');
+    ctx.fillStyle = rgba(C.orange, 0.95); ctx.fillRect((-L / 2 + cab - 0.3) * k, -D * 0.31 * k, Math.max(1, 0.22 * k), D * 0.62 * k);
+    // two crane booms, slewing slowly over the work face
+    for (const [bx, ph] of [[x0 + bw * 1.2, 0], [x0 + bw * 3.6, 2.1]]) {
+      const a = -Math.PI / 2 + 0.55 * Math.sin(t * 0.13 + ph + seed), len = D * 0.75, ex = bx + Math.cos(a) * len, ey = -D / 2 + 0.35 + Math.sin(a) * len;
+      block(ctx, bx - 0.35, -D / 2 + 0.05, 0.7, 0.5, C.graphite, k);
+      truss(ctx, bx, -D / 2 + 0.3, ex, ey, 0.32, k, [226, 196, 120]);
+      if (detail(k) > 0.25) { ctx.strokeStyle = 'rgba(30,30,32,0.8)'; ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.moveTo(ex * k, ey * k); ctx.lineTo(ex * k, (ey + 1.2) * k); ctx.stroke(); block(ctx, ex - 0.18, ey + 1.2, 0.36, 0.3, C.graphite, k); }
+    }
+    // floodlights on the chord ends
+    navLight(ctx, x1 - 0.2, -D / 2 + 0.2, k, 'white', t, seed); navLight(ctx, x1 - 0.2, D / 2 - 0.2, k, 'white', t, seed + 1.3);
+    navLight(ctx, -L / 2 + 0.3, -D * 0.28, k, 'strobe', t, seed);
+    return;
+  }
   if (m === 'silo') {
     const D = Dc * 0.8, cone = L * 0.1, body = L - 2 * cone, col = [218, 214, 204];
     cylH(ctx, -body / 2, 0, body, D, col, k, { seg: body / 6, stringers: true });

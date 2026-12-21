@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -222,8 +222,8 @@ export const TECH = [
   { id: 'autoroute', g: 'upgrade', name: 'Cargo Automation', cost: 240000, req: ['logistics'], unlocks: 'Standing routes: freighters fly run after run on their own, even while the app is closed.' },
   { id: 'bulk', g: 'upgrade', name: 'Bulk Freight', cost: 1400000, he3: 150, exo: { biomass: 200 }, req: ['autoroute', 'colonial'], unlocks: 'Freighters carry 2.5x the cargo and turn around 25% faster.' },
   { id: 'skyhook', g: 'program', name: 'Aurelia Skyhook', cost: 1400000, he3: 400, exo: { biomass: 300 }, req: ['colonial', 'nuclear'], unlocks: 'An orbital base at Aurelia that trails scoops through the cloud tops: the feedstock for aerogel. Needs a satellite there first.' },
-  { id: 'complex', g: 'program', name: 'Automated Launch Complex', cost: 480000, he3: 100, req: ['autoroute'], unlocks: 'A second launch site down the coast. Its reusable rockets fly standing routes on their own: lifting metal to the Ark, or flying out to a colony and bringing its cargo yard home.' },
-  { id: 'exodus', g: 'program', name: 'Exodus Initiative', cost: 2400000, he3: 600, req: ['refinery', 'complex'], unlocks: 'Begin the Ark: a ship to carry your people out of the solar system. Built section by section in orbit around Terra, from metal and the exotic materials of every world.' },
+  { id: 'complex', g: 'program', name: 'Automated Launch Complex', cost: 480000, he3: 100, req: ['autoroute'], unlocks: 'A second launch site down the coast. Its reusable rockets fly standing routes on their own: shipyard supply runs that lift metal, fuel and He-3 to the station hold, or colony runs that bring a colony\'s cargo yard home.' },
+  { id: 'exodus', g: 'program', name: 'Exodus Initiative', cost: 2400000, he3: 600, req: ['refinery', 'complex'], unlocks: 'Begin the Ark: a ship to carry your people out of the solar system. Construction Docks at Station Alpha build it section by section from the station hold: metal, fuel, He-3, the exotic materials of every world, and sleepers from the colonies.' },
   { id: 'fusion', g: 'program', name: 'Fusion Drive', cost: 3200000, he3: 1200, exo: { iridium: 800 }, req: ['exodus'], unlocks: 'The Ark\'s main engine: a helium-3 fusion torch shielded with Ignis iridium.' },
   { id: 'cryo', g: 'program', name: 'Cryosleep', cost: 4000000, he3: 600, exo: { biomass: 1500 }, req: ['exodus'], unlocks: 'Colonists sleep through the crossing. Lets the Ark\'s habitat rings be built.' },
   { id: 'starnav', g: 'program', name: 'Interstellar Navigation', cost: 4000000, he3: 1500, exo: { mhyd: 1000, aerogel: 1000 }, req: ['fusion', 'cryo', 'starcharts'], unlocks: 'Charts the way out: the Ark\'s command and navigation section.' },

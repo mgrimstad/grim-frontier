@@ -6,6 +6,7 @@
 #   * OVERLAP   two pieces of text drawn over each other
 #   * OFFSCREEN a button that sticks out past the side of the screen
 #   * STUCK     the panel or page has more in it than shows, and can't be scrolled to see it
+#   (and the flight view's top row: the Fleet button with a waiting count against the name chip beside it)
 # Output: /tmp/gf-test/layout/<save>_<state>.png with the problems outlined, layout.json.
 # Usage: python3 tools/test/layout.py [save-substring ...] [--url URL]
 import asyncio, os, sys, json, glob
@@ -21,6 +22,9 @@ STATES = """(() => { const {G, St} = __gf, S = G.S, out = [];
   for (let i = 0; i < nSlots; i++) out.push({ name: 'base slot ' + i, js: `__gf.UI.setTab('base'); __gf.App.baseSel = ${i};` });
   if (St.complexOpen && St.complexOpen()) out.push({ name: 'launch complex', js: `__gf.UI.setTab('base'); __gf.App.baseSel = ${nSlots};` });
   for (const v of S.vessels) if (!v.gone) out.push({ name: 'flight ' + v.name, js: `const S = __gf.G.S; S.active = ${JSON.stringify(v.id)}; __gf.App.cam.focus = null; __gf.UI.setTab('flight');` });
+  // a flight with other rockets waiting for a go: the Fleet button carries a count (the first craft, two ships held)
+  { const held = S.vessels.filter(v => v.kind === 'ship' && v.mission && !v.gone).slice(0, 2), w = S.vessels.find(v => !v.gone && !held.includes(v));
+    if (held.length && w) out.push({ name: 'flight, rockets waiting', js: `const S = __gf.G.S; for (const v of S.vessels) if (${JSON.stringify(held.map(v => v.id))}.includes(v.id)) v.mission.gate = v.mission.gate || 'dock'; S.active = ${JSON.stringify(w.id)}; __gf.App.cam.focus = null; __gf.UI.setTab('flight');` }); }
   for (const t of ['launch', 'tech', 'goals']) out.push({ name: 'page ' + t, js: `__gf.UI.setTab('${t}')`, page: true });
   out.push({ name: 'menu', js: `__gf.UI.setTab('base'); __gf.UI.openMenu();`, modal: true });
   return out; })()"""
@@ -63,6 +67,14 @@ CHECK = r"""() => {
       const inner = [...sc.querySelectorAll('*')].some(e => { const c = getComputedStyle(e); return ['auto', 'scroll'].includes(c.overflowY) && e.scrollHeight > e.clientHeight + 8; });
       if (!inner) out.push({ check: 'STUCK', el: name(sc), by: sc.scrollHeight - sc.clientHeight });
     }
+  }
+  // the flight view's top row: the Fleet button (wider with a "N WAITING" count) against the craft's name chip and the
+  // time-warp buttons beside it (a report: "the waiting button overlaps text")
+  const fb = document.getElementById('fleetbtn'), hr = document.querySelector('#hud .hrow');
+  if (fb && hr && vis(fb) && vis(hr) && !document.getElementById('hud').hidden) {
+    const a = fb.getBoundingClientRect();
+    for (const e of hr.querySelectorAll('button')) { if (!vis(e)) continue; const r = e.getBoundingClientRect(), ix = Math.min(a.right, r.right) - Math.max(a.left, r.left), iy = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
+      if (ix > 1 && iy > 1) out.push({ check: 'OVERLAP', el: name(fb) + ' / ' + name(e), r: [Math.max(a.left, r.left), Math.max(a.top, r.top), ix, iy] }); }
   }
   return out;
 }"""

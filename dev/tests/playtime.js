@@ -38,7 +38,7 @@
       if (pl === 'stcore') { addSat('sat1', 'terra'); const v = S.vessels[S.vessels.length - 1]; v.kind = 'station'; v.sat = null; v.station = { modules: ['core'], fuel: 0 }; return; }
       if (dest === 'station') { St.stations()[0].station.modules.push(PARTS[pl].mod); S.stats.docks++; return; }
       if (pl === 'freighter') { St.addFreighter(body); return; }
-      if (pl === 'arkpod') { const left = St.holdAdd('metal', St.podCargo('arkpod')); if (left > 0) St.gain('metal', left); return; }
+      if (pl === 'arkpod') { const left = St.holdAdd('metal', St.podCargo('arkpod')), fl = St.holdAdd('fuel', St.podFuel('arkpod')); if (left > 0) St.gain('metal', left); if (fl > 0) St.gain('fuel', fl); return; }
       const w = body, mod = PARTS[pl].mod, b = St.worldBase(w);
       if (!b) { const a = V.newVessel('outpost', WORLDS[w].name, w); a.mode = WORLDS[w].where === 'orbit' ? 'rails' : 'landed'; a.surf = 0.4; a.base = { modules: ['hub'], pop: COLONY.arrive || 0, founded: now }; S.vessels.push(a); }
       else { b.base.modules.push(mod); }
@@ -56,7 +56,7 @@
       const bill = pl ? St.launchBill(rk, pl, dest) : St.launchCost('sounding', null);
       return { pl, dest, rk, bill };
     }
-    const canPay = b => S.res.metal >= b.metal && S.res.fuel >= (b.fuel || 0);
+    const canPay = b => S.res.metal >= b.metal && S.res.fuel >= (b.fuel || 0) && (S.res.he3 || 0) >= (b.he3 || 0);
     const fly = pl => flights.filter(f => f.pl === pl).length;
     const modCount = (w, m) => { const b = St.worldBase(w); return (b ? b.base.modules.filter(x => x === m).length : 0) + fly(w === 'selene' ? ({ he3: 'lhe3', hab: 'lhab', mine: 'lmine', ice: 'lice', lab: 'llab' })[m] : `${w}_${m}`); };
     const colonyPlan = { selene: [['he3', 3], ['hab', 4], ['mine', 3], ['ice', 2], ['lab', 2]], rubra: [['farm', 5], ['hab', 3], ['mine', 3], ['ice', 2], ['lab', 1]],
@@ -104,7 +104,7 @@
       for (const x of wants()) {
         if (!canPay(x.bill)) continue;
         // don't sink everything into extra science satellites while a milestone needs the metal
-        S.res.metal -= x.bill.metal; S.res.fuel -= x.bill.fuel || 0; if (x.bill.depot) St.depotTake(x.bill.depot);
+        S.res.metal -= x.bill.metal; S.res.fuel -= x.bill.fuel || 0; S.res.he3 -= x.bill.he3 || 0; if (x.bill.depot) St.depotTake(x.bill.depot);
         padFreeAt = now + PAD_S[x.dest] * 1000; launches++; lastLaunch = now;
         // what the launch cost against the metal income at the time, per rocket (the cheapest seen): a launch that
         // costs a few seconds of income is one the player can't feel (a report: launch costs "laughably low")
@@ -165,11 +165,11 @@
     function surveyStep() { for (const p of St.surveyList(4)) if (St.startSurvey(p)) note(`survey ${p.id}`); }
     function logisticsStep() {
       for (const f of S.freighters) { if (S.tech.autoroute) f.auto = true; else if (!f.t1) St.startRun(f, now); }
-      if (S.tech.complex && St.docks()) while (S.complex.routes.length < St.complexSlots()) St.addRoute('ark');
+      if (S.tech.complex && St.homeStation()) while (S.complex.routes.length < St.complexSlots()) St.addRoute('ark');
     }
     function arkStep() {
       if (!St.arkVessel()) { if (S.tech.exodus) St.ensureArk(S.ut); return; }
-      if (St.docks()) S.ark.crew = St.dockCrewMax();          // (a player set on the Ark puts every hand on it)
+      if (St.docks() && !prof.defaultCrew) S.ark.crew = St.dockCrewMax();          // (a player set on the Ark puts every hand on it; prof.defaultCrew leaves the game's default)
       if (S.ark.sec !== lastSec) { note(`ARK section done: ${D.ARK.sections[lastSec].id} · hold ${Math.round(St.holdGet('metal'))} metal, crew ${St.dockCrew()}`); lastSec = S.ark.sec; }
       { const q = Math.floor(St.arkProgress() * 20); if (q > lastQ) { lastQ = q; note(`ARK ${q * 5}% · short of ${S.ark.short || 'nothing'} · hold ${Math.round(St.holdGet('metal'))} metal ${Math.round(St.holdGet('he3'))} He-3 ${Math.round(St.holdGet('fuel'))} t fuel ${Math.round(St.holdGet('sleepers'))} sleepers`); } }
       if (!St.arkSection() && St.arkCanDepart()) { S.ark.departed = true; departed = true; note('EXODUS LAUNCHED'); }
@@ -187,7 +187,7 @@
       const plan = (d === 0 && prof.firstDay) ? prof.firstDay : prof.sessions;
       for (const [hour, mins] of plan) {
         const t = 1.8e12 + d * 864e5 + hour * 36e5;
-        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a)); } St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
+        if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a), true); } St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
         padFreeAt = now + padRem; padRem = 0;
         sessions++;
         const end = now + mins * 60e3; let k = 0;

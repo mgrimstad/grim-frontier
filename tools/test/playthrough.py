@@ -14,6 +14,8 @@ PROF = {
   'casual':  dict(firstDay=[[19, 35]], sessions=[[8, 6], [12.5, 8], [21, 12]], stall=4),
   'regular': dict(firstDay=[[18, 50], [21.5, 20]], sessions=[[7.5, 8], [10.5, 6], [12.5, 12], [18, 10], [21.5, 20]], stall=3),
   'hooked':  dict(firstDay=[[16, 60], [20, 60]], sessions=[[7, 10], [9, 8], [11, 8], [12.5, 15], [15, 8], [17.5, 10], [20, 30], [22.5, 15]], stall=3),
+  # a regular player who never moves crew onto the docks (the game's default: only crew the labs don't need)
+  'hands-off': dict(firstDay=[[18, 50], [21.5, 20]], sessions=[[7.5, 8], [10.5, 6], [12.5, 12], [18, 10], [21.5, 20]], defaultCrew=True, stall=4),
 }
 PROGRESS = ('goal ', 'research ', 'build ', 'upgrade ', 'ARK ', 'colony ', 'survey ', 'EXODUS')
 

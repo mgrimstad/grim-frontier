@@ -1108,7 +1108,7 @@ function frameGap(now) {
   const v = St.active(), c = App.cam;
   const fast = now - App.touchAt < 1500 || App.baseScrollTo != null || (App.tab === 'flight' && c.fadeAt) ||
     (App.tab === 'flight' && c.mode === 'close' && v && v.kind === 'ship' && (v.mode === 'flight' || (v.mode === 'landed' && (v.thrusting || (v.mission && v.mission.t0 != null))))) ||
-    (App.tab === 'base' && G.S.vessels.some(x => x.kind === 'ship' && x.body === HOME && (x.mode === 'flight' || x.thrusting) && x.mission && (x.mission.step === 'ascent' || x.mission.step === 'launch')));
+    (App.tab === 'base' && G.S.vessels.some(x => x.kind === 'ship' && x.body === HOME && (x.mode === 'flight' || x.thrusting) && x.mission && CLIMB_STEPS.has(x.mission.step)));
   return fast ? (saver ? 1000 / 30 : 1000 / 60) : (saver ? 1000 / 20 : 1000 / 30);
 }
 let lastFrame = -1e9;
@@ -1155,7 +1155,7 @@ function frame(now) {
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     // a rocket that has just left the pad keeps climbing away on the Base tab (the view stays on the base)
     let climb = null;
-    { const UT = G.S.ut, cv2 = G.S.vessels.find(x => x.kind === 'ship' && x.body === HOME && x.mode === 'flight' && x.mission && x.mission.step === 'ascent');
+    { const UT = G.S.ut, cv2 = G.S.vessels.find(x => x.kind === 'ship' && x.body === HOME && x.mode === 'flight' && x.mission && (x.mission.step === 'ascent' || x.mission.step === 'up'));      // (a sounding rocket's climb is 'up')
       if (cv2) { const s = V.vState(cv2, UT), up = Math.atan2(s.y, s.x), alt = V.altitude(cv2, UT);
         const down = O.wrapPi(up - O.rotAngle(HOME, UT) - LAUNCH_SITE) * BODIES[HOME].R;
         if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }

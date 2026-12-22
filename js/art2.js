@@ -83,11 +83,31 @@ export function colonyBack(ctx, L, k, t, world, night) {
     if (world === 'selene') {
       // (Terra in the sky is drawn by the renderer now, from the planet's own textures: see skyGlobe)
     } else if (world === 'ignis') {
-      const vx = L.left - 50, top = -60;
-      ctx.fillStyle = 'rgba(40,36,36,0.7)'; ctx.beginPath(); ctx.moveTo((vx - 40) * k, 0); ctx.lineTo((vx - 4) * k, -16 * k); ctx.lineTo((vx + 4) * k, -16 * k); ctx.lineTo((vx + 44) * k, 0); ctx.fill();
-      const gl = ctx.createRadialGradient(vx * k, -16 * k, 0, vx * k, -16 * k, 8 * k); gl.addColorStop(0, 'rgba(255,120,50,0.55)'); gl.addColorStop(1, 'rgba(255,120,50,0)'); ctx.fillStyle = gl; ctx.fillRect((vx - 8) * k, -24 * k, 16 * k, 16 * k);
-      for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI, ph = (t * 0.05 + H(i)) % 1, r = 16 + ph * 8;
-        ctx.fillStyle = `rgba(210,190,140,${0.06 * (1 - ph)})`; ctx.beginPath(); ctx.ellipse((vx + Math.cos(a) * r) * k, (top + 6 - Math.sin(a) * 8 + ph * 10) * k, 4 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+      // a far volcano past the colony: a broad dark cone, its crater glowing, lava threads down its flank, and an ash
+      // column rising and spreading downwind into a flat-topped cloud. Soft puffs, each faded at its edge (the old
+      // plume was a hoop of hard-edged ellipses and read as a glitch in the sky)
+      const vx = L.left - 50, sh = 16, cw = 5;
+      { const g = ctx.createLinearGradient(0, -sh * k, 0, 0); g.addColorStop(0, 'rgba(46,40,38,0.92)'); g.addColorStop(1, 'rgba(30,26,25,0.92)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((vx - 58) * k, 0);
+        ctx.quadraticCurveTo((vx - 18) * k, -3 * k, (vx - cw) * k, -sh * k); ctx.lineTo((vx + cw) * k, -sh * k);
+        ctx.quadraticCurveTo((vx + 20) * k, -3 * k, (vx + 62) * k, 0); ctx.closePath(); ctx.fill(); }
+      // the crater's glow, flickering slowly, and lava threads down the flank
+      { const fl = 0.8 + 0.2 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1), gr = 7 * k;
+        const gl = ctx.createRadialGradient(vx * k, -sh * k, 0, vx * k, -sh * k, gr); gl.addColorStop(0, `rgba(255,150,70,${0.6 * fl})`); gl.addColorStop(0.35, `rgba(255,110,40,${0.28 * fl})`); gl.addColorStop(1, 'rgba(255,90,30,0)');
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(vx * k, -sh * k, gr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255,120,50,${0.55 * fl})`; ctx.lineWidth = Math.max(0.6, 0.12 * k); ctx.beginPath();
+        for (const [d0, d1, len] of [[-2, -9, 10], [1.5, 7, 8]]) { ctx.moveTo((vx + d0) * k, -sh * k); ctx.quadraticCurveTo((vx + (d0 + d1) / 2) * k, -(sh - len * 0.5) * k, (vx + d1) * k, -(sh - len) * k); }
+        ctx.stroke(); }
+      // the ash column: puffs leave the crater, rise and drift downwind, then spread out flat at the top
+      const N = 22, rise = 44;
+      for (let i = 0; i < N; i++) {
+        const f = ((t * 0.018 + i / N) % 1 + 1) % 1, up = Math.min(1, f / 0.7), spread = Math.max(0, (f - 0.6) / 0.4);
+        const y = -sh - rise * (1 - Math.pow(1 - up, 1.6)), x = vx + f * 14 + spread * (H(i * 5) - 0.3) * 40, r = (2.5 + f * 9 + spread * 6) * k;
+        const a = 0.22 * Math.min(1, f / 0.08) * (1 - Math.pow(f, 3)), lit = Math.max(0, 1 - f * 3.5);
+        const c = [Math.round(70 + 120 * lit), Math.round(62 + 40 * lit), Math.round(58 + 10 * lit)];
+        const pg = ctx.createRadialGradient(x * k, y * k, 0, x * k, y * k, r); pg.addColorStop(0, `rgba(${c},${a})`); pg.addColorStop(0.6, `rgba(${c},${a * 0.55})`); pg.addColorStop(1, `rgba(${c},0)`);
+        ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (world === 'rubra') {
       for (let i = 0; i < 2; i++) { const span = x1 - x0, dx = x0 + (((t * (1.2 + i * 0.5) + i * 90) % span) + span) % span, hgt = 18 + i * 8;
         for (let j = 0; j < 12; j++) { const f = j / 12, w2 = 0.8 + f * 2.8, wob = Math.sin(t * 3 + f * 6 + i) * 0.8 * f;
@@ -134,7 +154,7 @@ function jovusPts(mods) {
   for (const p of L.mods) { if (p.m === 'column') continue; out[j] = { x: p.x, y: 0, r: (p.m === 'hub' ? 4 : 3.4) }; j++; }
   return out;
 }
-const SKY_TIP = 60;
+export const SKY_TIP = 60;
 function skyPts(mods) {
   const out = [], side = []; mods.forEach((m, j) => { if (m === 'hab' || m === 'lab') side.push(j); });
   const nSide = side.length;
@@ -147,10 +167,10 @@ function skyPts(mods) {
   });
   return out;
 }
-export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night) {
+export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night, noDeck = false) {
   const sky = body === 'aurelia';
   const ok = run('ob:' + (sky ? 'sky' : 'jov'), ctx, t, night, 1, () => {
-    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP }); else drawJovus3(ctx, mods, k, t);
+    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP, deck: !noDeck }); else drawJovus3(ctx, mods, k, t);
   });
   if (!ok) return false;
   const pts = sky ? skyPts(mods) : jovusPts(mods);

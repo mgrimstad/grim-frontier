@@ -1751,9 +1751,11 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       const anc = baseAnchor(v, sc_vessels);
       if (anc === v && v.mode === 'rails') {
         const mods = v.base ? v.base.modules : ['hub'];
-        ctx.save(); ctx.translate(sx, sy); const sa = screenAngle(up); ctx.rotate(sa);
+        const sa = screenAngle(up), deck = !legacyArt && isActive && !mapMode && v.body === 'aurelia';      // (the art always trails its scoop)
+        if (deck) skyhookDeck(ctx, v, sx, sy, sa, k, t);
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa);
         if (k * (40 + mods.length * 8) > 40) {
-          const ob = c2 => drawOrbitalBase(c2, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0, v.body);
+          const ob = c2 => drawOrbitalBase(c2, mods, k, t, isActive && sc_sel && sc_sel.id === v.id ? sc_sel.idx : -1, isActive && !mapMode ? Object.assign(hits, { baseId: v.id }) : null, sx, sy, sa, (v.base && v.base.pop) || 0, v.body, deck);
           // up close it is shaded by the sun across its whole length, like the station's modules and the Ark
           if (!legacyArt && isActive && !mapMode && ctx.canvas.width * ctx.canvas.height < 1.2e7) sunShaded(ctx, sx, sy, (30 + mods.length * 4) * k, ob); else ob(ctx);
         }
@@ -2068,7 +2070,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
       const [, gy] = w2s(p.x + dx / r * BODIES[HOME].R, p.y + dy / r * BODIES[HOME].R);
       // sideways movement along the ground scrolls the hills with parallax, the same way the base street does
       const site = O.rotAngle(HOME, UT) + LAUNCH_SITE, tang = O.wrapPi(Math.atan2(dy, dx) - site) * BODIES[HOME].R;     // (wrapped: the planet's turn angle keeps growing)
-      siteDraw = { gy: Math.max(40, Math.min(H * 3, gy)), scroll: 700 - tang * T.scale };
+      // (with the ground far below the screen it is held a little way below it, far enough that even the highest
+      // clouds, which sit higher on screen the more the view is zoomed in, stay out of sight: held at a fixed depth they
+      // swung into view when a small rocket's close-up, zoomed in a long way, came back down)
+      const zz = Math.max(0.06, Math.min(4, sc.zoom || 1));
+      siteDraw = { gy: Math.max(40, Math.min(H * (2 + 0.8 * zz), gy)), scroll: 700 - tang * T.scale };
     }
   }
   // on another world's surface the stars drift very slowly across the sky, as that world turns. It runs on real time
@@ -2091,16 +2097,20 @@ export function drawScene(ctx, W, H, dpr, sc) {
     // reaches every edge (its own sky included: drawn short, its top edge showed as a line across the sky), and it
     // slides by the same distance on screen as the ground does (its slide was shrunk too, so it drifted against the
     // ground as you zoomed).
-    // (in 2% steps: the backdrop is cached by its size, and a size that changed every frame redrew it every frame)
+    // (at exactly the world's own zoom, so the town, hills and clouds never slide against the ground; the cached sky
+    // behind them is made at a rounded size and stretched to fit, so a zoom that changes every frame doesn't redraw it)
     // (zoomed in, it grows the same way, drawn at a finer pixel scale so it stays sharp)
-    const z = Math.max(0.06, Math.min(4, Math.round((sc.zoom || 1) * 50) / 50)), gy = siteDraw.gy;
+    const z = Math.max(0.06, Math.min(4, sc.zoom || 1)), gy = siteDraw.gy;
     let scW = W, scH = H, scG = gy, scS = siteDraw.scroll;
     if (z !== 1) {
       ctx.translate(W / 2, gy); ctx.scale(z, z); ctx.translate(-W / (2 * z), -gy / z);
       scW = W / z; scH = H / z; scG = gy / z; scS = 700 - (700 - siteDraw.scroll) / z - (W / (2 * z) - W / 2);
       ctx.globalAlpha = siteF * (0.35 + 0.65 * smooth(0.15, 0.6, z));
     }
-    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: skySunAt, moonTo: skyMoonAt }, sc.site), dpr * Math.max(1, z), weatherNow());
+    // (the sun and Selene are as far off as anything gets: they keep their size on screen at any zoom, and slide to the
+    // flight sky's sun in screen terms, which in the scaled drawing is 1/z as far from the corner)
+    const toZ = q => q ? { x: q.x / z, y: q.y / z } : q;
+    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: toZ(skySunAt), moonTo: toZ(skyMoonAt), z }, sc.site), dpr * Math.max(1, Math.round(z * 4) / 4), weatherNow());
     ctx.restore();
   }
   const hits = [];
@@ -2129,6 +2139,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const L = fadeLayer(ctx.canvas.width, ctx.canvas.height), lc = L.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, L.width, L.height); lc.setTransform(ctx.getTransform());
     fn(lc); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = pullA; ctx.drawImage(L, 0, 0); ctx.restore(); };
   faded(c => drawClouds(c, UT, sky, false));
+  backdropGeo = null;
   if (sc.closeSpace && !mapMode) {
     // the backdrop planet (drawn smaller, to stand for a world far below) only once the real one's edge has left the
     // screen: with both on screen their two horizons showed as hard bands across the sky in the climb
@@ -2137,6 +2148,8 @@ export function drawScene(ctx, W, H, dpr, sc) {
     // (and only as the sky thins: in the blue of the upper air there is no planet-from-space to see yet)
     const a = (sc.closeSpace.fade ?? 1) * vis * (sky && sky.id === sc.closeSpace.body ? 1 - smooth(0.04, 0.3, sky.a) : 1);
     if (a > 0.005) { ctx.globalAlpha = a; drawBackdrop(ctx, sc.closeSpace, UT, []); ctx.globalAlpha = 1; }
+    // (where that stand-in planet sits on screen, for anything drawn against its edge: the skyhook's cloud deck)
+    backdropGeo = a > 0.5 ? (() => { const sv = { ...T }; setView(T.cx, T.cy, T.H * 0.3 / Math.max(sc.closeSpace.alt, 15e3), T.rot, T.W, T.H, T.oy); const [x, y] = w2s(cb.x, cb.y), r = BODIES[sc.closeSpace.body].R * T.scale; setView(sv.cx, sv.cy, sv.scale, sv.rot, sv.W, sv.H, sv.oy); return { body: sc.closeSpace.body, x, y, r }; })() : null;
   }
   sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || []; sc_subject = sc.subject || null;
   FEATURE_SKIP.length = 0;
@@ -2243,6 +2256,7 @@ function drawWrecks(ctx, UT, wrecks, sky) {
   }
 }
 
+let backdropGeo = null;
 let sc_vessels = [], sc_sel = null, sc_freight = [], sc_yards = {}, sc_ark = null, sc_runs = [], sc_UT = 0;
 // ---------------------------------------------------------------- effects
 // pings: soft rings when a new asset comes online
@@ -3011,12 +3025,14 @@ function baseRain(ctx, W, H, gy, time, wx, sun) {
 // the near hills with trees and a power line, and the ground. Drawn by the base view, and by the flight view behind the
 // pad, so stepping from one to the other is the same place under the same sky.
 function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
-  skyRef = o.flight ? Math.round(H * 0.74) : 0;
+  // (the clouds' heights over the ground are scaled with the zoom like everything else on the ground: kept at a fixed
+  // distance on screen, they slid up and down against the hills and the pad as you pinched)
+  skyRef = o.flight ? Math.round(H * (o.z || 1) * 0.74) : 0;
   if (o.flight) {
     // the flight view's horizon moves every frame as the camera climbs: draw one cached sky, anchored to the horizon
-    const Hc = Math.round(H), bg = baseBackdrop(W, Hc, dpr || 1, sun, H);
-    if (gy > Hc) { ctx.fillStyle = rgba(terraSkyCols(Math.round(sun.day * 24) / 24, Math.round(sun.dusk * 24) / 24).zen, 1); ctx.fillRect(0, 0, W, gy - Hc + 1); }
-    ctx.drawImage(bg, 0, gy - Hc, W, Hc);
+    const Wq = Math.ceil(W / 24) * 24, Hq = Math.ceil(H / 24) * 24, bg = baseBackdrop(Wq, Hq, dpr || 1, sun, Hq);
+    if (gy > H) { ctx.fillStyle = rgba(terraSkyCols(Math.round(sun.day * 24) / 24, Math.round(sun.dusk * 24) / 24).zen, 1); ctx.fillRect(0, 0, W, gy - H + 1); }
+    ctx.drawImage(bg, 0, gy - H, W, H);
   } else ctx.drawImage(baseBackdrop(W, gy, dpr || 1, sun, H), 0, 0, W, gy);
   // an overcast sky greys over
   if (wx.cloud > 0.45) { ctx.fillStyle = `rgba(${sun.day > 0.5 ? '138,146,158' : '22,26,34'},${Math.min(0.75, (wx.cloud - 0.45) * 0.9 + (wx.rain || 0) * 0.22)})`; ctx.fillRect(0, 0, W, gy); }
@@ -3028,10 +3044,10 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     let px = W * (0.5 + 0.45 * sun.h), py = gS - Math.max(-0.1, sun.elev) * gS * 0.9;
     // in the flight view, slide toward where the flight sky puts the sun as this landscape fades out
     if (o.sunTo) { const f = o.blend; px = o.sunTo.x + (px - o.sunTo.x) * f; py = o.sunTo.y + (py - o.sunTo.y) * f; }
-    const warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
+    const sr = 140 / (o.z || 1), warm = mixC([255, 250, 235], [255, 170, 90], sun.dusk), sg = ctx.createRadialGradient(px, py, 0, px, py, sr);
     sg.addColorStop(0, rgba(warm, 0.9)); sg.addColorStop(0.08, rgba(warm, 0.55)); sg.addColorStop(1, rgba(warm, 0));
     const ga = ctx.globalAlpha; ctx.globalAlpha = (o.flight && o.sunTo ? 1 : ga) * veilA;          // one sun, sliding to its place in the flight sky
-    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, 140, 0, O.TAU); ctx.fill(); ctx.globalAlpha = ga;
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, py, sr, 0, O.TAU); ctx.fill(); ctx.globalAlpha = ga;
     sunPx = [px, py];
   } else sunPx = null;
   if (sun.mElev != null && sun.mElev > 0.02) {
@@ -3039,7 +3055,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     let mx = W * (0.5 + 0.45 * sun.mH), my = gS - sun.mElev * gS * 0.9;
     if (o.moonTo) { const f = o.blend; mx = o.moonTo.x + (mx - o.moonTo.x) * f; my = o.moonTo.y + (my - o.moonTo.y) * f; }
     const ga = ctx.globalAlpha; ctx.globalAlpha = (o.flight && o.moonTo ? 1 : ga) * veilA;
-    skyMoon(ctx, mx, my, 9, sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day); ctx.globalAlpha = ga;
+    skyMoon(ctx, mx, my, 9 / (o.z || 1), sun.mLit, sun.h || 0, -(sun.elev || 0), sun.day); ctx.globalAlpha = ga;
   }
   const ridge = (par, top, bot, amp, base, seed, snow) => {
     const g = ctx.createLinearGradient(0, gy - base - amp * 1.4, 0, gy);
@@ -4270,7 +4286,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       for (const yy of [-1.9, 1.9]) { ctx.beginPath(); ctx.arc(cx + 3.6 * k, yy * k, lwk(k, 0.45), 0, O.TAU); ctx.fill(); }
     }
   }
-  stationLife(ctx, L, k, t);
+  stationLife(ctx, L, k, t, arr && arrU < 1 ? arr.idx : -1);
   // nav lights
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, ty * k - 1, 2.5, 2.5);
@@ -4281,7 +4297,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
 // to work with their helmet lights on, then going back in; and a small inspection drone drifting slowly round the
 // whole station, its light blinking. (Spacewalks used to happen only at the airlock.) In the planet's shadow the
 // suits go dark like the hulls, the helmet lights stay on.
-function stationLife(ctx, L, k, t) {
+function stationLife(ctx, L, k, t, arriving = -1) {
   // (the suit is the airlock's own spacewalker's size, so every crew member out on the hull is the same size; and no
   // walk on a module whose rails reach out to the gravity ring, where a suit was drawn over the ring)
   const z = 0.47;
@@ -4293,6 +4309,7 @@ function stationLife(ctx, L, k, t) {
     const P = 74 + j * 29, cyc = Math.floor((t + j * 41) / P), ph = ((t + j * 41) % P) / P;
     if (ph > 0.62) continue;                                                  // inside between walks
     const p = mods[Math.floor(hash(cyc * 13 + j * 7) * mods.length)], d = MOD[p.m], side = hash(cyc * 5 + j) < 0.5 ? -1 : 1;
+    if (arriving >= 0 && p === L.mods[arriving]) continue;      // (none on a module still flying in to dock: a suit rode in on it)
     // out of the airlock and back in: the crew member comes up from behind the module and goes back behind it (the
     // module hides them; they used to fade in and out in plain view)
     const u = ph / 0.62, emerge = Math.min(1, u / 0.06, (1 - u) / 0.06);
@@ -4877,6 +4894,50 @@ function lunarModule(ctx, m, k, t, i, world = 'selene') {
 }
 // the Jovus refinery: a truss spine with modules hung along it, a turning habitat ring, a reactor on a long boom
 // (sunlight is weak out here) with big radiators, and skimmer booms trailing down toward the clouds
+// the Aurelia Skyhook up close: the cloud tops its scoop skims, as the top of the planet itself. A band of banded haze
+// that follows the planet's curve across the whole view, its top at the scoop's height (it was a small lens of cloud
+// floating under the scoop, well above the planet's real edge). Drawn in screen space, before the base.
+function skyhookDeck(ctx, v, sx, sy, sa, k, t) {
+  // (against the planet as it is drawn: the stand-in one, smaller and further down, once the real one is far below)
+  const W = T.W, H = T.H, bg = backdropGeo && backdropGeo.body === v.body ? backdropGeo : null, p = O.bodyAbs(v.body, sc_UT);
+  const [cx, cy] = bg ? [bg.x, bg.y] : w2s(p.x, p.y), Rp = bg ? bg.r : BODIES[v.body].R * T.scale;
+  // the scoop: SKY_TIP below the hub, along the base's own "down"
+  const dn = (A2.SKY_TIP + 3.4) * k, px = sx - Math.sin(sa) * dn, py = sy + Math.cos(sa) * dn;
+  // (its height over the planet's centre, counted along the tether: zoomed in, the scoop can hang down past the middle
+  // of the small stand-in planet)
+  const rS = Math.hypot(sx - cx, sy - cy) - dn;
+  // the deck's top is the planet's edge (or the scoop's height, if the scoop hangs above it), and it reaches well down
+  // past the scoop, thinning out over the planet below
+  const r0 = Math.max(Rp, rS + 2 * k), rIn = Math.max(1, Math.min(rS - 40 * k, r0 - Math.max(70 * k, H * 0.6)));
+  if (!(r0 > 10)) return;
+  const a0 = Math.atan2(H / 2 - cy, W / 2 - cx), hs = Math.min(Math.PI, Math.hypot(W, H) * 1.3 / r0 + 0.02), N = 120;
+  const top = r0 + 1.5 * k, span = top - rIn, f = q => Math.max(0, Math.min(1, 1 - q / span));
+  const edge = a => top + (Math.sin(a * r0 / k * 0.35 + t * 0.6) * 0.5 + Math.sin(a * r0 / k * 0.9 - t) * 0.25) * k;
+  ctx.save();
+  const g = ctx.createRadialGradient(cx, cy, rIn, cx, cy, top);
+  g.addColorStop(0, 'rgba(196,166,124,0)');
+  g.addColorStop(f(Math.min(span * 0.85, r0 - rS + 30 * k)), 'rgba(200,170,128,0.7)');
+  g.addColorStop(f(Math.min(span * 0.4, 10 * k)), 'rgba(216,192,152,0.85)');
+  g.addColorStop(f(2.5 * k), 'rgba(228,208,172,0.55)');
+  g.addColorStop(1, 'rgba(228,208,172,0)');
+  ctx.fillStyle = g; ctx.beginPath();
+  for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, r = edge(a); i ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+  for (let i = N; i >= 0; i--) { const a = a0 - hs + 2 * hs * i / N; ctx.lineTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn); }
+  ctx.closePath(); ctx.fill();
+  // soft bands in the cloud tops, drifting slowly along the curve
+  ctx.lineWidth = Math.max(1, 1.4 * k);
+  for (let j = 1; j <= 7; j++) {
+    const rr = r0 - j * j * 1.4 * k; if (rr < rIn + span * 0.2) break;
+    ctx.strokeStyle = `rgba(${j % 2 ? '240,224,194' : '168,136,98'},${0.18 / Math.sqrt(j)})`; ctx.beginPath();
+    for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, w = Math.sin(a * rr / k * 0.12 + j * 1.7 + t * 0.15 * (j % 2 ? 1 : -1)) * 0.6 * k, x = cx + Math.cos(a) * (rr + w), y = cy + Math.sin(a) * (rr + w);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  // where the scoop bites in: a brighter churn of cloud round it
+  const cg = ctx.createRadialGradient(px, py, 0, px, py, 14 * k); cg.addColorStop(0, 'rgba(246,232,206,0.35)'); cg.addColorStop(1, 'rgba(246,232,206,0)');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(px, py, 14 * k, 0, O.TAU); ctx.fill();
+  ctx.restore();
+}
 function skyhookTether(ctx, k, t) {
   const L = 900, sw = Math.sin(t * 0.35) * 0.04;                 // a slow pendulum swing
   ctx.save(); ctx.rotate(sw);
@@ -4893,8 +4954,8 @@ function skyhookTether(ctx, k, t) {
   ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(S, 0, S * 2.2, 0, O.TAU); ctx.fill();
   ctx.restore();
 }
-export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0, body = 'jovus') {
-  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
+export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0, body = 'jovus', noDeck = false) {
+  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0, noDeck)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
   // tankers berthed below the spine; they drift out on departure and in on arrival
   sc_freight.filter(x => x.world === 'jovus').forEach((x, i) => {
     const r = x.r; if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;

@@ -171,10 +171,12 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
   // tanks it fills, a heat-shield belly glowing where it bites the air, fins for trim, and its wake trailing behind.
   { const x = sway, y = tip;
     // the cloud deck it skims: soft banded tops with a little drift
+    if (o.deck !== false) {
     const cg = ctx.createLinearGradient(0, (y + 2.2) * k, 0, (y + 9) * k); cg.addColorStop(0, 'rgba(226,206,170,0)'); cg.addColorStop(0.35, 'rgba(226,206,170,0.35)'); cg.addColorStop(1, 'rgba(190,160,120,0.55)');
     ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo((x - 30) * k, (y + 3.6) * k);
     for (let xx = -30; xx <= 30; xx += 2) ctx.lineTo((x + xx) * k, (y + 3.4 + Math.sin(xx * 0.35 + t * 0.6) * 0.5 + Math.sin(xx * 0.9 - t) * 0.25) * k);
     for (let xx = 30; xx >= -30; xx -= 2) ctx.lineTo((x + xx) * k, (y + 3.6 + 5.4 * Math.sqrt(Math.max(0, 1 - (xx / 30) ** 2))) * k); ctx.closePath(); ctx.fill();
+    }
     ctx.save(); ctx.translate(x * k, y * k);
     // swivel and spreader bar
     ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.5 * k, -3.6 * k, 1 * k, 1.2 * k); ctx.fillRect(-4.6 * k, -2.5 * k, 9.2 * k, 0.45 * k);

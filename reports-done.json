@@ -348,6 +348,42 @@
       "status": "fixed",
       "v": "0.15.71",
       "what": "No zooming out past the scenery in the low climb, from any world"
+    },
+    {
+      "id": "r1797819016699",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "The town, hills and clouds behind the pad zoom with the ground exactly (they followed the pinch alone and slid while the camera eased); the sun and Selene keep their size"
+    },
+    {
+      "id": "r1797902702072",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "Sounding rockets get the pad framing and the low-climb zoom limit too; scenery and sun stay in proportion when zoomed"
+    },
+    {
+      "id": "r1797819787561",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "Following a freighter up close keeps time warp calm near a planet or the station, so the view no longer swings and spins"
+    },
+    {
+      "id": "r1797873267411",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "No spacewalks on a module still flying in to dock"
+    },
+    {
+      "id": "r1797873362724",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "The far volcano on Ignis redrawn: a proper cone, glowing crater, lava threads and a soft ash column (was a hoop of hard blobs)"
+    },
+    {
+      "id": "r1797873411441",
+      "status": "fixed",
+      "v": "0.17.1",
+      "what": "Aurelia skyhook: the cloud deck follows the planet curve across the whole view, with the scoop in it"
     }
   ]
 }

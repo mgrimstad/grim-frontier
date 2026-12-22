@@ -359,6 +359,9 @@ function limitCamera(c, rot0, scale0, dt, snapped) {
 // (the planet showed sideways, then kept shrinking). It now stays on the rocket, as for any craft in space; the map is
 // a tap on MAP away.
 const ASCENT_PULLBACK = false;
+// the steps of a climb off the ground (a sounding rocket's is 'up'): the pad framing and the zoom limits of the low climb
+// apply to all of them
+const CLIMB_STEPS = new Set(['launch', 'ascent', 'up']);
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -463,12 +466,12 @@ function updateCamera(dt) {
     if (v.kind === 'ship' && v.body === HOME && v.onPad !== false && padAlt < 400 && (v.mode === 'landed' || v.mode === 'flight')) c.closeMul = Math.min(4, Math.max(0.7, c.closeMul));
     // and in the low climb from any world, no zooming out past the scenery either (the rocket shrank to a speck over an
     // empty plain, the launch site and its hills gone)
-    if (v.kind === 'ship' && v.mode === 'flight' && v.mission && (v.mission.step === 'launch' || v.mission.step === 'ascent') && alt < edge * 0.5) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
+    if (v.kind === 'ship' && v.mode === 'flight' && v.mission && CLIMB_STEPS.has(v.mission.step) && alt < edge * 0.5) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
     { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; if ((v.kind === 'outpost' || v.kind === 'station') && c.closeMul < 0.3) c.closeMul = 0.3; }     // (the same limits as zooming by hand: a zoom left over from a rocket doesn't shrink a colony or station to a speck)
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
     // base size), so the pad, tower and rocket look the same size in both views; the tracking zoom takes over in the climb
-    if (v.kind === 'ship' && v.body === HOME && (v.mode === 'landed' || v.mode === 'flight') && v.onPad !== false && padAlt < 400 && v.mission && (v.mission.step === 'launch' || v.mission.step === 'ascent')) {
+    if (v.kind === 'ship' && v.body === HOME && (v.mode === 'landed' || v.mode === 'flight') && v.onPad !== false && padAlt < 400 && v.mission && CLIMB_STEPS.has(v.mission.step)) {
       const padScale = Math.max(Rn.baseK / 0.55, 56 / Math.max(1, size)) * c.closeMul, f = smooth01(padAlt / 400);
       scale = Math.exp(Math.log(padScale) + (Math.log(scale) - Math.log(padScale)) * f);
     }
@@ -684,6 +687,21 @@ function govern() {
     if ((v.mode === 'rails' || v.mode === 'docked') && v.el) per = O.period(v.el);
     else if (v.mode === 'landed' && BODIES[v.body].rot) per = Math.abs(BODIES[v.body].rot);
     if (isFinite(per) && per > 0) { g.rateCap = Math.min(g.rateCap, Math.max(8, per * 0.035 / O.TAU)); why.push('calm close view'); }
+  }
+  // following a freighter or lifter up close: the same calm pace, from an orbit at its height over the world below it
+  // (near the station, under heavy warp the station and the freighter docking with it whirled round the planet and the
+  // view swung about every second; the run itself keeps real time, so slowing the clock costs it nothing)
+  if (App.tab === 'flight' && App.cam.mode === 'close' && App.cam.focus && App.cam.focus.type === 'run') {
+    const rs = runStates.find(x => x.run === App.cam.focus.run);
+    if (rs && rs.st && rs.st.pos) {
+      let per = Infinity;
+      for (const b of [rs.st.body, rs.st.from, rs.st.to]) {
+        if (!b || !BODIES[b] || !BODIES[b].mu || !BODIES[b].R) continue;
+        const P = O.bodyAbs(b, G.S.ut), d = Math.hypot(rs.st.pos.x - P.x, rs.st.pos.y - P.y);
+        if (d < BODIES[b].R * 6) per = Math.min(per, O.TAU * Math.sqrt(d * d * d / BODIES[b].mu));
+      }
+      if (isFinite(per)) { g.rateCap = Math.min(g.rateCap, Math.max(8, per * 0.035 / O.TAU)); why.push('calm freighter view'); }
+    }
   }
   // ---- auto warp's pick (S.warp index) and whether it fast-forwards to the next event
   if (v && v.gone) { g.autoIdx = 0; why.push('watching a stage break up'); }
@@ -1158,7 +1176,10 @@ function frame(now) {
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
       runs: runStates,
       sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
-      zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
+      // (the scenery behind the pad is drawn at the scale the world really has on screen this frame, compared with the
+      // Base tab's: pinching, the camera easing and its speed limit, and the climb's own pull-back all move the ground and
+      // the town together; it used to follow the pinch alone and slid against the ground while the rest eased)
+      zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (v && v.body === HOME && App.cam.scale > 0 ? App.cam.scale / (Rn.baseK / 0.55) : App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
     // the fade-in after a camera cut (see updateCamera)

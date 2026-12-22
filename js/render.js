@@ -1663,7 +1663,11 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       // being scrapped at a colony: robots cut it down from the top; only what is left below the cut is drawn
       const scrapP = v.scrap ? Math.max(0, Math.min(1, (v.scrap.done || 0) / v.scrap.dur)) : 0, hEst = partsHeight(v.parts, v.rocket) * kk * VIS;
       if (v.scrap) { ctx.save(); ctx.beginPath(); ctx.rect(-hEst, -hEst * (1 - scrapP * 0.93), hEst * 2, hEst * 2); ctx.clip(); }
-      const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: burning ? Math.max(0.3, v.throttle) * ramp : 0, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
+      // (the flame dies away over a few tenths of a second when the engine cuts, at touchdown say, instead of vanishing
+      // between one frame and the next)
+      const thr0 = burning ? Math.max(0.3, v.throttle) * ramp : 0, thrDt = Math.min(0.1, (nowMs - (v._thrAt || nowMs)) / 1000); v._thrAt = nowMs;
+      v._thrV = thr0 >= (v._thrV || 0) ? thr0 : Math.max(thr0, (v._thrV || 0) - thrDt * 3.5);
+      const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: v._thrV, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         gimbal: v.landing === 'powered' && v.gimbal ? O.wrapPi(screenAngle(v.heading + v.gimbal) - screenAngle(v.heading)) : 0,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });
       if (v.scrap) { ctx.restore(); scrapWork(ctx, v, kk, hEst, scrapP, UT); }
@@ -1808,6 +1812,12 @@ function shadowAt(body, ax, ay, UT) {
   if (Math.hypot(rx, ry) < b.R + 70e3) return 0;                     // (in the air the sky's own light does it)
   const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
   return along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
+}
+// a craft standing on another world at night goes dark with the colony round it, as far as the colony's own buildings
+// do (a lander on Selene's pad stood bright white in the night beside the dark base). Terra's pad has its own lights.
+function groundNight(v, UT, mapMode) {
+  if (mapMode || v.kind !== 'ship' || v.body === HOME || !(v.mode === 'landed' || (v.mode === 'flight' && V.altitude(v, UT) < 3000))) return 0;
+  return (1 - visDay(v, UT)) * 0.75;
 }
 const nightFilter = sh => sh > 0.01 ? `brightness(${(1 - 0.8 * sh).toFixed(3)})` : 'none';
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
@@ -2185,8 +2195,16 @@ export function drawScene(ctx, W, H, dpr, sc) {
   mapGlyphs = [];
   // (other craft in space go dark in the planet's shadow too, like the one you're flying: a freighter at the station, a
   // satellite near it; they were left lit in the night)
-  for (const v of vessels) if (v !== active) {
-    const sh = !mapMode && v.kind !== 'outpost' && v.mode !== 'landed' ? (() => { const a = V.vAbs(v, UT); return shadowAt(v.body, a.x, a.y, UT); })() : 0;
+  // a colony's backdrop (its sky band, far crater rims, the town behind it) is drawn with the colony, so anything
+  // standing on the ground by it must come after it: landed colonies first, and when you're watching one, the craft
+  // landed on that world after it (a lander on Selene's pad was half hidden behind the far hills)
+  const landedOutpost = q => q.kind === 'outpost' && q.mode === 'landed';
+  const deferLanded = active && landedOutpost(active) && !mapMode ? active.body : null;
+  const late = [];
+  const order = vessels.filter(q => q !== active && landedOutpost(q)).concat(vessels.filter(q => q !== active && !landedOutpost(q)));
+  for (const v of order) {
+    if (deferLanded && v.mode === 'landed' && v.body === deferLanded && v.kind !== 'outpost') { late.push(v); continue; }
+    const sh = !mapMode && v.kind !== 'outpost' && v.mode !== 'landed' ? (() => { const a = V.vAbs(v, UT); return shadowAt(v.body, a.x, a.y, UT); })() : groundNight(v, UT, mapMode);
     if (sh > 0.01) { ctx.save(); ctx.filter = nightFilter(sh * (v.kind === 'station' ? 0.69 : 1)); drawVessel(ctx, v, UT, false, mapMode, hits); ctx.restore(); }
     else drawVessel(ctx, v, UT, false, mapMode, hits);
   }
@@ -2198,7 +2216,11 @@ export function drawScene(ctx, W, H, dpr, sc) {
       const s0 = V.vState(active, UT), a0 = V.vAbs(active, UT), [tx, ty] = w2s(a0.x, a0.y);
       ctx.save(); ctx.translate(tx, ty); ctx.rotate(screenAngle(Math.atan2(s0.y, s0.x))); skyhookTether(ctx, T.scale, performance.now() / 1000); ctx.restore();
     }
-    if (inSpace) litVessel(ctx, active, UT, hits, dpr); else drawVessel(ctx, active, UT, true, mapMode, hits);
+    const gn = inSpace ? 0 : groundNight(active, UT, mapMode);
+    if (inSpace) litVessel(ctx, active, UT, hits, dpr);
+    else if (gn > 0.01) { ctx.save(); ctx.filter = nightFilter(gn); drawVessel(ctx, active, UT, true, mapMode, hits); ctx.restore(); }
+    else drawVessel(ctx, active, UT, true, mapMode, hits);
+    for (const v of late) { const n = groundNight(v, UT, mapMode); if (n > 0.01) { ctx.save(); ctx.filter = nightFilter(n); drawVessel(ctx, v, UT, false, mapMode, hits); ctx.restore(); } else drawVessel(ctx, v, UT, false, mapMode, hits); }
     drawDebris(ctx, UT, active, mapMode, true);                // fairing halves in front of the craft
   }
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
@@ -2439,7 +2461,13 @@ function drawDebris(ctx, UT, active, mapMode, front = false) {
     const cxw = bp.x + d.x + ux * hM / 2, cyw = bp.y + d.y + uy * hM / 2;
     let x, y, k;
     if (near) { const r = relScreen(active, UT, cxw, cyw); x = r[0]; y = r[1]; k = T.scale * r[2]; }
-    else { [x, y] = w2s(cxw, cyw); k = T.scale; }
+    else {
+      // (seen from another craft, the station say, the pieces go with the rocket they came off, which is drawn VIS
+      // times life size like every rocket: at life size about their true spot they came out half the rocket's size)
+      const ow = d.owner >= 0 ? sc_vessels.find(q => q.id === d.owner && q.body === d.body && q.kind === 'ship') : null;
+      [x, y] = w2s(cxw, cyw); k = T.scale;
+      if (ow) { const oa = V.vAbs(ow, UT), [ox, oy] = w2s(oa.x, oa.y); x = ox + (x - ox) * VIS; y = oy + (y - oy) * VIS; k = T.scale * VIS; }
+    }
     if (x < -300 || x > T.W + 300 || y < -300 || y > T.H + 300) continue;
     const fade = Math.max(0, Math.min(1, (d.life - age) / 2.5));
     // (fairing halves and spent stages in the planet's shadow go dark with the craft they left; they were drawn lit)
@@ -3947,6 +3975,7 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 const MOD = A.STATION_MOD;
 export const RING_HUB = 10;
 const STORE_MODS = new Set(['silo', 'he3t', 'vault', 'dock']);
+const SPINE_MAX = 6;
 export function stationLayout(mods) {
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0 }];
   // a gravity ring turns on its own hub: a spun drum on the end of the spine past the core, never on a module. With a
@@ -3956,6 +3985,7 @@ export function stationLayout(mods) {
   let ringN = 0, habSeen = 0, ringX = 0;
   let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
   const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set(); let keel = null, upKeel = null, stores = 0;
+  const towers = []; let spineN = 0;
   const ringCheck = () => { if (habSeen >= 2 && !ringN) { ringN = 1; ringX = left - RING_HUB / 2; left -= RING_HUB; } if (habSeen >= 5 && ringN === 1) ringN = 2; };
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
@@ -3987,6 +4017,18 @@ export function stationLayout(mods) {
       }
       if (placed) { ringCheck(); continue; }
     }
+    // past six modules along the spine, the station grows downward instead: towers of up to three modules hanging from
+    // the far modules' lower ports, every other one, so it reads as a structure and not one long line
+    if (spineN >= SPINE_MAX && m !== 'obs') {
+      let tw = towers.length && towers[towers.length - 1].n < 3 ? towers[towers.length - 1] : null;
+      if (!tw) {
+        const last = towers.length ? towers[towers.length - 1].x : null;
+        const h = [...chain].reverse().find(c => c.m !== 'core' && c.m !== 'obs' && !used.has(`${c.x}|-1`) && (last == null || Math.abs(c.x - last) > 10));
+        if (h) { used.add(`${h.x}|-1`); tw = { x: h.x, y: -h.D / 2, n: 0 }; towers.push(tw); }
+      }
+      if (tw) { out.push({ m, x: tw.x, y: tw.y - 0.8 - d.L / 2, rot: Math.PI / 2 }); tw.y -= 0.8 + d.L; tw.n++; ringCheck(); continue; }
+    }
+    spineN++;
     if (ringN || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D, m }); right = x + d.L / 2; }
     else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0 }); chain.push({ x, D: d.D, m }); left = x - d.L / 2; }
     ringCheck();
@@ -4046,7 +4088,7 @@ export const STATION_VIS = 0.62;
 // a module that has just been docked: it slides out of the rocket and thrusts its way over to its berth
 const arrivals = new Map();
 export function moduleArrival(st, idx, ox, oy, heading) { arrivals.set(st.id, { idx, born: performance.now(), ox, oy, heading }); }
-const ARRIVE_S = 10;
+const ARRIVE_S = 7;
 export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   k *= STATION_VIS;
   drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang);
@@ -4110,6 +4152,10 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // (its colours go to the night like the modules' hulls do: it used to stay fully lit in the planet's shadow while the
   // rest of the station went dark; the sunlit highlight goes altogether)
   const nf = Math.max(0, Math.min(1, vesselNight)) * 0.82, NA = [20, 28, 46];
+  // the parts drawn in fixed colours (the ring's hub drum and collars, the truss and its pylons, the robotic arm) are
+  // dimmed as a whole in the planet's shadow, as the crew capsule is (the hub stayed lit at night)
+  const nightF = nf > 0.01 ? `brightness(${(1 - nf * 0.9).toFixed(2)}) saturate(${(1 - nf * 0.4).toFixed(2)})` : 'none';
+  const dimmed = fn => { if (nightF === 'none') return fn(); const f0 = ctx.filter; ctx.filter = nightF; try { fn(); } finally { ctx.filter = f0; } };
   const nc = (c, a = 1) => `rgba(${c.map((x, j) => Math.round(x + (NA[j] - x) * nf)).join(',')},${a})`;
   const ring = (front) => {
     if (!L.ring) return;
@@ -4167,7 +4213,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       ctx.fillStyle = g; ctx.fillRect(rX - 2.4 * k, -D / 2, 4.8 * k, D); }
   };
   ring(false);
-  hub();
+  dimmed(hub);
   // the truss: a box truss seen side-on, with its back face showing a little above and behind the front one; posts and
   // diagonals in each bay, a bulkhead every few bays, cable trays along it; a lattice pylon down to the core
   // with a big gravity ring the truss is two segments, each on its own pylon, ending short of the ring's plane so the
@@ -4202,7 +4248,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     // the rail the arm's cart rides on
     ctx.fillStyle = '#3e434a'; ctx.fillRect(L0 + 4 * k, (ty + h + 0.3) * k, L1 - L0 - 8 * k, lwk(k, 0.16));
   };
-  trussSeg(tl, tr, [0]);
+  dimmed(() => trussSeg(tl, tr, [0]));
   // radiators hanging off the truss, edge-on white panels
   const nr = Math.min(3, 1 + Math.floor(mods.length / 3));
   if (uR > 0.02) for (let q = 0; q < nr; q++) for (const sd of [-1, 1]) {
@@ -4226,6 +4272,23 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // the robotic arm works a zone of the truss clear of the pylons and the ring, in the gap above the modules. Every
   // motion is a smooth function of time, its end always stays on the same side of its base (so the elbow never flips
   // over), and the elbow bends up toward the truss: nothing jumps and nothing cuts through the station
+  const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
+  if (arr && arrU >= 1) arrivals.delete(v.id);
+  // a module flying in: where it is at time u of its arrival, in this drawing's px, and its turn
+  const arrMod = arr && arrU < 1 ? L.mods[arr.idx] : null;
+  const arrPath = u => {
+    const p = arrMod, [ax, ay] = w2s(T.cx, T.cy), [bx, by] = w2s(T.cx + arr.ox, T.cy + arr.oy), [hx, hy] = w2s(T.cx + Math.cos(arr.heading), T.cy + Math.sin(arr.heading));
+    const c0 = Math.cos(-ang), s0 = Math.sin(-ang), dx = bx - ax, dy = by - ay;
+    const fx = dx * c0 - dy * s0, fy = dx * s0 + dy * c0, hr = Math.atan2(hy - ay, hx - ax) - ang;
+    const tx = p.x * k, ty2 = -p.y * k, tr = -p.rot;
+    // ease out of the rocket, coast across, brake and creep the last metre in
+    const xx = Math.min(1, Math.max(0, (u - 0.12) / 0.8)), ee = u < 0.12 ? 0.04 * (u / 0.12) : 0.04 + 0.96 * xx * xx * (3 - 2 * xx);
+    const mx = fx + (tx - fx) * 0.5, my = Math.min(fy, ty2) - 6 * k;          // swing a little wide of the station on the way
+    const qx = (1 - ee) * (1 - ee) * fx + 2 * (1 - ee) * ee * mx + ee * ee * tx, qy = (1 - ee) * (1 - ee) * fy + 2 * (1 - ee) * ee * my + ee * ee * ty2;
+    let rr = hr + Math.PI / 2; const dr = O.wrapPi(tr - rr); rr += dr * Math.min(1, Math.max(0, (u - 0.15) / 0.6));
+    return { qx, qy, rr };
+  };
+  let armHolds = false;
   if (uf >= 1) { const gapTop = ty + 0.7, modTop = -MOD.core.D / 2 - 2.1;
     let z0 = tl + 3, z1 = -2.2;
     if (z1 - z0 < 8) { z0 = 2.2; z1 = L.ring ? Math.min(tr - 3, L.right) : tr - 3; }
@@ -4238,17 +4301,25 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       let ax = z0 + (0.5 + 0.5 * Math.sin(t * 0.045)) * (z1 - z0 - 7.5);
       let ex = ax + 2.2 + (0.5 + 0.5 * Math.sin(t * 0.13 + 1)) * 4.2, ey = gapTop + 1.4 + (0.5 + 0.5 * Math.sin(t * 0.11)) * Math.max(0.2, modTop - gapTop - 1.6);
       if (atRing) { ax = tl + 2.5; ex = L.ringX + RING_HUB / 2 - 0.4 + Math.sin(t * 0.4) * 0.6; ey = modTop - 0.6 + Math.sin(t * 0.3) * 0.4; }
+      // a new module flying in: the arm swings over, takes hold of it on its way past and berths it. Its base slides
+      // along the truss to beside the berth, its hand meets the module's grapple fixture (the side facing the truss)
+      // and stays on it to the end; the hand-over is eased both ways, so nothing jumps
+      if (arrMod && !atRing) {
+        const a0 = Math.max(z0, Math.min(z1 - 7.5, arrMod.x - 6.5)), cap = smooth(0.18, 0.42, arrU), rel = 1 - smooth(0.94, 1, arrU);
+        const P = arrPath(Math.max(arrU, 0.42)), gx = P.qx / k + Math.sin(P.rr) * 0, gy = P.qy / k - (MOD[arrMod.m] || MOD.lab).D / 2 * Math.abs(Math.cos(P.rr - (-arrMod.rot))) - 0.4;
+        const w = cap * rel;
+        ax += (a0 - ax) * smooth(0.05, 0.3, arrU) * (1 - smooth(0.96, 1, arrU)); ex += (Math.max(ax + 0.6, gx) - ex) * w; ey += (Math.max(gapTop + 0.6, gy) - ey) * w;
+        armHolds = w > 0.5;
+      }
       let dx = ex - ax, dy = ey - gapTop, d = Math.hypot(dx, dy); const dm = 2 * Lb * 0.97; if (d > dm) { dx *= dm / d; dy *= dm / d; d = dm; }
       const mx = ax + dx / 2, my = gapTop + dy / 2, h = Math.sqrt(Math.max(0, Lb * Lb - d * d / 4));
       const sg = dx >= 0 ? 1 : -1, ex1 = mx + sg * dy / d * h, ey1 = my - sg * dx / d * h;      // the elbow, always up toward the truss
       const x0 = ax * k, y0 = gapTop * k, x1 = ex1 * k, y1 = ey1 * k, x2 = (ax + dx) * k, y2 = (gapTop + dy) * k;
       const endAng = Math.atan2(-(y2 - y1), x2 - x1);
       if (legacyArt) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-      else robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng);
+      else dimmed(() => robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng));
     }
   }
-  const arr = arrivals.get(v.id), arrU = arr ? (performance.now() - arr.born) / 1000 / ARRIVE_S : 1;
-  if (arr && arrU >= 1) arrivals.delete(v.id);
   // the docking adapters between modules (not for one still flying in)
   if (!legacyArt) L.mods.forEach((p, i) => {
     if (i === 0 || (arr && arrU < 1 && i === arr.idx)) return;
@@ -4258,20 +4329,11 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   });
   L.mods.forEach((p, i) => {
     if (arr && arrU < 1 && i === arr.idx) {
-      // where it set off from (the rocket's nose, as it was at docking) in this station's own drawing frame
-      const [ax, ay] = w2s(T.cx, T.cy), [bx, by] = w2s(T.cx + arr.ox, T.cy + arr.oy), [hx, hy] = w2s(T.cx + Math.cos(arr.heading), T.cy + Math.sin(arr.heading));
-      const c0 = Math.cos(-ang), s0 = Math.sin(-ang), dx = bx - ax, dy = by - ay;
-      const fx = dx * c0 - dy * s0, fy = dx * s0 + dy * c0, hr = Math.atan2(hy - ay, hx - ax) - ang;
-      const tx = p.x * k, ty2 = -p.y * k, tr = -p.rot;
-      // ease out of the rocket, coast across, brake and creep the last metre in
-      const xx = Math.min(1, Math.max(0, (arrU - 0.12) / 0.8)), ee = arrU < 0.12 ? 0.04 * (arrU / 0.12) : 0.04 + 0.96 * xx * xx * (3 - 2 * xx);
-      const mx = fx + (tx - fx) * 0.5, my = Math.min(fy, ty2) - 6 * k;          // swing a little wide of the station on the way
-      const qx = (1 - ee) * (1 - ee) * fx + 2 * (1 - ee) * ee * mx + ee * ee * tx, qy = (1 - ee) * (1 - ee) * fy + 2 * (1 - ee) * ee * my + ee * ee * ty2;
-      let rr = hr + Math.PI / 2; const dr = O.wrapPi(tr - rr); rr += dr * Math.min(1, Math.max(0, (arrU - 0.15) / 0.6));
+      const { qx, qy, rr } = arrPath(arrU);
       ctx.save(); ctx.translate(qx, qy); ctx.rotate(rr);
       drawModule(ctx, p.m, k, false, t, i + 1);
       // RCS: short white puffs from the corners while it accelerates, turns and brakes
-      const d = MOD[p.m] || MOD.lab, burn = (arrU > 0.12 && arrU < 0.3) || (arrU > 0.7 && arrU < 0.95);
+      const d = MOD[p.m] || MOD.lab, burn = (arrU > 0.12 && arrU < 0.3) || (arrU > 0.7 && arrU < 0.95 && !armHolds);      // (no braking burns while the arm has it)
       if (burn) {
         ctx.fillStyle = 'rgba(235,240,250,0.8)';
         for (const [cx2, cy2, dx2, dy2] of [[-d.L / 2, -d.D / 2, -1, -1], [-d.L / 2, d.D / 2, -1, 1], [d.L / 2, -d.D / 2, 1, -1], [d.L / 2, d.D / 2, 1, 1]]) {

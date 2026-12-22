@@ -809,7 +809,7 @@ function afterOrbit(v, UT, m, tb, planet) {
     const st = hooks.station && hooks.station(v.body, v);
     const r1 = vState(v, UT).r;
     if (st && st.mode !== 'landed' && O.periR(st.el) - r1 > 15e3) { m.step = 'phase_wait'; m.windowT = phaseWindow(v, st, UT); m.rStation = O.periR(st.el); m.stId = st.id; }
-    else { m.step = 'final'; m.wait = UT + 45; }
+    else { m.step = 'final'; m.wait = UT + 20; }
   } else if (m.orbitAlt && BODIES[v.body].R + m.orbitAlt - vState(v, UT).r > 12e3) { m.step = 'raise'; m.wait = UT + 6; }
   else { m.step = 'final'; m.wait = UT + 3; }
 }
@@ -896,7 +896,7 @@ function missionPilot(v, UT) {
         setOrbitState(v, { x: s2.x - s2.vx / sp * qb - ux * qd, y: s2.y - s2.vy / sp * qb - uy * qd, vx: s2.vx, vy: s2.vy }, UT); m.dockT0 = UT;
         v.heading = Math.atan2(s2.vy, s2.vx);
       }
-      m.step = 'final'; m.wait = UT + (m.dest === 'station' || m.dest === 'ark' ? 20 : 3);
+      m.step = 'final'; m.wait = UT + (m.dest === 'station' || m.dest === 'ark' ? 10 : 3);      // (closing in: 10 s, was 20; the whole dock dragged)
       return;
     }
     case 'window':
@@ -1080,7 +1080,7 @@ function missionPilot(v, UT) {
       if (!m.seq) { m.seq = { t0: UT }; v.gentle = true; hooks.event('seq', v); }
       { const e = UT - m.seq.t0;
         if (e >= 3 && v.fairing) { v.fairing = false; hooks.event('fairingOpen', v); hooks.sound('fairing', v); }
-        if (e < (m.dest === 'station' ? 12 : 8)) return; }       // (a module waits until the fairing halves are well clear of its path)
+        if (e < 8) return; }       // (a module waits until the fairing halves are well clear of its path)
       if (gate(v, m.dest === 'station' || m.dest === 'ark' ? 'dock' : m.dest.endsWith('_base') ? 'base' : 'deploy')) return;
       m.step = 'done';
       hooks.event(m.dest === 'station' || m.dest === 'ark' ? 'mdock' : m.dest.endsWith('_surface') ? 'mland' : m.dest.endsWith('_base') ? 'mbase' : 'mdeploy', v);

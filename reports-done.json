@@ -408,6 +408,60 @@
       "status": "fixed",
       "v": "0.17.3",
       "what": "No zooming from the pad until the rocket is out of the air (any world, any launch)"
+    },
+    {
+      "id": "r1797916454844",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "The scenery moon handed over to the sky's moon at the wrong spot when the view was zoomed (fixed in 0.17.1 with the sun); zoom is now locked in the climb too"
+    },
+    {
+      "id": "r1797916956527",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Fairing halves go dark in the planet's shadow (0.17.3)"
+    },
+    {
+      "id": "r1797917011239",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "The station's robotic arm takes hold of a new module on its way in and berths it"
+    },
+    {
+      "id": "r1797917350899",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Other craft near the one you watch go dark at night too (0.17.3)"
+    },
+    {
+      "id": "r1797917417032",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Ring hub, truss and robotic arm dim at night like the modules"
+    },
+    {
+      "id": "r1797917747512",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Fairing halves and spent stages seen from the station are drawn at the rocket's own scale, beside it"
+    },
+    {
+      "id": "r1797943111698",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "A lander on a colony pad is no longer half hidden behind the far hills, and goes dark at night with the colony"
+    },
+    {
+      "id": "r1797956784801",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Past six modules along the spine the station grows towers downward (up to three deep, every other port)"
+    },
+    {
+      "id": "r1797959501592",
+      "status": "fixed",
+      "v": "0.17.4",
+      "what": "Final docking quicker: closing in 10 s (was 20), release at 8 s (was 12), module flies over in 7 s (was 10)"
     }
   ]
 }

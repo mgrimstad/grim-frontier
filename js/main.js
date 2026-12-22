@@ -239,6 +239,7 @@ function zoomBy(f) {
     // how far in you can zoom past the default framing: a little closer on a craft or a station (it already fills the
     // view), more on a colony (to see the people out on the surface)
     const v = St.active(), maxIn = !v ? 3 : v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3;
+    if (launchZoomLock(v)) { if (!c.lockToldAt || performance.now() - c.lockToldAt > 8000) { c.lockToldAt = performance.now(); UI.toast('Zoom unlocks once the rocket reaches space'); } return; }
     // and how far out: a rocket a long way (to watch a whole climb), anything else only until it is still clearly
     // itself on screen (past that a colony or a station was just a speck, and the colony's sky showed its edges)
     const maxOut = !v || v.kind === 'ship' ? 0.01 : 0.3;
@@ -362,6 +363,13 @@ const ASCENT_PULLBACK = false;
 // the steps of a climb off the ground (a sounding rocket's is 'up'): the pad framing and the zoom limits of the low climb
 // apply to all of them
 const CLIMB_STEPS = new Set(['launch', 'ascent', 'up']);
+// no zooming at all from the pad until the rocket is out of the air (out of the low climb on an airless world): the
+// launch view holds the framing it was built for, the scenery and the rocket in step (pinching through the climb
+// pulled the town, hills and clouds about)
+function launchZoomLock(v) {
+  if (!v || v.kind !== 'ship' || !v.mission || !CLIMB_STEPS.has(v.mission.step) || (v.mode !== 'landed' && v.mode !== 'flight')) return false;
+  const B = BODIES[v.body]; return V.altitude(v, G.S.ut) < Math.max(B.atm ? B.atm.h : 0, 5000);
+}
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
@@ -467,6 +475,7 @@ function updateCamera(dt) {
     // and in the low climb from any world, no zooming out past the scenery either (the rocket shrank to a speck over an
     // empty plain, the launch site and its hills gone)
     if (v.kind === 'ship' && v.mode === 'flight' && v.mission && CLIMB_STEPS.has(v.mission.step) && alt < edge * 0.5) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
+    if (launchZoomLock(v)) c.closeMul = 1;          // (and none at all until it is out of the air: see launchZoomLock)
     { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; if ((v.kind === 'outpost' || v.kind === 'station') && c.closeMul < 0.3) c.closeMul = 0.3; }     // (the same limits as zooming by hand: a zoom left over from a rocket doesn't shrink a colony or station to a speck)
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their

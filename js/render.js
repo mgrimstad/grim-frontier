@@ -1801,6 +1801,15 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     if (isActive && Math.hypot(lx - bx, ly - by) > 28) { const d = v.kind === 'ship' ? -20 : 20; { const hw = v.name.length * 4 + 7 + 14; labelAt(ctx, v.name, [[lx, ly + d], [lx, ly - d], [lx + hw, ly], [lx - hw, ly]], 'rgba(236,231,220,0.9)'); } }      // (beside it when above and below are taken)
   }  ctx.globalAlpha = 1;
 }
+// how far into its planet's shadow a point is (0 in sunlight, 1 in full night), for anything in space that isn't the
+// craft you're flying, which gets the full treatment below: other craft near it, dropped stages, fairing halves
+function shadowAt(body, ax, ay, UT) {
+  const b = BODIES[body], bp = O.bodyAbs(body, UT), rx = ax - bp.x, ry = ay - bp.y, sl = Math.hypot(bp.x, bp.y) || 1;
+  if (Math.hypot(rx, ry) < b.R + 70e3) return 0;                     // (in the air the sky's own light does it)
+  const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
+  return along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
+}
+const nightFilter = sh => sh > 0.01 ? `brightness(${(1 - 0.8 * sh).toFixed(3)})` : 'none';
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
 // when it passes through the planet's shadow (its windows and lights still read).
 let litCv = null, vesselNight = 0;          // (how far into the planet's shadow the craft being drawn is)
@@ -2110,7 +2119,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     // (the sun and Selene are as far off as anything gets: they keep their size on screen at any zoom, and slide to the
     // flight sky's sun in screen terms, which in the scaled drawing is 1/z as far from the corner)
     const toZ = q => q ? { x: q.x / z, y: q.y / z } : q;
-    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: toZ(skySunAt), moonTo: toZ(skyMoonAt), z }, sc.site), dpr * Math.max(1, Math.round(z * 4) / 4), weatherNow());
+    siteScenery(ctx, scW, scH, scG, scS, performance.now() / 1000, sc.site.sun, Object.assign({ flight: true, blend: siteF, sunTo: toZ(skySunAt), moonTo: toZ(skyMoonAt), z, scroll0: siteDraw.scroll }, sc.site), dpr * Math.max(1, Math.round(z * 4) / 4), weatherNow());
     ctx.restore();
   }
   const hits = [];
@@ -2174,7 +2183,13 @@ export function drawScene(ctx, W, H, dpr, sc) {
   faded(c => drawSmoke(c, UT, active, mapMode, sky, false));
   drawDebris(ctx, UT, active, mapMode);
   mapGlyphs = [];
-  for (const v of vessels) if (v !== active) drawVessel(ctx, v, UT, false, mapMode, hits);
+  // (other craft in space go dark in the planet's shadow too, like the one you're flying: a freighter at the station, a
+  // satellite near it; they were left lit in the night)
+  for (const v of vessels) if (v !== active) {
+    const sh = !mapMode && v.kind !== 'outpost' && v.mode !== 'landed' ? (() => { const a = V.vAbs(v, UT); return shadowAt(v.body, a.x, a.y, UT); })() : 0;
+    if (sh > 0.01) { ctx.save(); ctx.filter = nightFilter(sh * (v.kind === 'station' ? 0.69 : 1)); drawVessel(ctx, v, UT, false, mapMode, hits); ctx.restore(); }
+    else drawVessel(ctx, v, UT, false, mapMode, hits);
+  }
   if (mapMode) { drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
     const inSpace = !mapMode && active.kind !== 'outpost' ? (active.mode === 'rails' || V.altitude(active, UT) > 70e3) : (!mapMode && active.kind === 'outpost' && active.mode === 'rails');
@@ -2427,7 +2442,8 @@ function drawDebris(ctx, UT, active, mapMode, front = false) {
     else { [x, y] = w2s(cxw, cyw); k = T.scale; }
     if (x < -300 || x > T.W + 300 || y < -300 || y > T.H + 300) continue;
     const fade = Math.max(0, Math.min(1, (d.life - age) / 2.5));
-    ctx.save(); ctx.globalAlpha = fade;
+    // (fairing halves and spent stages in the planet's shadow go dark with the craft they left; they were drawn lit)
+    ctx.save(); ctx.globalAlpha = fade; ctx.filter = nightFilter(shadowAt(d.body, cxw, cyw, UT));
     ctx.translate(x, y); ctx.rotate(screenAngle(d.heading)); ctx.translate(0, hM * k / 2);
     if (d.kind === 'fairing') {
       const w = d.w * k, h = d.h * k;
@@ -3028,6 +3044,12 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   // (the clouds' heights over the ground are scaled with the zoom like everything else on the ground: kept at a fixed
   // distance on screen, they slid up and down against the hills and the pad as you pinched)
   skyRef = o.flight ? Math.round(H * (o.z || 1) * 0.74) : 0;
+  // the weather (clouds, cirrus, fog, rain, lightning, the aurora and meteors) is drawn in screen terms, unscaled, in the
+  // launch view: those layers wrap round the width of the view, and with the view's width in the zoomed drawing changing
+  // with the zoom, every cloud raced sideways as the camera zoomed (a pinch, or the climb's own pull-back)
+  const zS = o.flight && o.z ? o.z : 1;
+  const inSky = fn => { if (zS === 1) return fn(W, gy, scroll, H);
+    ctx.save(); ctx.scale(1 / zS, 1 / zS); fn(W * zS, gy * zS, o.scroll0 != null ? o.scroll0 : scroll * zS, H * zS); ctx.restore(); };
   if (o.flight) {
     // the flight view's horizon moves every frame as the camera climbs: draw one cached sky, anchored to the horizon
     const Wq = Math.ceil(W / 24) * 24, Hq = Math.ceil(H / 24) * 24, bg = baseBackdrop(Wq, Hq, dpr || 1, sun, Hq);
@@ -3070,9 +3092,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     ctx.lineTo(W, gy); ctx.closePath(); ctx.fill();
     if (snow) { ctx.strokeStyle = 'rgba(220,200,190,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
   };
-  baseAurora(ctx, W, gy, time, sun, wx);
-  baseMeteors(ctx, W, gy, time, sun, wx);
-  baseCirrus(ctx, W, gy, time, sun, wx);
+  inSky((W, gy) => { baseAurora(ctx, W, gy, time, sun, wx); baseMeteors(ctx, W, gy, time, sun, wx); baseCirrus(ctx, W, gy, time, sun, wx); });
   // far mountains, faded almost into the sky by the haze, with a little snow on the highest peaks
   { const hz = mixC(terraSkyCols(sun.day, sun.dusk).hor, [70, 84, 104], 0.35 + 0.25 * sun.day), top = rgba(mixC(hz, [255, 255, 255], 0.04), 0.55 + 0.2 * (1 - sun.day));
     const peakY = x => { const wx2 = x + scroll * 0.05; const t1 = Math.abs(((wx2 * 0.0042 + 0.3) % 1 + 1) % 1 - 0.5) * 2, t2 = Math.abs(((wx2 * 0.0109 + 0.7) % 1 + 1) % 1 - 0.5) * 2;
@@ -3084,9 +3104,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
     ctx.save(); ctx.beginPath(); ctx.moveTo(0, gy); for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, peakY(x)); ctx.lineTo(W, gy); ctx.closePath(); ctx.clip();
     const sg = ctx.createLinearGradient(0, gy - 160, 0, gy - 128); sg.addColorStop(0, rgba(mixC(hz, [255, 252, 248], 0.6), 0.32 * (0.4 + sun.day * 0.6))); sg.addColorStop(1, rgba(hz, 0));
     ctx.fillStyle = sg; ctx.fillRect(0, gy - 165, W, 40); ctx.restore(); }
-  baseClouds(ctx, W, gy, time, sun, wx, scroll, false);
-  baseLightning(ctx, W, gy, H, time, wx);
-  baseJets(ctx, W, gy, time, sun, wx);
+  inSky((W, gy, sc, H) => { baseClouds(ctx, W, gy, time, sun, wx, sc, false); baseLightning(ctx, W, gy, H, time, wx); baseJets(ctx, W, gy, time, sun, wx); });
   // your satellites drift across the sky
   const nS = Math.min(14, o.sats || 0);
   for (let i = 0; i < nS; i++) {
@@ -3127,7 +3145,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
       const sway = (Math.sin(time * 1.7 + wx * 0.9) * 0.6 + 0.6) * gust * h * 0.07;
       ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h * 0.32, yb + 2); ctx.lineTo(x + sway, yb - h); ctx.lineTo(x + h * 0.32, yb + 2); ctx.fill();
     } }
-  baseFog(ctx, W, gy, time, sun, wx);
+  inSky((W, gy) => baseFog(ctx, W, gy, time, sun, wx));
   // ground with a faint reflection of the sky glow
   const gg = ctx.createLinearGradient(0, gy, 0, H);
   gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36]));

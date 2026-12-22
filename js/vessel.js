@@ -824,7 +824,7 @@ function missionPilot(v, UT) {
     case 'launch':
       // rolled out: wait for LAUNCH, then a short countdown so the camera is on the pad before ignition
       if (gate(v, 'launch')) { v.throttle = 0; return; }
-      if (m.t0 == null) m.t0 = UT + 5.2;
+      if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
       if (UT < m.t0) { v.throttle = 0; return; }
       if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + 2.8; hooks.event('ignition', v); }
       return;
@@ -1158,7 +1158,7 @@ function soundingPilot(v, UT) {
   v.sas = 'pitch'; v.pitch = 0;
   if (v.mode === 'landed' && m.step === 'launch') {
     if (gate(v, 'launch')) { v.throttle = 0; return; }
-    if (m.t0 == null) m.t0 = UT + 5.2;
+    if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
     v.throttle = UT < m.t0 ? 0 : 1;
     if (v.throttle && !v.holdUntil) { v.holdUntil = UT + 1.8; hooks.event('ignition', v); }
     return;

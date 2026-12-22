@@ -384,6 +384,30 @@
       "status": "fixed",
       "v": "0.17.1",
       "what": "Aurelia skyhook: the cloud deck follows the planet curve across the whole view, with the scoop in it"
+    },
+    {
+      "id": "r1797904821622",
+      "status": "fixed",
+      "v": "0.17.3",
+      "what": "Fairing halves and spent stages go dark in the planet's shadow, and so do other craft near the one you're flying"
+    },
+    {
+      "id": "r1797915787714",
+      "status": "fixed",
+      "v": "0.17.3",
+      "what": "Countdown runs a whole five seconds: it opened on T-6 and beeped twice in a fifth of a second"
+    },
+    {
+      "id": "r1797916120206",
+      "status": "fixed",
+      "v": "0.17.3",
+      "what": "Clouds, fog and weather are drawn unscaled in the launch view: they wrapped round a width that changed with the zoom and raced sideways"
+    },
+    {
+      "id": "r1797916239306",
+      "status": "fixed",
+      "v": "0.17.3",
+      "what": "No zooming from the pad until the rocket is out of the air (any world, any launch)"
     }
   ]
 }

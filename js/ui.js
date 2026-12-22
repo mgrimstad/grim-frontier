@@ -900,8 +900,15 @@ function colonyTile(v) {
     const who = fr ? `${fr.name}: ${phText(fr, fr.world).toLowerCase()}` : rt ? `${rt.name}: ${rt.t1 ? 'on a run' : 'on the pad'}` : 'no freighter assigned';
     yardTxt = `<div class="cyard"><span>Yard</span><div class="progress"><i style="width:${fill * 100}%"></i></div><small>${who}</small></div>`;
   }
+  // its growth: tier, and how far to the next one
+  const ti = St.colonyTier(v), tiers = COLONY.tiers, next = tiers[ti + 1], tierFill = next ? Math.min(1, (pop - tiers[ti][0]) / (next[0] - tiers[ti][0])) : 1;
+  const mods = (v.base && v.base.modules) || [], mc = {}; for (const m of mods) mc[m] = (mc[m] || 0) + 1;
+  const modTxt = Object.keys(mc).map(m => `${MOD_NAMES[m] || m}${mc[m] > 1 ? ' ×' + mc[m] : ''}`).join(' · ');
+  const dk = Object.keys(DESTS).find(k => DESTS[k].body === v.body && /_(surface|base)$/.test(k)), coming = dk ? enrouteText(dk) : '';
+  const growTxt = `<div class="cyard"><span>${tiers[ti][1]}</span><div class="progress"><i style="width:${Math.round(tierFill * 100)}%"></i></div><small>${next ? `${Math.floor(pop)} of ${next[0]} colonists for ${next[1]}${cap < next[0] ? ' · launch habitats for room' : ''}` : 'Fully grown'}</small></div>`;
   tile.innerHTML = `<div class="ch"><span class="vi outpost"></span><b>${v.name}</b><small>${BODIES[v.body].name}${W && W.where === 'orbit' ? ' orbit' : ''}</small><em>${pop ? `${Math.floor(pop)} / ${cap} people` : 'automated'}</em></div>
-    <div class="cout">${out.join('') || '<span>Nothing yet</span>'}</div>${yardTxt}`;
+    <div class="cout">${out.join('') || '<span>Nothing yet</span>'}</div>${growTxt}${yardTxt}
+    <div class="cmods">${modTxt || 'Base hub only'}${coming ? `<br><b class="c-go">${coming}</b>` : ''}</div>`;
   tile.addEventListener('click', () => jumpTo(v));
   return tile;
 }
@@ -935,20 +942,22 @@ export function openVessels() {
       const staffed = cr.need ? Math.min(1, cr.have / cr.need) : 1, t = el('button', 'ctile' + (v.id === S.active ? ' on' : ''));
       t.innerHTML = `<div class="ch"><span class="vi station"></span><b>${v.name}</b><small>${BODIES[v.body].name} orbit</small><em>${cr.have} crew</em></div>
         <div class="cout"><span><i style="background:#8fa8d0"></i>${perHour(sci)}</span></div>
-        <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: add a habitat` : ''}</small></div>`;
+        <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: add a habitat` : ''}</small></div>${enrouteText('station') ? `<div class="cmods"><b class="c-go">${enrouteText('station')}</b></div>` : ''}`;
       t.addEventListener('click', () => jumpTo(v));
       const g = el('div', 'ctiles'); g.appendChild(t); box.appendChild(g);
     }
     for (const v of S.vessels.filter(v => v.kind === 'ark'))
       box.appendChild(fleetRow(v.kind, v.name, v.kind === 'ark' ? `${Math.round(St.arkProgress() * 100)}% built · ${St.arkBuilt()} of ${ARK.sections.length} sections` : `${v.station.modules.length} modules · ${BODIES[v.body].name} orbit`,
         v.kind === 'station' ? `+${perHour(St.vesselScience(v) * (1 + (fx.space || 0)))}` : '', () => jumpTo(v), v.id === S.active));
+    // the colonies come next, each with its own tile like home's: every place you have built, at the top, before the
+    // craft moving between them (they were listed below everything in flight)
+    const cols = S.vessels.filter(v => v.kind === 'outpost');
+    if (cols.length) { sec('Colonies', cols.length); const g = el('div', 'ctiles'); for (const v of cols) g.appendChild(colonyTile(v)); box.appendChild(g); }
     const ships = S.vessels.filter(v => v.kind === 'ship' && !v.scrap);      // (landers being scrapped belong to their colony now)
     if (ships.length) {
       sec('In flight', ships.length);
       for (const v of [...ships].sort((a, b) => !!(b.mission && b.mission.gate) - !!(a.mission && a.mission.gate))) box.appendChild(fleetRow('ship', v.name, v.mission ? `${DESTS[v.mission.dest].short}${v.mission.gate ? `<br><b class="c-wait">waiting for your go: ${((V.GATES[v.mission.gate] || [v.mission.gate])[0]).toLowerCase()}</b>` : ' · ' + ((V.GATES && V.GATES[v.mission.step] && V.GATES[v.mission.step][0].toLowerCase()) || v.mission.step.replace(/_/g, ' '))}` : 'Rocket', '', () => jumpTo(v), v.id === S.active));
     }
-    const cols = S.vessels.filter(v => v.kind === 'outpost');
-    if (cols.length) { sec('Colonies', cols.length); const g = el('div', 'ctiles'); for (const v of cols) g.appendChild(colonyTile(v)); box.appendChild(g); }
     const runs = [...S.freighters.map(f => ({ f, name: f.name, sub: `${BODIES[f.world].name} · ${phText(f, f.world)}`, n: f.runs, w: f.world })),
       ...S.complex.routes.map(r => ({ f: r, name: r.name, sub: `${r.kind === 'ark' ? 'Shipyard supply' : `Run to ${BODIES[r.world].name}`} · ${r.paused ? 'paused' : r.t1 ? routePhase(r).toLowerCase() : 'on the pad'}`, n: r.runs, w: r.world, cx: true }))];
     if (runs.length) {

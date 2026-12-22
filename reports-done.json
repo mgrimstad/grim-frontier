@@ -462,6 +462,30 @@
       "status": "fixed",
       "v": "0.17.4",
       "what": "Final docking quicker: closing in 10 s (was 20), release at 8 s (was 12), module flies over in 7 s (was 10)"
+    },
+    {
+      "id": "r1797960028949",
+      "status": "fixed",
+      "v": "0.17.5",
+      "what": "The Assembly building at the launch site takes its daylight from the site's own sun (it kept the Base tab's last look, night)"
+    },
+    {
+      "id": "r1797964970842",
+      "status": "fixed",
+      "v": "0.17.5",
+      "what": "Station towers take turns hanging down and standing up through the truss; silos, He-3 tanks and vaults stand on the truss in a yard of their own past the crew capsule"
+    },
+    {
+      "id": "r1797965168936",
+      "status": "fixed",
+      "v": "0.17.5",
+      "what": "New station icon on the map and in the Fleet: a little truss with its solar wings and modules"
+    },
+    {
+      "id": "r1797965221059",
+      "status": "fixed",
+      "v": "0.17.5",
+      "what": "Fleet: colonies come right after Terra, each tile with its tier progress, modules, yard and what's on the way"
     }
   ]
 }

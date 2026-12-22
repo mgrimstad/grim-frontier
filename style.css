@@ -185,6 +185,8 @@ h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .vi { width: 9px; height: 9px; border: 1px solid var(--dim); flex: none; }
 .vi.sat { transform: rotate(45deg); }
 .vi.outpost { border-radius: 9px 9px 0 0; height: 6px; }
+/* the station: a little truss, its wings and the modules under it, as on the map */
+.vi.station { width: 18px; height: 12px; border: none; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -6 18 12'><g fill='%23a8a49b' stroke='%23a8a49b'><path d='M-6 0H6' stroke-width='1'/><rect x='-8.4' y='-5.6' width='2.8' height='4.6' stroke='none'/><rect x='-8.4' y='1' width='2.8' height='4.6' stroke='none'/><rect x='5.6' y='-5.6' width='2.8' height='4.6' stroke='none'/><rect x='5.6' y='1' width='2.8' height='4.6' stroke='none'/><path d='M-2.6 0H2.6' stroke-width='3.4' stroke-linecap='round'/></g></svg>") center / contain no-repeat; }
 .vi.ship { border-color: var(--sig); background: var(--sig); }
 .chips { display: flex; gap: 18px; margin-top: 16px; overflow-x: auto; touch-action: pan-x; border-bottom: 1px solid var(--line); }
 .btn.chip { width: auto; min-height: 32px; font-size: 12px; padding: 0 0 2px; background: none; color: var(--faint); border-radius: 0; border-bottom: 2px solid transparent; flex: none; margin-bottom: -1px; }
@@ -361,6 +363,7 @@ body.tab-base #fleetbtn { top: 24px; }
 .cyard { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; margin-top: 8px; font-size: 11px; color: var(--dim); }
 .cyard span { font-family: var(--display); letter-spacing: .1em; text-transform: uppercase; font-size: 10.5px; } .cyard .progress { margin: 0; }
 .cyard small { grid-column: 1 / -1; font-size: 11px; }
+.cmods { margin-top: 8px; font-size: 11px; line-height: 1.45; color: var(--dim); text-align: left; } .cmods .c-go { color: var(--accent, #f06a2c); font-weight: 500; }
 .vrow { position: relative; } .rprog { position: absolute; left: 12px; right: 12px; bottom: 3px; height: 2px; background: var(--line); }
 .rprog i { display: block; height: 100%; background: var(--sig); }
 .vi.base { border-radius: 0; }

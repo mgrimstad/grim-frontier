@@ -1821,7 +1821,24 @@ function groundNight(v, UT, mapMode) {
   if (mapMode || v.kind !== 'ship' || v.body === HOME || !(v.mode === 'landed' || (v.mode === 'flight' && V.altitude(v, UT) < 3000))) return 0;
   return (1 - visDay(v, UT)) * 0.75;
 }
-const nightFilter = sh => sh > 0.01 ? `brightness(${(1 - 0.8 * sh).toFixed(3)})` : 'none';
+// something drawn darker (a craft in a planet's shadow, a lander in a colony's night, the station's fixed-colour parts
+// at night) without ctx.filter: Chrome runs a filter as a full-canvas pass for every fill and stroke drawn under it, so
+// a station drawn darkened that way cost some 80 ms a frame (the slow, glitchy station at night). It is drawn into a
+// layer instead, darkened there with one fill toward a night colour, and put down in one go (a layer per nesting depth)
+const DARK = []; let darkDepth = 0;
+function darkened(ctx, f, draw, tint = '4,6,14') {
+  if (!(f > 0.01)) return draw(ctx);
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  let cv = DARK[darkDepth]; if (!cv) cv = DARK[darkDepth] = document.createElement('canvas');
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, W, H);
+  g.save(); g.setTransform(ctx.getTransform()); darkDepth++;
+  try { draw(g); } finally { darkDepth--; g.restore(); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = `rgba(${tint},${Math.min(1, f).toFixed(3)})`; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none'; ctx.drawImage(cv, 0, 0); ctx.restore();
+}
 // In space the craft is lit by the real sun: drawn into a layer, then shaded away from the sun, and darkened
 // when it passes through the planet's shadow (its windows and lights still read).
 let litCv = null, vesselNight = 0;          // (how far into the planet's shadow the craft being drawn is)
@@ -2213,8 +2230,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   for (const v of order) {
     if (deferLanded && v.mode === 'landed' && v.body === deferLanded && v.kind !== 'outpost') { late.push(v); continue; }
     const sh = !mapMode && v.kind !== 'outpost' && v.mode !== 'landed' ? (() => { const a = V.vAbs(v, UT); return shadowAt(v.body, a.x, a.y, UT); })() : groundNight(v, UT, mapMode);
-    if (sh > 0.01) { ctx.save(); ctx.filter = nightFilter(sh * (v.kind === 'station' ? 0.69 : 1)); drawVessel(ctx, v, UT, false, mapMode, hits); ctx.restore(); }
-    else drawVessel(ctx, v, UT, false, mapMode, hits);
+    darkened(ctx, 0.8 * sh * (v.kind === 'station' ? 0.69 : 1), c => drawVessel(c, v, UT, false, mapMode, hits));
   }
   if (mapMode) { drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
@@ -2226,9 +2242,8 @@ export function drawScene(ctx, W, H, dpr, sc) {
     }
     const gn = inSpace ? 0 : groundNight(active, UT, mapMode);
     if (inSpace) litVessel(ctx, active, UT, hits, dpr);
-    else if (gn > 0.01) { ctx.save(); ctx.filter = nightFilter(gn); drawVessel(ctx, active, UT, true, mapMode, hits); ctx.restore(); }
-    else drawVessel(ctx, active, UT, true, mapMode, hits);
-    for (const v of late) { const n = groundNight(v, UT, mapMode); if (n > 0.01) { ctx.save(); ctx.filter = nightFilter(n); drawVessel(ctx, v, UT, false, mapMode, hits); ctx.restore(); } else drawVessel(ctx, v, UT, false, mapMode, hits); }
+    else darkened(ctx, 0.8 * gn, c => drawVessel(c, active, UT, true, mapMode, hits));
+    for (const v of late) darkened(ctx, 0.8 * groundNight(v, UT, mapMode), c => drawVessel(c, v, UT, false, mapMode, hits));
     drawDebris(ctx, UT, active, mapMode, true);                // fairing halves in front of the craft
   }
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
@@ -2479,13 +2494,15 @@ function drawDebris(ctx, UT, active, mapMode, front = false) {
     if (x < -300 || x > T.W + 300 || y < -300 || y > T.H + 300) continue;
     const fade = Math.max(0, Math.min(1, (d.life - age) / 2.5));
     // (fairing halves and spent stages in the planet's shadow go dark with the craft they left; they were drawn lit)
-    ctx.save(); ctx.globalAlpha = fade; ctx.filter = nightFilter(shadowAt(d.body, cxw, cyw, UT));
-    ctx.translate(x, y); ctx.rotate(screenAngle(d.heading)); ctx.translate(0, hM * k / 2);
-    if (d.kind === 'fairing') {
-      const w = d.w * k, h = d.h * k;
-      if (d.liv) LA.fairingHalf(ctx, d.liv, w, h, k, d.side, d.bw ? d.bw * k : w);
-      else { ctx.beginPath(); ctx.rect(d.side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); ctx.clip(); drawFairing(ctx, w, h, 0); }
-    } else drawRocket(ctx, d.parts, k, { heat: d.hot ? 0.8 * fade : 0 });
+    ctx.save(); ctx.globalAlpha = fade;
+    darkened(ctx, 0.8 * shadowAt(d.body, cxw, cyw, UT), c => {
+      c.translate(x, y); c.rotate(screenAngle(d.heading)); c.translate(0, hM * k / 2);
+      if (d.kind === 'fairing') {
+        const w = d.w * k, h = d.h * k;
+        if (d.liv) LA.fairingHalf(c, d.liv, w, h, k, d.side, d.bw ? d.bw * k : w);
+        else { c.beginPath(); c.rect(d.side < 0 ? -w / 2 - 1 : 0, -h - 2, w / 2 + 1, h + 4); c.clip(); drawFairing(c, w, h, 0); }
+      } else drawRocket(c, d.parts, k, { heat: d.hot ? 0.8 * fade : 0 });
+    });
     ctx.restore();
   }
 }
@@ -4187,8 +4204,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const nf = Math.max(0, Math.min(1, vesselNight)) * 0.82, NA = [20, 28, 46];
   // the parts drawn in fixed colours (the ring's hub drum and collars, the truss and its pylons, the robotic arm) are
   // dimmed as a whole in the planet's shadow, as the crew capsule is (the hub stayed lit at night)
-  const nightF = nf > 0.01 ? `brightness(${(1 - nf * 0.9).toFixed(2)}) saturate(${(1 - nf * 0.4).toFixed(2)})` : 'none';
-  const dimmed = fn => { if (nightF === 'none') return fn(); const f0 = ctx.filter; ctx.filter = nightF; try { fn(); } finally { ctx.filter = f0; } };
+  // (through a darkened layer, not ctx.filter: see darkened. The parts' drawing uses this function's ctx, so it is
+  // pointed at the layer while they draw)
+  const dimmed = fn => { if (nf <= 0.01) return fn(); const c0 = ctx; darkened(c0, nf * 0.9, g => { ctx = g; try { fn(); } finally { ctx = c0; } }, '20,28,46'); };
   const nc = (c, a = 1) => `rgba(${c.map((x, j) => Math.round(x + (NA[j] - x) * nf)).join(',')},${a})`;
   const ring = (front) => {
     if (!L.ring) return;
@@ -4297,12 +4315,13 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // the aft boom
   if (nA >= 2) {
     const x0 = gl - 0.8, x1 = x0 - L.boom;
-    dimmed(() => { boomG(x0 + 0.4, 0, x0 + (x1 - x0) * uT, 0); ctx.fillStyle = '#5d636b'; ctx.fillRect((x0 - 0.2) * k, -1.1 * k, 0.8 * k, 2.2 * k); });
+    // (the boom and every rotary joint on it in one darkened pass)
+    dimmed(() => { boomG(x0 + 0.4, 0, x0 + (x1 - x0) * uT, 0); ctx.fillStyle = '#5d636b'; ctx.fillRect((x0 - 0.2) * k, -1.1 * k, 0.8 * k, 2.2 * k);
+      ctx.fillStyle = '#4a4f57'; for (let j = 1; j < nA; j++) ctx.fillRect((boomPair(gl, j) - 0.8) * k, -0.9 * k, 1.6 * k, 1.8 * k); });
     for (let j = 1; j < nA; j++) {
       const bx = boomPair(gl, j), u = uWi(j);
       // a radiator standing up between this pair and the boom's root or the pair before
       if (uR > 0.02 && !legacyArt) A2.radiator(ctx, bx + 1.3, -0.6 - 6 * uR * u, 2, 6 * uR * u, k, { root: 'bottom' }, t, vesselNight);
-      dimmed(() => { ctx.fillStyle = '#4a4f57'; ctx.fillRect((bx - 0.8) * k, -0.9 * k, 1.6 * k, 1.8 * k); });      // rotary joint
       if (u > 0.02) { solarWing(ctx, bx * k, -0.9 * k, 13 * u, 2.1, k, -1); solarWing(ctx, bx * k, 0.9 * k, 13 * u, 2.1, k, 1); }
       if (selIdx === arrI[j]) selBox(bx - 1.3, -14.2, 2.6, 28.4);
       if (hits) { const c = Math.cos(ang), s = Math.sin(ang), lx = bx * k, ly = 0; hits.push({ type: 'module', id: v.id, idx: arrI[j], sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 4 * k) }); }
@@ -4414,8 +4433,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   if (mods.length >= 2) {
     const cx = (grow.cap - 0.15) * k;
     // (its colours are its own, not the station's palette: in the planet's shadow it is dimmed as a whole)
-    if (nf > 0.01) ctx.filter = `brightness(${(1 - nf * 0.9).toFixed(2)}) saturate(${(1 - nf * 0.4).toFixed(2)})`;
-    crewCapsule(ctx, cx, k, t); ctx.filter = 'none';
+    dimmed(() => crewCapsule(ctx, cx, k, t));
     if (grow.capMove && Math.sin(t * 9) > -0.2) {             // its thrusters firing as it backs off or comes in
       ctx.fillStyle = 'rgba(235,240,250,0.75)';
       for (const yy of [-1.9, 1.9]) { ctx.beginPath(); ctx.arc(cx + 3.6 * k, yy * k, lwk(k, 0.45), 0, O.TAU); ctx.fill(); }

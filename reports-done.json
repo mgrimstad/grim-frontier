@@ -486,6 +486,12 @@
       "status": "fixed",
       "v": "0.17.5",
       "what": "Fleet: colonies come right after Terra, each tile with its tier progress, modules, yard and what's on the way"
+    },
+    {
+      "id": "r1798034717690",
+      "status": "fixed",
+      "v": "0.18.2",
+      "what": "Slow and glitchy at the station at night: shadowed craft and the station's night parts were darkened with a canvas filter, a full-screen pass per line drawn. Now one darkened layer: frames about 4x faster there"
     }
   ]
 }

@@ -4298,7 +4298,19 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   };
   // the yard's rack: from the last module on the forward side (or, with the ring there, from just past the ring's plane,
   // its pylon down onto the capsule's port) out over the yard
-  if (L.rack) { const R = L.rack, x0 = grow.rx0 ?? R.x0, px = grow.rpx ?? R.px; dimmed(() => trussSeg(x0 * uT, (R.x1 + yardOff) * uT, [[px * uT, -R.pb]])); }
+  // (built out as a store flies in: the pylon and the first bay with the first store, a bay more with each after it,
+  // over the first half of its flight; it popped in whole the moment the store was launched)
+  if (L.rack) {
+    const R = L.rack, x0 = grow.rx0 ?? R.x0, px = grow.rpx ?? R.px, ya = arrivals.get(v.id), yp = ya ? L.mods.find(p => p.i === ya.idx && p.yard) : null;
+    let x1 = R.x1 + yardOff, pyl = [[px * uT, -R.pb]];
+    if (yp) {
+      const u = smooth(0.05, 0.55, (performance.now() - ya.born) / 1000 / ARRIVE_S), d = MOD[yp.m], first = !L.mods.some(p => p.yard && p !== yp);
+      const from = first ? x0 : x1 - (d.D + 1.8);
+      x1 = from + (x1 - from) * u;
+      if (first && u < 0.02) pyl = [];
+    }
+    if (x1 - x0 > 0.3 || pyl.length) dimmed(() => trussSeg(x0 * uT, Math.max(x0 + 0.3, x1) * uT, pyl));
+  }
   // a ring docked before there were two modules forward of the core rides out on a connecting tunnel
   if (L.tunnel && grow.ringDrum > 0.02) dimmed(() => { const [a, b] = L.tunnel, D = 2.6;
     cyl(ctx, a * k, -D / 2 * k, (b - a) * k, D * k, [200, 198, 190]);

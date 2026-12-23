@@ -3981,88 +3981,86 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // radiators, a robotic arm, a visiting capsule at the end port, and once there are two habitats a spinning
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
-export const RING_HUB = 10;
+export const RING_HUB = 12;
+// the big modules (Metal Silo, He-3 Tank, Exotics Vault, Construction Dock) all stand in the yard, apart from where the
+// crew live and work (the docks hung from a keel among the habitats and ran into them)
 const STORE_MODS = new Set(['silo', 'he3t', 'vault', 'dock']);
-const YARD_MODS = new Set(['silo', 'he3t', 'vault']), TRUSS_Y = MOD.core.D / 2 + 5.5;
+const YARD_MODS = STORE_MODS, TRUSS_Y = MOD.core.D / 2 + 5.5;
 const SPINE_MAX = 6;
+const BOOM_X0 = 15;             // the nearest a wing pair on the aft boom comes to the core (its mast's wings reach 11.6)
+export const boomPair = (left, j) => Math.min(left - 0.8 - 3.4, -BOOM_X0) - (j - 1) * 4.6;     // the j-th pair on it (from 1)
+// the ring's hub sits no nearer the core than two labs would put it, clear of the core's solar mast and its wings
+const RING_MIN = MOD.core.L / 2 + 2 * (0.8 + MOD.lab.L) + 0.8 + RING_HUB / 2;
+// how far the ring's tube reaches either side of its plane, for n rings
+const ringHalf = n => 3.4 + (n - 1) * 0.6 + 1.6;
 export function stationLayout(mods) {
   // (each placed module keeps i, its place in the station's module list: the yard's are placed last, and the Solar
   // Arrays and the Gravity Ring aren't in this list at all, so the list's order isn't the modules')
   const out = [{ m: mods[0] || 'core', x: 0, y: 0, rot: 0, i: 0 }];
-  // the Gravity Ring module turns on its own hub, a spun drum in the spine on the forward side, at least two modules
-  // out from the core, so it is clear of the core's solar mast; if it comes before those two, it waits for them and goes
-  // in then (a second ring module adds a second ring on the same hub). Nothing already there ever moves
-  let ringN = 0, ringX = 0, ringWait = false, rightN = 0, arrays = 0, ringI = -1;
+  // the Gravity Ring module turns on its own hub, a spun drum in the spine on the forward side, at least two labs' length
+  // out from the core: past the modules already there, or on a connecting tunnel when there aren't two yet. Modules
+  // that come later go on past it (a second ring module adds a second ring on the same hub). Nothing ever moves
+  let ringN = 0, ringX = 0, arrays = 0, ringI = -1, tunnel = null;
   let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
-  const chain = [{ x: 0, D: MOD.core.D, m: 'core' }], used = new Set(); let keel = null, upKeel = null, stores = 0;
+  const chain = [{ x: 0, D: MOD.core.D, L: MOD.core.L, m: 'core' }], used = new Set();
+  // what hangs below or stands above the spine, each a column; no two in the same direction close enough to touch
+  // (habitats under two short neighbouring modules did)
+  const cols = { '-1': [], '1': [] }, COLW = 3.1;
+  const colFree = (x, dir) => cols[dir].every(c => Math.abs(c - x) >= 2 * COLW + 0.4);
   const towers = [], yard = []; let spineN = 0;
-  const ringIn = () => { ringX = right + 0.8 + RING_HUB / 2; right += 0.8 + RING_HUB; ringWait = false; };
   for (let i = 1; i < mods.length; i++) {
     const m = mods[i], d = MOD[m] || MOD.lab;
     if (m === 'array') { arrays++; continue; }
-    if (m === 'ring') { ringN = Math.min(2, ringN + 1); if (ringN === 1) { ringI = i; if (rightN >= 2) ringIn(); else ringWait = true; } continue; }
-    // storage modules (Metal Silo, He-3 Tank, Exotics Vault) are big, and branch off the spine: a keel hanging down
-    // from the far end's lower port, each new store docked under the last, so the station grows in a new direction
-    // (every second one goes up instead, from the same module's upper port, through the truss: one long line hanging
-    // down looked lopsided)
-    // the storage modules (Metal Silo, He-3 Tank, Exotics Vault) stand on the truss past the far end of the spine, in
-    // a yard of their own, apart from where the crew live and work (they hung from a keel among the habitats)
-    if (YARD_MODS.has(m)) { yard.push([m, i]); continue; }
-    if (STORE_MODS.has(m)) {
-      if (!keel) {
-        // (away from the core's solar mast if it can: the second one stands up from the same port)
-        const ok = c => !used.has(`${c.x}|-1`) && c.m !== 'obs', h = [...chain].reverse().find(c => ok(c) && Math.abs(c.x) > 16) || [...chain].reverse().find(ok);
-        if (h) { used.add(`${h.x}|-1`); keel = { x: h.x, y: -(h.D / 2 + 0.8), D: h.D }; }
-      }
-      if (keel && stores++ % 2 === 1) {
-        if (!upKeel) upKeel = { x: keel.x, y: keel.D / 2 + 0.8 };
-        out.push({ m, x: upKeel.x, y: upKeel.y + d.L / 2, rot: Math.PI / 2, up: true, i }); upKeel.y += d.L + 0.8; continue;
-      }
-      if (keel) { out.push({ m, x: keel.x, y: keel.y - d.L / 2, rot: Math.PI / 2, i }); keel.y -= d.L + 0.8; continue; }
+    if (m === 'ring') {
+      ringN = Math.min(2, ringN + 1);
+      if (ringN === 1) { ringI = i; ringX = Math.max(right + 0.8 + RING_HUB / 2, RING_MIN); if (ringX - RING_HUB / 2 - 0.8 - right > 0.3) tunnel = [right + 0.8, ringX - RING_HUB / 2 - 0.8]; right = ringX + RING_HUB / 2; }
+      continue;
     }
+    if (YARD_MODS.has(m)) { yard.push([m, i]); continue; }
     if (m === 'hab') {
       // habitats hang off the nadir (lower) radial ports: core first, then the nearest spine modules (the upper ports
-      // face the truss, which a habitat would run into)
-      let placed = false;
-      for (const h of chain) for (const dir of [-1]) {
-        const key = `${h.x}|${dir}`;
-        if (placed || used.has(key) || h.m === 'obs') continue;       // (the observatory's telescope hangs under it)
-        used.add(key); placed = true;
-        out.push({ m, x: h.x, y: dir * (h.D / 2 + 0.8 + d.L / 2), rot: Math.PI / 2, i });
-      }
-      if (placed) continue;
+      // face the core's solar mast and the yard's rack)
+      const h = chain.find(c => !used.has(`${c.x}|-1`) && c.m !== 'obs' && colFree(c.x, -1));      // (the observatory's telescope hangs under it)
+      if (h) { used.add(`${h.x}|-1`); cols['-1'].push(h.x); out.push({ m, x: h.x, y: -(h.D / 2 + 0.8 + d.L / 2), rot: Math.PI / 2, i }); continue; }
     }
     // past six modules along the spine, the station grows downward instead: towers of up to three modules hanging from
     // the far modules' lower ports, every other one, so it reads as a structure and not one long line
     if (spineN >= SPINE_MAX && m !== 'obs') {
       let tw = towers.length && towers[towers.length - 1].n < 3 ? towers[towers.length - 1] : null;
       if (!tw) {
-        const last = towers.length ? towers[towers.length - 1].x : null;
-        // (they take turns hanging down and standing up through the truss)
-        const dir = towers.length % 2 ? 1 : -1;
-        // (none standing up near the core, where its solar mast's wings spread)
-        const h = [...chain].reverse().find(c => c.m !== 'core' && c.m !== 'obs' && !used.has(`${c.x}|${dir}`) && (last == null || Math.abs(c.x - last) > 10) && (dir < 0 || Math.abs(c.x) > 16));
-        if (h) { used.add(`${h.x}|${dir}`); tw = { x: h.x, y: dir * h.D / 2, n: 0, dir }; towers.push(tw); }
+        const last = towers.length ? towers[towers.length - 1].x : null, fwd = Math.max(...chain.map(c => c.x));
+        // (they take turns hanging down and standing up; none standing up near the core, where its solar mast's wings
+        // spread, nor near the forward end, under the yard's rack)
+        for (const dir of towers.length % 2 ? [1, -1] : [-1, 1]) {
+          const h = [...chain].reverse().find(c => c.m !== 'core' && c.m !== 'obs' && !used.has(`${c.x}|${dir}`) && (last == null || Math.abs(c.x - last) > 10) && colFree(c.x, dir) && (dir < 0 || (Math.abs(c.x) > 16 && c.x < fwd - 7)));
+          if (h) { used.add(`${h.x}|${dir}`); cols[dir].push(h.x); tw = { x: h.x, y: dir * h.D / 2, n: 0, dir }; towers.push(tw); break; }
+        }
       }
       if (tw) { out.push({ m, x: tw.x, y: tw.y + tw.dir * (0.8 + d.L / 2), rot: Math.PI / 2, up: tw.dir > 0, i }); tw.y += tw.dir * (0.8 + d.L); tw.n++; continue; }
     }
     spineN++;
-    // (a ring waiting for its two modules takes the forward side's turns until it has them)
-    if (ringWait || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, m }); right = x + d.L / 2; rightN++; if (ringWait && rightN >= 2) ringIn(); }
-    else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, m }); left = x - d.L / 2; }
+    if (side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); right = x + d.L / 2; }
+    else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); left = x - d.L / 2; }
   }
-  if (ringWait) ringIn();         // (not two modules on that side yet, and no more coming: it goes in at the end for now)
-  // the yard: past the docked crew capsule, each store standing on a rack of its own, a short truss on a pylon from the
-  // last module on the forward side (clear of the ring's plane)
+  // the yard: past the docked crew capsule, each store standing on a rack of its own: a short truss from over the
+  // forward end of the spine (clear of the core's mast and the ring's plane), on a pylon down onto the last module there,
+  // or onto the capsule's docking collar when the spine ends short of it
   const yard0 = right + 12; let yx = yard0;
   for (const [m, i] of yard) { const d = MOD[m]; out.push({ m, x: yx + d.D / 2, y: TRUSS_Y + 1 + d.L / 2, rot: Math.PI / 2, up: true, yard: true, i }); yx += d.D + 1.8; }
-  const lastX = chain.reduce((a, c) => c.x > a ? c.x : a, 0);
-  const upXs = towers.filter(w => w.dir > 0).map(w => w.x); if (upKeel) upXs.push(upKeel.x);
+  let rack = null;
+  if (yard.length) {
+    const fw = chain.reduce((a, c) => c.x > a.x ? c : a, chain[0]);
+    let x0 = Math.max(fw.x - 1, 12.1); if (ringN && ringX > fw.x) x0 = Math.max(x0, ringX + ringHalf(ringN) + 1);
+    const px = x0 + 1, on = px - 0.6 < fw.x + fw.L / 2;
+    rack = { x0, x1: yx - 1.8 + 1, px, pb: on ? fw.D / 2 : 2.2 };
+  }
+  const upXs = towers.filter(w => w.dir > 0).map(w => w.x);
   // Solar Arrays: the first on a mast standing up from the core, its wing pair turned flat; the rest along a boom off the
   // aft end of the spine, a wing pair each
   arrays = Math.min(6, arrays);
-  const boom = arrays > 1 ? 1.8 + (arrays - 1) * 4.6 : 0;
-  return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, upX: upKeel ? upKeel.x : null, upXs, yard: yard.length ? yx - yard0 + 2 : 0, yardPyl: lastX };
+  // (the first pair on the boom clear of the core mast's flat wings: the boom runs bare that far when the aft side is short)
+  const b0 = Math.min(left - 0.8 - 3.4, -BOOM_X0), boom = arrays > 1 ? (left - 0.8) - (b0 - (arrays - 2) * 4.6) + 1 : 0;
+  return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, tunnel, upXs, yard: yard.length ? yx - yard0 + 2 : 0, yard0, rack };
 }
 // a station's drawn extent along its spine: the end of the solar boom, to the docked capsule or the far end of the yard
 function stationEnds(L, n) { return [L.left - 0.8 - L.boom - 1, L.right + (n >= 2 ? 10 : 2) + (L.yard ? 2 + L.yard : 0)]; }
@@ -4139,14 +4137,18 @@ const GROW = new Map();
 function stationGrowth(v, T) {
   const now = performance.now(), ez = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   let s = GROW.get(v.id);
-  if (!s) { s = { to: T, from: { tl: T.tl, tr: T.tr, left: T.left }, t0: -1e9, ringFrom: T.ring, ringT0: -1e9, arrFrom: T.arrays, arrT0: -1e9, capFrom: T.cap, capT0: -1e9 }; GROW.set(v.id, s); }
+  if (!s) { s = { to: T, from: { tl: T.tl, tr: T.tr, left: T.left, y0: T.y0, rx0: T.rx0, rpx: T.rpx }, t0: -1e9, ringFrom: T.ring, ringT0: -1e9, arrFrom: T.arrays, arrT0: -1e9, capFrom: T.cap, capT0: -1e9 }; GROW.set(v.id, s); }
   const capAt = () => { const u = (now - s.capT0) / 1000, out = Math.max(s.capFrom, s.to.cap) + 8;
     if (u < 3.5) return [s.capFrom + (out - s.capFrom) * ez(u / 3.5), 1];
     if (u < 11) return [out, 0];
     if (u < 16) return [out + (s.to.cap - out) * ez((u - 11) / 5), 1];
     return [s.to.cap, 0]; };
-  if (T.tl !== s.to.tl || T.tr !== s.to.tr || T.left !== s.to.left || T.arrays !== s.to.arrays || T.ring !== s.to.ring || T.cap !== s.to.cap) {
-    const p = ez((now - s.t0) / 8000), pb = ez((now - s.t0) / 3500), c = { tl: s.from.tl + (s.to.tl - s.from.tl) * pb, tr: s.from.tr + (s.to.tr - s.from.tr) * p, left: s.from.left + (s.to.left - s.from.left) * pb };
+  const lerp = (k, u) => s.from[k] + (s.to[k] - s.from[k]) * u;
+  if (T.tl !== s.to.tl || T.tr !== s.to.tr || T.left !== s.to.left || T.y0 !== s.to.y0 || T.rx0 !== s.to.rx0 || T.rpx !== s.to.rpx || T.arrays !== s.to.arrays || T.ring !== s.to.ring || T.cap !== s.to.cap) {
+    const p = ez((now - s.t0) / 8000), pb = ez((now - s.t0) / 3500);
+    const c = { tl: lerp('tl', pb), tr: lerp('tr', p), left: lerp('left', pb), y0: lerp('y0', p), rx0: lerp('rx0', p), rpx: lerp('rpx', p) };
+    // (a yard appearing for the first time has nothing to slide from)
+    if (s.to.rx0 == null) { c.rx0 = T.rx0; c.rpx = T.rpx; }
     if (T.ring > s.to.ring) { s.ringFrom = s.to.ring; s.ringT0 = now; }
     if (T.arrays > s.to.arrays) { s.arrFrom = s.to.arrays; s.arrT0 = now; }
     if (T.cap !== s.to.cap) { s.capFrom = capAt()[0]; s.capT0 = now; }
@@ -4154,7 +4156,8 @@ function stationGrowth(v, T) {
   }
   // (the solar boom moves out to a new aft end quickly, before the module bound there arrives)
   const p = ez((now - s.t0) / 8000), pb = ez((now - s.t0) / 3500), rb = Math.max(0, Math.min(1, (now - s.ringT0) / 24000)), [cap, capMove] = capAt();
-  return { tl: s.from.tl + (s.to.tl - s.from.tl) * pb, tr: s.from.tr + (s.to.tr - s.from.tr) * p, left: s.from.left + (s.to.left - s.from.left) * pb,
+  // (the yard and its rack slide out together when the spine grows forward under them)
+  return { tl: lerp('tl', pb), tr: lerp('tr', p), left: lerp('left', pb), y0: lerp('y0', p), rx0: lerp('rx0', p), rpx: lerp('rpx', p),
     ringFrom: s.ringFrom, ringDrum: s.ringFrom === 0 && T.ring ? ez(rb / 0.18) : 1, ringPart: Math.max(0, Math.min(1, (rb - 0.18) / 0.82)), building: rb < 1,
     wingFrom: s.arrFrom, wingU: ez((now - s.arrT0 - 3000) / 6000), cap, capMove };
 }
@@ -4170,7 +4173,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const [tlT, trT] = stationEnds(L, mods.length);
   // (the capsule docks at the forward port: past the ring's plane when the ring's hub is the last thing there)
   const capX = L.ring && L.ringX + RING_HUB / 2 >= L.right - 0.01 ? L.right + 1.4 : L.right;
-  const grow = stationGrowth(v, { tl: tlT, tr: trT, left: L.left, arrays: L.arrays, ring: L.ring, cap: capX });
+  const grow = stationGrowth(v, { tl: tlT, tr: trT, left: L.left, y0: L.yard0, rx0: L.rack ? L.rack.x0 : null, rpx: L.rack ? L.rack.px : null, arrays: L.arrays, ring: L.ring, cap: capX });
+  const yardOff = grow.y0 - L.yard0;
+  if (Math.abs(yardOff) > 1e-3) for (const p of L.mods) if (p.yard) p.x += yardOff;       // (L is this frame's own)
   const tl = grow.tl * uT, tr = grow.tr * uT;
   // (the band either side of the ring's plane that nothing reaches into)
   const ringLo = L.ring ? L.ringX - ringRx - TUBE / 2 - 1 : 1e9, ringHi = L.ring ? L.ringX + ringRx + TUBE / 2 + 1 : -1e9;
@@ -4275,11 +4280,12 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   };
   // the yard's rack: from the last module on the forward side (or, with the ring there, from just past the ring's plane,
   // its pylon down onto the capsule's port) out over the yard
-  if (L.yard) {
-    let px = L.yardPyl, pb = -MOD.lab.D / 2, x0 = px - 2;
-    if (L.ring && L.ringX > px) { x0 = ringHi + 0.5; px = x0 + 1; pb = -1.2; }
-    dimmed(() => trussSeg(x0 * uT, (L.right + 12 + L.yard - 1) * uT, [[px * uT, pb]]));
-  }
+  if (L.rack) { const R = L.rack, x0 = grow.rx0 ?? R.x0, px = grow.rpx ?? R.px; dimmed(() => trussSeg(x0 * uT, (R.x1 + yardOff) * uT, [[px * uT, -R.pb]])); }
+  // a ring docked before there were two modules forward of the core rides out on a connecting tunnel
+  if (L.tunnel && grow.ringDrum > 0.02) dimmed(() => { const [a, b] = L.tunnel, D = 2.6;
+    cyl(ctx, a * k, -D / 2 * k, (b - a) * k, D * k, [200, 198, 190]);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (let x = a + 2; x < b - 1; x += 3) ctx.fillRect(x * k - lwk(k, 0.06), -D / 2 * k, lwk(k, 0.12), D * k);
+    ctx.fillStyle = '#5d636b'; for (const x of [a, b - 0.5]) ctx.fillRect(x * k, -(D / 2 + 0.3) * k, 0.5 * k, (D + 0.6) * k); });
   // the core's mast
   if (nA >= 1) {
     const mt = -cr - 7 * uT, u = uWi(0);
@@ -4293,7 +4299,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     const x0 = gl - 0.8, x1 = x0 - L.boom;
     dimmed(() => { boomG(x0 + 0.4, 0, x0 + (x1 - x0) * uT, 0); ctx.fillStyle = '#5d636b'; ctx.fillRect((x0 - 0.2) * k, -1.1 * k, 0.8 * k, 2.2 * k); });
     for (let j = 1; j < nA; j++) {
-      const bx = x0 - 2.6 - (j - 1) * 4.6, u = uWi(j);
+      const bx = boomPair(gl, j), u = uWi(j);
       // a radiator standing up between this pair and the boom's root or the pair before
       if (uR > 0.02 && !legacyArt) A2.radiator(ctx, bx + 1.3, -0.6 - 6 * uR * u, 2, 6 * uR * u, k, { root: 'bottom' }, t, vesselNight);
       dimmed(() => { ctx.fillStyle = '#4a4f57'; ctx.fillRect((bx - 0.8) * k, -0.9 * k, 1.6 * k, 1.8 * k); });      // rotary joint
@@ -4342,7 +4348,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     const atRing = L.ring && (grow.building || grow.ringDrum < 1) && ringLo - 8 > 13;
     if (z1 - z0 >= 8 || atRing) {
       if (z1 - z0 >= 8) { ctx.fillStyle = '#3e434a'; ctx.fillRect(z0 * k, (gapTop + 0.35) * k, (z1 - z0) * k, lwk(k, 0.16));
-        for (let x = z0 + 1; x < z1; x += 4) ctx.fillRect(x * k - lwk(k, 0.08), (gapTop + 0.35) * k, lwk(k, 0.16), (cr * 0.4) * k); }
+        for (let x = z0 + 1; x < z1; x += 4) ctx.fillRect(x * k - lwk(k, 0.08), (gapTop + 0.35) * k, lwk(k, 0.16), (-1.2 - gapTop - 0.35) * k); }      // (posts down onto the modules or the ring's tunnel)
       const Lb = 5.6;
       let ax = z0 + (0.5 + 0.5 * Math.sin(t * 0.045)) * Math.max(0, z1 - z0 - 7.5);
       let ex = ax + 2.2 + (0.5 + 0.5 * Math.sin(t * 0.13 + 1)) * 4.2, ey = gapTop - 1.2 - (0.5 + 0.5 * Math.sin(t * 0.11)) * 3;

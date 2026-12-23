@@ -205,7 +205,7 @@ export function rocketSkin(ctx, s) {
   ctx.restore();
 }
 // payloads riding in the stack (shown when the fairing is off): the new stowed payloads, scaled into the game's part size
-const DESIGN_H = { sat1: 3.4, sat2: 7.6, comm1: 4.6, stcore: 6.5, mlab: 6.1, mhab: 5.7, mdepot: 5.5, mbio: 5.9, mair: 3.9, mobs: 5.5, arkpod: 4.7, mdock: 6.0, freighter: 3.9 };
+const DESIGN_H = { sat1: 3.4, sat2: 7.6, comm1: 4.6, stcore: 6.5, mlab: 6.1, mhab: 5.7, mdepot: 5.5, mbio: 5.9, mair: 3.9, mobs: 5.5, arkpod: 4.7, mdock: 6.0, freighter: 3.9, marray: 4.3, mring: 5.6 };
 export function payload(ctx, id, hGame, k, t) {
   const dh = DESIGN_H[id] || 4.6, s = hGame / dh;
   return run('p:' + id, ctx, t, 0, 1, () => drawPayload2(ctx, id, k * s, t));

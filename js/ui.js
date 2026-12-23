@@ -1,6 +1,6 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, BOOSTER_SCRAP, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, milestone } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, BOOSTER_SCRAP, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, STATION_POWER, STATION_RING, milestone } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -585,8 +585,10 @@ function shipPanel(v) {
 }
 // what each station module is, and what it feeds (so nothing up there is a mystery)
 const MOD_INFO = {
-  core: ['Station Core', `Command, power and docking ports, and crew for 2. Everything else docks to it. Feeds: the labs (crew), the shipyard hold (${fmt(SHIPYARD.hold.metal)} metal, ${fmt(SHIPYARD.hold.he3)} He-3, ${fmt(SHIPYARD.hold.exo)} of each exotic, ${SHIPYARD.hold.sleepers} sleepers).`],
-  lab: ['Lab Module', 'Runs experiments around the clock with a crew of 3. Each extra lab adds a little less, and an understaffed lab only does part of its work. Feeds: science.'],
+  core: ['Station Core', `Command and docking ports, crew for 2, and body-mounted panels that power ${STATION_POWER.core} modules. Everything else docks to it. Feeds: the labs (crew), the shipyard hold (${fmt(SHIPYARD.hold.metal)} metal, ${fmt(SHIPYARD.hold.he3)} He-3, ${fmt(SHIPYARD.hold.exo)} of each exotic, ${SHIPYARD.hold.sleepers} sleepers).`],
+  lab: ['Lab Module', 'Runs experiments around the clock with a crew of 3, on power from the Solar Arrays. Each extra lab adds a little less, and an understaffed or underpowered lab only does part of its work. Feeds: science.'],
+  array: ['Solar Array', `A wing pair of solar panels and a radiator. Feeds: power for ${STATION_POWER.array} more labs, biospheres or observatories (up to 6 arrays: the first on the core's mast, the rest along a boom off the aft end).`],
+  ring: ['Gravity Ring', `A habitat ring spun for gravity, on its own hub in the spine. Without one the station has room for ${STATION_RING.room} crew; each ring (up to two) makes room for ${STATION_RING.per} more. Feeds: crew room, and +${Math.round(STATION_RING.sci * 100)}% station science (a crew that can live up there).`],
   hab: ['Habitat Module', `Crew quarters for 4 (1 until Life Support), and cryo berths for ${SHIPYARD.per.hab} sleepers. Feeds: crew for the labs and the Construction Docks; room for sleepers in the hold.`],
   bio: ['Biosphere', `A hydroponic greenhouse under grow-lights. Feeds 4 more crew, +10% station science (fresher air for the experiments, up to two), and room for ${SHIPYARD.per.bio} sleepers.`],
   air: ['Airlock', `Where spacewalks start. Feeds: +15% station science, and +${Math.round(SHIPYARD.air * 100)}% building speed at the Construction Docks (up to two airlocks).`],
@@ -744,7 +746,11 @@ function assetPanel(v) {
       const sm = 1 + (fx.space || 0);
       if (v.kind === 'sat' && PARTS[v.sat.part].comm) h += stat('Base bonus', `+${Math.round(COMM_BONUS * 100)}%`) + stat('Network', `${G.R.comms} / 10`);
       else if (v.kind === 'sat') h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Coverage', v.share != null && v.share < 0.999 ? `${Math.round(v.share * 100)}% (overlap)` : '100%');
-      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); const dk = St.homeStation() === v ? St.dockCrew() : 0, lab = Math.max(0, c.have - dk); return c.need ? stat('Crew', `${Math.min(lab, c.need)} of ${c.need} lab posts${dk ? ` · ${dk} at the docks` : ''}`) : stat('Crew', `${c.have} aboard${dk ? ` · ${dk} at the docks` : ''}`); })() + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '') + (G.S.tech.logistics && St.homeStation() === v ? (() => { const I = St.stationIntake(v); return stat('Takes per freighter', `${fmt(I.metal)} metal · ${fmt(I.he3)} He-3 · ${fmt(I.exo)} each exotic`); })() : '');
+      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); const dk = St.homeStation() === v ? St.dockCrew() : 0, lab = Math.max(0, c.have - dk); return c.need ? stat('Crew', `${Math.min(lab, c.need)} of ${c.need} lab posts${dk ? ` · ${dk} at the docks` : ''}`) : stat('Crew', `${c.have} aboard${dk ? ` · ${dk} at the docks` : ''}`); })()
+        // power, and the crew's room: what holds the labs back, with what to launch for it
+        + (() => { const pw = St.stationPower(v.station.modules), c = St.stationCrew(v.station.modules);
+          return stat('Power', pw.need > pw.have ? `<span class="c-wait">${pw.have} of ${pw.need}</span> · launch a Solar Array` : `${pw.need} of ${pw.have} in use`)
+            + (c.berths > c.room ? stat('Crew room', `<span class="c-wait">${c.room} of ${c.berths} berths</span> · launch a Gravity Ring`) : ''); })() + (St.depotCap() && St.homeStation() === v ? stat('Fuel depot', `${fmt(St.depotFuel())} / ${fmt(St.depotCap())} t`) : '') + (G.S.tech.logistics && St.homeStation() === v ? (() => { const I = St.stationIntake(v); return stat('Takes per freighter', `${fmt(I.metal)} metal · ${fmt(I.he3)} He-3 · ${fmt(I.exo)} each exotic`); })() : '');
       st.innerHTML = h;
     });
   });
@@ -942,7 +948,7 @@ export function openVessels() {
       const staffed = cr.need ? Math.min(1, cr.have / cr.need) : 1, t = el('button', 'ctile' + (v.id === S.active ? ' on' : ''));
       t.innerHTML = `<div class="ch"><span class="vi station"></span><b>${v.name}</b><small>${BODIES[v.body].name} orbit</small><em>${cr.have} crew</em></div>
         <div class="cout"><span><i style="background:#8fa8d0"></i>${perHour(sci)}</span></div>
-        <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: add a habitat` : ''}</small></div>${enrouteText('station') ? `<div class="cmods"><b class="c-go">${enrouteText('station')}</b></div>` : ''}`;
+        <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: ${cr.berths > cr.room ? 'launch a Gravity Ring' : 'add a habitat'}` : ''}${(() => { const pw = St.stationPower(m); return pw.need > pw.have ? ` · power for ${pw.have} of ${pw.need}: launch a Solar Array` : ''; })()}</small></div>${enrouteText('station') ? `<div class="cmods"><b class="c-go">${enrouteText('station')}</b></div>` : ''}`;
       t.addEventListener('click', () => jumpTo(v));
       const g = el('div', 'ctiles'); g.appendChild(t); box.appendChild(g);
     }
@@ -1023,6 +1029,8 @@ const PAYLOAD_TEXT = {
   stcore: () => 'Founds your space station',
   mlab: () => 'The station\'s science · needs 3 crew',
   mhab: () => 'Crew quarters for 4 · staffs the labs',
+  marray: () => { const st = St.homeStation(), pw = st && St.stationPower(st.station.modules); return `Powers ${STATION_POWER.array} more labs, biospheres or observatories${pw ? ` · ${Math.min(pw.need, pw.have)} of ${pw.need} powered now` : ''}`; },
+  mring: () => { const st = St.homeStation(), c = st && St.stationCrew(st.station.modules); return `Room for ${STATION_RING.per} more crew · +${Math.round(STATION_RING.sci * 100)}% station science${c ? ` · berths for ${c.berths}, room for ${c.room} now` : ''}`; },
   mbio: () => 'Greenhouse · 4 more crew, +10% station science, sleeper berths',
   mair: () => 'Spacewalks · +15% station science, faster Ark building',
   mobs: () => 'Space telescope · more science per lab',

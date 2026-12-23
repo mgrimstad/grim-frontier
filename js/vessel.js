@@ -692,7 +692,7 @@ export function deployPayload(v, UT, ctx) {
   const rest = v.parts.filter((p, j) => j !== i).reduce((h, p) => h + PARTS[p.id].h, 0), off = kind === 'sat' ? rest * 0.5 + 1.4 : 0;
   n.el = O.toElements(BODIES[v.body].mu, s.x + Math.cos(v.heading) * off, s.y + Math.sin(v.heading) * off, s.vx * kick, s.vy * kick, UT);
   if (kind === 'sat') { n.sat = { part: v.parts[i].id, sci: d.sci }; n.spread = Math.random() * 0.012; n.spreadAt = UT + 240; }
-  else n.station = { modules: ['core'], fuel: 0 };
+  else n.station = { modules: ['core'], fuel: 0, pw: 1 };
   n.heading = v.heading;
   v.parts.splice(i, 1); v.ver++;
   hooks.sound('deploy', v);

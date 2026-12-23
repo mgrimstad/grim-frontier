@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.17.5';
+export const VERSION = '0.18.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -45,6 +45,8 @@ export const PARTS = {
   mbio:    { name: 'Biosphere Module', cat: 'payload', mass: 2.6, cost: 90, w: 1.25, h: 2.6, payload: 'module', mod: 'bio', tech: 'lifesup', desc: 'Dock to a station: hydroponic greenhouse. Feeds 4 more crew and +10% station science.' },
   mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
   mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
+  marray:  { name: 'Solar Array', cat: 'payload', mass: 1.8, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'array', tech: 'orbital', desc: 'Dock to a station: a wing pair of solar panels and their radiators. Powers 4 more labs, biospheres or observatories.' },
+  mring:   { name: 'Gravity Ring', cat: 'payload', mass: 3.0, cost: 400, w: 1.25, h: 3.0, payload: 'module', mod: 'ring', tech: 'lifesup', desc: 'Dock to a station: a spun habitat ring with gravity. Room for 24 more crew aboard, and +10% station science.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20000, tech: 'depots', desc: 'Dock to a station: holds 20,000 t of propellant in the station hold. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
   msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks.' },
   mhe3t:   { name: 'He-3 Tank Module', cat: 'payload', mass: 3.0, cost: 3000, w: 1.25, h: 3.0, payload: 'module', mod: 'he3t', tech: 'logistics', desc: 'Dock to a station: cryogenic helium-3 tanks. Each takes 120 more He-3 from every freighter that docks.' },
@@ -114,6 +116,8 @@ export const PAYLOADS = {
   lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
+  marray:  { dests: ['station'], tech: 'orbital', max: 6, grow: 1.6 },
+  mring:   { dests: ['station'], tech: 'lifesup', max: 2, grow: 3 },
   mdepot:  { dests: ['station'], tech: 'depots', grow: 1.9 },
   msilo:   { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
   mhe3t:   { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
@@ -125,7 +129,7 @@ export const PAYLOADS = {
   mdock:   { dests: ['station'], tech: 'exodus', max: 2, grow: 2.5 },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'mdock', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'marray', 'mring', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'mdock', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -195,11 +199,11 @@ export const TECH = [
   { id: 'autostage', g: 'program', name: 'Flight Computer', cost: 250, req: [], unlocks: 'Rockets fly the whole mission on their own: staging, orbit insertion, orbit raises, transfers, deploys and deorbits. You only give the go for launch.' },
   { id: 'comms',   g: 'program', name: 'Communications', cost: 20, req: [], unlocks: 'Comm Satellite. Each one in Terra orbit adds +4% to base production (up to 10).' },
   { id: 'heavy',   g: 'program', name: 'Heavy Rocketry', cost: 80, req: [], unlocks: 'Workhorse heavy launcher (needs Launch Pad Lv 2).' },
-  { id: 'orbital', g: 'program', name: 'Orbital Construction', cost: 1500, req: ['heavy'], unlocks: 'Station Core, Lab and Habitat modules.' },
+  { id: 'orbital', g: 'program', name: 'Orbital Construction', cost: 1500, req: ['heavy'], unlocks: 'Station Core, Lab, Habitat and Solar Array modules.' },
   { id: 'science', g: 'program', name: 'Advanced Sensors', cost: 800, req: ['comms'], unlocks: 'Science Satellite: 3x the science of a survey satellite.' },
   { id: 'legs',    g: 'program', name: 'Landing Legs', cost: 4000, req: ['heavy'], unlocks: 'Deployable legs and throttleable engines: powered landings on airless worlds. Needed for Lunar Mining.' },
   { id: 'heatshield', g: 'program', name: 'Heat Shields', cost: 4800, req: ['heavy'], unlocks: 'Stages survive coming back through the air. Needed for Stage Recovery.' },
-  { id: 'lifesup', g: 'program', name: 'Life Support', cost: 6400, req: ['orbital'], unlocks: 'Biosphere module (a hydroponic greenhouse), and habitats can hold a full crew of 4.' },
+  { id: 'lifesup', g: 'program', name: 'Life Support', cost: 6400, req: ['orbital'], unlocks: 'Biosphere module (a hydroponic greenhouse), the Gravity Ring (room for a bigger crew), and habitats can hold a full crew of 4.' },
   { id: 'eva',     g: 'program', name: 'EVA Systems', cost: 11000, req: ['orbital'], unlocks: 'Airlock module: spacewalks to service the station\'s outside experiments.' },
   { id: 'telescope', g: 'program', name: 'Space Telescope', cost: 19000, req: ['orbital', 'science'], unlocks: 'Observatory module: science that grows with every lab aboard.' },
   { id: 'precision', g: 'program', name: 'Precision Landing', cost: 32000, req: ['legs', 'lunar'], unlocks: 'Landers put down on their own colony pads. Needed for the Colonial Program.' },
@@ -272,6 +276,11 @@ export const STATION_SCI = { core: 0.05, lab: 0.6, obs: 0.3 };
 // a station's crew: the core holds 2, each habitat 4 (with life support for more than one), each biosphere feeds 4 more;
 // a lab needs 3 to run at full strength
 export const STATION_CREW = { core: 2, hab: 4, bio: 4, lab: 3, habNoLife: 1 };
+// a station's power: the core's own panels run 2 of the modules that draw it (labs, biospheres, observatories), each
+// Solar Array module 4 more; short of power, those modules slow down to what there is. Crew: without a Gravity Ring
+// the station has room for 14 aboard, each ring 24 more (and +10% station science: a crew that can live there)
+export const STATION_POWER = { core: 2, array: 4, use: ['lab', 'bio', 'obs'] };
+export const STATION_RING = { room: 14, per: 24, sci: 0.1 };
 export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
 // ---------------------------------------------------------------- world bases (one per world, grown module by module)
 // per module and second; pop = how many colonists it houses; boost = +x to everything the base makes

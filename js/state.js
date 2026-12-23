@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, STATION_POWER, STATION_RING, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 import * as O from './orbit.js';
 
@@ -126,7 +126,17 @@ export function repair(S) {
     else if (v.kind === 'outpost' && !v.el) { v.mode = 'landed'; v.surf = fin(v.surf); }
     else circle();
     if (v.base) { if (!Array.isArray(v.base.modules)) v.base.modules = ['hub']; v.base.modules = v.base.modules.filter(m => typeof m === 'string'); v.base.pop = Math.max(0, fin(v.base.pop)); }
-    if (v.station) { if (!Array.isArray(v.station.modules)) v.station.modules = ['core']; v.station.modules = v.station.modules.filter(m => typeof m === 'string'); v.station.fuel = Math.max(0, fin(v.station.fuel)); }
+    if (v.station) { if (!Array.isArray(v.station.modules)) v.station.modules = ['core']; v.station.modules = v.station.modules.filter(m => typeof m === 'string'); v.station.fuel = Math.max(0, fin(v.station.fuel));
+      // (v0.18: the solar wings and the gravity ring came with the station on their own; now they are modules you
+      // launch. A station from before keeps what it had: a ring where the second habitat came (a second at the fifth),
+      // and the arrays its labs need)
+      if (!v.station.pw) {
+        const m = v.station.modules;
+        if (!m.includes('ring')) { let h = 0; for (let i = 0; i < m.length; i++) if (m[i] === 'hab' && (++h === 2 || h === 5)) m.splice(++i, 0, 'ring'); }
+        const use = STATION_POWER.use.reduce((n, k) => n + m.filter(x => x === k).length, 0), want = Math.min(6, Math.ceil(Math.max(0, use - STATION_POWER.core) / STATION_POWER.array));
+        for (let i = m.filter(x => x === 'array').length; i < want; i++) m.push('array');
+        v.station.pw = 1;
+      } }
   }
   if (S.active != null && !S.vessels.some(v => v.id === S.active)) S.active = null;
   return S;
@@ -199,16 +209,26 @@ export function recalc() {
 // a station's science: labs only run at full strength with the crew to staff them (habitat room, and biospheres to feed
 // more), the observatory gains with every lab aboard, and airlocks (spacewalks to service the outside experiments) and
 // biospheres lift everything
+// (the crew aboard is capped by the room the Gravity Rings give: berths beyond it stand empty)
 export function stationCrew(m) {
   const c = k => m.filter(x => x === k).length, life = !!G.S.tech.lifesup;
-  return { have: STATION_CREW.core + c('hab') * (life ? STATION_CREW.hab : STATION_CREW.habNoLife) + c('bio') * STATION_CREW.bio, need: c('lab') * STATION_CREW.lab };
+  const berths = STATION_CREW.core + c('hab') * (life ? STATION_CREW.hab : STATION_CREW.habNoLife) + c('bio') * STATION_CREW.bio;
+  const room = STATION_RING.room + Math.min(2, c('ring')) * STATION_RING.per;
+  return { have: Math.min(berths, room), berths, room, need: c('lab') * STATION_CREW.lab };
+}
+// power: what the core and the Solar Arrays supply, against the modules that draw it
+export function stationPower(m) {
+  const c = k => m.filter(x => x === k).length;
+  const have = STATION_POWER.core + c('array') * STATION_POWER.array, need = STATION_POWER.use.reduce((n, k) => n + c(k), 0);
+  return { have, need, f: need > have ? have / need : 1 };
 }
 export function stationSci(m, away = 0) {
-  const c = k => m.filter(x => x === k).length, labs = c('lab'), cr = stationCrew(m);
+  const c = k => m.filter(x => x === k).length, labs = c('lab'), cr = stationCrew(m), pw = stationPower(m).f;
   const run = labs ? Math.min(labs, Math.max(0, cr.have - away) / STATION_CREW.lab) : 0;   // labs' worth that can be staffed (crew at the docks aren't in the labs)
   const labSum = (1 - Math.pow(LAB_FALLOFF, run)) / (1 - LAB_FALLOFF);
   const obs = Math.min(2, c('obs')) * STSCI.obs * (1 + 0.5 * labs);
-  return (STSCI.core + STSCI.lab * labSum + obs) * (1 + 0.15 * Math.min(2, c('air'))) * (1 + 0.1 * Math.min(2, c('bio')));   // (biospheres: crew, and fresher air for the experiments)
+  // (labs and the observatory run at the power there is; the rings give a crew that can live there)
+  return (STSCI.core + (STSCI.lab * labSum + obs) * pw) * (1 + 0.15 * Math.min(2, c('air'))) * (1 + 0.1 * Math.min(2, c('bio'))) * (1 + STATION_RING.sci * Math.min(2, c('ring')));   // (biospheres: crew, and fresher air for the experiments)
 }
 export function vesselScience(v) {
   if (v.mode === 'flight') return 0;

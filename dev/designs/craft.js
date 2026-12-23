@@ -429,6 +429,23 @@ const PAY2 = {
   sat2: (ctx, k, t) => { ctx.save(); ctx.translate(0, -3.4 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'sat2', k, t, 0); ctx.restore(); },
   comm1: (ctx, k, t) => { ctx.save(); ctx.translate(0, -2.2 * k); ctx.scale(0.85, 0.85); drawSat2(ctx, 'comm1', k, t, 0); ctx.restore(); },
   stcore: modStowed('core'), mlab: modStowed('lab', C.sci), mhab: modStowed('hab'), mdepot: modStowed('depot', C.fuel), mbio: modStowed('bio'), mair: modStowed('air'), mobs: modStowed('obs'),
+  // a Solar Array rides with its two wing blankets folded into boxes either side of the mast canister, the radiator
+  // stowed on top
+  marray: (ctx, k) => {
+    block(ctx, -1.1, -0.5, 2.2, 0.5, C.graphite, k);
+    for (const s of [-1, 1]) { block(ctx, s > 0 ? 0.25 : -1.05, -3.6, 0.8, 3.1, shade(C.cell, 0.8), k);
+      ctx.fillStyle = 'rgba(160,180,210,0.25)'; for (let i = 1; i < 6; i++) ctx.fillRect((s > 0 ? 0.25 : -1.05) * k, (-0.5 - i * 0.52) * k, 0.8 * k, lw(k, 0.05)); }
+    cylV(ctx, 0, -0.5, 0.5, 3.4, C.steel, k, {});
+    block(ctx, -0.9, -4.2, 1.8, 0.45, C.bone, k);
+  },
+  // the Gravity Ring rides as its hub drum with the ring's curved segments stacked round it
+  mring: (ctx, k) => {
+    cylV(ctx, 0, 0, 2.2, 4.6, C.bone, k, { seg: 0.75 });
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; for (let i = 1; i < 6; i++) ctx.fillRect(-1.1 * k, -i * 0.76 * k, 2.2 * k, lw(k, 0.07));
+    ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let i = 0; i < 6; i++) ctx.fillRect(0.55 * k, (-0.45 - i * 0.76) * k, 0.2 * k, 0.14 * k);
+    cylV(ctx, 0, -4.6, 1.4, 0.9, C.steelD, k, {});
+    ctx.fillStyle = 'rgba(240,106,44,0.9)'; ctx.fillRect(-0.7 * k, -5.0 * k, 1.4 * k, lw(k, 0.1));
+  },
   mdock: (ctx, k, t) => {
     // the dock rides folded: the cradle's bays stacked flat, the cab on top, hazard bands round it
     block(ctx, -1.15, -4.6, 2.3, 3.4, shade(C.steel, 0.85), k); truss(ctx, -0.9, -1.3, -0.9, -4.5, 0.4, k); truss(ctx, 0.9, -1.3, 0.9, -4.5, 0.4, k);

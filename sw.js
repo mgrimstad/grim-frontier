@@ -1,9 +1,9 @@
 // Offline support. Network-first for the game's own files so updates show up on the next open;
 // falls back to the cache when offline. Bump CACHE whenever files change.
-const CACHE = 'grim-frontier-v127';
+const CACHE = 'grim-frontier-v128';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/launchers.js', 'js/ui.js', 'js/report.js', 'js/runs.js', 'js/art2.js', 'dev/kit.js', 'dev/designs/buildings.js', 'dev/designs/buildings3.js', 'dev/designs/power9.js', 'dev/designs/craft.js', 'dev/designs/ark3.js', 'dev/designs/colony7.js', 'dev/designs/colony.js', 'dev/designs/orbital3.js',
+  'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/launchers.js', 'js/ui.js', 'js/report.js', 'js/runs.js', 'js/art2.js', 'js/depot.js', 'dev/kit.js', 'dev/designs/buildings.js', 'dev/designs/buildings3.js', 'dev/designs/power9.js', 'dev/designs/craft.js', 'dev/designs/ark3.js', 'dev/designs/colony7.js', 'dev/designs/colony.js', 'dev/designs/orbital3.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'fonts/barlow-condensed-latin-500-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-500-normal.woff2', 'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2',
 ];

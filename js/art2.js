@@ -65,7 +65,7 @@ export function satellite(ctx, id, k, t, f, night) {
 // ---------------------------------------------------------------- the Ark
 export function ark(ctx, k, st) {
   const t = st.t || 0;
-  return run('ark', ctx, t, 0, 1, () => drawArk3(ctx, k, { order: st.order, built: st.built || 0, cur: st.cur ?? -1, prog: st.prog ?? 0, t, ghosts: st.mode === 'blueprint', engine: st.engine, rad: st.rad }));
+  return run('ark', ctx, t, 0, 1, () => drawArk3(ctx, k, { order: st.order, built: st.built || 0, cur: st.cur ?? -1, prog: st.prog ?? 0, t, ghosts: st.mode === 'blueprint', engine: st.engine, rad: st.rad, stock: st.stock }));
 }
 
 // ---------------------------------------------------------------- colonies: modules, and each world's own sky and weather

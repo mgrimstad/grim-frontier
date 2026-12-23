@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.18.3';
+export const VERSION = '0.19.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -316,7 +316,7 @@ export const ARK = {
     { id: 'rings', name: 'Habitat rings', tech: 'cryo', need: { metal: 3.4e6, biomass: 6000, sleepers: 300 }, work: 600, text: 'Two counter-rotating rings with gravity, farms and cryosleep halls. The first sleepers move in as they go up.' },
     { id: 'drive', name: 'Fusion drive', tech: 'fusion', need: { metal: 2.7e6, he3: 12000, iridium: 4500 }, work: 480, text: 'A helium-3 torch behind an iridium shadow shield, with radiators the size of fields.' },
     { id: 'tanks', name: 'Propellant farm', need: { metal: 2.25e6, mhyd: 5000, fuel: 400000 }, work: 360, text: 'Rows of spheres full of metallic hydrogen and propellant: reaction mass for a crossing measured in centuries.' },
-    { id: 'shield', name: 'Shield & life support', need: { metal: 2.25e6, aerogel: 4500 }, work: 400, text: 'An aerogel-and-water dust shield on the bow, and the systems that keep everyone breathing.' },
+    { id: 'shield', name: 'Bow depot & life support', need: { metal: 2.25e6, aerogel: 4500 }, work: 400, text: 'A geodesic depot sphere on the bow: its aerogel-and-water shell is the dust shield, its bays hold the stockpile we leave with. And the systems that keep everyone breathing.' },
     { id: 'bridge', name: 'Command & navigation', tech: 'starnav', need: { metal: 1.35e6, science: 3e6 }, work: 300, text: 'The bridge, the long-range dish, and a star catalogue to steer by.' },
   ],
   // the last load before the crossing: fuel for the drive and the rest of the sleepers (no building work)

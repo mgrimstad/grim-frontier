@@ -1424,7 +1424,9 @@ const RES_NAME = { metal: 'Metal', he3: 'He-3', science: 'Science', fuel: 'Fuel'
 const RES_COL = { metal: '#ece7dc', he3: '#9fc7b5', science: '#8fa8d0', fuel: '#d8a44a', colonists: '#f2c27a', sleepers: '#f2c27a', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].color])) };
 function arkState() {
   const N = St.arkNeeds(), prog = N ? Math.min(1, N.work / N.workNeed) : 1;
-  return { order: ARK.sections.map(x => x.id), built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9 };
+  // (stock: how far the departure stockpile has loaded into the bow depot's bays, by what)
+  const stock = {}; for (const k in ARK.depart) stock[k] = Math.min(1, (G.S.ark.dep[k] || 0) / ARK.depart[k]);
+  return { order: ARK.sections.map(x => x.id), built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9, stock };
 }
 export { arkState };
 function blueprint(box, mode) {

@@ -6,6 +6,7 @@ import * as V from './vessel.js';
 import * as A from './art.js';
 import * as LA from './launchers.js';
 import * as A2 from './art2.js';
+import { drawGeoSphere, depotLights, bayCassette, bayAt, DEPOT_R, DEPOT_NECK } from './depot.js';
 // the developer gallery shows the old art as 'v1': it switches the new art off while it draws
 let legacyArt = false;
 export function useLegacyArt(v) { legacyArt = !!v; }
@@ -1629,7 +1630,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx: pin > 0.5 ? px : sx, sy: pin > 0.5 ? py : sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
-  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1150 : vesselSize(v) * 2.5) * T.scale);
+  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1240 : vesselSize(v) * 2.5) * T.scale);
   if (sx < -cullM || sx > T.W + cullM || sy < -cullM || sy > T.H + cullM) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
@@ -1733,8 +1734,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
-    ctx.translate(((ao.slide || 0) + 100) * k, 0);       // centre the hull on the screen (the 220 m mirror drive makes it long at the stern)
-    if (k * 930 > 46) {
+    ctx.translate(((ao.slide || 0) + 52) * k, 0);        // centre the hull on the screen (the 220 m mirror drive at the stern, the depot sphere on the bow)
+    if (k * 1015 > 46) {
       // drawn into a layer, then shaded by the sun across the hull: the side facing it a little bright, the far side in
       // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
       const cv = ctx.canvas, tm = ctx.getTransform();
@@ -3999,10 +4000,10 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
 // gravity ring around the core. Every module you add makes the whole thing visibly bigger.
 const MOD = A.STATION_MOD;
 export const RING_HUB = 12;
-// the big modules (Metal Silo, He-3 Tank, Exotics Vault, Construction Dock) all stand in the yard, apart from where the
+// the big modules (Metal Silo, He-3 Tank, Exotics Vault, Construction Dock) all go in the yard (the depot), apart from where the
 // crew live and work (the docks hung from a keel among the habitats and ran into them)
 const STORE_MODS = new Set(['silo', 'he3t', 'vault', 'dock']);
-const YARD_MODS = STORE_MODS, TRUSS_Y = MOD.core.D / 2 + 5.5;
+const YARD_MODS = STORE_MODS;
 const SPINE_MAX = 6;
 const BOOM_X0 = 15;             // the nearest a wing pair on the aft boom comes to the core (its mast's wings reach 11.6)
 export const boomPair = (left, j) => Math.min(left - 0.8 - 3.4, -BOOM_X0) - (j - 1) * 4.6;     // the j-th pair on it (from 1)
@@ -4036,7 +4037,7 @@ export function stationLayout(mods) {
     if (YARD_MODS.has(m)) { yard.push([m, i]); continue; }
     if (m === 'hab') {
       // habitats hang off the nadir (lower) radial ports: core first, then the nearest spine modules (the upper ports
-      // face the core's solar mast and the yard's rack)
+      // face the core's solar mast)
       const h = chain.find(c => !used.has(`${c.x}|-1`) && c.m !== 'obs' && colFree(c.x, -1));      // (the observatory's telescope hangs under it)
       if (h) { used.add(`${h.x}|-1`); cols['-1'].push(h.x); out.push({ m, x: h.x, y: -(h.D / 2 + 0.8 + d.L / 2), rot: Math.PI / 2, i }); continue; }
     }
@@ -4047,7 +4048,7 @@ export function stationLayout(mods) {
       if (!tw) {
         const last = towers.length ? towers[towers.length - 1].x : null, fwd = Math.max(...chain.map(c => c.x));
         // (they take turns hanging down and standing up; none standing up near the core, where its solar mast's wings
-        // spread, nor near the forward end, under the yard's rack)
+        // spread, nor near the forward end, beside the depot)
         for (const dir of towers.length % 2 ? [1, -1] : [-1, 1]) {
           const h = [...chain].reverse().find(c => c.m !== 'core' && c.m !== 'obs' && !used.has(`${c.x}|${dir}`) && (last == null || Math.abs(c.x - last) > 10) && colFree(c.x, dir) && (dir < 0 || (Math.abs(c.x) > 16 && c.x < fwd - 7)));
           if (h) { used.add(`${h.x}|${dir}`); cols[dir].push(h.x); tw = { x: h.x, y: dir * h.D / 2, n: 0, dir }; towers.push(tw); break; }
@@ -4059,17 +4060,17 @@ export function stationLayout(mods) {
     if (side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); right = x + d.L / 2; }
     else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); left = x - d.L / 2; }
   }
-  // the yard: past the docked crew capsule, each store standing on a rack of its own: a short truss from over the
-  // forward end of the spine (clear of the core's mast and the ring's plane), on a pylon down onto the last module there,
-  // or onto the capsule's docking collar when the spine ends short of it
-  const yard0 = right + 12; let yx = yard0;
-  for (const [m, i] of yard) { const d = MOD[m]; out.push({ m, x: yx + d.D / 2, y: TRUSS_Y + 1 + d.L / 2, rot: Math.PI / 2, up: true, yard: true, i }); yx += d.D + 1.8; }
-  let rack = null;
+  // the yard: a geodesic depot sphere on the spine past its forward end, its aft port berthed to the last module there.
+  // Each store fills a bay in it (a Construction Dock is an open hangar bay), in the order they came; the crew capsule
+  // docks at its forward port. (The stores are placed at their bays, marked depot, so a store flies in to its own bay
+  // and can be tapped there; they are not drawn as modules.) When the spine grows forward under it, it slides out.
+  let depot = null;
   if (yard.length) {
-    const fw = chain.reduce((a, c) => c.x > a.x ? c : a, chain[0]);
-    let x0 = Math.max(fw.x - 1, 12.1); if (ringN && ringX > fw.x) x0 = Math.max(x0, ringX + ringHalf(ringN) + 1);
-    const px = x0 + 1, on = px - 0.6 < fw.x + fw.L / 2;
-    rack = { x0, x1: yx - 1.8 + 1, px, pb: on ? fw.D / 2 : 2.2 };
+    // (never nearer the core than its solar mast's wings reach: on a short spine the aft neck runs longer to clear them)
+    const x0 = right, x = Math.max(right + 0.8 + DEPOT_NECK + DEPOT_R, 13.2 + DEPOT_R);
+    yard.forEach(([m, i], j) => { const b = bayAt(j); out.push({ m, x: x + b.x * DEPOT_R, y: b.y * DEPOT_R, rot: 0, depot: true, bay: j, i }); });
+    depot = { x, x0, n: yard.length, aft: x - DEPOT_R - x0 - 0.8 };
+    right = x + DEPOT_R + DEPOT_NECK;
   }
   const upXs = towers.filter(w => w.dir > 0).map(w => w.x);
   // Solar Arrays: the first on a mast standing up from the core, its wing pair turned flat; the rest along a boom off the
@@ -4077,10 +4078,10 @@ export function stationLayout(mods) {
   arrays = Math.min(6, arrays);
   // (the first pair on the boom clear of the core mast's flat wings: the boom runs bare that far when the aft side is short)
   const b0 = Math.min(left - 0.8 - 3.4, -BOOM_X0), boom = arrays > 1 ? (left - 0.8) - (b0 - (arrays - 2) * 4.6) + 1 : 0;
-  return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, tunnel, upXs, yard: yard.length ? yx - yard0 + 2 : 0, yard0, rack };
+  return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, tunnel, upXs, depot, yard0: depot ? depot.x0 : right };
 }
-// a station's drawn extent along its spine: the end of the solar boom, to the docked capsule or the far end of the yard
-function stationEnds(L, n) { return [L.left - 0.8 - L.boom - 1, L.right + (n >= 2 ? 10 : 2) + (L.yard ? 2 + L.yard : 0)]; }
+// a station's drawn extent along its spine: the end of the solar boom, to the docked capsule (past the depot, if any)
+function stationEnds(L, n) { return [L.left - 0.8 - L.boom - 1, L.right + (n >= 2 ? 10 : 2)]; }
 // a station's drawn extent along its spine, in layout units (ring edge or truss end, to the far end of the truss)
 function stationSpan(v) { return stationEnds(stationLayout(v.station.modules), v.station.modules.length); }
 // how far the middle of a station's drawing is from its core, in world units along the spine (for framing it)
@@ -4088,7 +4089,7 @@ export function stationMid(v) { const E = stationSpan(v); return (E[0] + E[1]) /
 export function stationLen(v) { const E = stationSpan(v); return (E[1] - E[0] + 6) * STATION_VIS; }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
-  if (v.kind === 'ark') return 930;
+  if (v.kind === 'ark') return 1015;
   if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
   if (v.kind === 'station') { const E = stationSpan(v); return Math.max(30, E[1] - E[0] + 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {
@@ -4173,7 +4174,7 @@ function stationGrowth(v, T) {
   }
   // (the solar boom moves out to a new aft end quickly, before the module bound there arrives)
   const p = ez((now - s.t0) / 8000), pb = ez((now - s.t0) / 3500), rb = Math.max(0, Math.min(1, (now - s.ringT0) / 24000)), [cap, capMove] = capAt();
-  // (the yard and its rack slide out together when the spine grows forward under them)
+  // (the depot slides out when the spine grows forward under it)
   return { tl: lerp('tl', pb), tr: lerp('tr', p), left: lerp('left', pb), y0: lerp('y0', p), rx0: lerp('rx0', p), rpx: lerp('rpx', p),
     ringFrom: s.ringFrom, ringDrum: s.ringFrom === 0 && T.ring ? ez(rb / 0.18) : 1, ringPart: Math.max(0, Math.min(1, (rb - 0.18) / 0.82)), building: rb < 1,
     wingFrom: s.arrFrom, wingU: ez((now - s.arrT0 - 3000) / 6000), cap, capMove };
@@ -4190,9 +4191,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const [tlT, trT] = stationEnds(L, mods.length);
   // (the capsule docks at the forward port: past the ring's plane when the ring's hub is the last thing there)
   const capX = L.ring && L.ringX + RING_HUB / 2 >= L.right - 0.01 ? L.right + 1.4 : L.right;
-  const grow = stationGrowth(v, { tl: tlT, tr: trT, left: L.left, y0: L.yard0, rx0: L.rack ? L.rack.x0 : null, rpx: L.rack ? L.rack.px : null, arrays: L.arrays, ring: L.ring, cap: capX });
+  const grow = stationGrowth(v, { tl: tlT, tr: trT, left: L.left, y0: L.yard0, rx0: null, rpx: null, arrays: L.arrays, ring: L.ring, cap: capX });
   const yardOff = grow.y0 - L.yard0;
-  if (Math.abs(yardOff) > 1e-3) for (const p of L.mods) if (p.yard) p.x += yardOff;       // (L is this frame's own)
+  if (Math.abs(yardOff) > 1e-3) for (const p of L.mods) if (p.depot) p.x += yardOff;       // (L is this frame's own)
   const tl = grow.tl * uT, tr = grow.tr * uT;
   // (the band either side of the ring's plane that nothing reaches into)
   const ringLo = L.ring ? L.ringX - ringRx - TUBE / 2 - 1 : 1e9, ringHi = L.ring ? L.ringX + ringRx + TUBE / 2 + 1 : -1e9;
@@ -4268,49 +4269,11 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   dimmed(hub);
   // no truss: the station is its modules. Solar Array modules: the first on a lattice mast standing up from the core,
   // its wing pair turned flat across the top; the rest a wing pair each along a boom off the spine's aft end, with a
-  // radiator standing up between each pair and the one before. Radiators also stand at the ends of the tall towers.
-  // A short truss only where it's needed: the storage yard's rack past the docked capsule
+  // radiator standing up between each pair and the one before. Radiators also stand at the ends of the tall towers
   const cr = MOD.core.D / 2, nA = L.arrays, gl = grow.left, arrI = mods.reduce((a, m, i) => (m === 'array' && a.length < 6 ? a.push(i) : 0, a), []);
   const boomG = (x0, y0, x1, y1) => girder(ctx, x0 * k, y0 * k, x1 * k, y1 * k, lwk(k, 0.9), '#969ca4', '#6e747c');
   const uWi = i => (i >= grow.wingFrom ? uW * grow.wingU : uW);            // (a newly docked array unfolds)
   const selBox = (x, y, w, h) => { ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.strokeRect(x * k - 3, y * k - 3, w * k + 6, h * k + 6); };
-  const trussSeg = (tl, tr, pyl) => { if (tr - tl < 0.5) return; const h = 0.7, off = 0.45, bay = 1.4, L0 = tl * k, L1 = tr * k, lwT = lwk(k, 0.14);
-    // pylon: two posts with cross bracing (down to the module under it)
-    ctx.strokeStyle = '#7d848d'; ctx.lineWidth = lwk(k, 0.18); ctx.beginPath();
-    const pt = (ty + h) * k;
-    for (const [P0, B] of pyl) { for (const px of [P0 - 0.55, P0 + 0.55]) { ctx.moveTo(px * k, pt); ctx.lineTo(px * k, B * k); }
-      for (let y = ty + h; y < B - 0.5; y += 1.1) { ctx.moveTo((P0 - 0.55) * k, y * k); ctx.lineTo((P0 + 0.55) * k, (y + 1.1) * k); ctx.moveTo((P0 + 0.55) * k, y * k); ctx.lineTo((P0 - 0.55) * k, (y + 1.1) * k); } }
-    ctx.stroke();
-    // back face (darker, offset up and right)
-    ctx.strokeStyle = '#555b63'; ctx.lineWidth = lwT; ctx.beginPath();
-    ctx.moveTo(L0 + off * k, (ty - h - off) * k); ctx.lineTo(L1 + off * k, (ty - h - off) * k); ctx.moveTo(L0 + off * k, (ty + h - off) * k); ctx.lineTo(L1 + off * k, (ty + h - off) * k);
-    for (let x = tl; x < tr - 0.1; x += bay) { ctx.moveTo((x + off) * k, (ty - h - off) * k); ctx.lineTo((x + bay + off) * k, (ty + h - off) * k); }
-    ctx.stroke();
-    ctx.strokeStyle = '#6a7078'; ctx.beginPath();
-    for (let x = tl; x <= tr + 0.01; x += bay) { ctx.moveTo(x * k, (ty - h) * k); ctx.lineTo((x + off) * k, (ty - h - off) * k); }
-    ctx.stroke();
-    // front face
-    ctx.fillStyle = '#9aa1ab'; ctx.fillRect(L0, (ty - h) * k - lwT / 2, L1 - L0, lwT * 1.4); ctx.fillRect(L0, (ty + h) * k - lwT / 2, L1 - L0, lwT * 1.4);
-    ctx.strokeStyle = '#9097a1'; ctx.lineWidth = lwT; ctx.beginPath();
-    for (let x = tl; x < tr - 0.1; x += bay) { ctx.moveTo(x * k, (ty - h) * k); ctx.lineTo((x + bay) * k, (ty + h) * k); ctx.moveTo((x + bay) * k, (ty - h) * k); ctx.lineTo((x + bay) * k, (ty + h) * k); }
-    ctx.stroke();
-    for (let x = tl + bay * 5; x < tr - bay; x += bay * 5) { ctx.fillStyle = '#5d636b'; ctx.fillRect(x * k - lwk(k, 0.18), (ty - h - 0.1) * k, lwk(k, 0.36), (2 * h + 0.2) * k); }
-  };
-  // the yard's rack: from the last module on the forward side (or, with the ring there, from just past the ring's plane,
-  // its pylon down onto the capsule's port) out over the yard
-  // (built out as a store flies in: the pylon and the first bay with the first store, a bay more with each after it,
-  // over the first half of its flight; it popped in whole the moment the store was launched)
-  if (L.rack) {
-    const R = L.rack, x0 = grow.rx0 ?? R.x0, px = grow.rpx ?? R.px, ya = arrivals.get(v.id), yp = ya ? L.mods.find(p => p.i === ya.idx && p.yard) : null;
-    let x1 = R.x1 + yardOff, pyl = [[px * uT, -R.pb]];
-    if (yp) {
-      const u = smooth(0.05, 0.55, (performance.now() - ya.born) / 1000 / ARRIVE_S), d = MOD[yp.m], first = !L.mods.some(p => p.yard && p !== yp);
-      const from = first ? x0 : x1 - (d.D + 1.8);
-      x1 = from + (x1 - from) * u;
-      if (first && u < 0.02) pyl = [];
-    }
-    if (x1 - x0 > 0.3 || pyl.length) dimmed(() => trussSeg(x0 * uT, Math.max(x0 + 0.3, x1) * uT, pyl));
-  }
   // a ring docked before there were two modules forward of the core rides out on a connecting tunnel
   if (L.tunnel && grow.ringDrum > 0.02) dimmed(() => { const [a, b] = L.tunnel, D = 2.6;
     cyl(ctx, a * k, -D / 2 * k, (b - a) * k, D * k, [200, 198, 190]);
@@ -4355,6 +4318,20 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   if (arr && arrU >= 1) arrivals.delete(v.id);
   // a module flying in: where it is at time u of its arrival, in this drawing's px, and its turn
   const arrMod = arr && arrU < 1 ? L.mods.find(p => p.i === arr.idx) || null : null;
+  // the depot (the storage yard): the sphere, its stores in their bays (one flying in is still out until it berths; a
+  // couple of empty bays wait for the next), the station's berthing adapter to its aft port, then its lights over any
+  // night darkening. With the first store it is built out from the station's end as that store comes in
+  if (L.depot && !legacyArt) {
+    const D = L.depot, X = (D.x + yardOff) * k, arrD = arrMod && arrMod.depot ? arrMod : null, bays = [];
+    for (const p of L.mods) if (p.depot) bays[p.bay] = arrD === p && arrU < 0.97 ? null : p.m;
+    bays.push(null, null);
+    const sel = L.mods.find(p => p.depot && p.i === selIdx), reveal = arrD && D.n === 1 ? smooth(0, 0.6, arrU) : 1;
+    let lamps = [];
+    dimmed(() => { lamps = drawGeoSphere(ctx, X, DEPOT_R * k * uT, { t, nc, bays, sel: sel ? sel.bay : -1, reveal, neckAft: D.aft }); });
+    if (reveal > 0.15) A2.berthAt(ctx, D.x0 + yardOff + 0.4, 0, 'h', 0.8, MOD.core.D * 0.8, k, t, 7, vesselNight);
+    depotLights(ctx, lamps);
+    if (hits) for (const p of L.mods) if (p.depot) { const c = Math.cos(ang), s = Math.sin(ang), lx = p.x * k, ly = -p.y * k; hits.push({ type: 'module', id: v.id, idx: p.i, sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 3.6 * k) }); }
+  }
   const arrPath = u => {
     const p = arrMod, [ax, ay] = w2s(T.cx, T.cy), [bx, by] = w2s(T.cx + arr.ox, T.cy + arr.oy), [hx, hy] = w2s(T.cx + Math.cos(arr.heading), T.cy + Math.sin(arr.heading));
     const c0 = Math.cos(-ang), s0 = Math.sin(-ang), dx = bx - ax, dy = by - ay;
@@ -4374,6 +4351,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     const cut = (a, b) => { iv = iv.flatMap(([p, q]) => b <= p || a >= q ? [[p, q]] : [[p, Math.min(q, a)], [Math.max(p, b), q]].filter(([x, y]) => y - x > 0.5)); };
     if (nA >= 1) cut(-13, 13); else cut(-2, 2);
     if (L.ring) cut(ringLo - 1, ringHi + 1);
+    if (L.depot) cut(L.depot.x0 + yardOff, 1e9);          // (not over the depot)
     for (const ux of L.upXs) cut(ux - 4.5, ux + 4.5);
     let [z0, z1] = iv.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a), [0, 0]);
     const atRing = L.ring && (grow.building || grow.ringDrum < 1) && ringLo - 8 > 13;
@@ -4406,7 +4384,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   }
   // the docking adapters between modules (not for one still flying in)
   if (!legacyArt) L.mods.forEach((p, i) => {
-    if (i === 0 || (arr && arrU < 1 && p.i === arr.idx)) return;
+    if (i === 0 || p.depot || (arr && arrU < 1 && p.i === arr.idx)) return;
     const d = MOD[p.m] || MOD.lab, gap = 0.8;
     if (Math.abs(p.rot) < 0.1) { const s2 = Math.sign(p.x) || 1; A2.berthAt(ctx, p.x - s2 * (d.L / 2 + gap / 2), 0, 'h', gap, Math.min(d.D, MOD.core.D), k, t, i, vesselNight); }
     else { const s2 = Math.sign(p.y) || 1; A2.berthAt(ctx, p.x, -(p.y - s2 * (d.L / 2 + gap / 2)), 'v', gap, MOD.core.D * 0.9, k, t, i, vesselNight); }
@@ -4414,6 +4392,12 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // (and the ring's hub has its own, on the core's side)
   if (!legacyArt && L.ring && grow.ringDrum > 0.02) A2.berthAt(ctx, L.ringX - RING_HUB / 2 - 0.4, 0, 'h', 0.8, MOD.core.D * 0.8, k, t, L.ringI, vesselNight);
   L.mods.forEach((p, i) => {
+    // a store bound for the depot comes in as its bay cassette, and slides into its bay at the end
+    if (p.depot) {
+      if (arr && arrU < 1 && p.i === arr.idx) { const { qx, qy, rr } = arrPath(arrU), e = smooth(0.88, 1, arrU);
+        ctx.save(); ctx.translate(qx, qy); ctx.rotate(rr * (1 - e)); ctx.globalAlpha *= 1 - smooth(0.93, 1, arrU); bayCassette(ctx, p.m, 4.2 * k * (1 - 0.3 * e), t); ctx.restore(); }
+      return;
+    }
     if (arr && arrU < 1 && p.i === arr.idx) {
       const { qx, qy, rr } = arrPath(arrU);
       ctx.save(); ctx.translate(qx, qy); ctx.rotate(rr);
@@ -4474,7 +4458,7 @@ function stationLife(ctx, L, k, t, arriving = -1) {
     const P = 74 + j * 29, cyc = Math.floor((t + j * 41) / P), ph = ((t + j * 41) % P) / P;
     if (ph > 0.62) continue;                                                  // inside between walks
     const p = mods[Math.floor(hash(cyc * 13 + j * 7) * mods.length)], d = MOD[p.m], side = hash(cyc * 5 + j) < 0.5 ? -1 : 1;
-    if (arriving >= 0 && p.i === arriving) continue;      // (none on a module still flying in to dock: a suit rode in on it)
+    if (p.depot || (arriving >= 0 && p.i === arriving)) continue;      // (none on a module still flying in to dock: a suit rode in on it)
     // out of the airlock and back in: the crew member comes up from behind the module and goes back behind it (the
     // module hides them; they used to fade in and out in plain view)
     const u = ph / 0.62, emerge = Math.min(1, u / 0.06, (1 - u) / 0.06);

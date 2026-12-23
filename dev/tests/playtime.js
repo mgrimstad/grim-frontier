@@ -72,6 +72,10 @@
       for (const [w, d] of [['selene', 'selene'], ['rubra', 'rubra'], ['aurelia', 'aurelia'], ['ignis', 'ignis'], ['jovus', 'jovus']]) if (!St.satsAt(w)) push(S.tech.science ? 'sat2' : 'sat1', d);
       if (!St.stations().length) push('stcore', 'leo');
       else { const m = St.stations()[0].station.modules, c = k => m.filter(x => x === k).length;
+        // power and crew room first, as the station panel asks: a Solar Array when the labs run short of power, a Gravity
+        // Ring when the berths outgrow the room aboard
+        { const pw = St.stationPower(m), cr = St.stationCrew(m);
+          if (pw.need > pw.have + fly('marray') * 4) push('marray', 'station'); if (S.tech.lifesup && cr.berths > cr.room + fly('mring') * 24) push('mring', 'station'); }
         if (c('lab') + fly('mlab') < 3) push('mlab', 'station'); if (c('hab') + fly('mhab') < 2) push('mhab', 'station');
         if (c('bio') + fly('mbio') < 1) push('mbio', 'station'); if (c('air') + fly('mair') < 1) push('mair', 'station'); if (c('obs') + fly('mobs') < 1) push('mobs', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station');
         // storage modules once freight flies; the shipyard (docks, crew quarters, more tanks) once the Exodus is on

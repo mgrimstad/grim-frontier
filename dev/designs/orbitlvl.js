@@ -29,7 +29,66 @@ function node(ctx, x, k, down = false, up = false) {
   if (up) port(ctx, x, -1.6, k, -Math.PI / 2, 1.3);
 }
 // an inflatable (expandable) habitat: a ribbed soft hull, woven straps, a band of small round windows
+// the habitat hung under each crew node: the inflatable bubble, or (proposals) a soft-goods drum, a telescoping
+// rigid hab, or a rigid module berthed upright
+let INFL = 'drum';            // (Mike's pick: the soft-goods drum)
+export const setInfl = v => { INFL = v || 'drum'; };
 function inflatable(ctx, x, y, rx, ry, k, t, seed) {
+  if (INFL === 'drum') return drumHab(ctx, x, y, rx, ry, k, t, seed);
+  if (INFL === 'telescope') return telescopeHab(ctx, x, y, rx, ry, k, t, seed);
+  if (INFL === 'rigid') return rigidHab(ctx, x, y, rx, ry, k, t, seed);
+  return bubble(ctx, x, y, rx, ry, k, t, seed);
+}
+// a soft-goods expandable with flat ends: rigid bulkhead rings top and bottom (the core it unfolded from), the woven
+// shell between them pulled taut by hoop and longeron straps, a band of square windows, an orange belt, MMOD blankets
+function drumHab(ctx, x, y, rx, ry, k, t, seed) {
+  const w = rx * 1.7, h = ry * 1.75, x0 = x - w / 2, y0 = y - h / 2, cr = 0.7;
+  const g = ctx.createLinearGradient(x0 * k, 0, (x0 + w) * k, 0);
+  g.addColorStop(0, rgba(shade(C.bone, 0.74))); g.addColorStop(0.28, rgba(shade(C.bone, 1.06))); g.addColorStop(0.62, rgba(shade(C.bone, 0.9))); g.addColorStop(1, rgba(shade(C.bone, 0.56)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0 * k, (y0 + 0.5) * k, w * k, (h - 1) * k, cr * k); ctx.fill();
+  // the quilted blanket: shallow pillows between the straps
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x0 * k, (y0 + 0.5) * k, w * k, (h - 1) * k, cr * k); ctx.clip();
+  const nh = 4, nv = 7;
+  for (let j = 0; j < nh; j++) for (let i = 0; i < nv; i++) { const cx = x0 + w * (i + 0.5) / nv, cy = y0 + 0.5 + (h - 1) * (j + 0.5) / nh;
+    const pg = ctx.createRadialGradient((cx - 0.15) * k, (cy - 0.2) * k, 0, cx * k, cy * k, w / nv * 0.7 * k); pg.addColorStop(0, 'rgba(255,255,255,0.10)'); pg.addColorStop(1, 'rgba(0,0,0,0.07)');
+    ctx.fillStyle = pg; ctx.fillRect((cx - w / nv / 2) * k, (cy - (h - 1) / nh / 2) * k, w / nv * k, (h - 1) / nh * k); }
+  ctx.strokeStyle = 'rgba(70,64,56,0.45)'; ctx.lineWidth = lw(k, 0.09);
+  for (let j = 1; j < nh; j++) { const yy = y0 + 0.5 + (h - 1) * j / nh; ctx.beginPath(); ctx.moveTo(x0 * k, yy * k); ctx.lineTo((x0 + w) * k, yy * k); ctx.stroke(); }
+  for (let i = 1; i < nv; i++) { const xx = x0 + w * i / nv; ctx.beginPath(); ctx.moveTo(xx * k, (y0 + 0.5) * k); ctx.lineTo(xx * k, (y0 + h - 0.5) * k); ctx.stroke(); }
+  ctx.restore();
+  // windows in the second band, a couple dark
+  const wy = y0 + 0.5 + (h - 1) * 0.33; for (let i = 0; i < nv; i++) { if (i === 0 || i === nv - 1) continue; const cx = x0 + w * (i + 0.5) / nv;
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect((cx - 0.42) * k, (wy - 0.38) * k, 0.84 * k, 0.76 * k);
+    ctx.fillStyle = hash(i * 7 + seed) < 0.75 ? 'rgba(255,214,150,0.92)' : rgba(C.glass); ctx.fillRect((cx - 0.3) * k, (wy - 0.26) * k, 0.6 * k, 0.52 * k); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(x0 * k, (y0 + 0.5 + (h - 1) * 0.62) * k, w * k, Math.max(1, 0.18 * k));
+  // the bulkhead rings, top and bottom, with bolt heads; a port and a lamp on the bottom
+  for (const yy of [y0, y0 + h - 0.6]) { const bg = ctx.createLinearGradient(x0 * k, 0, (x0 + w) * k, 0); bg.addColorStop(0, rgba(shade(C.steel, 0.7))); bg.addColorStop(0.3, rgba(shade(C.steel, 1.15))); bg.addColorStop(1, rgba(shade(C.steel, 0.5)));
+    ctx.fillStyle = bg; ctx.fillRect((x0 - 0.15) * k, yy * k, (w + 0.3) * k, 0.6 * k); ctx.fillStyle = rgba(C.graphite); for (let i = 0; i <= 8; i++) ctx.fillRect((x0 + w * i / 8 - 0.06) * k, (yy + 0.22) * k, 0.12 * k, 0.16 * k); }
+  port(ctx, x, y0 + h, k, Math.PI / 2, 1.1); navLight(ctx, x0 + 0.4, y0 + h, k, 'white', time(), seed);
+  stencil(ctx, 'EXP-' + (seed / 13 + 1 | 0), x0 + 0.5, y0 + 1.5, k, 0.36, [80, 76, 68], 0.8, 'left');
+}
+// a telescoping rigid hab: three nested aluminium sections slid out downward, each a little narrower, with seal rings,
+// a window row per deck and a docking ring at the end
+function telescopeHab(ctx, x, y, rx, ry, k, t, seed) {
+  const h = ry * 1.75, y0 = y - h / 2, secs = [rx * 1.6, rx * 1.36, rx * 1.12], sh = h / 3;
+  secs.forEach((w, i) => { const yy = y0 + i * sh;
+    cylV(ctx, x, yy + sh, w, sh, i === 1 ? mix(C.bone, C.steel, 0.15) : C.bone, k, { seg: sh / 2 });
+    ctx.fillStyle = rgba(shade(C.steel, 0.8)); ctx.fillRect((x - w / 2 - 0.12) * k, (yy + sh - 0.32) * k, (w + 0.24) * k, 0.32 * k);          // seal ring at its lower lip
+    const n = Math.max(2, Math.floor(w / 1.3)); for (let q = 0; q < n; q++) { const wx = x - w / 2 + 0.55 + q * (w - 1.1) / (n - 1) - 0.25;
+      ctx.fillStyle = hash(q * 5 + i * 11 + seed) < 0.75 ? 'rgba(255,214,150,0.92)' : rgba(C.glass); ctx.fillRect(wx * k, (yy + sh * 0.38) * k, 0.5 * k, 0.4 * k); }
+    if (i === 0) { ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - w / 2) * k, (yy + sh * 0.78) * k, w * k, Math.max(1, 0.14 * k)); }
+    stencil(ctx, `DECK ${i + 1}`, x + w / 2 - 0.3, yy + sh * 0.25, k, 0.3, [80, 76, 68], 0.8, 'right'); });
+  rcs(ctx, x - secs[0] / 2, y0 + 0.6, k, Math.PI); rcs(ctx, x + secs[0] / 2, y0 + 0.6, k, 0);
+  port(ctx, x, y0 + h, k, Math.PI / 2, 1);
+}
+// a rigid module berthed upright: an ordinary hab can stood on end, with a radiator panel and handrails
+function rigidHab(ctx, x, y, rx, ry, k, t, seed) {
+  const h = ry * 1.85, y0 = y - h / 2, d = MOD2.hab;
+  at(ctx, x, y, k, () => { ctx.rotate(Math.PI / 2); const s = h / d.L; ctx.scale(s, 1); drawModule2(ctx, 'hab', k, t, 30 + seed); });
+  radiator(ctx, x + d.D / 2 + 0.2, y - 1.6, 1.4, 3.2, k, { root: 'left' });
+  port(ctx, x, y0 + h, k, Math.PI / 2, 1);
+}
+function bubble(ctx, x, y, rx, ry, k, t, seed) {
   const g = ctx.createRadialGradient((x - rx * 0.3) * k, (y - ry * 0.4) * k, 0, x * k, y * k, rx * 1.15 * k);
   g.addColorStop(0, rgba(shade(C.bone, 1.08))); g.addColorStop(0.7, rgba(shade(C.bone, 0.84))); g.addColorStop(1, rgba(shade(C.bone, 0.58)));
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();

@@ -161,7 +161,86 @@ function airlock(ctx, x, k) {
   navLight(ctx, x, -4, k, 'white', time(), x);
 }
 // the inflatable dome: a ribbed membrane on a base ring, a vestibule, lit from inside at night
+// the expandable habitat on the ground: the dome, or (proposals) a soft-goods drum, a regolith-shielded mound, a vault
+let DOME = 'dome';
+// the height of its top above the ground, for what stands on it (the hall's spire)
+const domeTop = r => DOME === 'drum' ? -r * 1.15 - 0.9 : DOME === 'mound' ? -0.2 - r * 0.78 : DOME === 'vault' ? -0.8 - r * 0.82 : -0.9 - r * 0.9;
+export const setDome = v => { DOME = v || 'dome'; };
 function habDome(ctx, dx, r, k, t, big) {
+  if (DOME === 'drum') return groundDrum(ctx, dx, r, k, t, big);
+  if (DOME === 'mound') return regolithMound(ctx, dx, r, k, t, big);
+  if (DOME === 'vault') return barrelVault(ctx, dx, r, k, t, big);
+  return domeHab(ctx, dx, r, k, t, big);
+}
+// shared: the vestibule on its front and a mast with a light on top
+function vestibule(ctx, dx, k) { block(ctx, dx - 1.3, -2.8, 2.6, 2.8, C.bone, k); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((dx - 0.6) * k, -2.3 * k, 1.2 * k, 2.3 * k); ctx.fillStyle = lit() ? WARM(0.9) : rgba(C.glass); ctx.fillRect((dx - 0.35) * k, -2.05 * k, 0.7 * k, 0.45 * k); ctx.fillStyle = rgba(C.hazard); ctx.fillRect((dx - 1.3) * k, -2.95 * k, 2.6 * k, 0.2 * k); }
+// A: a soft-goods drum standing on its footing: steel bulkhead rings at the foot and the crown, the woven shell pulled
+// taut by hoop and longeron straps, quilted pillows between them, a band of square windows, an orange belt
+function groundDrum(ctx, dx, r, k, t, big) {
+  const w = r * 2, h = r * 1.15, x0 = dx - r, top = -h - 0.9;
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 0.5) * k, -0.9 * k, (w + 1) * k, 0.9 * k);
+  for (let i = 0; i <= 8; i++) { const x = x0 + w * i / 8; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.25) * k, -1.1 * k, 0.5 * k, 1.1 * k); }
+  const g = ctx.createLinearGradient(x0 * k, 0, (x0 + w) * k, 0);
+  const lc = lit() ? [214, 168, 112] : C.bone;
+  g.addColorStop(0, rgba(shade(lc, 0.72))); g.addColorStop(0.3, rgba(shade(lc, 1.06))); g.addColorStop(0.65, rgba(shade(lc, 0.9))); g.addColorStop(1, rgba(shade(lc, 0.55)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0 * k, (top + 0.5) * k, w * k, (h - 0.1) * k, 0.8 * k); ctx.fill();
+  const nh = big ? 4 : 3, nv = Math.max(6, Math.round(w / 1.9));
+  ctx.save(); ctx.beginPath(); ctx.rect(x0 * k, (top + 0.5) * k, w * k, (h - 0.1) * k); ctx.clip();
+  for (let j = 0; j < nh; j++) for (let i = 0; i < nv; i++) { const cx = x0 + w * (i + 0.5) / nv, cy = top + 0.5 + (h - 0.1) * (j + 0.5) / nh;
+    const pg = ctx.createRadialGradient((cx - 0.2) * k, (cy - 0.25) * k, 0, cx * k, cy * k, w / nv * 0.7 * k); pg.addColorStop(0, 'rgba(255,255,255,0.10)'); pg.addColorStop(1, 'rgba(0,0,0,0.07)');
+    ctx.fillStyle = pg; ctx.fillRect((cx - w / nv / 2) * k, (cy - (h - 0.1) / nh / 2) * k, w / nv * k, (h - 0.1) / nh * k); }
+  ctx.strokeStyle = 'rgba(70,64,56,0.45)'; ctx.lineWidth = lw(k, 0.09);
+  for (let j = 1; j < nh; j++) { const yy = top + 0.5 + (h - 0.1) * j / nh; ctx.beginPath(); ctx.moveTo(x0 * k, yy * k); ctx.lineTo((x0 + w) * k, yy * k); ctx.stroke(); }
+  for (let i = 1; i < nv; i++) { const xx = x0 + w * i / nv; ctx.beginPath(); ctx.moveTo(xx * k, (top + 0.5) * k); ctx.lineTo(xx * k, -0.9 * k); ctx.stroke(); }
+  ctx.restore();
+  const wy = top + 0.5 + (h - 0.1) * (0.5 / nh) + 0.1;
+  for (let i = 1; i < nv - 1; i++) { const cx = x0 + w * (i + 0.5) / nv; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((cx - 0.5) * k, (wy - 0.42) * k, 1 * k, 0.84 * k);
+    ctx.fillStyle = lit() && hash(i * 7) < 0.85 ? WARM(0.95) : rgba(C.glass); ctx.fillRect((cx - 0.36) * k, (wy - 0.3) * k, 0.72 * k, 0.6 * k); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(x0 * k, (top + 0.5 + (h - 0.1) * 0.62) * k, w * k, Math.max(1, 0.2 * k));
+  const rg = ctx.createLinearGradient(x0 * k, 0, (x0 + w) * k, 0); rg.addColorStop(0, rgba(shade(C.steel, 0.7))); rg.addColorStop(0.3, rgba(shade(C.steel, 1.15))); rg.addColorStop(1, rgba(shade(C.steel, 0.5)));
+  ctx.fillStyle = rg; ctx.fillRect((x0 - 0.2) * k, top * k, (w + 0.4) * k, 0.7 * k); ctx.fillStyle = rgba(C.graphite); for (let i = 0; i <= 10; i++) ctx.fillRect((x0 + w * i / 10 - 0.07) * k, (top + 0.26) * k, 0.14 * k, 0.18 * k);
+  ctx.fillStyle = rgba(C.radiator); ctx.fillRect((dx + r * 0.3) * k, (top - 1) * k, Math.min(3, r * 0.5) * k, 1 * k);
+  vestibule(ctx, dx, k);
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((dx - 0.08) * k, (top - 2.4) * k, 0.16 * k, 2.4 * k); navLight(ctx, dx, top - 2.7, k, 'red', t);
+}
+// B: regolith-shielded: the expandable under a mound of bagged regolith (radiation and micrometeorite cover), sandbag
+// courses, a few deep-set skylight ports, the vestibule tunnel out through the berm, a vent stack and a mast
+function regolithMound(ctx, dx, r, k, t, big) {
+  const rx = r * 1.08, ry = r * 0.78, base = -0.2;
+  const g = ctx.createLinearGradient(0, (base - ry) * k, 0, base * k); g.addColorStop(0, rgba(shade(mix(C.steel, [150, 138, 120], 0.6), 1.05))); g.addColorStop(1, rgba(shade(mix(C.steel, [120, 110, 96], 0.6), 0.7)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(dx * k, base * k, rx * k, ry * k, 0, Math.PI, 0); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(dx * k, base * k, rx * k, ry * k, 0, Math.PI, 0); ctx.clip();
+  const bh = 0.62; for (let row = 0; row * bh < ry; row++) { const y = base - row * bh, off = (row % 2) * 0.55;
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect((dx - rx) * k, (y - bh) * k, 2 * rx * k, lw(k, 0.07));
+    for (let x = dx - rx - off; x < dx + rx; x += 1.1) { ctx.fillStyle = hash(Math.round(x * 7) + row * 31) < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'; ctx.beginPath(); ctx.roundRect((x + 0.04) * k, (y - bh + 0.05) * k, 1.02 * k, (bh - 0.08) * k, 0.2 * k); ctx.fill(); } }
+  ctx.restore();
+  // the crown: the shell's top showing through, a ring of skylights
+  ctx.fillStyle = rgba(shade(C.bone, 0.9)); ctx.beginPath(); ctx.ellipse(dx * k, (base - ry + 0.35) * k, rx * 0.22 * k, 0.45 * k, 0, Math.PI, 0); ctx.fill();
+  for (let i = 0; i < (big ? 5 : 3); i++) { const a = Math.PI * (0.3 + 0.4 * i / Math.max(1, (big ? 4 : 2))), px = dx + Math.cos(a) * rx * 0.62, py = base - Math.sin(a) * ry * 0.72;
+    ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(px * k, py * k, 0.5 * k, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = lit() ? WARM(0.95) : rgba(C.glass); ctx.beginPath(); ctx.arc(px * k, py * k, 0.32 * k, 0, Math.PI * 2); ctx.fill(); }
+  // the tunnel out through the berm to the vestibule
+  cylH(ctx, dx - 1.6, -1.3, 3.2, 2.2, C.graphite, k, { seg: 0.8 }); vestibule(ctx, dx, k);
+  { const vx = dx + rx * 0.55, vh = ry * 0.75 + 1.2; cylV(ctx, vx, 0, 0.55, vh, C.steelD, k, { seg: 0.8 }); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((vx - 0.45) * k, (-vh - 0.25) * k, 0.9 * k, 0.3 * k); }   // a vent pipe up through the berm
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((dx - rx * 0.4 - 0.08) * k, (base - ry * 0.9 - 2.6) * k, 0.16 * k, 2.6 * k); navLight(ctx, dx - rx * 0.4, base - ry * 0.9 - 2.9, k, 'red', t);
+}
+// C: a barrel vault: an inflated ribbed half-cylinder lying along the ground, seen side-on, on a steel sill; each rib a
+// pressurised tube, a strip of windows, an end bulkhead with the door
+function barrelVault(ctx, dx, r, k, t, big) {
+  const w = r * 2.1, h = r * 0.82, x0 = dx - w / 2, cr = h * 0.7;
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 0.4) * k, -0.8 * k, (w + 0.8) * k, 0.8 * k);
+  const lc = lit() ? [214, 168, 112] : C.bone;
+  const g = ctx.createLinearGradient(0, (-0.8 - h) * k, 0, -0.8 * k); g.addColorStop(0, rgba(shade(lc, 1.08))); g.addColorStop(0.5, rgba(shade(lc, 0.92))); g.addColorStop(1, rgba(shade(lc, 0.6)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0 * k, (-0.8 - h) * k, w * k, h * k, [cr * k, cr * k, 0, 0]); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x0 * k, (-0.8 - h) * k, w * k, h * k, [cr * k, cr * k, 0, 0]); ctx.clip();
+  const n = Math.round(w / 1.2); for (let i = 0; i < n; i++) { const x = x0 + w * i / n; const rg = ctx.createLinearGradient(x * k, 0, (x + w / n) * k, 0);
+    rg.addColorStop(0, 'rgba(0,0,0,0.14)'); rg.addColorStop(0.35, 'rgba(255,255,255,0.08)'); rg.addColorStop(1, 'rgba(0,0,0,0.12)'); ctx.fillStyle = rg; ctx.fillRect(x * k, (-0.8 - h) * k, w / n * k, h * k); }
+  ctx.restore();
+  const wy = -0.8 - h * 0.5; for (let i = 1; i < n - 1; i += 2) { const x = x0 + w * (i + 0.5) / n; ctx.fillStyle = lit() && hash(i * 3) < 0.85 ? WARM(0.95) : rgba(C.glass); ctx.fillRect((x - 0.32) * k, (wy - 0.28) * k, 0.64 * k, 0.56 * k); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(x0 * k, (-0.8 - h * 0.22) * k, w * k, Math.max(1, 0.18 * k));
+  vestibule(ctx, dx, k);
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + w - cr * 0.6 - 0.08) * k, (-0.8 - h - 2) * k, 0.16 * k, 2.2 * k); navLight(ctx, x0 + w - cr * 0.6, -0.8 - h - 2.2, k, 'red', t);
+}
+function domeHab(ctx, dx, r, k, t, big) {
   // the base ring and its anchor blocks
   ctx.fillStyle = rgba(C.steelD); ctx.fillRect((dx - r - 0.5) * k, -0.9 * k, (2 * r + 1) * k, 0.9 * k);
   for (let i = 0; i <= 8; i++) { const x = dx - r + (2 * r) * i / 8; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.25) * k, -1.1 * k, 0.5 * k, 1.1 * k); }
@@ -388,7 +467,7 @@ function hub(ctx, k, t, L) {
   if (L === 3) { cylH(ctx, cx + r - 0.3, -1.4, 2.2, 2, C.graphite, k); comms(ctx, x1 - 3, 11, k, t, 1.8); flag(ctx, x1 - 0.8, k, t); }
   if (L === 4) { cylH(ctx, cx + r - 0.3, -1.4, x1 - 4 - cx - r, 2, C.graphite, k, { seg: 1.2 }); tower(ctx, x1 - 3, 12, 4, k, t); }
   if (L >= 5) { // a spire on the hall, the control tower rising behind the right wing, a comms lattice behind the left
-    ctx.fillStyle = rgba(C.silver); ctx.beginPath(); ctx.moveTo((cx - 0.5) * k, (-0.9 - r * 0.9) * k); ctx.lineTo(cx * k, (-0.9 - r * 0.9 - 4.5) * k); ctx.lineTo((cx + 0.5) * k, (-0.9 - r * 0.9) * k); ctx.fill();
+    { const tp = domeTop(r) + (DOME === 'mound' ? 0.3 : 0); ctx.fillStyle = rgba(C.silver); ctx.beginPath(); ctx.moveTo((cx - 0.5) * k, tp * k); ctx.lineTo(cx * k, (tp - 4.5) * k); ctx.lineTo((cx + 0.5) * k, tp * k); ctx.fill(); }
     for (const fx of [cx - r - 1.2, cx + r + 0.6]) flag(ctx, fx, k, t);
   }
   return W;

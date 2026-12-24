@@ -18,7 +18,8 @@ window.__geo = async (orders) => {
     const n = mods.length, capX = L.ring && L.ringX + 6 >= L.right - 0.01 ? L.right + 1.4 : L.right;
     if (n >= 2) box('capsule', capX, capX + 9, -2.2, 2.2, 'cap');
     // the depot: its sphere (as a box a little inside the round outline) and its port necks along the spine
-    if (L.depot) { const R = 18, X = L.depot.x; box('depot', X - R * 0.92, X + R * 0.92, -R * 0.92, R * 0.92, 'depot'); box('depotNecks', X - R - L.depot.aft, X + R + 3.4, -2.9, 2.9, 'depot'); }
+    if (L.depot) { const R = 18, X = L.depot.x; box('depot', X - R * 0.92, X + R * 0.92, -R * 0.92, R * 0.92, 'depot'); box('depotNecks', X - R - L.depot.aft, X + R + 3.4, -2.9, 2.9, 'depot');
+      box('tenders', X - 16, X + 12, -(R + 5.5 + 8 + 3), -(R + 5.5 - 3), 'depot'); }      // the Ark's tenders park under it (render.js depotTenders)
     // tower-end radiators
     const ends = {}; for (const p of L.mods) if (Math.abs(p.rot) > 1 && !p.depot) { const d = MOD[p.m], y = p.y > 0 ? p.y + d.L / 2 : p.y - d.L / 2; if (!ends[p.x] || Math.abs(y) > Math.abs(ends[p.x].y)) ends[p.x] = { x: p.x, y }; }
     for (const k in ends) { const e = ends[k]; if (Math.abs(e.y) < 12) continue; const s = Math.sign(e.y); box(`trad@${e.x.toFixed(0)}`, e.x - 1.2, e.x + 1.2, e.y + s * 0.6, e.y + s * 7.1, 'trad'); }

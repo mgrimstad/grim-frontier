@@ -60,6 +60,7 @@ Needs Python 3 with Playwright (`pip install playwright && playwright install ch
 | flicker | films 14 frames in a row in each kind of view (from reports: city lights flickering, a freighter "four times") | no name drawn in two places or hopping about; views with lots of flickering pixels are listed with heat maps to look at |
 | night | every station, orbital base, a satellite and the Ark close up in sun and in shadow (from reports: parts left bright at night) | no big patch of pale hull left at night |
 | layout | opens every panel and page in the player's saves (each building, the Launch Complex, each craft, Launch, Research, Missions, the menu) on a phone-sized screen (from reports: "UI cut off", a list that wouldn't scroll) | nothing sticking out or cut off, no text over text, nothing that can't be scrolled to |
+| arkbot | the Ark endgame: draws the Ark at every build stage, stockpile level and tender phase (close and far) and the station's tenders; hauls the departure load by hand through the Haul buttons; Keep hauling through a night away, then launches the Exodus; empty and part loads, a dock undocked mid-run, a reload with tenders out, an old save | no errors, no drawing falls back to old art, loads arrive whole at half the run, buttons lock with every tender out, the Exodus launches |
 
 After each release, add its saves to the corpus: `python3 tools/test/make_saves.py current` (it can also rebuild
 saves for old releases: `make_saves.py v0.15.40`). After an intended speed or balance change, take the new numbers as

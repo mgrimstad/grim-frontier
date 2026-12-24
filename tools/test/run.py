@@ -67,6 +67,7 @@ TESTS = {
   'flicker':    (['flicker.py'], 1200, lambda o: re.search(r'FLICKER: 0 ghosts', o) is not None, False),
   'night':      (['night.py'], 900, lambda o: re.search(r'NIGHT: 0 lit', o) is not None, False),
   'layout':     (['layout.py'], 900, lambda o: re.search(r'LAYOUT: 0 problems', o) is not None, False),
+  'arkbot':     (['arkbot.py'], 900, lambda o: re.search(r'ARKBOT: 0 problems', o) is not None, False),
   'stationgeo': (['stationgeo.py'], 600, lambda o: re.search(r'STATIONGEO: \d+ layouts, 0 with overlaps, 0 kinds of module moving, 0 errors', o) is not None, True),
 }
 SOLO = {'perf', 'film', 'film-all', 'explore'}                              # run alone, after the rest

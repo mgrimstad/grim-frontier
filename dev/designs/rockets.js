@@ -39,7 +39,7 @@ export function drawLauncher2(ctx, id, k, t, o = {}) {
     if (style() >= 8) vapor(ctx, s.D * 0.52, y - H * (booster ? 0.62 : 0.85), k, Math.max(0.5, s.D * 0.32), i * 5 + id.length, 1, 5);   // LOX boil-off venting
     if (o.fuelled) { const fy = y - H * 0.18, fh = H * 0.34; const g = ctx.createLinearGradient(0, (fy - fh) * k, 0, fy * k); g.addColorStop(0, 'rgba(240,244,250,0)'); g.addColorStop(0.3, 'rgba(240,244,250,0.35)'); g.addColorStop(1, 'rgba(240,244,250,0.12)'); ctx.fillStyle = g; ctx.fillRect(-s.D / 2 * k, (fy - fh) * k, s.D * k, fh * k); }
     if (booster) {
-      stencil(ctx, 'GRIM FRONTIER', -s.D * 0.12, y - H * 0.3, k, Math.min(1.2, s.D * 0.28), [60, 62, 66], 0.85, 'center', true);
+      stencil(ctx, 'TERMINUS', -s.D * 0.12, y - H * 0.3, k, Math.min(1.2, s.D * 0.28), [60, 62, 66], 0.85, 'center', true);
       ctx.fillStyle = rgba(C.orange); const my = y - H * 0.08; ctx.beginPath(); ctx.moveTo((-s.D * 0.2) * k, my * k); ctx.lineTo(0, (my - s.D * 0.18) * k); ctx.lineTo((s.D * 0.2) * k, my * k); ctx.lineTo((s.D * 0.13) * k, my * k); ctx.lineTo(0, (my - s.D * 0.1) * k); ctx.lineTo((-s.D * 0.13) * k, my * k); ctx.fill();
     }
     if (s.side) for (const sd of [-1, 1]) { ctx.save(); ctx.translate(sd * (s.D * 0.5 + 0.8) * k, 0); cylV(ctx, 0, y + skirt, 1.6, H * 0.55, C.bone, k, { seg: 3 }); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-0.8 * k, (y + skirt - H * 0.55) * k); ctx.lineTo(0, (y + skirt - H * 0.55 - 1.2) * k); ctx.lineTo(0.8 * k, (y + skirt - H * 0.55) * k); ctx.fill(); bell(ctx, 0, y + skirt, 0.4, 1, 0.9, k); ctx.restore(); }

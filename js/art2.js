@@ -208,7 +208,7 @@ export function rocketSkin(ctx, s) {
     const fs = Math.min(wk * 0.36, h * 0.05); if (fs >= 4) {
       ctx.translate(-wk * 0.12, bottom - h * 0.42); ctx.rotate(-Math.PI / 2);
       ctx.font = `600 ${fs}px 'GF Display', 'Barlow Condensed', sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${fs * 0.12}px`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText('GRIM FRONTIER', 0, 0);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText('TERMINUS', 0, 0);
     }
     ctx.restore(); ctx.save();
     const my = bottom - h * 0.1, mw = wk * 0.22; ctx.fillStyle = '#f06a2c';

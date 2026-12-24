@@ -1700,7 +1700,7 @@ function renderGoals(page) {
 
 // ---------------------------------------------------------------- menu, help, welcome
 export const MARK = `<svg class="mark" viewBox="8 26 84 52" aria-hidden="true"><g transform="rotate(-20 50 52)"><path d="M12 52 A38 11 0 0 1 88 52" fill="none" stroke="#f06a2c" stroke-width="4" opacity="0.55"/></g><circle cx="50" cy="52" r="24" fill="#2a2c30"/><path d="M50 28 A24 24 0 0 0 50 76 A12 24 0 0 1 50 28 Z" fill="#ece7dc"/><g transform="rotate(-20 50 52)"><path d="M12 52 A38 11 0 0 0 88 52" fill="none" stroke="#f06a2c" stroke-width="4"/><circle cx="81.1" cy="58.3" r="4.4" fill="#f06a2c" stroke="#0d0e10" stroke-width="1.6"/></g></svg>`;
-const brand = () => `<div class="brand">${MARK}<div><b>TERMINUS</b><small>Grim Frontier</small></div></div>`;
+const brand = () => `<div class="brand">${MARK}<div><b>TERMINUS</b><small>Space program · est. Terra</small></div></div>`;
 export function openMenu() {
   const S = G.S, wrap = el('div');
   wrap.insertAdjacentHTML('beforeend', brand());
@@ -1716,7 +1716,7 @@ export function openMenu() {
   row('Battery saver', () => !!S.settings.saver, x => { S.settings.saver = x; window.dispatchEvent(new Event('resize')); toast(x ? 'Battery saver: fewer frames and pixels, a cooler phone' : 'Battery saver off'); });
   row('Report button', () => S.settings.reportBtn !== false, x => { S.settings.reportBtn = x; $('btn-report').hidden = !x; });
   row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
-  wrap.appendChild(el('p', 'tip', `Terminus: Grim Frontier ${VERSION} · saved on this device`));
+  wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · saved on this device`));
   modal('Menu', wrap, [
     { label: 'How it works', cls: 'ghost', fn: showHelp },
     { label: 'Reports', cls: 'ghost', fn: Report.openReports },

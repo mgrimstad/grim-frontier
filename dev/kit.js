@@ -451,7 +451,7 @@ export function mark(ctx, x, y, s, k, col = C.orange) {
   ctx.lineTo((x + s / 2 - t) * k, (y + h / 2) * k); ctx.lineTo(x * k, (y - h / 2 + t * 0.85) * k); ctx.lineTo((x - s / 2 + t) * k, (y + h / 2) * k); ctx.closePath(); ctx.fill();
 }
 // the mark with the program name beside it (for buildings, hulls big enough to carry lettering)
-export function badge(ctx, x, y, s, k, text = 'GRIM FRONTIER', col = [60, 62, 66]) {
+export function badge(ctx, x, y, s, k, text = 'TERMINUS', col = [60, 62, 66]) {
   mark(ctx, x, y, s, k);
   stencil(ctx, text, x + s * 0.75, y + s * 0.02, k, s * 0.42, col, 0.85, 'left');
 }

@@ -131,7 +131,7 @@ function files(r) {
     new File([JSON.stringify(data)], base + '.txt', { type: 'text/plain' }),
   ];
 }
-function title(r) { return `Grim Frontier ${r.type === 'idea' ? 'idea' : 'bug'} report ${stamp(r.t)}`; }
+function title(r) { return `Terminus ${r.type === 'idea' ? 'idea' : 'bug'} report ${stamp(r.t)}`; }
 // Share straight from the tap: the share sheet needs the tap to be recent, so nothing is awaited before it opens
 // (the report is stored at the same time). If the phone won't share, both files are downloaded instead.
 async function send(r) {
@@ -172,7 +172,7 @@ export async function openReport() {
       <textarea rows="4" maxlength="2000" placeholder="What happened, or what you'd like (optional)"></textarea>
       <label class="rinc"><input type="checkbox" checked> Include screenshot</label>
       <img class="rshot" alt="screenshot" src="${url}">
-      <p class="tip">Send opens your phone's share menu: pick Google Drive (the Grim Frontier Reports folder) or Gmail. <span class="ver">v${VERSION}</span></p>`;
+      <p class="tip">Send opens your phone's share menu: pick Google Drive (your reports folder) or Gmail. <span class="ver">v${VERSION}</span></p>`;
     const ta = w.querySelector('textarea'), inc = w.querySelector('.rinc input'), shot = w.querySelector('.rshot');
     inc.addEventListener('change', () => { r.shot = inc.checked; shot.classList.toggle('off', !inc.checked); });
     w.querySelectorAll('.seg').forEach(b => b.addEventListener('click', () => { r.type = b.dataset.t; w.querySelectorAll('.seg').forEach(x => x.classList.toggle('on', x === b)); }));

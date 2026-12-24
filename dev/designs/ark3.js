@@ -361,7 +361,7 @@ function commandPod(ctx, k, t) {
   cylH(ctx, 238, 0, 43, 16, C.bone, k, { seg: 5.375, stringers: true });
   { const g = ctx.createLinearGradient(0, -8 * k, 0, 8 * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.25)'); ctx.fillStyle = g; ctx.fillRect(238 * k, -8 * k, 46 * k, 16 * k); }
   stripe(ctx, 238, 4, 46, 0.7, k);
-  mark(ctx, 245, -1.4, 3.4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 249, -1.4, k, 1.6, [70, 70, 70], 0.8, 'left');
+  mark(ctx, 245, -1.4, 3.4, k); stencil(ctx, 'TERMINUS · EXODUS', 249, -1.4, k, 1.6, [70, 70, 70], 0.8, 'left');
   ctx.fillStyle = glass(0.9); for (let x = 266; x < 282; x += 2.4) ctx.fillRect(x * k, -4.6 * k, 1.3 * k, 1.6 * k);        // crew deck portholes
   if (dt) { ctx.strokeStyle = rgba(C.gold, 0.8); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo(240 * k, -8.4 * k); ctx.lineTo(282 * k, -8.4 * k); ctx.stroke();
     for (let x = 240; x <= 282; x += 4) { ctx.fillStyle = rgba(C.gold, 0.75); ctx.fillRect(x * k, -8.4 * k, lw(k, 0.3), lw(k, 0.7)); } }

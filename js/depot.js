@@ -165,7 +165,8 @@ export function drawGeoSphere(ctx, X, R, o) {
     ctx.fillStyle = nc([50, 52, 56]); for (const q of [-0.6, 0.6]) { ctx.beginPath(); ctx.moveTo(0.9 * u, q * u - 0.25 * u); ctx.lineTo(1.5 * u, q * u - 0.4 * u); ctx.lineTo(1.5 * u, q * u + 0.4 * u); ctx.lineTo(0.9 * u, q * u + 0.25 * u); ctx.fill(); }
     ctx.restore();
   }
-  // on top: a sensor mast with a whip antenna and a small dish; a beacon
+  // on top (unless o.mast is false): a sensor mast with a whip antenna and a small dish; a beacon
+  if (o.mast !== false) {
   const tx = X - R * 0.18, ty = -R * 0.985;
   ctx.fillStyle = nc([150, 152, 156]); ctx.fillRect(tx - 0.25 * u, ty - 3.2 * u, 0.5 * u, 3.4 * u);
   ctx.strokeStyle = nc([200, 202, 206]); ctx.lineWidth = lw(0.08); ctx.beginPath(); ctx.moveTo(tx, ty - 3.2 * u); ctx.lineTo(tx - 0.6 * u, ty - 6.2 * u); ctx.stroke();
@@ -175,6 +176,7 @@ export function drawGeoSphere(ctx, X, R, o) {
   ctx.strokeStyle = nc([180, 180, 176]); ctx.lineWidth = lw(0.07); ctx.beginPath(); ctx.moveTo(1.1 * u, 0); ctx.lineTo(2.3 * u, 0); ctx.stroke(); ctx.restore();
   const bx = X + R * 0.3, bY = -R * 0.955; ctx.fillStyle = nc([120, 124, 130]); ctx.fillRect(bx - 0.4 * u, bY - 1.4 * u, 0.8 * u, 1.5 * u);
   if (Math.sin(t * 2.6) > 0.6) lampAt(bx, bY - 1.6 * u, 0.3 * u, [255, 90, 60], 1); else { ctx.fillStyle = '#4a1810'; ctx.beginPath(); ctx.arc(bx, bY - 1.6 * u, 0.3 * u, 0, 7); ctx.fill(); }
+  }
   ctx.restore();
   return lamps;
 }
@@ -226,7 +228,7 @@ export function depotLights(ctx, lamps) {
   ctx.restore();
 }
 
-// a cargo tender: the short-haul tug that carries one bay's cassette between the station depot and the Ark's bow depot.
+// a cargo tender: the short-haul tug that carries one bay's cassette between the station depot and the Ark's depots.
 // Drawn at the origin, nose to +x, sized by cr (the cassette's radius in pixels). kind: the cassette it carries (null:
 // empty clamps), burn: 0..1 main engine, cas: 0..1 how much of the cassette is still on the clamps (it goes into the bay)
 export function drawTender(ctx, cr, kind, t, o = {}) {

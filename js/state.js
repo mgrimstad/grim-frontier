@@ -727,7 +727,7 @@ export function ensureArk(UT) {
 }
 // ---------------------------------------------------------------- hauling the departure load
 // The last load for the crossing (He-3, propellant, the last sleepers) waits in the station depot until you haul it out
-// to the Ark's bow depot: tenders based at the Construction Docks (one each) fly a bay's cassette a trip, a quarter of one
+// to the Ark's depot cluster: tenders based at the Construction Docks (one each) fly a bay's cassette a trip, a quarter of one
 // kind's load, and unload at the far end. It opens while the last section is being built. With Cargo Automation you can
 // leave them to it ("Keep hauling"), and they carry on while the app is closed.
 export const hauling = k => (G.S.ark.haul || []).reduce((n, h) => n + (h.k === k && !h.done ? h.amt : 0), 0);

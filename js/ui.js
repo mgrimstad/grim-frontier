@@ -1424,7 +1424,7 @@ const RES_NAME = { metal: 'Metal', he3: 'He-3', science: 'Science', fuel: 'Fuel'
 const RES_COL = { metal: '#ece7dc', he3: '#9fc7b5', science: '#8fa8d0', fuel: '#d8a44a', colonists: '#f2c27a', sleepers: '#f2c27a', ...Object.fromEntries(EXO_ORDER.map(e => [e, EXO[e].color])) };
 function arkState() {
   const N = St.arkNeeds(), prog = N ? Math.min(1, N.work / N.workNeed) : 1;
-  // (stock: how far the departure stockpile has loaded into the bow depot's bays, by what)
+  // (stock: how far the departure stockpile has loaded into the depot cluster's bays, by what)
   const stock = {}; for (const k in ARK.depart) stock[k] = Math.min(1, (G.S.ark.dep[k] || 0) / ARK.depart[k]);
   const haul = (G.S.ark.haul || []).map(h => ({ k: h.k, u: h.t / ARK.haul.time }));
   const parked = St.haulOpen() ? St.tendersFree() : 0;
@@ -1495,8 +1495,8 @@ function exodusBuild(box) {
     crewControl(box);
     if (St.haulOpen()) haulCard(box);
   } else {
-    // every section done: haul the last load for the crossing out to the bow depot, then go
-    box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Stock the bow depot for the crossing: He-3 for the drive, propellant and the last sleepers. Tenders haul it out from the station depot, a bay at a time.</small>'));
+    // every section done: haul the last load for the crossing out to the depot cluster, then go
+    box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Stock the depot cluster for the crossing: He-3 for the drive, propellant and the last sleepers. Tenders haul it out from the station depot, a bay at a time.</small>'));
     haulCard(box, true);
     if (S.ark.leaving) { box.appendChild(el('p', 'tip', 'The drive is lit. The Ark is leaving Terra orbit.')); return; }
     const go = btn('Launch the Exodus', 'big', () => { if (!St.arkCanDepart()) { sfx.no(); return; } closeModal(); startDeparture(); });
@@ -1504,20 +1504,20 @@ function exodusBuild(box) {
   }
   holdCard(box);
 }
-// the tenders hauling the departure load from the station depot to the Ark's bow depot: a Haul button on each kind's
+// the tenders hauling the departure load from the station depot to the Ark's depot cluster: a Haul button on each kind's
 // row, the tenders out and when they're back, and (with Cargo Automation) Keep hauling
 const HAUL_NAME = { he3: 'He-3', fuel: 'fuel', sleepers: 'sleepers' };
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function haulCard(box, ready) {
   const S = G.S, T = ARK.haul.time;
-  if (!ready) box.appendChild(el('div', 'xsec', '<b>Stock the bow depot</b><small>The load for the crossing can go out now, while the last section goes up. Tenders haul it from the station depot to the Ark, a bay at a time.</small>'));
+  if (!ready) box.appendChild(el('div', 'xsec', '<b>Stock the depot cluster</b><small>The load for the crossing can go out now, while the last section goes up. Tenders haul it from the station depot to the Ark, a bay at a time.</small>'));
   const rows = el('div', 'needs'); box.appendChild(rows);
   const redo = () => { St.save(); invalidatePanel(); refreshPage(); };
   const go = el('div', 'row2'); go.style.gridTemplateColumns = '1fr 1fr 1fr';
   for (const r of St.arkDepartNeeds()) {
     const why = St.haulBlock(r.k), on = St.hauling(r.k);
     needRow(rows, r.k, r.got, r.need).appendChild(el('small', 'inhold', `hold ${fmt(r.hold)}${on >= 1 ? ` · ${fmt(on)} on the way` : ''}`));
-    const b = btn(why === 'Aboard' ? `${HAUL_NAME[r.k]} aboard` : `Haul ${HAUL_NAME[r.k]}`, 'sm', () => { if (!St.startHaul(r.k)) { sfx.no(); return; } toast(`Tender away · ${fmt(S.ark.haul[S.ark.haul.length - 1].amt)} ${HAUL_NAME[r.k]} for the bow depot`, 'good'); redo(); });
+    const b = btn(why === 'Aboard' ? `${HAUL_NAME[r.k]} aboard` : `Haul ${HAUL_NAME[r.k]}`, 'sm', () => { if (!St.startHaul(r.k)) { sfx.no(); return; } toast(`Tender away · ${fmt(S.ark.haul[S.ark.haul.length - 1].amt)} ${HAUL_NAME[r.k]} for the depot cluster`, 'good'); redo(); });
     b.disabled = !!why; if (why && why !== 'Aboard') b.title = why; go.appendChild(b);
   }
   box.appendChild(go);

@@ -1734,8 +1734,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
-    ctx.translate(((ao.slide || 0) + 30) * k, 0);        // centre the hull on the screen (the 220 m mirror drive at the stern, the depot sphere and its dish on the bow)
-    if (k * 1060 > 46) {
+    ctx.translate(((ao.slide || 0) + 100) * k, 0);       // centre the hull on the screen (the 220 m mirror drive makes it long at the stern)
+    if (k * 930 > 46) {
       // drawn into a layer, then shaded by the sun across the hull: the side facing it a little bright, the far side in
       // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
       const cv = ctx.canvas, tm = ctx.getTransform();
@@ -4089,7 +4089,7 @@ export function stationMid(v) { const E = stationSpan(v); return (E[0] + E[1]) /
 export function stationLen(v) { const E = stationSpan(v); return (E[1] - E[0] + 6) * STATION_VIS; }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
-  if (v.kind === 'ark') return 1060;
+  if (v.kind === 'ark') return 930;
   if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
   if (v.kind === 'station') { const E = stationSpan(v); return Math.max(30, E[1] - E[0] + 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {

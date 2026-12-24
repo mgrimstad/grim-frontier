@@ -1,7 +1,7 @@
 // Orbital colony buildings by level (1..5): on the Jovus refinery and the Aurelia skyhook every module sent of a kind
 // grows that kind's section of the station instead of adding another copy. Each function draws its section centred on
 // the station's spine (y = 0), returns its length, and keeps clear of the truss above (y < -5).
-import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, truss, radiator, dish, port, navLight, windows, stencil, pipe, block, hash, time, vapor } from '../kit.js';
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, truss, radiator, dish, port, navLight, windows, stencil, pipe, block, hash, time, vapor, foil, rcs, solarArray } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
 
 const at = (ctx, x, y, k, fn) => { ctx.save(); ctx.translate(x * k, y * k); fn(); ctx.restore(); };
@@ -9,8 +9,17 @@ const can = (ctx, m, x, k, t, seed) => at(ctx, x, 0, k, () => drawModule2(ctx, m
 // a pressurised tunnel between two sections: a short ribbed cylinder with berthing rings at both ends
 export function collar(ctx, x0, x1, d, k) {
   if (x1 - x0 < 0.05) return;
-  cylH(ctx, x0, 0, x1 - x0, d, mix(C.bone, C.steel, 0.4), k, { seg: 0.3 });
+  const len = x1 - x0;
+  cylH(ctx, x0, 0, len, d, mix(C.bone, C.steel, 0.4), k, { seg: len > 2 ? 0.8 : 0.3 });
   ctx.fillStyle = rgba(C.graphite); for (const x of [x0, x1 - 0.12]) ctx.fillRect(x * k, -d / 2 * k, 0.12 * k, d * k);
+  if (len > 2 && detail(k) > 0.15) { // a long tunnel: berthing rings at both ends, a yellow handrail run, an EVA hatch, a work light
+    ctx.fillStyle = rgba(shade(C.steel, 0.8)); for (const x of [x0 + 0.12, x1 - 0.42]) ctx.fillRect(x * k, (-d / 2 - 0.12) * k, 0.3 * k, (d + 0.24) * k);
+    ctx.strokeStyle = rgba(C.hazard, 0.9); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo((x0 + 0.6) * k, (-d / 2 - 0.25) * k); ctx.lineTo((x1 - 0.6) * k, (-d / 2 - 0.25) * k);
+    for (let x = x0 + 0.6; x <= x1 - 0.6 + 0.01; x += Math.max(0.8, (len - 1.2) / Math.max(1, Math.round((len - 1.2) / 1.2)))) { ctx.moveTo(x * k, (-d / 2 - 0.25) * k); ctx.lineTo(x * k, (-d / 2) * k); } ctx.stroke();
+    const hx = x0 + len * 0.5; ctx.fillStyle = rgba(shade(C.bone, 0.75)); ctx.beginPath(); ctx.arc(hx * k, 0, d * 0.28 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(C.graphite); ctx.lineWidth = lw(k, 0.06); ctx.stroke(); ctx.fillStyle = rgba(C.graphite); ctx.fillRect((hx - d * 0.04) * k, -d * 0.2 * k, d * 0.08 * k, d * 0.4 * k);
+    navLight(ctx, x0 + 0.5, d / 2 + 0.15, k, 'white', time(), x0);
+  }
 }
 // a node: a short fat cylinder with berthing ports on its faces (they join the sections; ports point down for things
 // that hang below)
@@ -62,11 +71,22 @@ function hab(ctx, k, t, L) {
 // ---- LABS: one module; an airlock and an exposed pallet; a second lab and an arm; a telescope; a big dish and a second scope
 const LAB_W = [6.6, 10.8, 17.2, 21, 25];
 function telescope(ctx, x, y, len, d, ang, k) {
+  // a survey telescope: the tube's aft end in gold foil with the instrument bay, baffle rings along it, star trackers
+  // and a solar wing on top, the aperture door hinged open at the front, its sunshade lip
   at(ctx, x, y, k, () => { ctx.rotate(ang);
     cylH(ctx, 0, 0, len, d, C.bone, k, { seg: len / 4, end: 'right' });
-    ctx.fillStyle = rgba(C.graphite); ctx.fillRect(0, -d / 2 * k, 0.4 * k, d * k);
-    ctx.fillStyle = rgba(mix(C.silver, C.bone, 0.4)); ctx.beginPath(); ctx.moveTo(len * k, -d / 2 * k); ctx.lineTo((len + 1.2) * k, -d * 0.95 * k); ctx.lineTo((len + 1.2) * k, -d / 2 * k); ctx.closePath(); ctx.fill();   // the sunshade lip
-    ctx.fillStyle = rgba(C.orange); ctx.fillRect(len * 0.3 * k, -d / 2 * k, 0.25 * k, d * k); });
+    foil(ctx, 0, -d / 2, len * 0.22, d, k, 7, true);
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect(0, -d / 2 * k, 0.4 * k, d * k); ctx.fillRect(len * 0.22 * k, -d / 2 * k, 0.18 * k, d * k);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let f = 0.34; f < 0.95; f += 0.12) ctx.fillRect(len * f * k, -d / 2 * k, lw(k, 0.08), d * k);       // baffle rings
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(len * 0.3 * k, -d / 2 * k, 0.25 * k, d * k);
+    for (const fx of [0.08, 0.15]) block(ctx, len * fx, -d / 2 - 0.45, 0.5, 0.45, C.graphite, k);                                          // star trackers
+    ctx.fillStyle = rgba(C.glass); for (const fx of [0.08, 0.15]) ctx.fillRect((len * fx + 0.12) * k, (-d / 2 - 0.38) * k, 0.26 * k, 0.16 * k);
+    solarArray(ctx, len * 0.5, -d / 2, 2.6, 0.9, k, -1);                                                                                     // its own solar wing
+    // the aperture: a dark mouth with the door hinged up and back from the top lip
+    ctx.fillStyle = '#0a0b0d'; ctx.fillRect((len - 0.12) * k, (-d / 2 + 0.12) * k, 0.24 * k, (d - 0.24) * k);
+    ctx.save(); ctx.translate(len * k, -d / 2 * k); ctx.rotate(-1.15); ctx.fillStyle = rgba(mix(C.silver, C.bone, 0.4)); ctx.fillRect(0, -0.12 * k, d * 1.05 * k, 0.24 * k);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(0, -0.12 * k, d * 1.05 * k, lw(k, 0.05)); ctx.restore();
+    rcs(ctx, len * 0.04, d / 2, k, Math.PI / 2); });
 }
 function pallet(ctx, x, w, y, k) {
   truss(ctx, x - w / 2, y, x + w / 2, y, 0.4, k, C.steelD);
@@ -107,6 +127,9 @@ function depot(ctx, k, t, L) {
   if (L >= 4) { const c2 = 4; strut(ctx, ox - c2 * 1.5 + 0.6, 2.4, 3.6, k); strut(ctx, ox + c2 * 1.5 - 0.6, 2.4, 3.6, k); cage(ctx, c2, 6, k, 2, ox); pipe(ctx, ox + c2 * 1.5 - 0.4, 2.3, ox + c2 * 1.5 - 0.4, 3.7, k, 0.18, C.he3); }
   if (L >= 5) { // a big pressure tank berthed on the cage's end, with a transfer line
     const tx = ox + 7.5; collar(ctx, tx, tx + 0.3, 1.6, k); cylH(ctx, tx + 0.3, 0, 3.2, 3.6, mix(C.silver, C.bone, 0.25), k, { seg: 1.6, end: 'both' }); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((tx + 0.3) * k, -0.08 * k, 3.2 * k, Math.max(1, 0.16 * k));
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (const f of [0.33, 0.66]) ctx.fillRect((tx + 0.3 + 3.2 * f) * k, -1.8 * k, lw(k, 0.07), 3.6 * k);       // weld seams
+    block(ctx, tx + 1.2, -2.3, 1.2, 0.5, C.graphite, k); ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.arc((tx + 1.8) * k, -2.5 * k, 0.16 * k, 0, Math.PI * 2); ctx.fill();   // relief valve manifold
+    stencil(ctx, 'HE-3 · 4,000 L', tx + 1.9, 1.1, k, 0.34, [60, 66, 60], 0.75, 'center');
     pipe(ctx, tx - 0.4, 0.9, tx + 0.4, 0.9, k, 0.16, C.he3);
   }
   stencil(ctx, L >= 4 ? 'HE-3 TANK FARM' : 'HE-3', ox, (L >= 4 ? 9.2 : 3.2), k, 0.55, [190, 196, 190], 0.7, 'center');
@@ -133,18 +156,29 @@ const SKM_W = [7, 9.4, 18, 19.4, 27];
 function skimmer(ctx, k, t, L) {
   const W = SKM_W[L - 1], n = [1, 1, 2, 2, 3][L - 1], len = W - 0.6;
   const weather = c => mix(c, [150, 140, 126], 0.18);
-  if (L >= 4) { // the hangar frame: an open truss box around the berths, lit at the corners
-    const x0 = -W / 2 + 0.3, x1 = W / 2 - 0.3; for (const x of [x0, x1]) truss(ctx, x, 1.4, x, 6.8, 0.5, k, C.steelD); truss(ctx, x0, 6.8, x1, 6.8, 0.5, k, C.steelD);
-    for (const x of [x0, x1]) navLight(ctx, x, 6.8, k, 'white', time(), x);
-  }
-  cylH(ctx, -len / 2, 0, len, 2.4, weather(C.bone), k, { seg: 1.6, end: 'both' });
   const xs = n === 1 ? [0] : n === 2 ? [-4.4, 4.4] : [-8.6, 0, 8.6];
-  xs.forEach((x, i) => { port(ctx, x, 1.2, k, Math.PI / 2, 1.1); skimmerCraft(ctx, x, k, i + 1); });
-  if (L >= 2) { // the fuel transfer line along the node and a radiator for the compressors
-    pipe(ctx, -len / 2 + 0.4, -1.3, len / 2 - 0.4, -1.3, k, 0.16, C.he3); radiator(ctx, len / 2 - 2.2, -4.6, 1.8, 3.2, k, { root: 'bottom' });
+  if (L >= 4) { // the hangar frame: a box truss round the berths, flood lamps at its corners lighting the bay
+    const x0 = -W / 2 + 0.3, x1 = W / 2 - 0.3, fy = 7.2;
+    ctx.fillStyle = 'rgba(255,236,200,0.05)'; ctx.fillRect(x0 * k, 1.3 * k, (x1 - x0) * k, (fy - 1.3) * k);
+    for (const x of [x0, x1]) truss(ctx, x, 1.2, x, fy, 0.75, k, C.steel); truss(ctx, x0, fy, x1, fy, 0.75, k, C.steel);
+    for (const x of [x0, x1]) { block(ctx, x - 0.5, fy - 0.5, 1, 1, C.graphite, k); navLight(ctx, x, fy + 0.2, k, 'white', time(), x); }
+    stencil(ctx, 'BAY CLEAR', x0 + 0.8, fy + 1, k, 0.42, [190, 190, 186], 0.6, 'left');
   }
-  if (L >= 5) radiator(ctx, -len / 2 + 0.4, -4.6, 1.8, 3.2, k, { root: 'bottom' });
-  windows(ctx, -len / 2 + 0.8, -0.4, Math.floor(len / 1.4), 1.4, k, 0.45, 0.3, 9);
+  // the node, one module per berth: ring frames between them, a handrail run, windows
+  cylH(ctx, -len / 2, 0, len, 2.4, weather(C.bone), k, { seg: 1.6, end: 'both' });
+  ctx.fillStyle = rgba(shade(C.steel, 0.75)); for (let i = 1; i < n; i++) { const x = (xs[i - 1] + xs[i]) / 2; ctx.fillRect((x - 0.18) * k, -1.32 * k, 0.36 * k, 2.64 * k); }
+  windows(ctx, -len / 2 + 0.8, -0.45, Math.floor(len / 1.4), 1.4, k, 0.45, 0.3, 9);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(-len / 2 * k, 0.55 * k, len * k, Math.max(1, 0.12 * k));
+  if (detail(k) > 0.2) { ctx.strokeStyle = rgba(C.hazard, 0.85); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.moveTo((-len / 2 + 0.5) * k, -1.45 * k); ctx.lineTo((len / 2 - 0.5) * k, -1.45 * k); ctx.stroke(); }
+  xs.forEach((x, i) => {
+    // each berth: a docking port, a flood lamp over it throwing a soft cone onto the skimmer, the craft on its arm
+    const cone = ctx.createLinearGradient(0, 1.3 * k, 0, 4.6 * k); cone.addColorStop(0, 'rgba(255,236,200,0.16)'); cone.addColorStop(1, 'rgba(255,236,200,0)');
+    ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo((x + 1.6) * k, 1.3 * k); ctx.lineTo((x + 2.2) * k, 1.3 * k); ctx.lineTo((x + 4.2) * k, 4.6 * k); ctx.lineTo((x - 2.2) * k, 4.6 * k); ctx.closePath(); ctx.fill();
+    port(ctx, x, 1.2, k, Math.PI / 2, 1.1); skimmerCraft(ctx, x, k, i + 1);
+    block(ctx, x + 1.6, 1.1, 0.6, 0.35, C.graphite, k); ctx.fillStyle = 'rgba(255,240,210,0.95)'; ctx.fillRect((x + 1.68) * k, 1.38 * k, 0.44 * k, 0.1 * k);
+    stencil(ctx, `BERTH ${i + 1}`, x - 2.2, 0.15, k, 0.36, [70, 66, 60], 0.7, 'center');
+  });
+  if (L >= 2) pipe(ctx, -len / 2 + 0.4, -1.3, len / 2 - 0.4, -1.3, k, 0.16, C.he3);            // the He-3 transfer main along the top
   stencil(ctx, L >= 4 ? 'SKIMMER HANGAR' : 'SKIMMER DOCK', 0, -2.1, k, 0.5, [70, 66, 60], 0.75, 'center');
   return W;
 }
@@ -152,21 +186,58 @@ function skimmer(ctx, k, t, L) {
 const COL_W = [6.4, 8, 10.4, 12, 14.4];
 function column(ctx, k, t, L) {
   const W = COL_W[L - 1], weather = c => mix(c, [150, 140, 126], 0.18), n = [3, 4, 5, 6, 7][L - 1];
-  cylH(ctx, -W / 2, 0, W, 2.6 + (L >= 3 ? 0.4 : 0), weather(shade(C.steel, 1.2)), k, { seg: 1.6, end: 'both' });
-  for (let i = 0; i < n; i++) { const dx = -W / 2 + W * (i + 0.5) / n, h = 4.4 + ((i * 7 + 3) % 5) * 0.75 + (i === Math.floor(n / 2) ? 1.4 : 0), d = 0.8 + ((i * 3) % 3) * 0.15;
-    cylV(ctx, dx, -1.3, d, Math.min(h, 7.8 - 1.3 + 4.2 - 2.4), mix(C.steel, C.bone, 0.45), k, { seg: 1.5, dome: 0.4 }); }
-  ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect(-W / 2 * k, 1 * k, W * k, Math.max(1, 0.18 * k));
-  if (L >= 3) for (let i = 0; i < L - 1; i++) { const dx = -W / 2 + 1.2 + i * 2.6; cylV(ctx, dx, 3.6, 1.1, 2, mix(C.silver, C.bone, 0.3), k, { dome: 0.5 }); pipe(ctx, dx, 1.5, dx, 1.7, k, 0.14, C.steelD); }   // condensate drums underneath
+  const D = 2.6 + (L >= 3 ? 0.4 : 0);
+  cylH(ctx, -W / 2, 0, W, D, weather(shade(C.steel, 1.2)), k, { seg: 1.6, end: 'both' });
+  const cols = []; for (let i = 0; i < n; i++) { const dx = -W / 2 + W * (i + 0.5) / n, h = Math.min(8.3, 4.4 + ((i * 7 + 3) % 5) * 0.75 + (i === Math.floor(n / 2) ? 1.4 : 0)), d = 0.8 + ((i * 3) % 3) * 0.15; cols.push({ dx, h, d }); }
+  // crossover lines between neighbouring columns, behind them
+  for (let i = 1; i < n; i++) { const a = cols[i - 1], b = cols[i], y = -1.3 - Math.min(a.h, b.h) * 0.55; pipe(ctx, a.dx, y, b.dx, y, k, 0.13, C.steelD); if (i % 2) pipe(ctx, a.dx, y + 1.6, b.dx, y + 1.6, k, 0.1, mix(C.steel, C.orange, 0.25)); }
+  for (const c of cols) {
+    const top = -1.3 - c.h;
+    cylV(ctx, c.dx, -1.3, c.d, c.h, mix(C.steel, C.bone, 0.45), k, { seg: 1.5, dome: 0.4 });
+    if (detail(k) > 0.2) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; for (let y = -1.3 - 0.9; y > top + 0.4; y -= 0.9) ctx.fillRect((c.dx - c.d / 2) * k, y * k, c.d * k, lw(k, 0.06));      // insulation bands
+      ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect((c.dx - c.d / 2) * k, -2 * k, c.d * k, 0.18 * k);
+      // a service platform ringing it part way up, with its rail
+      const py = -1.3 - c.h * 0.62, pw = c.d + 0.9; ctx.fillStyle = rgba(C.graphite); ctx.fillRect((c.dx - pw / 2) * k, py * k, pw * k, 0.16 * k);
+      ctx.strokeStyle = rgba(C.hazard, 0.8); ctx.lineWidth = lw(k, 0.05); ctx.beginPath(); ctx.moveTo((c.dx - pw / 2) * k, (py - 0.5) * k); ctx.lineTo((c.dx + pw / 2) * k, (py - 0.5) * k);
+      for (const s of [-1, 1]) { ctx.moveTo((c.dx + s * pw / 2) * k, (py - 0.5) * k); ctx.lineTo((c.dx + s * pw / 2) * k, py * k); } ctx.stroke();
+      // the vapour line out of the top and its valve
+      ctx.fillStyle = rgba(C.steelD); ctx.fillRect((c.dx - 0.08) * k, (top - c.d * 0.2 - 0.6) * k, 0.16 * k, 0.6 * k); ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.arc(c.dx * k, (top - c.d * 0.2 - 0.6) * k, 0.14 * k, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect(-W / 2 * k, (D / 2 - 0.3) * k, W * k, Math.max(1, 0.18 * k));
+  stencil(ctx, 'FRACTIONATION', -W / 2 + 0.6, 0.3, k, 0.42, [70, 66, 60], 0.7, 'left');
+  if (L >= 3) for (let i = 0; i < L - 1; i++) { const dx = -W / 2 + 1.2 + i * 2.6;           // condensate drums underneath, banded, with a valve wheel
+    pipe(ctx, dx, D / 2, dx, D / 2 + 0.6, k, 0.14, C.steelD); cylV(ctx, dx, D / 2 + 2.6, 1.1, 2, mix(C.silver, C.bone, 0.3), k, { dome: 0.5 });
+    ctx.fillStyle = rgba(C.he3, 0.85); ctx.fillRect((dx - 0.55) * k, (D / 2 + 1.5) * k, 1.1 * k, Math.max(1, 0.12 * k));
+    ctx.strokeStyle = rgba(C.orange); ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); ctx.arc((dx + 0.75) * k, (D / 2 + 1.1) * k, 0.2 * k, 0, Math.PI * 2); ctx.stroke(); }
   return W;
 }
 export function columnVents(L) { const W = COL_W[L - 1], n = [3, 4, 5, 6, 7][L - 1], i = Math.floor(n / 2); return [{ x: -W / 2 + W * (i + 0.5) / n }]; }
 // ---- the hub's additions as the colony grows (drawn around a hub at the origin; nothing straight below, where a
 // skyhook's tether runs): a dish, a docked crew capsule, radiators, a second port and capsule, a big dish
+// a crew capsule seen from the side, nose up, docked by its nose: the docking adapter, a conical crew cabin with its
+// windows and RCS, the heat shield, then its trunk below with solar cells and fins
+function capsule(ctx, x, y, k, t) {
+  at(ctx, x, y, k, () => {
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-0.45 * k, 0, 0.9 * k, 0.35 * k);
+    const g = ctx.createLinearGradient(-1.2 * k, 0, 1.2 * k, 0); g.addColorStop(0, rgba(shade(C.bone, 1.06))); g.addColorStop(0.6, rgba(shade(C.bone, 0.86))); g.addColorStop(1, rgba(shade(C.bone, 0.6)));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-0.55 * k, 0.35 * k); ctx.lineTo(0.55 * k, 0.35 * k); ctx.lineTo(1.2 * k, 2.1 * k); ctx.lineTo(-1.2 * k, 2.1 * k); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (const f of [0.45, 0.75]) { const w = 0.55 + (1.2 - 0.55) * f; ctx.fillRect(-w * k, (0.35 + 1.75 * f) * k, 2 * w * k, lw(k, 0.05)); }
+    ctx.fillStyle = 'rgba(255,214,150,0.9)'; for (const wx of [-0.45, 0.1]) ctx.fillRect(wx * k, 0.95 * k, 0.3 * k, 0.24 * k);
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(-1.05 * k, 1.75 * k, 2.1 * k, Math.max(1, 0.1 * k));
+    rcs(ctx, -0.95, 1.5, k, Math.PI); rcs(ctx, 0.95, 1.5, k, 0);
+    ctx.fillStyle = rgba(C.carbon); ctx.fillRect(-1.25 * k, 2.1 * k, 2.5 * k, 0.28 * k);                       // heat shield edge
+    cylV(ctx, 0, 3.9, 2.2, 1.5, mix(C.bone, C.steel, 0.2), k, {});                                              // the trunk
+    ctx.fillStyle = '#1d2740'; ctx.fillRect(-1.1 * k, 2.6 * k, 1.1 * k, 1.1 * k); ctx.fillStyle = 'rgba(160,180,215,0.25)'; ctx.fillRect(-1.1 * k, 3.1 * k, 1.1 * k, lw(k, 0.04));
+    ctx.fillStyle = rgba(shade(C.bone, 0.8)); for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 1.1 * k, 3.4 * k); ctx.lineTo(s * 1.6 * k, 4.1 * k); ctx.lineTo(s * 1.1 * k, 3.9 * k); ctx.closePath(); ctx.fill(); }
+    stencil(ctx, 'CREW', 0.55, 3.25, k, 0.32, [80, 80, 80], 0.8, 'center');
+  });
+}
 export function hubExtras(ctx, L, k, t, r = 3.6) {
   // all of it kept within the hub's own width, so it never reaches into the sections beside it
   if (L >= 2) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((r * 0.55 - 0.12) * k, (r * 0.5) * k, 0.24 * k, 2.6 * k); dish(ctx, r * 0.55, r * 0.5 + 3, L >= 5 ? 2.1 : 1.4, k, 0.7); }
-  if (L >= 3) { const cx = -r * 0.55; port(ctx, cx, r * 0.5, k, Math.PI / 2, 1.1);
-    at(ctx, cx, r * 0.5 + 2.2, k, () => { ctx.rotate(Math.PI / 2); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-1.4 * k, -1 * k); ctx.lineTo(1 * k, -0.65 * k); ctx.lineTo(1 * k, 0.65 * k); ctx.lineTo(-1.4 * k, 1 * k); ctx.closePath(); ctx.fill(); ctx.fillStyle = rgba(C.carbon); ctx.fillRect(1 * k, -0.9 * k, 0.3 * k, 1.8 * k); ctx.fillStyle = rgba(C.glass); ctx.fillRect(-0.9 * k, -0.4 * k, 0.4 * k, 0.3 * k); }); }   // a crew capsule docked, nose up
+  if (L >= 3) { const cx = -r * 0.55; port(ctx, cx, r * 0.5, k, Math.PI / 2, 1.1); capsule(ctx, cx, r * 0.5 + 0.7, k, t); }   // a crew capsule docked nose-up
   if (L >= 4) for (const s of [-1, 1]) radiator(ctx, s * r * 0.5 - 0.6, -r - 2.6, 1.2, 2.4, k, { root: 'bottom' });
   if (L >= 5) navLight(ctx, -r * 0.55, r * 0.5 + 4, k, 'strobe', t, 0.2);
 }

@@ -93,22 +93,23 @@ function lab(ctx, k, t, L) {
   return W;
 }
 // ---- HE-3 TANKS: an open cage of sage-banded spheres that grows longer, then gains a second tier below and a big tank
-const DEP_W = [6.4, 9.4, 12.4, 15.4, 22];
-function cage(ctx, cols, y, k, rows = 2) {
-  const w = cols * 3, x0 = -w / 2;
+const DEP_W = [6.4, 9.4, 12.4, 15.4, 18.6];
+function cage(ctx, cols, y, k, rows = 2, ox = 0) {
+  const w = cols * 3, x0 = ox - w / 2;
+  if (y === 0) cylH(ctx, x0, 0, w, 1.3, mix(C.steel, C.bone, 0.3), k, { seg: 1.5 });       // the transfer spine through the middle, behind the tanks
   truss(ctx, x0, y - 2.3, x0 + w, y - 2.3, 0.35, k, C.steel); truss(ctx, x0, y + 2.3, x0 + w, y + 2.3, 0.35, k, C.steel);
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const dx = x0 + 1.5 + c * 3, dy = y + (r ? 1.1 : -1); sphere(ctx, dx, dy, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 1.25) * k, (dy - 0.06) * k, 2.5 * k, Math.max(1, 0.14 * k)); }
   for (const x of [x0, x0 + w - 0.3]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, (y - 2.3) * k, 0.3 * k, 4.6 * k); }
 }
 function depot(ctx, k, t, L) {
-  const W = DEP_W[L - 1], cols = [2, 3, 4, 5, 5][L - 1];
-  cage(ctx, cols, 0, k);
-  if (L >= 4) { const c2 = L >= 5 ? 5 : 4; strut(ctx, -c2 * 1.5 + 0.6, 2.4, 3.6, k); strut(ctx, c2 * 1.5 - 0.6, 2.4, 3.6, k); cage(ctx, c2, 6, k); pipe(ctx, c2 * 1.5 - 0.4, 2.3, c2 * 1.5 - 0.4, 3.7, k, 0.18, C.he3); }
-  if (L >= 5) { // a big pressure tank at the end, on its own bracket, with a transfer line
-    strut(ctx, W / 2 - 3, 1.4, 2.6, k); cylH(ctx, 7.8, 0, 3.2, 3.6, mix(C.silver, C.bone, 0.25), k, { seg: 1.6, end: 'both' }); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect(7.8 * k, -0.08 * k, 3.2 * k, Math.max(1, 0.16 * k));
-    pipe(ctx, 7.5, 0.8, 7.8, 0.8, k, 0.16, C.he3);
+  const W = DEP_W[L - 1], cols = [2, 3, 4, 5, 5][L - 1], ox = L >= 5 ? -1.8 : 0;      // (at 5 the cage moves over for the big tank at its end)
+  cage(ctx, cols, 0, k, 2, ox);
+  if (L >= 4) { const c2 = 4; strut(ctx, ox - c2 * 1.5 + 0.6, 2.4, 3.6, k); strut(ctx, ox + c2 * 1.5 - 0.6, 2.4, 3.6, k); cage(ctx, c2, 6, k, 2, ox); pipe(ctx, ox + c2 * 1.5 - 0.4, 2.3, ox + c2 * 1.5 - 0.4, 3.7, k, 0.18, C.he3); }
+  if (L >= 5) { // a big pressure tank berthed on the cage's end, with a transfer line
+    const tx = ox + 7.5; collar(ctx, tx, tx + 0.3, 1.6, k); cylH(ctx, tx + 0.3, 0, 3.2, 3.6, mix(C.silver, C.bone, 0.25), k, { seg: 1.6, end: 'both' }); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((tx + 0.3) * k, -0.08 * k, 3.2 * k, Math.max(1, 0.16 * k));
+    pipe(ctx, tx - 0.4, 0.9, tx + 0.4, 0.9, k, 0.16, C.he3);
   }
-  stencil(ctx, L >= 4 ? 'HE-3 TANK FARM' : 'HE-3', 0, (L >= 4 ? 9.2 : 3.2), k, 0.55, [190, 196, 190], 0.7, 'center');
+  stencil(ctx, L >= 4 ? 'HE-3 TANK FARM' : 'HE-3', ox, (L >= 4 ? 9.2 : 3.2), k, 0.55, [190, 196, 190], 0.7, 'center');
   return W;
 }
 // ---- SKIMMERS: a docking node with skimmer craft berthed beneath on arms; more craft, a fuel truss, a hangar frame
@@ -172,6 +173,14 @@ export function hubExtras(ctx, L, k, t, r = 3.6) {
 
 export const ORB_LVL = { hab, lab, depot, skimmer, column };
 export const ORB_W = { hab: HAB_W, lab: LAB_W, depot: DEP_W, skimmer: SKM_W, column: COL_W };
-export function drawOrbLevel(ctx, m, L, k, t) { const f = ORB_LVL[m]; return f ? f(ctx, k, t, Math.max(1, Math.min(5, L))) : 0; }
+// how far each section's own hull reaches along the spine (from its middle); the rest of its slot is bridged by end
+// tunnels, so it always meets the joints to its neighbours (sections berth end to end with nothing else holding them)
+export const HALF = { hab: [2.6, 5.5, 7.1, 11.6, 11.6], lab: [2.8, 4.8, 7.9, 7.9, 7.9], depot: [3, 4.5, 6, 7.5, 9.1], skimmer: SKM_W.map(w => (w - 0.6) / 2), column: COL_W.map(w => w / 2) };
+export function drawOrbLevel(ctx, m, L, k, t) {
+  const f = ORB_LVL[m]; if (!f) return 0; L = Math.max(1, Math.min(5, L));
+  const W = ORB_W[m][L - 1], hl = HALF[m][L - 1];
+  if (W / 2 - hl > 0.05) { collar(ctx, -W / 2, -hl, 1.7, k); collar(ctx, hl, W / 2, 1.7, k); }
+  return f(ctx, k, t, L);
+}
 // how far a section reaches below the spine (for framing and the skyhook's tether), by kind and level
 export function orbDrop(m, L) { return m === 'hab' ? (L >= 5 ? 15 : L >= 3 ? 8.6 : 2.2) : m === 'lab' ? (L >= 5 ? 12.6 : L >= 4 ? 7 : 2) : m === 'depot' ? (L >= 4 ? 10 : 3.4) : m === 'skimmer' ? 7 : 4.2; }

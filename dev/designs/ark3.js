@@ -214,6 +214,7 @@ function rings(ctx, k, t, f) {
   const R = RING_R, xs = RING_XS, RX = R * 0.3;
   // the hub: a long drum between the rings carrying the spin bearings, airlocks and the crew decks
   cylH(ctx, -48, 0, 186, 20, C.bone, k, { seg: 9, stringers: true, end: 'both' });
+  tunnel(ctx, k, -55, -49, 4.2); tunnel(ctx, k, 139, 145, 4.2);                 // docked onto the spine at both ends
   { const g = ctx.createLinearGradient(0, -10 * k, 0, 10 * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.3)'); ctx.fillStyle = g; ctx.fillRect(-48 * k, -10 * k, 186 * k, 20 * k); }
   stripe(ctx, -40, -3, 170, 0.8, k);
   windows(ctx, 100, -5.5, 8, 3.4, k, 1.2, 0.8, 7);
@@ -321,23 +322,53 @@ function kitCassette(ctx, x, y0, n, s, k, t, col) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x * k, (s < 0 ? y0 + H - 0.8 : y0) * k, W * k, 0.8 * k);   // the shadow where it sits against its clamps
 }
 // ---------------------------------------------------------------- the bridge section: command, cargo, comms
+// ---------------------------------------------------------------- docking joints
+// The Ark was assembled in orbit from modules flown up separately, so its joins are docking hardware: domed bulkheads
+// on the module ends, short ribbed tunnels with docking rings, and raised bolted bosses where a tunnel meets a shell.
+const boneG = (ctx, k, r) => { const g = ctx.createLinearGradient(0, -r * k, 0, r * k); g.addColorStop(0, rgba(shade(C.bone, 1.05))); g.addColorStop(0.3, rgba(shade(C.bone, 1))); g.addColorStop(1, rgba(shade(C.bone, 0.5))); return g; };
+// a domed bulkhead closing a module of radius r at x, bulging toward dir (+1 forward, -1 aft)
+function bulkhead(ctx, k, x, r, dir, rx = 2.6) {
+  ctx.fillStyle = boneG(ctx, k, r); ctx.beginPath(); ctx.ellipse(x * k, 0, rx * k, r * k, 0, dir > 0 ? -Math.PI / 2 : Math.PI / 2, dir > 0 ? Math.PI / 2 : Math.PI * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect((x - 0.2) * k, -r * k, lw(k, 0.4), 2 * r * k);
+}
+// a docking ring of radius r at x: a dark collar with an orange index band and a lit upper edge
+function dockRing(ctx, k, x, r, w = 1.4) {
+  ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x - w / 2) * k, -r * k, w * k, 2 * r * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 0.2) * k, -r * k, 0.4 * k, 2 * r * k);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect((x - w / 2) * k, -r * k, w * k, lw(k, 0.4));
+  if (detail(k) > 0.03) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; for (let j = -3; j <= 3; j++) ctx.fillRect((x - w / 2 - 0.3) * k, (j / 3.5 * r - 0.2) * k, 0.3 * k, 0.4 * k); }
+}
+// a short pressurised tunnel from x0 to x1 of radius r, ribbed, with a docking ring at its middle
+function tunnel(ctx, k, x0, x1, r) {
+  cylH(ctx, x0, 0, x1 - x0, 2 * r, C.graphite, k, { seg: x1 - x0 });
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; for (let x = x0 + 1; x < x1; x += 1) ctx.fillRect(x * k, -r * k, lw(k, 0.35), 2 * r * k);
+  dockRing(ctx, k, (x0 + x1) / 2, r * 1.5);
+}
+// a raised boss on a shell: a flared base ring, a drum out to the lip, bolts, a lit edge. base is on the shell
+function boss(ctx, k, base, lip, r, flare) {
+  ctx.fillStyle = rgba(shade(C.bone, 0.75)); ctx.beginPath(); ctx.ellipse(base * k, 0, 1.2 * k, (r + flare) * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = boneG(ctx, k, r); ctx.fillRect(Math.min(base, lip) * k, -r * k, Math.abs(lip - base) * k, 2 * r * k);
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect((lip - 0.5) * k, -r * k, 1 * k, 2 * r * k);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let j = -3; j <= 3; j++) ctx.fillRect(((base + lip) / 2 - 0.25) * k, (j / 3.6 * r - 0.25) * k, 0.5 * k, 0.5 * k);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(Math.min(base, lip) * k, -r * k, Math.abs(lip - base) * k, lw(k, 0.4));
+}
 // the command pod: the crew hull runs forward to a spherical flight deck, its window band across the front like an eye
 // under a sun visor, panel seams, RCS quads, a hatch with handrails, floodlights, a top antenna, and the pod bay
 // underneath: three hangar doors for the work pods, one of them standing open with a pod inside
 function commandPod(ctx, k, t) {
   const glass = a => night() > 0.3 ? rgba(C.warm, a) : rgba(C.glass, a), X = 298, R = 13.5, dt = detail(k) > 0.03;
   // the crew hull: pressurised body, deck windows, the program stripe and name
-  cylH(ctx, 238, 0, 46, 16, C.bone, k, { seg: 5.75, stringers: true });
+  cylH(ctx, 238, 0, 43, 16, C.bone, k, { seg: 5.375, stringers: true });
   { const g = ctx.createLinearGradient(0, -8 * k, 0, 8 * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.25)'); ctx.fillStyle = g; ctx.fillRect(238 * k, -8 * k, 46 * k, 16 * k); }
   stripe(ctx, 238, 4, 46, 0.7, k);
   mark(ctx, 245, -1.4, 3.4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 249, -1.4, k, 1.6, [70, 70, 70], 0.8, 'left');
   ctx.fillStyle = glass(0.9); for (let x = 266; x < 282; x += 2.4) ctx.fillRect(x * k, -4.6 * k, 1.3 * k, 1.6 * k);        // crew deck portholes
   if (dt) { ctx.strokeStyle = rgba(C.gold, 0.8); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo(240 * k, -8.4 * k); ctx.lineTo(282 * k, -8.4 * k); ctx.stroke();
     for (let x = 240; x <= 282; x += 4) { ctx.fillStyle = rgba(C.gold, 0.75); ctx.fillRect(x * k, -8.4 * k, lw(k, 0.3), lw(k, 0.7)); } }
-  // the transfer collar between hull and pod: a short graphite drum with bolt rings
-  cylH(ctx, 283, 0, 4.4, 12, C.graphite, k, { seg: 2.2 });
-  ctx.fillStyle = rgba(C.steelD); for (const x of [283.2, 286.8]) ctx.fillRect(x * k, -6.4 * k, 0.5 * k, 12.8 * k);
-  ctx.fillStyle = rgba(C.orange); ctx.fillRect(284.9 * k, -6 * k, 0.4 * k, 12 * k);
+  // the hull's modules: domed bulkheads at both ends, a docking ring where its two halves were joined, the tunnel into
+  // the pod (the pod's boss goes on after the sphere)
+  bulkhead(ctx, k, 281, 8, 1); bulkhead(ctx, k, 238, 8, -1); dockRing(ctx, k, 259.5, 8.3, 1.6);
+  tunnel(ctx, k, 283, 287, 3.2); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(234.4 * k, -5 * k, 1.2 * k, 10 * k);
   // the sphere, lit from the upper left, with a soft shadow on its lower right and a rim light
   { const g = ctx.createRadialGradient((X - R * 0.4) * k, -R * 0.45 * k, R * 0.08 * k, X * k, 0, R * 1.02 * k);
     g.addColorStop(0, rgba(shade(C.bone, 1.12))); g.addColorStop(0.55, rgba(shade(C.bone, 0.9))); g.addColorStop(1, rgba(shade(C.bone, 0.5)));
@@ -350,7 +381,7 @@ function commandPod(ctx, k, t) {
   if (dt) for (let i = 0; i < 10; i++) { const px = X - R + hash(i * 3) * R * 2, py = (hash(i * 5 + 1) * 2 - 1) * R * 0.8; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(px * k, py * k, R * 0.22 * k, R * 0.16 * k); }
   // the eye: a dark band across the upper front of the pod with the flight deck's windows in it, under a sun visor.
   // The windows sit round the curve, so they narrow toward the limb
-  const bt = -8.4, bb = -3.2, cl = Math.cos(0.42);
+  const bt = -10.2, bb = -5.6, cl = Math.cos(0.6);
   ctx.fillStyle = rgba(C.graphite); ctx.fillRect((X - 1) * k, bt * k, (R + 2) * k, (bb - bt) * k);
   for (let i = 0; i < 6; i++) {
     const t0 = (0.02 + i * 0.25), t1 = t0 + 0.19, x0 = X + R * cl * Math.sin(t0), x1 = X + R * cl * Math.sin(t1), e = Math.cos((t0 + t1) / 2);
@@ -387,6 +418,8 @@ function commandPod(ctx, k, t) {
     if (night() > 0.3) { const g = ctx.createRadialGradient((fx + 1) * k, fy * k, 0, (fx + 1) * k, fy * k, 5 * k); g.addColorStop(0, 'rgba(255,240,210,0.6)'); g.addColorStop(1, 'rgba(255,240,210,0)'); ctx.fillStyle = g; ctx.fillRect(fx * k, (fy - 5) * k, 6 * k, 10 * k); } }
   ctx.fillStyle = rgba(C.graphite); ctx.fillRect((X + R - 1.2) * k, -2.8 * k, 0.9 * k, 5.6 * k);
   navLight(ctx, X - R * 0.7, -R * 0.72, k, 'white', t, 1);
+  // the boss where the aft tunnel meets the shell
+  boss(ctx, k, 289.2, 286.2, 4.8, 1.6);
 }
 function bridge(ctx, k, t, f) {
   // cargo frames: colony kits and landers clamped around the spine
@@ -502,6 +535,7 @@ function shield(ctx, k, t, f) {
   const { x0, xs, Rs } = WH, n = Math.min(3, f * 3), R = i => Rs[i] * Math.max(0.08, Math.min(1, n - i)), xe = xs[Math.min(2, Math.ceil(n) - 1)] || xs[0];
   // the adapter off the spine's nose, flaring out to the mast, and the mast itself through every bumper
   { ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.moveTo(x0 * k, -4 * k); ctx.lineTo((x0 + 5) * k, -5.5 * k); ctx.lineTo((x0 + 5) * k, 5.5 * k); ctx.lineTo(x0 * k, 4 * k); ctx.fill(); }
+  dockRing(ctx, k, x0 + 0.8, 5, 1.6);
   cylH(ctx, x0 + 5, 0, xe - x0 - 3, 6, C.steelD, k, { seg: 4, end: 'right' });
   if (detail(k) > 0.03) { ctx.strokeStyle = rgba(C.gold, 0.7); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo((x0 + 5) * k, -3.4 * k); ctx.lineTo(xe * k, -3.4 * k); ctx.stroke(); }
   // back to front: each bumper, then the booms and stays out to it from the one behind

@@ -1,15 +1,16 @@
 // Proposed: the Exodus Ark. A 780 m interstellar colony ship in the lineage of the Venture Star (Avatar), Discovery One
 // (2001) and the Endurance (Interstellar): everything hangs off one long tensioned spine, the dangerous end (the fusion
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
-// asleep in two counter-rotating rings, and on the bow a geodesic depot sphere: its shell is the dust shield for the
-// crossing, its bays hold the stockpile the Ark leaves with (He-3, propellant, the last sleepers).
-// Stern (drive) at the left, bow (the depot sphere) at the right. Units: metres, x from -440 to +456, y centred on the spine.
-import { drawGeoSphere, depotLights, DEPOT_R, DEPOT_NECK } from '../../js/depot.js';
+// asleep in two counter-rotating rings, and on the bow a geodesic depot sphere whose bays hold the stockpile the Ark leaves
+// with (He-3, propellant, the last sleepers), behind a great Whipple dish that takes the dust of the crossing.
+// Stern (drive) at the left, bow (the depot sphere, the dish ahead of it) at the right. Units: metres, x from -440 to
+// +500, y centred on the spine.
+import { drawGeoSphere, depotLights, drawTender, bayAt, TENDER_CAS, DEPOT_R, DEPOT_NECK } from '../../js/depot.js';
 import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { ENGINES } from './arkengines.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
-const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 456], bridge: [150, 296] };
+const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 500], bridge: [150, 296] };
 export const ARK_BOX = { left: -440, right: 362, top: -125, bottom: 125 };
 
 // state: { built: number of sections finished, cur: index under construction or -1, prog 0..1, t, blueprint: bool }
@@ -399,8 +400,59 @@ let STOCK = null;
 function shield(ctx, k, t, f) {
   const kinds = [['he3', 'he3t'], ['fuel', 'fuel'], ['sleepers', 'cryo']], bays = [];
   for (let j = 0; j < 12; j++) { const [key, kind] = kinds[j % 3], fr = STOCK ? STOCK[key] || 0 : 0; bays.push((Math.floor(j / 3) + 1) / 4 <= fr + 1e-6 ? kind : null); }
-  const lamps = drawGeoSphere(ctx, BOW.x * k, BOW.R * k, { t, bays, reveal: f });
+  const lamps = drawGeoSphere(ctx, BOW.x * k, BOW.R * k, { t, bays, reveal: Math.min(1, f / 0.7) });
+  if (f > 0.7) whipple(ctx, k, (f - 0.7) / 0.3);
   depotLights(ctx, lamps);
+}
+// the Whipple dish ahead of the depot, seen a little from behind: the ribbed back of a great dish (like an umbrella's
+// frame), its lit rim, the layered plates stacked on its face (the outermost scorched by the crossing), and the hub and
+// stays that mount it on the depot's forward collar
+export const DISH = { get x0() { return BOW.x + BOW.R + DEPOT_NECK * BOW.u; }, get x() { return this.x0 + 24; }, R: 118, RX: 14 };
+function whipple(ctx, k, f) {
+  const x = DISH.x, R = DISH.R * Math.max(0.1, f), RX = DISH.RX * Math.max(0.1, f), x0 = DISH.x0;
+  // the hub from the depot's forward collar, and four stays out to the dish
+  cylH(ctx, x0, 0, x - x0, 8, C.graphite, k, { seg: 4, end: 'right' }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 + 1) * k, -5 * k, 1.6 * k, 10 * k);
+  ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 1.1);
+  for (const sy of [-1, 1]) for (const fr of [0.5, 0.88]) { ctx.beginPath(); ctx.moveTo((x0 + 3) * k, sy * 4 * k); ctx.lineTo((x - RX * 0.55) * k, sy * R * fr * k); ctx.stroke(); }
+  // the plates' edges, peeking past the rim on the bow side
+  for (let i = 3; i >= 1; i--) { ctx.fillStyle = rgba(mix(C.bone, C.graphite, 0.2 + i * 0.12)); ctx.beginPath(); ctx.ellipse((x + 6 + i * 3.2) * k, 0, RX * 0.55 * k, R * (1 - i * 0.025) * k, 0, -Math.PI / 2, Math.PI / 2); ctx.fill(); }
+  const g = ctx.createLinearGradient((x - RX) * k, 0, (x + RX) * k, 0);
+  g.addColorStop(0, rgba(shade(C.bone, 0.62))); g.addColorStop(0.55, rgba(shade(C.bone, 0.86))); g.addColorStop(1, rgba(shade(C.bone, 0.7)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = rgba(shade(C.steel, 0.8), 0.8); ctx.lineWidth = lw(k, 0.9);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x * k, 0); ctx.lineTo((x + Math.cos(a) * RX) * k, Math.sin(a) * R * k); ctx.stroke(); }
+  for (const f2 of [0.42, 0.75]) { ctx.lineWidth = lw(k, 0.7); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * f2 * k, R * f2 * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  if (detail(k) > 0.02) for (let i = 0; i < 16; i++) for (let j = 0; j < 3; j++) {
+    if (hash(i * 7 + j) < 0.6) continue;
+    const a = (i + 0.5) / 16 * Math.PI * 2, rr = 0.25 + j * 0.28;
+    ctx.fillStyle = `rgba(0,0,0,${0.05 + hash(i + j * 9) * 0.08})`; ctx.beginPath(); ctx.ellipse((x + Math.cos(a) * RX * rr) * k, Math.sin(a) * R * rr * k, RX * 0.1 * k, R * 0.09 * k, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = rgba(shade(C.bone, 0.9)); ctx.lineWidth = lw(k, 3.2); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.ellipse(x * k, 0, (RX - 1) * k, (R - 1) * k, 0, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke();
+  if (detail(k) > 0.02) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; ctx.fillRect((x + Math.cos(a) * RX) * k - lw(k, 0.4), Math.sin(a) * R * k - lw(k, 0.2), lw(k, 0.8), lw(k, 0.4)); } }
+}
+// tenders hauling the departure load out from the station: each comes in over the bridge, slides its cassette into the
+// next empty bay of its kind, backs off and climbs away. h.u: 0..1 through the round trip (unloaded at 0.5)
+const HKIND = { he3: ['he3t', 0], fuel: ['fuel', 1], sleepers: ['cryo', 2] };
+function tenders(ctx, k, t, haul) {
+  const R = BOW.R, cr = R * 0.22, ease = f => f * f * (3 - 2 * f), seg = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
+  const before = {};
+  for (const h of haul) {
+    const u = h.u; if (u < 0.3 || u > 0.68) continue;
+    const [kind, ki] = HKIND[h.k] || HKIND.he3, fr = STOCK ? STOCK[h.k] || 0 : 0;
+    let q = Math.floor(fr * 4 + 1e-6) - (u >= 0.5 ? 1 : 0) + (before[h.k] || 0); if (u < 0.5) before[h.k] = (before[h.k] || 0) + 1;
+    const b = bayAt(Math.max(0, Math.min(11, q * 3 + ki))), bx = BOW.x + b.x * R, by = -b.y * R;
+    const dock = [bx - TENDER_CAS * cr, by], near = [dock[0] - 30, by - 6], from = [BOW.x - 300, -250], away = [BOW.x - 280, 240];
+    let p, ang = 0, burn = 0, cas = 1, a = 1, flip = false;
+    if (u < 0.42) { const e = ease(seg(u, 0.3, 0.42)); p = [from[0] + (near[0] - from[0]) * e, from[1] + (near[1] - from[1]) * e]; ang = Math.atan2(near[1] - from[1], near[0] - from[0]) * (1 - e) * 0.5; burn = 1 - e; a = Math.min(1, seg(u, 0.3, 0.32)); }
+    else if (u < 0.45) { const e = ease(seg(u, 0.42, 0.45)); p = [near[0] + (dock[0] - near[0]) * e, near[1] + (dock[1] - near[1]) * e]; }
+    else if (u < 0.53) { p = dock; cas = 1 - ease(seg(u, 0.46, 0.5)); }
+    else if (u < 0.56) { const e = ease(seg(u, 0.53, 0.56)); p = [dock[0] + (near[0] - dock[0]) * e, dock[1] + (near[1] - dock[1]) * e]; cas = 0; }
+    else { const e = ease(seg(u, 0.56, 0.68)); p = [near[0] + (away[0] - near[0]) * e * e, near[1] + (away[1] - near[1]) * e * e]; flip = e > 0.12; ang = Math.atan2(away[1] - near[1], near[0] - away[0]) * Math.min(1, e * 2); burn = e; cas = 0; a = 1 - seg(u, 0.64, 0.68); }
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(p[0] * k, p[1] * k); if (flip) ctx.scale(-1, 1); ctx.rotate(ang); drawTender(ctx, cr * k, kind, t, { burn, cas }); ctx.restore();
+  }
 }
 const DRAW = { keel, drive, tanks, rings, shield, bridge };
 
@@ -413,12 +465,12 @@ function ghost(ctx, id, k) {
   else if (id === 'tanks') { ctx.strokeRect(-296 * k, -112 * k, 82 * k, 224 * k); ctx.strokeRect(-208 * k, -42 * k, 140 * k, 84 * k); }
   else if (id === 'rings') { for (const x of [8, 82]) { ctx.beginPath(); ctx.ellipse(x * k, 0, 11 * k, 88 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.strokeRect(-48 * k, -8 * k, 186 * k, 16 * k); }
   else if (id === 'bridge') { ctx.strokeRect(152 * k, -26 * k, 86 * k, 52 * k); ctx.strokeRect(238 * k, -9 * k, 68 * k, 18 * k); }
-  else if (id === 'shield') { ctx.beginPath(); ctx.arc(BOW.x * k, 0, BOW.R * k, 0, Math.PI * 2); ctx.stroke(); ctx.strokeRect(330 * k, -6 * k, (BOW.x - BOW.R - 330) * k, 12 * k); }
+  else if (id === 'shield') { ctx.beginPath(); ctx.arc(BOW.x * k, 0, BOW.R * k, 0, Math.PI * 2); ctx.stroke(); ctx.strokeRect(330 * k, -6 * k, (BOW.x - BOW.R - 330) * k, 12 * k); ctx.beginPath(); ctx.ellipse(DISH.x * k, 0, DISH.RX * k, DISH.R * k, 0, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore();
 }
 // the work site around the section being built: a scaffold box, drones, weld sparks
 function scaffold(ctx, id, k, t, f) {
-  const [x0, x1] = SPAN[id], xb = x0 + (x1 - x0) * f, top = id === 'tanks' ? -115 : id === 'rings' ? -92 : id === 'shield' ? -(BOW.R + 6) : -48;
+  const [x0, x1] = SPAN[id], xb = x0 + (x1 - x0) * f, top = id === 'tanks' ? -115 : id === 'rings' ? -92 : id === 'shield' ? -(DISH.R + 4) : -48;
   // corner posts and a couple of working platforms, not a cage
   ctx.strokeStyle = rgba(C.steel, 0.4); ctx.lineWidth = lw(k, 0.35);
   for (const x of [x0, x1]) { ctx.beginPath(); ctx.moveTo(x * k, top * k); ctx.lineTo(x * k, -top * k); ctx.stroke(); }
@@ -450,6 +502,7 @@ export function drawArk3(ctx, k, st) {
       truss(ctx, (carry ? r.x : tx - 3.6) + 1.2, (carry ? r.y : ty), (carry ? r.x : tx - 3.6) + 7, (carry ? r.y : ty), 1.2, k, C.steel); ctx.restore();
       ctx.save(); ctx.globalAlpha *= r.fade; tug(ctx, r.x, r.y, k, 0, 1.2); ctx.restore(); } }
   else if (style() >= 8) { const T = time(); for (let i = 0; i < 3; i++) { const u = (T * 0.012 + i / 3) % 1; tug(ctx, -320 + u * 640, (i - 1) * 26 + Math.sin(T * 0.2 + i) * 3, k, 0, 1.2); } }
+  if (st.haul && st.haul.length && (st.built || 0) >= 5) tenders(ctx, k, st.t || 0, st.haul);
 }
 
 // ---------------------------------------------------------------- the finished ship, alive
@@ -511,9 +564,9 @@ function underway(ctx, k, T) {
     if (puff && (T * 3) % 1 < 0.5) { const g = ctx.createRadialGradient(6.5 * k, 0, 0, 6.5 * k, 0, 3 * k); g.addColorStop(0, 'rgba(240,244,250,0.7)'); g.addColorStop(1, 'rgba(240,244,250,0)'); ctx.fillStyle = g; ctx.fillRect(3.5 * k, -3 * k, 6 * k, 6 * k); }
     if (!puff && ph >= 14 && ph < 65 && !(ph >= 35 && ph < 45)) { const g = ctx.createRadialGradient(-8.5 * k, 0, 0, -8.5 * k, 0, 4 * k); g.addColorStop(0, 'rgba(255,230,190,0.75)'); g.addColorStop(1, 'rgba(255,200,150,0)'); ctx.fillStyle = g; ctx.fillRect(-12.5 * k, -4 * k, 8 * k, 8 * k); }
     ctx.restore(); }
-  // dust strikes on the bow depot's shell: a hard white flash on its bow face and a few sparks thrown off
+  // dust strikes on the Whipple dish: a hard white flash on its bow face and a few sparks thrown off
   for (let q = 0; q < 3; q++) { const P = 4.3 + q * 1.7, n = Math.floor(T / P), ph = T - n * P; if (ph > 0.6) continue;
-    const yy = (hash(n * 13 + q * 101) * 2 - 1) * BOW.R * 0.85, xx = BOW.x + Math.sqrt(Math.max(0, BOW.R * BOW.R - yy * yy)), f = 1 - ph / 0.6;
+    const yy = (hash(n * 13 + q * 101) * 2 - 1) * DISH.R * 0.85, xx = DISH.x + 15 + DISH.RX * 0.55 * Math.sqrt(Math.max(0, 1 - (yy / DISH.R) ** 2)), f = 1 - ph / 0.6;
     const g = ctx.createRadialGradient(xx * k, yy * k, 0, xx * k, yy * k, (2 + ph * 10) * k); g.addColorStop(0, `rgba(235,240,255,${0.95 * f})`); g.addColorStop(1, 'rgba(160,190,255,0)'); ctx.fillStyle = g; ctx.fillRect((xx - 9) * k, (yy - 9) * k, 18 * k, 18 * k);
     ctx.fillStyle = `rgba(255,236,200,${f})`; for (let j = 0; j < 5; j++) { const a = -1.2 + hash(n * 7 + j + q) * 2.4, r = ph * (14 + j * 4); ctx.fillRect((xx + Math.cos(a) * r) * k, (yy + Math.sin(a) * r) * k, lw(k, 0.6), lw(k, 0.6)); } }
 }

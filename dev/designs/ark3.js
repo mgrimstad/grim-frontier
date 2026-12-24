@@ -321,6 +321,73 @@ function kitCassette(ctx, x, y0, n, s, k, t, col) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x * k, (s < 0 ? y0 + H - 0.8 : y0) * k, W * k, 0.8 * k);   // the shadow where it sits against its clamps
 }
 // ---------------------------------------------------------------- the bridge section: command, cargo, comms
+// the command pod: the crew hull runs forward to a spherical flight deck, its window band across the front like an eye
+// under a sun visor, panel seams, RCS quads, a hatch with handrails, floodlights, a top antenna, and the pod bay
+// underneath: three hangar doors for the work pods, one of them standing open with a pod inside
+function commandPod(ctx, k, t) {
+  const glass = a => night() > 0.3 ? rgba(C.warm, a) : rgba(C.glass, a), X = 298, R = 13.5, dt = detail(k) > 0.03;
+  // the crew hull: pressurised body, deck windows, the program stripe and name
+  cylH(ctx, 238, 0, 46, 16, C.bone, k, { seg: 5.75, stringers: true });
+  { const g = ctx.createLinearGradient(0, -8 * k, 0, 8 * k); g.addColorStop(0.55, 'rgba(10,12,18,0)'); g.addColorStop(1, 'rgba(10,12,18,0.25)'); ctx.fillStyle = g; ctx.fillRect(238 * k, -8 * k, 46 * k, 16 * k); }
+  stripe(ctx, 238, 4, 46, 0.7, k);
+  mark(ctx, 245, -1.4, 3.4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 249, -1.4, k, 1.6, [70, 70, 70], 0.8, 'left');
+  ctx.fillStyle = glass(0.9); for (let x = 266; x < 282; x += 2.4) ctx.fillRect(x * k, -4.6 * k, 1.3 * k, 1.6 * k);        // crew deck portholes
+  if (dt) { ctx.strokeStyle = rgba(C.gold, 0.8); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo(240 * k, -8.4 * k); ctx.lineTo(282 * k, -8.4 * k); ctx.stroke();
+    for (let x = 240; x <= 282; x += 4) { ctx.fillStyle = rgba(C.gold, 0.75); ctx.fillRect(x * k, -8.4 * k, lw(k, 0.3), lw(k, 0.7)); } }
+  // the transfer collar between hull and pod: a short graphite drum with bolt rings
+  cylH(ctx, 283, 0, 4.4, 12, C.graphite, k, { seg: 2.2 });
+  ctx.fillStyle = rgba(C.steelD); for (const x of [283.2, 286.8]) ctx.fillRect(x * k, -6.4 * k, 0.5 * k, 12.8 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(284.9 * k, -6 * k, 0.4 * k, 12 * k);
+  // the sphere, lit from the upper left, with a soft shadow on its lower right and a rim light
+  { const g = ctx.createRadialGradient((X - R * 0.4) * k, -R * 0.45 * k, R * 0.08 * k, X * k, 0, R * 1.02 * k);
+    g.addColorStop(0, rgba(shade(C.bone, 1.12))); g.addColorStop(0.55, rgba(shade(C.bone, 0.9))); g.addColorStop(1, rgba(shade(C.bone, 0.5)));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X * k, 0, R * k, 0, Math.PI * 2); ctx.fill(); }
+  ctx.save(); ctx.beginPath(); ctx.arc(X * k, 0, R * k, 0, Math.PI * 2); ctx.clip();
+  // panel seams: latitude rings seen side-on and meridians, alternate panels a shade apart
+  ctx.strokeStyle = 'rgba(30,30,34,0.16)'; ctx.lineWidth = lw(k, 0.18);
+  for (const la of [-0.62, -0.3, 0.3, 0.62]) { const yy = la * R, rr = Math.sqrt(R * R - yy * yy); ctx.beginPath(); ctx.ellipse(X * k, yy * k, rr * k, rr * 0.16 * k, 0, 0, Math.PI); ctx.stroke(); }
+  for (const f2 of [0.3, 0.62, 0.88]) { ctx.beginPath(); ctx.ellipse(X * k, 0, R * f2 * k, R * k, 0, -Math.PI / 2, Math.PI / 2); ctx.stroke(); ctx.beginPath(); ctx.ellipse(X * k, 0, R * f2 * k, R * k, 0, Math.PI / 2, Math.PI * 1.5); ctx.stroke(); }
+  if (dt) for (let i = 0; i < 10; i++) { const px = X - R + hash(i * 3) * R * 2, py = (hash(i * 5 + 1) * 2 - 1) * R * 0.8; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(px * k, py * k, R * 0.22 * k, R * 0.16 * k); }
+  // the eye: a dark band across the upper front of the pod with the flight deck's windows in it, under a sun visor.
+  // The windows sit round the curve, so they narrow toward the limb
+  const bt = -8.4, bb = -3.2, cl = Math.cos(0.42);
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect((X - 1) * k, bt * k, (R + 2) * k, (bb - bt) * k);
+  for (let i = 0; i < 6; i++) {
+    const t0 = (0.02 + i * 0.25), t1 = t0 + 0.19, x0 = X + R * cl * Math.sin(t0), x1 = X + R * cl * Math.sin(t1), e = Math.cos((t0 + t1) / 2);
+    const g = ctx.createLinearGradient(0, (bt + 0.7) * k, 0, (bb - 0.7) * k); g.addColorStop(0, night() > 0.3 ? rgba(C.warm, 0.95) : 'rgba(180,215,240,0.95)'); g.addColorStop(1, night() > 0.3 ? rgba(C.warm, 0.6) : 'rgba(60,90,120,0.95)');
+    ctx.fillStyle = g; ctx.fillRect(x0 * k, (bt + 0.7) * k, (x1 - x0) * k, (bb - bt - 1.4) * k);
+    ctx.fillStyle = `rgba(255,255,255,${0.35 * e})`; ctx.fillRect(x0 * k, (bt + 0.7) * k, (x1 - x0) * 0.35 * k, (bb - bt - 1.4) * 0.45 * k);
+  }
+  if (night() > 0.3 && dt) { ctx.fillStyle = 'rgba(30,26,22,0.7)'; ctx.fillRect((X + 3.6) * k, (bb - 2.4) * k, 0.8 * k, 1.6 * k); }    // a pilot's silhouette
+  { const g = ctx.createLinearGradient(0, (bt - 1.6) * k, 0, bt * k); g.addColorStop(0, rgba(shade(C.bone, 1.05))); g.addColorStop(1, rgba(shade(C.bone, 0.62)));        // the visor
+    ctx.fillStyle = g; ctx.fillRect((X - 1.4) * k, (bt - 1.6) * k, (R + 2.4) * k, 1.6 * k); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect((X - 1.4) * k, bt * k, (R + 2.4) * k, lw(k, 0.4)); }
+  // the pod bay underneath: three hangar doors, the middle one open with a work pod parked inside, lit
+  for (let i = 0; i < 3; i++) {
+    const dx = X - 4.4 + i * 4.4, top = 6.6 + Math.abs(i - 1) * 0.6, h = 4.4 - Math.abs(i - 1) * 0.9;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect((dx - 1.9) * k, (top - 0.3) * k, 3.8 * k, (h + 0.6) * k);
+    if (i === 1) { ctx.fillStyle = night() > 0.3 ? 'rgba(255,214,150,0.9)' : 'rgba(70,74,82,1)'; ctx.fillRect((dx - 1.6) * k, top * k, 3.2 * k, h * k);
+      pod(ctx, dx, top + h * 0.55, k, 0, 1); }
+    else { ctx.fillStyle = rgba(shade(C.bone, 0.78 - Math.abs(i - 1) * 0.08)); ctx.fillRect((dx - 1.6) * k, top * k, 3.2 * k, h * k);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect((dx - 0.05) * k, top * k, lw(k, 0.25), h * k); ctx.fillStyle = rgba(C.orange, 0.9); ctx.fillRect((dx - 1.6) * k, (top + h - 0.6) * k, 3.2 * k, 0.35 * k); }
+    stencil(ctx, `POD ${i + 1}`, dx, top - 0.6, k, 0.7, [80, 80, 80], 0.8, 'center');
+  }
+  // the hatch on the upper aft quarter with its handrails, and a docking target
+  if (dt) { ctx.strokeStyle = 'rgba(40,40,44,0.4)'; ctx.lineWidth = lw(k, 0.25); ctx.beginPath(); ctx.arc((X - 6) * k, -6.5 * k, 1.6 * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = rgba(C.gold, 0.85); ctx.lineWidth = lw(k, 0.3); for (const ox of [-3.4, 3.4]) { ctx.beginPath(); ctx.moveTo((X - 6 + ox) * k, -8.4 * k); ctx.lineTo((X - 6 + ox) * k, -4.6 * k); ctx.stroke(); }
+    stencil(ctx, 'HATCH 1', X - 6, -3.4, k, 0.6, [80, 80, 80], 0.8, 'center'); }
+  // a terminator shadow on the lower right, and the rim light up top
+  { const g = ctx.createRadialGradient((X - R * 0.5) * k, -R * 0.5 * k, R * 0.9 * k, (X - R * 0.5) * k, -R * 0.5 * k, R * 1.9 * k); g.addColorStop(0, 'rgba(8,10,16,0)'); g.addColorStop(1, 'rgba(8,10,16,0.45)'); ctx.fillStyle = g; ctx.fillRect((X - R) * k, -R * k, 2 * R * k, 2 * R * k); }
+  ctx.restore();
+  ctx.strokeStyle = rgba(shade(C.bone, 1.2), 0.6); ctx.lineWidth = lw(k, 0.6); ctx.beginPath(); ctx.arc(X * k, 0, (R - 0.3) * k, Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
+  // RCS quads at the pod's shoulders, the antenna on top, floodlights on the visor, the nose bulkhead ring
+  for (const sy of [-1, 1]) rcs(ctx, X - 4, sy * 12.4, k);
+  pipe(ctx, X - 2, -R, X - 2, -R - 5, k, 0.35, C.steel); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.arc((X - 2) * k, (-R - 5.4) * k, 0.8 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 0.18); ctx.beginPath(); ctx.moveTo((X + 3) * k, -R * 0.96 * k); ctx.lineTo((X + 5.5) * k, (-R - 6) * k); ctx.stroke();
+  if (dt) for (const fy of [-10.6, 4.2]) { const fx = X + Math.sqrt(R * R - fy * fy) - 1; ctx.fillStyle = rgba(C.steelD); ctx.fillRect((fx - 0.6) * k, (fy - 0.4) * k, 1.2 * k, 0.8 * k);
+    if (night() > 0.3) { const g = ctx.createRadialGradient((fx + 1) * k, fy * k, 0, (fx + 1) * k, fy * k, 5 * k); g.addColorStop(0, 'rgba(255,240,210,0.6)'); g.addColorStop(1, 'rgba(255,240,210,0)'); ctx.fillStyle = g; ctx.fillRect(fx * k, (fy - 5) * k, 6 * k, 10 * k); } }
+  ctx.fillStyle = rgba(C.graphite); ctx.fillRect((X + R - 1.2) * k, -2.8 * k, 0.9 * k, 5.6 * k);
+  navLight(ctx, X - R * 0.7, -R * 0.72, k, 'white', t, 1);
+}
 function bridge(ctx, k, t, f) {
   // cargo frames: colony kits and landers clamped around the spine
   const nC = Math.max(0, Math.round(4 * Math.min(1, f * 1.5)));
@@ -331,22 +398,10 @@ function bridge(ctx, k, t, f) {
     }
   }
   if (f < 0.5) return;
-  // the command hull: a long pressurised body with a band of windows and the program stripe
-  cylH(ctx, 238, 0, 56, 18, C.bone, k, { seg: 7, stringers: true });
-  // the flight deck: a tapered nose ending in a flat forward bulkhead, so the ship clearly stops here
-  const ng = ctx.createLinearGradient(0, -9 * k, 0, 9 * k); ng.addColorStop(0, rgba(shade(C.bone, 0.95))); ng.addColorStop(0.3, rgba(shade(C.bone, 1.04))); ng.addColorStop(1, rgba(shade(C.bone, 0.62)));
-  ctx.fillStyle = ng; ctx.beginPath(); ctx.moveTo(294 * k, -9 * k); ctx.lineTo(304 * k, -6 * k); ctx.lineTo(308 * k, -5 * k); ctx.lineTo(308 * k, 5 * k); ctx.lineTo(304 * k, 6 * k); ctx.lineTo(294 * k, 9 * k); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = rgba(C.graphite); ctx.fillRect(307.4 * k, -5 * k, 0.8 * k, 10 * k);                // forward bulkhead ring
-  stripe(ctx, 238, 4.5, 56, 0.7, k);
-  mark(ctx, 248, -1, 4, k); stencil(ctx, 'GRIM FRONTIER · EXODUS', 252, -1, k, 1.8, [70, 70, 70], 0.8, 'left');
-  windows(ctx, 280, -3.5, 4, 3, k, 2, 1.2, 3);
-  // the bridge windows: a slanted band wrapping the upper nose, with mullions
-  ctx.fillStyle = rgba(C.glass); ctx.beginPath(); ctx.moveTo(296 * k, -6.8 * k); ctx.lineTo(303.5 * k, -4.8 * k); ctx.lineTo(303.5 * k, -2 * k); ctx.lineTo(296 * k, -3.2 * k); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = rgba(C.bone); for (const wx of [298.5, 301]) ctx.fillRect(wx * k, -6.4 * k, lw(k, 0.35), 4 * k);
-  if (night() > 0.3) { ctx.fillStyle = rgba(C.warm, 0.6); ctx.beginPath(); ctx.moveTo(296 * k, -6.8 * k); ctx.lineTo(303.5 * k, -4.8 * k); ctx.lineTo(303.5 * k, -2 * k); ctx.lineTo(296 * k, -3.2 * k); ctx.closePath(); ctx.fill(); }
-  // the shield neck: a narrow graphite boom from the bulkhead out to the shield, a collar, the umbilical tray
-  cylH(ctx, 308, 0, 22, 5, C.graphite, k, { seg: 5.5 }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(318 * k, -3.6 * k, 1.4 * k, 7.2 * k);
-  ctx.fillStyle = rgba(C.orange); ctx.fillRect(308.5 * k, 1.6 * k, 21 * k, lw(k, 0.35));
+  commandPod(ctx, k, t);
+  // the shield neck: a narrow graphite boom from the pod's nose out to the shield, a collar, the umbilical tray
+  cylH(ctx, 311, 0, 19, 5, C.graphite, k, { seg: 4.75 }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(318 * k, -3.6 * k, 1.4 * k, 7.2 * k);
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect(311.5 * k, 1.6 * k, 18 * k, lw(k, 0.35));
   // the comms mast: a big high-gain dish on a boom (for talking home across light years), and whips
   pipe(ctx, 262, -9, 262, -30, k, 0.9, C.steelD);
   const DA = Math.atan2(-0.42, -1);                                                    // pointing home: up and back over the stern
@@ -357,15 +412,15 @@ function bridge(ctx, k, t, f) {
       const g = ctx.createLinearGradient(fx * k, fy * k, (fx + ux * L2) * k, (fy + uy * L2) * k); g.addColorStop(0, `rgba(150,255,190,${0.9 * a})`); g.addColorStop(1, 'rgba(150,255,190,0)');
       ctx.strokeStyle = g; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.beginPath(); ctx.moveTo(fx * k, fy * k); ctx.lineTo((fx + ux * L2) * k, (fy + uy * L2) * k); ctx.stroke();
       const cg = ctx.createRadialGradient(fx * k, fy * k, 0, fx * k, fy * k, 4 * k); cg.addColorStop(0, `rgba(210,255,225,${a})`); cg.addColorStop(1, 'rgba(150,255,190,0)'); ctx.fillStyle = cg; ctx.fillRect((fx - 4) * k, (fy - 4) * k, 8 * k, 8 * k); } }
-  pipe(ctx, 276, -9, 276, -21, k, 0.6, C.steelD); pipe(ctx, 286, -9, 286, -16, k, 0.3, C.steel);
+  pipe(ctx, 276, -8, 276, -21, k, 0.6, C.steelD); pipe(ctx, 268, -8, 268, -15, k, 0.3, C.steel);
   { const c = Math.cos(t * 1.3), hw = 7 * Math.abs(c) + 0.6;                       // a rotating search/nav sensor bar
     ctx.fillStyle = rgba(c > 0 ? C.bone : shade(C.bone, 0.7)); ctx.fillRect((276 - hw) * k, -23.4 * k, 2 * hw * k, 2.2 * k);
     ctx.fillStyle = rgba(C.graphite); ctx.fillRect((276 - hw) * k, -21.6 * k, 2 * hw * k, lw(k, 0.5)); ctx.fillStyle = rgba(C.steelD); ctx.fillRect(275 * k, -24.4 * k, 2 * k, 1.2 * k); }
   if (detail(k) > 0.03) {        // RCS blocks at the hull's corners, and two sensor booms with lights at their tips
-    for (const x of [240, 290]) for (const y of [-9.2, 9.2]) rcs(ctx, x, y, k);
-    pipe(ctx, 290, 9, 298, 20, k, 0.3, C.steel); pipe(ctx, 286, -9, 296, -22, k, 0.3, C.steel);
-    navLight(ctx, 298, 20.5, k, 'green', t, 2); navLight(ctx, 296, -22.5, k, 'red', t, 3);
-    ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let x = 245; x < 294; x += 7) ctx.fillRect(x * k, -9 * k, lw(k, 0.25), 18 * k);
+    for (const x of [241, 279]) for (const y of [-8.2, 8.2]) rcs(ctx, x, y, k);
+    pipe(ctx, 280, 8, 288, 22, k, 0.3, C.steel); pipe(ctx, 281, -8, 286, -24, k, 0.3, C.steel);
+    navLight(ctx, 288, 22.5, k, 'green', t, 2); navLight(ctx, 286, -24.5, k, 'red', t, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; for (let x = 245; x < 284; x += 7) ctx.fillRect(x * k, -8 * k, lw(k, 0.25), 16 * k);
   }
   // the docking hub underneath, with a tug parked on it
   port(ctx, 250, 9, k, Math.PI / 2, 4);

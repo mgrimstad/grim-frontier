@@ -2198,7 +2198,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   }
   sc_vessels = vessels; sc_UT = UT; sc_active = active; sc_rate = sc.rate || 1; sc_dpr = dpr || 1; groundClip = null; sc_freight = sc.freight || []; sc_yards = sc.yards || {}; sc_ark = sc.ark || null; sc_runs = sc.runs || []; sc_subject = sc.subject || null;
   FEATURE_SKIP.length = 0;
-  for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const Lb = baseLayout(v.base ? v.base.modules : ['hub']), pop = (v.base && v.base.pop) || 0; FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
+  for (const v of vessels) if (v.kind === 'outpost' && v.mode === 'landed') { const pop = (v.base && v.base.pop) || 0, Lb = baseLayout(v.base ? v.base.modules : ['hub'], pop); FEATURE_SKIP.push({ body: v.body, a: v.surf, w: Math.max(-Lb.left, Lb.right) + 30 + (pop >= 1 ? Math.min(56, pop / 2.2) * 2.7 : 0) }); }
   for (const id in BODIES) drawBody(ctx, id, UT, hits, mapMode || T.scale < 1e-4, sky);
   flushBodyLabels(ctx);
   drawLaunchSite(ctx, UT, sky);
@@ -4631,15 +4631,26 @@ function robotArm(ctx, x0, y0, x1, y1, x2, y2, k, t, endAng) {
 // (the drawings are in metres for a ~1.9 m bus; the payload bay is about 1.25 m across in the simulation)
 const SAT_SCALE = 0.62;
 export function drawSat(ctx, part, k, t) { if (legacyArt || !A2.satellite(ctx, part, k * SAT_SCALE, t, A.getUnfold ? A.getUnfold() : 1, 0)) A.satellite(ctx, part, PARTS[part], k * 0.8 * SAT_SCALE, t); }
-// the Selene base: one connected complex around the hub; every module launched plugs in with a tunnel
+// a colony: the hub in the middle and one building per kind of module out to both sides. Each module of a kind that
+// arrives upgrades its building a level (1..5) instead of adding another down the line (habitats and expandable
+// habitats are one Habitat), so a colony grows up rather than sprawling along the ground.
 const LMOD_W = A.COLONY_W;
-export function baseLayout(mods) {
-  const out = [{ m: 'hub', x: 0 }];
-  let right = LMOD_W.hub / 2, left = -LMOD_W.hub / 2;
-  mods.slice(1).forEach((m, i) => {
-    const w = LMOD_W[m] || 12, gap = 4;
-    if (i % 2 === 0) { out.push({ m, x: right + gap + w / 2 }); right += gap + w; }
-    else { out.push({ m, x: left - gap - w / 2 }); left -= gap + w; }
+export const LEVEL_MAX = 5;
+export const levelKind = m => m === 'habx' ? 'hab' : m;
+// the hub grows with the colony's population rather than with modules sent: Outpost, 10, 25, Colony (40), City (120)
+export const HUB_POP = [0, 10, 25, 40, 120];
+export const hubLevel = pop => HUB_POP.reduce((l, n, i) => pop >= n ? i + 1 : l, 1);
+export function baseLayout(mods, pop = 0) {
+  const groups = [];
+  mods.forEach((m, i) => { if (i === 0 && m === 'hub') return; const kd = levelKind(m); let g = groups.find(x => x.m === kd); if (!g) groups.push(g = { m: kd, idxs: [] }); g.idxs.push(i); });
+  const hl = hubLevel(pop), hw = !legacyArt && A2.LVL_W.hub ? A2.LVL_W.hub[hl - 1] : LMOD_W.hub;
+  const out = [{ m: 'hub', x: 0, w: hw, lvl: hl, i: 0, idxs: [0] }];
+  let right = hw / 2, left = -hw / 2;
+  groups.forEach((g, j) => {
+    const lvl = Math.min(LEVEL_MAX, g.idxs.length), w = !legacyArt && A2.LVL_W[g.m] ? A2.LVL_W[g.m][lvl - 1] : (LMOD_W[g.m] || 12), gap = 5;
+    const p = { m: g.m, lvl, w, i: g.idxs[0], idxs: g.idxs };
+    if (j % 2 === 0) { p.x = right + gap + w / 2; right += gap + w; } else { p.x = left - gap - w / 2; left -= gap + w; }
+    out.push(p);
   });
   return { mods: out, left, right };
 }
@@ -4817,7 +4828,7 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
   void from;
 }
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
-  const L = baseLayout(mods), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
+  const L = baseLayout(mods, opt.pop || 0), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
   // (it reaches well past the screen's edges at any zoom: a fixed 700 m either side showed as a pale box with hard
   // sides once you zoomed out)
@@ -4866,12 +4877,17 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   { const [ux, uy] = w2s(0, 0), dx = ux - sx, dy = uy - sy, dl = Math.hypot(dx, dy) || 1, c = Math.cos(ang), sn = Math.sin(ang);
     const h = (dx * c + dy * sn) / dl, e = -(-dx * sn + dy * c) / dl, a = (world === 'rubra' ? 0.22 : 0.34) * (1 - (opt.night || 0)) * smooth(0.02, 0.12, e) * (opt.calm ?? 1);     // (no shadows swinging round under fast warp)
     if (a > 0.01) cSun = { h, e, a }; }
-  L.mods.forEach((p, i) => {
-    const ap = arrivalPose(opt.arrive, i, p.x);
-    if (ap && ap.hidden) return;
+  L.mods.forEach((p) => {
+    // a module arriving: the first of its kind rides in on the crawler and unfolds into its building; one that upgrades
+    // a building rides in as a crate, and the building grows to its new level once it is unloaded
+    const aIdx = opt.arrive && p.idxs.includes(opt.arrive.idx) ? opt.arrive.idx : -1, upg = aIdx >= 0 && aIdx !== p.idxs[0];
+    const ap = aIdx >= 0 ? arrivalPose(opt.arrive, aIdx, p.x) : null;
+    const before = upg ? Math.min(LEVEL_MAX, p.idxs.indexOf(aIdx)) : p.lvl;
+    const lvl = upg && ap && ap.open < 0.5 ? before : p.lvl;
+    if (ap && ap.hidden && !upg) return;
     if (ap) {
       // the crawler: a low flatbed on two bogies, with its own little shadow, and dust kicked up behind it as it drives
-      const W = (LMOD_W[p.m] || 12) * 0.62;
+      const W = upg ? 6 : p.w * 0.62;
       ctx.save(); ctx.translate(ap.x * k, 0); ctx.globalAlpha = ap.cart ? ap.cartA : 0;
       if (ap.cart) {
         ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 0, (W / 2 + 1) * k, 0.25 * k, 0, 0, O.TAU); ctx.fill();
@@ -4882,6 +4898,10 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
           ctx.fillStyle = '#1d1f23'; ctx.beginPath(); ctx.arc(wx * k, -0.42 * k, 0.42 * k, 0, O.TAU); ctx.fill();
           ctx.strokeStyle = '#6a6f77'; ctx.lineWidth = Math.max(0.5, 0.08 * k); ctx.beginPath(); ctx.moveTo(wx * k, -0.42 * k); ctx.lineTo((wx + Math.cos(rot) * 0.3) * k, (-0.42 + Math.sin(rot) * 0.3) * k); ctx.stroke();
         }
+        if (upg && ap.open < 0.5) {      // the upgrade's crate, strapped down, until it is unloaded
+          ctx.fillStyle = '#c9c4b8'; ctx.fillRect(-2.4 * k, -3.6 * k, 4.8 * k, 2.5 * k); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-2.4 * k, -2.6 * k, 4.8 * k, Math.max(0.6, 0.2 * k));
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (const sx2 of [-1.2, 1.2]) ctx.fillRect(sx2 * k, -3.6 * k, Math.max(0.5, 0.12 * k), 2.5 * k);
+        }
         if (ap.driving) {
           const dir = Math.sign(p.x - opt.arrive.fromX) || 1;
           for (let q = 0; q < 5; q++) { const ph = ((t * 1.6 + q * 0.2) % 1), dx = -dir * (W / 2 + 0.5 + ph * 4), r = (0.4 + ph * 1.6);
@@ -4889,24 +4909,26 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
         }
       }
       ctx.restore();
-      // unfolding: a ring of dust settling round its feet
-      if (ap.open > 0 && ap.open < 1) { const W2 = (LMOD_W[p.m] || 12);
+      // unfolding (or growing a level): a ring of dust settling round its feet
+      if (ap.open > 0 && ap.open < 1) { const W2 = p.w;
         ctx.fillStyle = `rgba(150,140,130,${0.25 * (1 - ap.open)})`; ctx.beginPath(); ctx.ellipse(p.x * k, -0.3 * k, (W2 / 2 + 3 * ap.open) * k, (0.6 + ap.open) * k, 0, Math.PI, 0); ctx.fill(); }
     }
-    ctx.save(); ctx.translate((ap ? ap.x : p.x) * k, (ap ? ap.y - (ap.cart ? 1.15 * ap.cartA : 0) : 0) * k);
-    if (ap) ctx.scale(ap.s, ap.s);
-    if (legacyArt || !A2.colonyModule(ctx, p.m, LMOD_W[p.m] || 12, k, t, world, i, opt.night || 0)) A.colonyModule(ctx, p.m, k, t, i, world);
-    if (cSun && !ap) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
-      const w = (LMOD_W[p.m] || 12), len = Math.min(w * 2.2, w * 0.55 * Math.min(4, (0.25 + Math.abs(cSun.h)) / Math.max(0.1, cSun.e))), dir = cSun.h >= 0 ? -1 : 1;
+    const moving = ap && !upg;
+    ctx.save(); ctx.translate((moving ? ap.x : p.x) * k, (moving ? ap.y - (ap.cart ? 1.15 * ap.cartA : 0) : 0) * k);
+    if (moving) ctx.scale(ap.s, ap.s);
+    const drawn = !legacyArt && (p.m === 'hub' ? (A2.colonyLevel(ctx, 'hub', p.lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, 'hub', p.w, k, t, world, 0, opt.night || 0)) : (A2.colonyLevel(ctx, p.m, lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, p.m, p.w, k, t, world, p.i, opt.night || 0)));
+    if (!drawn) A.colonyModule(ctx, p.m, k, t, p.i, world);
+    if (cSun && !moving) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
+      const w = p.w, len = Math.min(w * 2.2, w * 0.55 * Math.min(4, (0.25 + Math.abs(cSun.h)) / Math.max(0.1, cSun.e))), dir = cSun.h >= 0 ? -1 : 1;
       const xa = -dir * w / 2, xb = dir * (w / 2 + len), g = ctx.createLinearGradient(xa * k, 0, xb * k, 0);
       g.addColorStop(0, `rgba(0,0,0,${cSun.a})`); g.addColorStop(w / (w + len), `rgba(0,0,0,${cSun.a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(xa * k, 0); ctx.lineTo(xb * k, 0); ctx.lineTo((xb - dir * 1.5) * k, 1.2 * k); ctx.lineTo(xa * k, 1.2 * k); ctx.closePath(); ctx.fill();
     }
-    if (selIdx === i) { const w = (LMOD_W[p.m] || 12) * k; ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, 0.6 * k, w, Math.max(1.5, 0.4 * k)); }
+    if (p.idxs.includes(selIdx)) { const w = p.w * k; ctx.fillStyle = '#f06a2c'; ctx.fillRect(-w / 2, 0.6 * k, w, Math.max(1.5, 0.4 * k)); }
     ctx.restore();
     if (hits) {
       const c = Math.cos(ang), sn = Math.sin(ang), lx = p.x * k, ly = -4 * k;
-      hits.push({ type: 'module', id: hits.baseId, idx: i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, (LMOD_W[p.m] || 12) * k * 0.5) });
+      hits.push({ type: 'module', id: hits.baseId, idx: p.i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, p.w * k * 0.5) });
     }
   });
   colonyNightLights(ctx, L, k, opt.night || 0);
@@ -4917,7 +4939,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
 function colonyNightLights(ctx, L, k, night) {
   if (night < 0.05) return;
   for (const p of L.mods) {
-    const w = LMOD_W[p.m] || 12, g = ctx.createRadialGradient(p.x * k, 0, 0, p.x * k, 0, w * 0.75 * k);
+    const w = p.w || LMOD_W[p.m] || 12, g = ctx.createRadialGradient(p.x * k, 0, 0, p.x * k, 0, w * 0.75 * k);
     g.addColorStop(0, `rgba(255,214,150,${0.34 * night})`); g.addColorStop(0.5, `rgba(255,200,130,${0.13 * night})`); g.addColorStop(1, 'rgba(255,200,130,0)');
     ctx.save(); ctx.scale(1, 0.26); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x * k, 0, w * 0.75 * k, 0, O.TAU); ctx.fill(); ctx.restore();
   }
@@ -4934,11 +4956,11 @@ function moonwalks(ctx, L, k, t, world, pop, night, arrive) {
   for (let j = 0; j < n; j++) {
     const P = 52 + j * 19, seed = j * 37.3 + 11, cyc = Math.floor((t + seed) / P), u = (t + seed) - cyc * P;
     const tg = others[Math.floor(hash(cyc * 7 + j * 13) * others.length)];
-    if (arrive && L.mods.indexOf(tg) === arrive.idx) continue;            // (not out to a module that is still arriving)
+    if (arrive && tg.idxs && tg.idxs[0] === arrive.idx) continue;            // (not out to a building that is still arriving)
     // out of the airlock of the nearest crewed module (not the one being worked on), so walks happen all over the colony
     const src = crewed.filter(p => p !== tg).reduce((a, p) => !a || Math.abs(p.x - tg.x) < Math.abs(a.x - tg.x) ? p : a, null) || L.mods[0];
-    const x0 = src.x + Math.sign(tg.x - src.x || 1) * (LMOD_W[src.m] || 12) * 0.36;
-    const x1 = tg.x + (tg.x > x0 ? -1 : 1) * ((LMOD_W[tg.m] || 12) * 0.3) + (hash(cyc + j) - 0.5) * 2;
+    const x0 = src.x + Math.sign(tg.x - src.x || 1) * (src.w || 12) * 0.36;
+    const x1 = tg.x + (tg.x > x0 ? -1 : 1) * ((tg.w || 12) * 0.3) + (hash(cyc + j) - 0.5) * 2;
     const dist = Math.abs(x1 - x0), spd = lowG ? 1.6 : 1.3, tw = dist / spd, work = 9 + hash(cyc * 3 + j) * 8;
     const out = 2.5, total = out + tw + work + tw + 2.5;
     if (u > total) continue;                                              // indoors for the rest of the cycle
@@ -5139,10 +5161,10 @@ export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 
   });
 }
 // where landing pad i sits along the ground from a base's hub (local metres; + is toward increasing surface angle)
-export function padX(base, i, yard) { const L = baseLayout(base.base ? base.base.modules : ['hub']); return L.right + (yard ? 34 : 16) + i * 24; }
+export function padX(base, i, yard) { const L = baseLayout(base.base ? base.base.modules : ['hub'], (base.base && base.base.pop) || 0); return L.right + (yard ? 34 : 16) + i * 24; }
 // the stretch of ground a surface base covers, cargo yard and freighter pads included (local metres along the surface)
 export function baseExtent(v) {
-  const L = baseLayout(v.base ? v.base.modules : ['hub']);
+  const L = baseLayout(v.base ? v.base.modules : ['hub'], (v.base && v.base.pop) || 0);
   const nf = sc_freight.filter(x => x.world === v.body).length, yd = !!sc_yards[v.body];
   const right = L.right + (yd ? 34 : 16) + Math.max(0, nf - 1) * 24 + 30;
   return { left: L.left - 4, right, modL: L.left, modR: L.right };

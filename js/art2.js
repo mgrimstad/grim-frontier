@@ -11,9 +11,10 @@ import { drawSolarTower, drawWindFarm } from '../dev/designs/power9.js';
 import { drawModule2, MOD2, berth, drawSat2, drawPayload2, drawStore2 } from '../dev/designs/craft.js';
 import { drawArk3, ARK_BOX } from '../dev/designs/ark3.js';
 import { colonyModule10 } from '../dev/designs/colony7.js';
+import { drawLevel, LVL_W } from '../dev/designs/colonylvl.js';
 import { drawJovus3, jovusLayout3, drawSkyhook3 } from '../dev/designs/orbital3.js';
 
-export { ARK_BOX };
+export { ARK_BOX, LVL_W };
 let failed = new Set();                 // anything that threw once is not tried again this session
 export const failedArt = () => [...failed];      // (for tests)
 // (the canvas's own pixel scale, which is capped below the phone's: the phone's made every drawing pick less detail)
@@ -83,6 +84,12 @@ export function ark(ctx, k, st) {
 export function colonyModule(ctx, m, w, k, t, world, i, night) {
   let ok = false;
   const done = run('c:' + m, ctx, t, night, 1, () => { ok = colonyModule10(ctx, m, w, k, t, world, i); });
+  return done && ok;
+}
+// a colony building that has grown to a level (one per kind of module: each one sent upgrades it, 1..5)
+export function colonyLevel(ctx, m, lvl, k, t, world, night) {
+  let ok = false;
+  const done = run('cl:' + m, ctx, t, night, 1, () => { ok = drawLevel(ctx, m, lvl, k, t, world) > 0; });
   return done && ok;
 }
 const H = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };

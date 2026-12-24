@@ -681,16 +681,28 @@ function assetPanel(v) {
       // one name per kind of module, with a count ("He-3 Extractor ×4"); tapping it again steps through each of them
       // in turn, then lets go (a long colony used to list the same name over and over)
       const kinds = [];
-      mods.forEach((m, i) => { const k = kinds.find(x => x.m === m); if (k) k.idx.push(i); else kinds.push({ m, idx: [i] }); });
-      for (const kd of kinds) {
+      mods.forEach((m, i) => { const key = isBase ? St.levelKind(m) : m, k = kinds.find(x => x.m === key); if (k) k.idx.push(i); else kinds.push({ m: key, idx: [i] }); });
+      // a colony: one chip per building, with its level; tapping it selects the building, again lets go
+      // the hub on a surface colony grows with its population, not with modules sent
+      const surf = v.mode === 'landed', pop = (v.base && v.base.pop) || 0, hubLv = Rn.hubLevel(pop), nextPop = Rn.HUB_POP[hubLv];
+      if (isBase) for (const kd of kinds) {
+        const on = kd.idx.includes(sel), lv = kd.m === 'hub' ? hubLv : Math.min(COLONY.maxLevel, kd.idx.length);
+        const c = el('button', `btn chip${on ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0] + (kd.m !== 'hub' || surf ? `<span class="n">Lv ${lv}</span>` : ''));
+        c.onclick = () => { App.selModule = on ? null : { id: v.id, idx: kd.idx[0] }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
+        chips.appendChild(c);
+      }
+      else for (const kd of kinds) {
         const at = kd.idx.indexOf(sel), n = kd.idx.length;
         const c = el('button', `btn chip${at >= 0 ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0].replace(' Module', '') + (n > 1 ? `<span class="n">${at >= 0 ? `${at + 1}/${n}` : n}</span>` : ''));
         c.onclick = () => { const nx = at < 0 ? kd.idx[0] : kd.idx[at + 1]; App.selModule = nx == null ? null : { id: v.id, idx: nx }; if (App.cam.mode !== 'close') setCamMode('close'); invalidatePanel(); };
         chips.appendChild(c);
       }
       p.appendChild(chips);
-      if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
-      else p.appendChild(el('p', 'tip', isBase ? `Tap a module to inspect it. Colonists move in over time, up to the room your habitats give them. More people, more output.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
+      if (sel >= 0 && isBase) { const m = St.levelKind(mods[sel]), lv = St.modLevel(v, m), MX = COLONY.maxLevel;
+        const hubTip = !surf ? '' : nextPop == null ? ' The hub is at its full size.' : ` The hub grows with the colony: it expands to level ${hubLv + 1} at ${nextPop} colonists (now ${Math.floor(pop)}).`;
+        p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}${m !== 'hub' ? ` · level ${lv} of ${MX}` : surf ? ` · level ${hubLv} of ${Rn.HUB_POP.length}` : ''}.</b> ${(INFO[m] || ['', ''])[1]}${m === 'hub' ? hubTip : lv >= MX ? ' Fully upgraded.' : ` Send another ${(INFO[m] || [m])[0]} to upgrade it to level ${lv + 1}.`}`)); }
+      else if (sel >= 0) { const m = mods[sel]; p.appendChild(el('p', 'tip', `<b>${(INFO[m] || [m])[0]}.</b> ${(INFO[m] || ['', ''])[1]}`)); }
+      else p.appendChild(el('p', 'tip', isBase ? `Tap a building to inspect it. Each module you send upgrades its building a level, up to ${COLONY.maxLevel}, and the hub expands as the colony grows. Colonists move in over time, up to the room your habitats give them.` : 'Tap a module (here or on the station in close view) to inspect it. New modules dock and the station grows.'));
     }
     if (isBase && St.yardOpen()) logistics(p, v);
     // Station Alpha is the shipyard: its hold, and the crew at the Construction Docks
@@ -1077,6 +1089,7 @@ function payloadBlock(id) {
   if (!hasTechOf(P)) return 'Research ' + TECH.find(t => t.id === P.tech).name;
   if (!St.payloadUnlocked(id)) return `Found the ${WORLDS[P.world || 'selene'].name} first`;
   if (id === 'mdock' && St.owned(id) >= St.payloadMax(id)) return G.S.tech.drydock ? 'Both berths are built' : 'Research Orbital Drydock for a second dock';
+  if (P.base && PARTS[id].mod && St.modFull(P.world || 'selene', PARTS[id].mod)) return `${MOD_NAMES[St.levelKind(PARTS[id].mod)]} is at level ${COLONY.maxLevel}${G.S.vessels.some(x => x.cargo && PARTS[x.cargo] && PARTS[x.cargo].mod && St.levelKind(PARTS[x.cargo].mod) === St.levelKind(PARTS[id].mod) && x.mission && !['done', 'failed'].includes(x.mission.step)) ? ' (counting ones on the way)' : ''}`;
   if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
   if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
   if (PAYLOADS[id].dests.includes('station') && !St.stations().length) return 'Needs a Station Core in orbit';

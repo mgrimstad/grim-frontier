@@ -279,11 +279,11 @@ export function localOptions(v) {
   return Object.keys(W.mods).filter(m => m !== 'hub').map(m => {
     const id = modulePayload(v.body, m); if (!id || !PAYLOADS[id]) return null;
     const rk = rocketFor(id, W.dest), c = rk ? launchCost(rk, id) : { metal: PARTS[id].cost * 20 };
-    return { mod: m, id, cost: { metal: Math.round(c.metal || 0), fuel: Math.round(c.fuel || 0), he3: m === 'he3' || m === 'skimmer' ? 10 : 0 }, ok: payloadUnlocked(id) };
+    return { mod: m, id, cost: { metal: Math.round(c.metal || 0), fuel: Math.round(c.fuel || 0), he3: m === 'he3' || m === 'skimmer' ? 10 : 0 }, ok: payloadUnlocked(id) && !modFull(v.body, m) };
   }).filter(Boolean);
 }
 export function buildLocal(v, opt) {
-  if (!localLeft(v) || !canAfford(opt.cost)) return false;
+  if (!localLeft(v) || !canAfford(opt.cost) || modFull(v.body, opt.mod)) return false;
   pay(opt.cost); v.base.modules.push(opt.mod); v.base.local = (v.base.local || 0) + 1; recalc(); save(); return true;
 }
 // colonists arrive slowly and grow toward the housing the base has (per real hour)
@@ -296,6 +296,20 @@ function growColonies(dt) {
   }
 }
 export const worldBase = body => G.S.vessels.find(v => v.kind === 'outpost' && v.body === body) || null;
+// ---- colony buildings: one per kind of module, levelled up by each module of that kind, to COLONY.maxLevel
+export const levelKind = m => m === 'habx' ? 'hab' : m;
+// how many modules of a kind a colony has, counting ones on their way there (so a full building can't be overfilled)
+export function modLevelCount(world, mod) {
+  const b = worldBase(world), kd = levelKind(mod);
+  let n = b && b.base ? b.base.modules.filter(m => levelKind(m) === kd).length : 0;
+  for (const v of G.S.vessels) {
+    const P = v.cargo && PARTS[v.cargo];
+    if (P && P.payload === 'module' && P.mod && (P.world || (PAYLOADS[v.cargo] && PAYLOADS[v.cargo].base ? 'selene' : null)) === world && levelKind(P.mod) === kd && v.mission && !['done', 'failed'].includes(v.mission.step)) n++;
+  }
+  return n;
+}
+export const modLevel = (v, mod) => Math.min(COLONY.maxLevel, v && v.base ? v.base.modules.filter(m => levelKind(m) === levelKind(mod)).length : 0);
+export const modFull = (world, mod) => mod !== 'hub' && modLevelCount(world, mod) >= COLONY.maxLevel;
 export const bases = () => G.S.vessels.filter(v => v.kind === 'outpost');
 // a world's science multiplier, raised by observatory surveys
 export function worldSci(b) {

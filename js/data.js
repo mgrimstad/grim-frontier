@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.21.4';
+export const VERSION = '0.22.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -364,7 +364,10 @@ export const MOD_TECH = { lab: { selene: 'lunarlab' }, hab: { selene: 'lunarhab'
 export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony'], [120, 'City']], perPop: 1 / 200, selfBonus: 0.2, localPerTier: 3,
   // how many colonists each working module needs to run at full strength (the hub and habitats just house people); the
   // lander that founds a colony brings its first couple of colonists down with the hub
-  crew: { mine: 3, ice: 2, lab: 4, he3: 2, skimmer: 3, depot: 1, farm: 2, solar: 0 }, arrive: 2 };
+  crew: { mine: 3, ice: 2, lab: 4, he3: 2, skimmer: 3, depot: 1, farm: 2, solar: 0 }, arrive: 2,
+  // each kind of module is one building that levels up as more of that kind arrive, to this level (habitats and
+  // expandable habitats count together as the Habitat)
+  maxLevel: 5 };
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
 for (const w of ['rubra', 'ignis', 'jovus', 'aurelia']) {
   const W = WORLDS[w];

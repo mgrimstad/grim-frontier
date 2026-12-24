@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.19.0';
+export const VERSION = '0.20.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -321,6 +321,9 @@ export const ARK = {
   ],
   // the last load before the crossing: fuel for the drive and the rest of the sleepers (no building work)
   depart: { he3: 12000, fuel: 300000, sleepers: 100 },
+  // the tenders that haul that load from the station depot out to the Ark's bow depot, one bay's cassette a trip (a
+  // quarter of one kind's load), one tender per Construction Dock: time is the round trip in seconds, unloading at half
+  haul: { time: 180, bays: 4 },
 };
 // (sleepers stay as they are: 400 people is the story, whatever the pace; He-3 and the exotics, which come by freight,
 // count for more (He-3, which the colonies make by the hundred thousand, most of all), so the hold empties faster than

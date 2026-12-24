@@ -23,7 +23,7 @@ export function freshState() {
     goal: 0, goalsDone: {}, stats: { launches: 0, sounding: 0, missions: 0, docks: 0, outposts: 0, failed: 0, maxAlt: 0, soi: {}, orbit: {}, landings: 0 },
     settings: { sound: true, haptics: true, music: true }, seen: {},
     freighters: [], fcount: 0, holdLaunches: false, goalVer: 2,
-    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {}, work: 0, dep: {}, ov: 2 }, hold: { metal: 0, he3: 0, sleepers: 0 }, complex: { level: 0, routes: [] },
+    exo: { iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, ark: { sec: 0, got: {}, work: 0, dep: {}, ov: 2, haul: [], autoHaul: false }, hold: { metal: 0, he3: 0, sleepers: 0 }, complex: { level: 0, routes: [] },
   };
 }
 export function resetAll() {
@@ -108,6 +108,8 @@ export function repair(S) {
   // leads the new order, keel, rings, drive, tanks, shield, bridge)
   if (S.ark.ov !== 2) { const old = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'].slice(0, S.ark.sec), n = ARK.sections.findIndex(x => !old.includes(x.id)); if (n >= 0 && n < S.ark.sec) { S.ark.sec = n; S.ark.got = {}; S.ark.work = 0; } S.ark.ov = 2; }
   if (S.ark.fuel > 0) { S.ark.dep.he3 = (S.ark.dep.he3 || 0) + fin(S.ark.fuel); S.ark.fuel = 0; }       // (He-3 committed for the crossing before v0.16)
+  S.ark.haul = Array.isArray(S.ark.haul) ? S.ark.haul.filter(h => isObj(h) && ARK.depart[h.k]).map(h => ({ k: h.k, amt: Math.max(0, fin(+h.amt)), t: Math.max(0, fin(+h.t)), done: !!h.done })) : [];
+  S.ark.autoHaul = !!S.ark.autoHaul;
   if (S.ark.crew != null) S.ark.crew = Math.max(0, Math.round(fin(S.ark.crew)));
   if (!isObj(S.hold)) S.hold = f.hold; for (const k of ['metal', 'he3', 'sleepers']) S.hold[k] = Math.max(0, fin(+S.hold[k]));
   if (!isObj(S.complex)) S.complex = f.complex; S.complex.level = Math.max(0, Math.round(fin(S.complex.level)));
@@ -314,6 +316,7 @@ export function econTick(dt, sciDt = dt, away = false) {
   stockTick(dt);
   growColonies(dt);
   arkTick(away && !G.S.tech.crewrot ? dt * SHIPYARD.away : dt);
+  haulTick(dt);
   // salvage crews work through the wreck sites, oldest first
   const W = G.S.wrecks;
   if (W.length && G.R.haulCap > 0) {
@@ -638,7 +641,7 @@ export function arkStillNeeds(k) {
   if (!arkOpen()) return ARK.sections.reduce((n, sec) => n + (sec.need[k] || 0), 0) + (ARK.depart[k] || 0);     // (stocking ahead, before the Exodus)
   let n = 0;
   ARK.sections.forEach((sec, i) => { if (i >= G.S.ark.sec && sec.need[k]) n += sec.need[k] - (i === G.S.ark.sec ? (G.S.ark.got[k] || 0) : 0); });
-  if (ARK.depart[k]) n += ARK.depart[k] - (G.S.ark.dep[k] || 0);
+  if (ARK.depart[k]) n += ARK.depart[k] - (G.S.ark.dep[k] || 0) - hauling(k);
   return Math.max(0, n);
 }
 // Construction Docks: station crew assigned there build the Ark (the rest staff the labs)
@@ -693,8 +696,6 @@ export function arkProgress() {
 function arkTick(dt) {
   const S = G.S; if (!arkOpen() || S.ark.departed || !arkVessel()) return;
   const sec = arkSection(), got = S.ark.got;
-  // the last load for the crossing goes aboard while the bridge is being built (and after), so it isn't a wait at the end
-  if (S.ark.sec >= ARK.sections.length - 1) for (const k in ARK.depart) { if (sec && sec.need[k]) continue; const room = ARK.depart[k] - (S.ark.dep[k] || 0); if (room > 0) S.ark.dep[k] = (S.ark.dep[k] || 0) + holdTake(k, room); }
   if (!sec) return;
   S.ark.short = null;
   if ((sec.tech && !S.tech[sec.tech]) || dockCrew() <= 0) return;
@@ -724,7 +725,46 @@ export function ensureArk(UT) {
   v.mode = 'rails'; v.heading = ph + Math.PI / 2;
   G.S.vessels.push(v); return v;
 }
-// the crossing itself: the last load comes out of the hold on its own once every section is built
+// ---------------------------------------------------------------- hauling the departure load
+// The last load for the crossing (He-3, propellant, the last sleepers) waits in the station depot until you haul it out
+// to the Ark's bow depot: tenders based at the Construction Docks (one each) fly a bay's cassette a trip, a quarter of one
+// kind's load, and unload at the far end. It opens while the last section is being built. With Cargo Automation you can
+// leave them to it ("Keep hauling"), and they carry on while the app is closed.
+export const hauling = k => (G.S.ark.haul || []).reduce((n, h) => n + (h.k === k && !h.done ? h.amt : 0), 0);
+export const haulOpen = () => arkOpen() && !G.S.ark.departed && !!arkVessel() && docks() > 0 && G.S.ark.sec >= ARK.sections.length - 1;
+export const tenders = () => docks();
+export const tendersFree = () => Math.max(0, tenders() - (G.S.ark.haul || []).length);
+export const haulLoad = k => Math.min(Math.ceil(ARK.depart[k] / ARK.haul.bays), Math.max(0, ARK.depart[k] - (G.S.ark.dep[k] || 0) - hauling(k)), holdGet(k));
+export function haulBlock(k) {
+  if (!haulOpen()) return G.S.ark.sec < ARK.sections.length - 1 ? 'Opens with the last section' : 'Needs a Construction Dock';
+  if ((G.S.ark.dep[k] || 0) + hauling(k) >= ARK.depart[k] - 1e-6) return (G.S.ark.dep[k] || 0) >= ARK.depart[k] - 1e-6 ? 'Aboard' : 'On its way';
+  if (!tendersFree()) return 'Every tender is out';
+  if (!(haulLoad(k) >= 1)) return 'Nothing in the hold';
+  return null;
+}
+export function startHaul(k) {
+  if (haulBlock(k)) return false;
+  const amt = holdTake(k, haulLoad(k)); if (!(amt > 0)) return false;
+  G.S.ark.haul.push({ k, amt, t: 0, done: false }); return true;
+}
+// the kind the depot most needs, for "Keep hauling": the one with the most of its load still to go that the hold has some of
+const nextHaul = () => Object.keys(ARK.depart).filter(k => !haulBlock(k)).sort((a, b) => (ARK.depart[b] - (G.S.ark.dep[b] || 0) - hauling(b)) / ARK.depart[b] - (ARK.depart[a] - (G.S.ark.dep[a] || 0) - hauling(a)) / ARK.depart[a])[0];
+function haulTick(dt) {
+  const S = G.S; if (!S.ark || !Array.isArray(S.ark.haul)) return;
+  const T = ARK.haul.time; let left = dt, guard = 0;
+  while (guard++ < 200) {
+    if (S.ark.autoHaul && S.tech.autoroute) { let k; while (tendersFree() && (k = nextHaul())) startHaul(k); }
+    if (!S.ark.haul.length || left <= 0) break;
+    const step = Math.min(left, ...S.ark.haul.map(h => h.done ? T - h.t : T / 2 - h.t).map(x => Math.max(x, 1e-6)));
+    for (const h of S.ark.haul) {
+      h.t += step;
+      if (!h.done && h.t >= T / 2 - 1e-9) { h.done = true; S.ark.dep[h.k] = Math.min(ARK.depart[h.k], (S.ark.dep[h.k] || 0) + h.amt); (G.events = G.events || []).push({ e: 'haul', k: h.k, amt: h.amt }); }
+    }
+    S.ark.haul = S.ark.haul.filter(h => h.t < T - 1e-9);
+    left -= step;
+  }
+}
+// the crossing itself: the last load goes aboard by tender (above) once every section is built
 export const arkDepartNeeds = () => Object.keys(ARK.depart).map(k => ({ k, need: ARK.depart[k], got: Math.min(ARK.depart[k], G.S.ark.dep[k] || 0), hold: holdGet(k) }));
 export const arkCanDepart = () => !arkSection() && arkDepartNeeds().every(r => r.got >= r.need - 1e-6) && !G.S.ark.departed && !G.S.ark.leaving;
 

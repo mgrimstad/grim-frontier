@@ -6,7 +6,7 @@ import * as V from './vessel.js';
 import * as A from './art.js';
 import * as LA from './launchers.js';
 import * as A2 from './art2.js';
-import { drawGeoSphere, depotLights, bayCassette, bayAt, DEPOT_R, DEPOT_NECK } from './depot.js';
+import { drawGeoSphere, depotLights, bayCassette, bayAt, drawTender, DEPOT_R, DEPOT_NECK } from './depot.js';
 // the developer gallery shows the old art as 'v1': it switches the new art off while it draws
 let legacyArt = false;
 export function useLegacyArt(v) { legacyArt = !!v; }
@@ -1734,8 +1734,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(up));
     const ao = Object.assign({ built: 0, cur: 0, prog: 0, t, mode: 'orbit' }, sc_ark || {});
-    ctx.translate(((ao.slide || 0) + 52) * k, 0);        // centre the hull on the screen (the 220 m mirror drive at the stern, the depot sphere on the bow)
-    if (k * 1015 > 46) {
+    ctx.translate(((ao.slide || 0) + 30) * k, 0);        // centre the hull on the screen (the 220 m mirror drive at the stern, the depot sphere and its dish on the bow)
+    if (k * 1060 > 46) {
       // drawn into a layer, then shaded by the sun across the hull: the side facing it a little bright, the far side in
       // deep shade (as the station's modules are), so the whole ship has form instead of lying flat
       const cv = ctx.canvas, tm = ctx.getTransform();
@@ -4089,7 +4089,7 @@ export function stationMid(v) { const E = stationSpan(v); return (E[0] + E[1]) /
 export function stationLen(v) { const E = stationSpan(v); return (E[1] - E[0] + 6) * STATION_VIS; }
 export function vesselSize(v) {
   if (v.kind === 'ship') return (partsHeight(v.parts) || 8) * VIS;
-  if (v.kind === 'ark') return 1015;
+  if (v.kind === 'ark') return 1060;
   if (v.kind === 'sat') return (PARTS[v.sat.part].comm ? 10 : PARTS[v.sat.part].sci > 1 ? 8 : 5.5) * SAT_SCALE;
   if (v.kind === 'station') { const E = stationSpan(v); return Math.max(30, E[1] - E[0] + 8) * 0.55 * STATION_VIS; }
   if (v.kind === 'outpost') {
@@ -4178,6 +4178,26 @@ function stationGrowth(v, T) {
   return { tl: lerp('tl', pb), tr: lerp('tr', p), left: lerp('left', pb), y0: lerp('y0', p), rx0: lerp('rx0', p), rpx: lerp('rpx', p),
     ringFrom: s.ringFrom, ringDrum: s.ringFrom === 0 && T.ring ? ez(rb / 0.18) : 1, ringPart: Math.max(0, Math.min(1, (rb - 0.18) / 0.82)), building: rb < 1,
     wingFrom: s.arrFrom, wingU: ez((now - s.arrT0 - 3000) / 6000), cap, capMove };
+}
+// the Ark's tenders at the station depot: parked under it (one per Construction Dock, once the departure load can go
+// out), loading a cassette, climbing away toward the Ark, and coming home empty. h.u: 0..1 through the round trip
+const TKIND = { he3: 'he3t', fuel: 'fuel', sleepers: 'cryo' };
+function depotTenders(ctx, Xp, k, t, A, nc) {          // (Xp: the depot's centre in px; k: px per depot unit)
+  const X = Xp / k;
+  const R = DEPOT_R, cr = 4, ease = f => f * f * (3 - 2 * f), seg = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
+  const slot = i => [X - 2 + (i % 2) * 6, R + 5.5 + i * 8], away = [X + 150, 110];
+  const nc2 = c => nc(c), list = (A.haul || []).map((h, i) => ({ h, i }));
+  const total = list.length + (A.parked || 0);
+  for (let i = list.length; i < total; i++) { const [x, y] = slot(i); ctx.save(); ctx.translate(x * k, y * k); drawTender(ctx, cr * k, null, t + i, { nc: nc2 }); ctx.restore(); }
+  for (const { h, i } of list) {
+    const u = h.u, [dx, dy] = slot(i); let p, burn = 0, cas = 0, a = 1, flip = false, ang = 0;
+    if (u < 0.08) { p = [dx, dy]; cas = ease(seg(u, 0.01, 0.07)); }
+    else if (u < 0.22) { const e = ease(seg(u, 0.08, 0.22)); p = [dx + (away[0] - dx) * e * e, dy + (away[1] - dy) * e * e]; ang = Math.atan2(away[1] - dy, away[0] - dx) * Math.min(1, e * 2); burn = e; cas = 1; a = 1 - seg(u, 0.18, 0.22); }
+    else if (u < 0.78) continue;
+    else if (u < 0.94) { const e = ease(seg(u, 0.78, 0.94)); p = [away[0] + (dx - away[0]) * e, away[1] + (dy - away[1]) * e]; flip = e < 0.85; ang = flip ? Math.atan2(dy - away[1], away[0] - dx) * (1 - e) : 0; burn = 1 - e; a = seg(u, 0.78, 0.81); }
+    else p = [dx, dy];
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(p[0] * k, p[1] * k); if (flip) ctx.scale(-1, 1); ctx.rotate(ang); drawTender(ctx, cr * k, TKIND[h.k], t + i, { burn, cas, nc: nc2 }); ctx.restore();
+  }
 }
 function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const L = stationLayout(v.station.modules), mods = v.station.modules;
@@ -4330,6 +4350,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     dimmed(() => { lamps = drawGeoSphere(ctx, X, DEPOT_R * k * uT, { t, nc, bays, sel: sel ? sel.bay : -1, reveal, neckAft: D.aft }); });
     if (reveal > 0.15) A2.berthAt(ctx, D.x0 + yardOff + 0.4, 0, 'h', 0.8, MOD.core.D * 0.8, k, t, 7, vesselNight);
     depotLights(ctx, lamps);
+    if (sc_ark && (sc_ark.haul || sc_ark.parked) && reveal >= 1) depotTenders(ctx, X, k * uT, t, sc_ark, nc);
     if (hits) for (const p of L.mods) if (p.depot) { const c = Math.cos(ang), s = Math.sin(ang), lx = p.x * k, ly = -p.y * k; hits.push({ type: 'module', id: v.id, idx: p.i, sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 3.6 * k) }); }
   }
   const arrPath = u => {

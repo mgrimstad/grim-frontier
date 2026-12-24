@@ -225,3 +225,34 @@ export function depotLights(ctx, lamps) {
   }
   ctx.restore();
 }
+
+// a cargo tender: the short-haul tug that carries one bay's cassette between the station depot and the Ark's bow depot.
+// Drawn at the origin, nose to +x, sized by cr (the cassette's radius in pixels). kind: the cassette it carries (null:
+// empty clamps), burn: 0..1 main engine, cas: 0..1 how much of the cassette is still on the clamps (it goes into the bay)
+export function drawTender(ctx, cr, kind, t, o = {}) {
+  const nc = o.nc || (c => `rgb(${c.map(v => Math.max(0, Math.min(255, Math.round(v))))})`), L = cr * 2.6, H = cr * 0.62;
+  const x0 = -L - cr * 0.7, burn = o.burn || 0, cas = o.cas == null ? 1 : o.cas;
+  // engine glow behind the bell
+  if (burn > 0.02) { const g = ctx.createRadialGradient(x0 - cr * 0.5, 0, 0, x0 - cr * 0.5, 0, cr * (1.2 + burn)); g.addColorStop(0, `rgba(255,236,200,${0.9 * burn})`); g.addColorStop(0.4, `rgba(255,170,90,${0.45 * burn})`); g.addColorStop(1, 'rgba(255,140,60,0)'); ctx.fillStyle = g; ctx.fillRect(x0 - cr * 3, -cr * 2, cr * 3.4, cr * 4); }
+  // the bell
+  ctx.fillStyle = nc([70, 72, 78]); ctx.beginPath(); ctx.moveTo(x0 + cr * 0.35, -H * 0.38); ctx.lineTo(x0 - cr * 0.15, -H * 0.62); ctx.lineTo(x0 - cr * 0.15, H * 0.62); ctx.lineTo(x0 + cr * 0.35, H * 0.38); ctx.fill();
+  // the hull: a short pressurised cylinder, then the propellant section, then a cab with windows
+  cylG(ctx, x0 + cr * 0.3, -H, L * 0.5, H * 2, [196, 192, 182], nc);
+  cylG(ctx, x0 + cr * 0.3 + L * 0.5, -H * 0.86, L * 0.38, H * 1.72, [222, 220, 212], nc);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) ctx.fillRect(x0 + cr * 0.3 + L * 0.125 * i, -H, Math.max(0.6, cr * 0.04), H * 2);
+  ctx.fillStyle = nc([214, 112, 58]); ctx.fillRect(x0 + cr * 0.3, H * 0.28, L * 0.88, H * 0.16);                                   // the orange line
+  const cx = x0 + cr * 0.3 + L * 0.88;                                                                                      // the cab
+  const g = ctx.createLinearGradient(0, -H, 0, H); g.addColorStop(0, nc([238, 236, 230])); g.addColorStop(0.6, nc([200, 198, 190])); g.addColorStop(1, nc([120, 118, 112]));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, -H * 0.9); ctx.lineTo(cx + cr * 0.55, -H * 0.7); ctx.lineTo(cx + cr * 0.75, -H * 0.2); ctx.lineTo(cx + cr * 0.75, H * 0.5); ctx.lineTo(cx, H * 0.9); ctx.fill();
+  ctx.fillStyle = 'rgba(30,36,44,0.95)'; ctx.beginPath(); ctx.moveTo(cx + cr * 0.12, -H * 0.62); ctx.lineTo(cx + cr * 0.5, -H * 0.5); ctx.lineTo(cx + cr * 0.64, -H * 0.12); ctx.lineTo(cx + cr * 0.12, -H * 0.12); ctx.fill();
+  ctx.fillStyle = 'rgba(160,210,255,0.35)'; ctx.fillRect(cx + cr * 0.16, -H * 0.55, cr * 0.1, H * 0.35);
+  // RCS quads and a nav light
+  ctx.fillStyle = nc([92, 96, 104]); for (const x of [x0 + cr * 0.5, cx - cr * 0.2]) for (const s of [-1, 1]) ctx.fillRect(x - cr * 0.1, s * H - (s < 0 ? cr * 0.14 : 0), cr * 0.2, cr * 0.14);
+  if ((t * 1.3) % 1 < 0.12) { ctx.fillStyle = 'rgba(255,90,70,1)'; ctx.beginPath(); ctx.arc(x0 + cr * 0.4, -H * 1.1, Math.max(0.8, cr * 0.06), 0, 7); ctx.fill(); }
+  // the clamps ahead of the cab, and the cassette in them
+  ctx.fillStyle = nc([80, 84, 92]); for (const s of [-1, 1]) ctx.fillRect(cx + cr * 0.75, s * cr * 0.6 - cr * 0.06, cr * 0.5, cr * 0.12);
+  ctx.fillRect(cx + cr * 0.72, -cr * 0.7, cr * 0.1, cr * 1.4);
+  if (kind && cas > 0.01) { ctx.save(); ctx.translate(cx + cr * 0.75 + cr * 0.62, 0); ctx.globalAlpha *= Math.min(1, cas * 1.5); const s = 0.55 + 0.45 * cas; ctx.scale(s, s); bayCassette(ctx, kind, cr, t); ctx.restore(); }
+}
+// where the cassette sits relative to the tender's origin (to line it up over a bay), in units of cr
+export const TENDER_CAS = 0.658;

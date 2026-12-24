@@ -904,10 +904,13 @@ function bookkeeping(dt) {
   St.tickFreight(Date.now(), (e, f, got, c) => { UI.freightEvent(e, f, got, c); St.save(); });
   St.tickComplex(Date.now(), (e, r, x, y) => { UI.complexEvent(e, r, x, y); St.save(); });
   if (St.ensureArk(S.ut)) { UI.toast('The Ark\'s docking frame is in orbit · Missions tab for the build', 'good'); St.save(); }
+  let hauled = null;          // (tender unloads: one toast for them all, after a night away too)
   for (const ev of (G.events || []).splice(0)) {
     if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
+    else if (ev.e === 'haul') (hauled = hauled || {})[ev.k] = (hauled[ev.k] || 0) + ev.amt;
     else if (ev.e === 'arkSection') { UI.toast(`The Ark's ${ev.sec.name.toLowerCase()} is complete`, 'good'); sfx.section && sfx.section(); St.save(); UI.invalidatePanel(); }
   }
+  if (hauled) { UI.toast(`Unloaded at the Ark's bow depot · ${Object.keys(hauled).map(k => `${UI.fmt(hauled[k])} ${{ he3: 'He-3', fuel: 'fuel', sleepers: 'sleepers' }[k]}`).join(' · ')}`, 'good'); St.save(); UI.invalidatePanel(); UI.refreshPage(); }
   St.recalc();
   St.checkGoals(gs => { sfx.goal(); UI.buzz(30); UI.goalDone(gs); St.save(); });
   UI.updateTop();

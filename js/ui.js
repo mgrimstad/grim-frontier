@@ -1426,7 +1426,9 @@ function arkState() {
   const N = St.arkNeeds(), prog = N ? Math.min(1, N.work / N.workNeed) : 1;
   // (stock: how far the departure stockpile has loaded into the bow depot's bays, by what)
   const stock = {}; for (const k in ARK.depart) stock[k] = Math.min(1, (G.S.ark.dep[k] || 0) / ARK.depart[k]);
-  return { order: ARK.sections.map(x => x.id), built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9, stock };
+  const haul = (G.S.ark.haul || []).map(h => ({ k: h.k, u: h.t / ARK.haul.time }));
+  const parked = St.haulOpen() ? St.tendersFree() : 0;
+  return { order: ARK.sections.map(x => x.id), built: St.arkBuilt(), cur: G.S.ark.sec, prog, burn: 0, flash: G.S.ark.doneAt ? (Date.now() - G.S.ark.doneAt) / 2200 : 9, stock, haul, parked };
 }
 export { arkState };
 function blueprint(box, mode) {
@@ -1491,15 +1493,43 @@ function exodusBuild(box) {
     // the whole Ark at this pace (work only: materials and research can add to it)
     { const rest = ARK.sections.slice(S.ark.sec + 1).reduce((n, s) => n + s.work, 0) + left; if (N.rate > 0) box.appendChild(el('p', 'tip', `The whole Ark: ${fmt(rest)} crew-hours of work left, about ${fmtH(rest / N.rate)} with the app open at this pace${ARK.sections.slice(S.ark.sec).some(s => s.tech && !S.tech[s.tech]) ? ', plus the research still to come' : ''}.`)); }
     crewControl(box);
+    if (St.haulOpen()) haulCard(box);
   } else {
-    // every section done: the last load for the crossing comes out of the hold, then go
-    const rows = el('div', 'needs'); box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Fill the drive and the propellant farm, and bring the last sleepers up. It all comes out of the station hold.</small>')); box.appendChild(rows);
-    for (const r of St.arkDepartNeeds()) needRow(rows, r.k, r.got, r.need).appendChild(el('small', 'inhold', `hold ${fmt(r.hold)}`));
+    // every section done: haul the last load for the crossing out to the bow depot, then go
+    box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Stock the bow depot for the crossing: He-3 for the drive, propellant and the last sleepers. Tenders haul it out from the station depot, a bay at a time.</small>'));
+    haulCard(box, true);
     if (S.ark.leaving) { box.appendChild(el('p', 'tip', 'The drive is lit. The Ark is leaving Terra orbit.')); return; }
     const go = btn('Launch the Exodus', 'big', () => { if (!St.arkCanDepart()) { sfx.no(); return; } closeModal(); startDeparture(); });
     go.disabled = !St.arkCanDepart(); box.appendChild(go);
   }
   holdCard(box);
+}
+// the tenders hauling the departure load from the station depot to the Ark's bow depot: a Haul button on each kind's
+// row, the tenders out and when they're back, and (with Cargo Automation) Keep hauling
+const HAUL_NAME = { he3: 'He-3', fuel: 'fuel', sleepers: 'sleepers' };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function haulCard(box, ready) {
+  const S = G.S, T = ARK.haul.time;
+  if (!ready) box.appendChild(el('div', 'xsec', '<b>Stock the bow depot</b><small>The load for the crossing can go out now, while the last section goes up. Tenders haul it from the station depot to the Ark, a bay at a time.</small>'));
+  const rows = el('div', 'needs'); box.appendChild(rows);
+  const redo = () => { St.save(); invalidatePanel(); refreshPage(); };
+  const go = el('div', 'row2'); go.style.gridTemplateColumns = '1fr 1fr 1fr';
+  for (const r of St.arkDepartNeeds()) {
+    const why = St.haulBlock(r.k), on = St.hauling(r.k);
+    needRow(rows, r.k, r.got, r.need).appendChild(el('small', 'inhold', `hold ${fmt(r.hold)}${on >= 1 ? ` · ${fmt(on)} on the way` : ''}`));
+    const b = btn(why === 'Aboard' ? `${HAUL_NAME[r.k]} aboard` : `Haul ${HAUL_NAME[r.k]}`, 'sm', () => { if (!St.startHaul(r.k)) { sfx.no(); return; } toast(`Tender away · ${fmt(S.ark.haul[S.ark.haul.length - 1].amt)} ${HAUL_NAME[r.k]} for the bow depot`, 'good'); redo(); });
+    b.disabled = !!why; if (why && why !== 'Aboard') b.title = why; go.appendChild(b);
+  }
+  box.appendChild(go);
+  const n = St.tenders(), line = el('p', 'tip');
+  const fill = () => { const H = S.ark.haul || [];
+    line.textContent = `${n} tender${n > 1 ? 's' : ''}, one per Construction Dock` + (H.length ? ': ' + H.map(h => h.done ? `one on its way back (${mmss(T - h.t)})` : `${HAUL_NAME[h.k]} reaches the Ark in ${mmss(T / 2 - h.t)}`).join(' · ') : ', all at the station') + `. A run carries one bay's worth (a quarter of a load) and takes ${mmss(T)} there and back.`; };
+  fill(); let at = 0; updaters.push(() => { const t = performance.now(); if (t - at > 1000) { at = t; fill(); } });
+  box.appendChild(line);
+  if (S.tech.autoroute) {
+    const row = el('div', 'row2'); row.style.gridTemplateColumns = '1fr'; row.appendChild(btn(S.ark.autoHaul ? 'Keep hauling · on' : 'Keep hauling · off', S.ark.autoHaul ? '' : 'ghost', () => { S.ark.autoHaul = !S.ark.autoHaul; redo(); })); box.appendChild(row);
+    box.appendChild(el('p', 'tip', 'Keep hauling: the tenders go out on their own whenever the hold has something the Ark still wants, even with the app closed.'));
+  }
 }
 // crew at the Construction Docks (the rest staff the station's labs)
 function crewControl(box) {

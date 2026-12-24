@@ -176,6 +176,7 @@
       if (St.docks() && !prof.defaultCrew) S.ark.crew = St.dockCrewMax();          // (a player set on the Ark puts every hand on it; prof.defaultCrew leaves the game's default)
       if (S.ark.sec !== lastSec) { note(`ARK section done: ${D.ARK.sections[lastSec].id} · hold ${Math.round(St.holdGet('metal'))} metal, crew ${St.dockCrew()}`); lastSec = S.ark.sec; }
       { const q = Math.floor(St.arkProgress() * 20); if (q > lastQ) { lastQ = q; note(`ARK ${q * 5}% · short of ${S.ark.short || 'nothing'} · hold ${Math.round(St.holdGet('metal'))} metal ${Math.round(St.holdGet('he3'))} He-3 ${Math.round(St.holdGet('fuel'))} t fuel ${Math.round(St.holdGet('sleepers'))} sleepers`); } }
+      if (St.haulOpen()) { if (S.tech.autoroute) S.ark.autoHaul = true; for (const k of Object.keys(D.ARK.depart)) while (!St.haulBlock(k)) St.startHaul(k); }   // (tenders out to the bow depot)
       if (!St.arkSection() && St.arkCanDepart()) { S.ark.departed = true; departed = true; note('EXODUS LAUNCHED'); }
     }
     function tickWorld(dt) {

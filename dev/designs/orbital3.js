@@ -2,6 +2,13 @@
 // refinery / skyhook second. Same modules, same truss, the classic solar arrays; each adds its own signature pieces.
 import { ringSpokesNear, C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, block, truss, radiator, solarArray, dish, port, rcs, navLight, windows, stencil, stripe, ring, pipe, cable, hash, foil, mark, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { drawModule2, MOD2 } from './craft.js';
+import { drawOrbLevel, ORB_W, orbDrop, columnVents, hubExtras, skimmerCraft, collar as collarL } from './orbitlvl.js';
+// a kind's section grows a level for each module of that kind sent, up to 5; the hub grows with the population
+export const ORB_POP = [0, 10, 25, 40, 120];
+export const orbHubLevel = pop => ORB_POP.reduce((l, n, i) => pop >= n ? i + 1 : l, 1);
+const kindOf = m => m === 'habx' ? 'hab' : m;
+// group a colony's modules by kind, in the order each kind first arrived: [{ m, lvl, idxs }]
+export function orbGroups(mods) { const g = []; mods.forEach((m, i) => { if (i === 0 && m === 'hub') return; const kd = kindOf(m); let e = g.find(x => x.m === kd); if (!e) g.push(e = { m: kd, idxs: [] }); e.idxs.push(i); }); g.forEach(e => { e.lvl = Math.min(5, e.idxs.length); }); return g; }
 
 // ---------------------------------------------------------------- shared structure, as on the main station
 // a box truss seen from the side: two chords top and bottom, a nearer face of lacing and a farther, darker one, node
@@ -60,28 +67,33 @@ function hotRadiator(ctx, x, y, w, h, k, heat) {
 // fractionation module with its columns, skimmer craft docked under the spine; a truss with solar arrays and big
 // radiators (refining is hot); hazard bands and a darker, weathered hull
 const JW = { hub: 7.5, hab: 6.2, lab: 6.6, depot: 6, skimmer: 6.4, column: 6.4 };
-export function jovusLayout3(mods) {
-  if (!mods.includes('column')) mods = ['hub', 'column', ...mods.slice(1)];      // the processing module is what makes it a refinery
-  // hub in the middle, everything else alternating out to both ends along the spine
-  const out = [{ m: 'hub', x: 0 }]; let right = JW.hub / 2, left = -JW.hub / 2, side = 0;
-  mods.slice(1).forEach((m, i) => { const w = JW[m] || 6; if (side++ % 2 === 0) { out.push({ m, x: right + 0.6 + w / 2, i }); right += w + 0.6; } else { out.push({ m, x: left - 0.6 - w / 2, i }); left -= w + 0.6; } });
+export function jovusLayout3(mods, pop = 0) {
+  // hub in the middle; the processing module first (it is what makes it a refinery, and grows with the skimmers), then
+  // each kind's section alternating out to both ends along the spine
+  const groups = orbGroups(mods), sk = groups.find(g => g.m === 'skimmer');
+  const list = [{ m: 'column', lvl: sk ? sk.lvl : 1, idxs: [] }, ...groups];
+  const out = [{ m: 'hub', x: 0, w: JW.hub, lvl: orbHubLevel(pop), idxs: [0], side: 0 }]; let right = JW.hub / 2, left = -JW.hub / 2;
+  list.forEach((g, j) => { const w = (ORB_W[g.m] || [6, 6, 6, 6, 6])[g.lvl - 1], gap = 0.6;
+    if (j % 2 === 0) { out.push({ ...g, w, x: right + gap + w / 2, inner: right, side: 1 }); right += gap + w; }
+    else { out.push({ ...g, w, x: left - gap - w / 2, inner: left, side: -1 }); left -= gap + w; } });
   return { mods: out, left, right };
 }
-export function jovusExtent3(mods) { const L = jovusLayout3(mods); return { left: L.left - 16, right: L.right + 22, top: -20, bottom: 19 }; }
+export function jovusExtent3(mods, pop = 0) { const L = jovusLayout3(mods, pop); return { left: L.left - 16, right: L.right + 22, top: -20, bottom: Math.max(19, ...L.mods.map(p => p.m === 'hub' ? 0 : orbDrop(p.m, p.lvl) + 4)) }; }
 // the spin ring: its own spun hub drum on the end of the spine, past the last module (never on a module), and a ring
 // big and thick enough to live in, seen nearly edge-on
 const J_DRUM = 7, J_RY = 16, J_RX = 3, J_TUBE = 2.6;
-function drawJovus3_(ctx, mods, k, t) {
-  const L = jovusLayout3(mods), ty = -6.5, ringX = L.left - 0.6 - J_DRUM / 2, tl = ringX + J_RX + J_TUBE / 2 + 1.2, tr = L.right + 14;
+function drawJovus3_(ctx, mods, k, t, pop = 0) {
+  const L = jovusLayout3(mods, pop), ty = -6.5, ringX = L.left - 0.6 - J_DRUM / 2, tl = ringX + J_RX + J_TUBE / 2 + 1.2, tr = L.right + 14;
   const T0 = time(), spin = T0 * 0.12;
   ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), false, t, 4, spin, 1.7);    // the far half and far spokes, behind everything
   // the truss above the modules, solar arrays at both ends, radiators along it
   const T = time(), heat = 0.75 + 0.25 * Math.sin(T * 0.4);
-  const nr = Math.min(4, 1 + Math.floor(mods.length / 2));
+  const nr = Math.min(4, 1 + Math.floor(L.mods.reduce((n, p) => n + (p.m === 'hub' ? 0 : p.lvl), 0) / 3));
   for (let q = 0; q < nr; q++) for (const s of [-1, 1]) hotRadiator(ctx, s * (5 + q * 3.2) - 1.2, ty - 8.2, 2.4, 6.8, k, heat);
   boxTruss(ctx, tl, tr, ty, k);
   // pylons down to every other module, the hub's twin
-  for (const p of L.mods) if (p.m === 'hub' || Math.abs(p.x) > 6 && (Math.round(p.x) % 2 === 0 || p.m === 'column')) pylon(ctx, p.x, ty + 0.75, -1.3, k);
+  // pylons down to each section (near its inner end, clear of what it carries on top), and the hub's
+  for (const p of L.mods) { const x = p.m === 'hub' || p.m === 'skimmer' ? p.x : p.m === 'column' ? p.x - p.side * (p.w / 2 - 0.8) : p.x - p.side * (p.w / 2 - 1.1); pylon(ctx, x, ty + 0.75, p.m === 'hab' ? -2.1 : -1.3, k); }
   for (const x of [tr - 8, tr - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.7, 10, 1.6, k, -1); solarArray(ctx, x, ty + 0.7, 10, 1.6, k, 1); }
   // modules
   const weather = c => mix(c, [150, 140, 126], 0.18);
@@ -93,44 +105,14 @@ function drawJovus3_(ctx, mods, k, t) {
       // the radiation shield: a faint aurora around the crew hub where the planet's belts brush its magnetic field
       const ag = ctx.createRadialGradient(0, 0, 2.5 * k, 0, 0, 6 * k); ag.addColorStop(0, 'rgba(120,200,255,0)'); ag.addColorStop(0.6, `rgba(130,210,255,${0.07 + 0.04 * Math.sin(T * 0.7)})`); ag.addColorStop(1, 'rgba(120,200,255,0)');
       ctx.fillStyle = ag; ctx.beginPath(); ctx.ellipse(0, 0, 4.5 * k, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (p.m === 'hab' || p.m === 'lab') {
-      drawModule2(ctx, p.m, k, t, 7 + p.i);
-      ctx.fillStyle = 'rgba(80,72,60,0.16)'; ctx.fillRect(-3 * k, -1.6 * k, 6 * k, 3.2 * k);
-    } else if (p.m === 'depot') {
-      // He-3 tank cage: four sage-banded spheres in an open frame, berthing collars at both ends
-      truss(ctx, -3, -2.2, 3, -2.2, 0.35, k, C.steel); truss(ctx, -3, 2.2, 3, 2.2, 0.35, k, C.steel);
-      for (const [dx, dy] of [[-1.5, -1], [1.5, -1], [-1.5, 1.1], [1.5, 1.1]]) { sphere(ctx, dx, dy, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 1.25) * k, (dy - 0.06) * k, 2.5 * k, Math.max(1, 0.14 * k)); }
-      for (const s of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((s * 3 - (s > 0 ? 0.3 : 0)) * k, -1.1 * k, 0.3 * k, 2.2 * k); }
-      stencil(ctx, 'HE-3', 0, 3.2, k, 0.6, [190, 196, 190], 0.7, 'center');
-    } else if (p.m === 'column') {
-      cylH(ctx, -3.2, 0, 6.4, 2.6, weather(shade(C.steel, 1.2)), k, { seg: 1.6, end: 'both' });
-      for (const [dx, h, d] of [[-1.6, 6, 0.9], [0, 7.6, 1.1], [1.6, 5, 0.8]]) cylV(ctx, dx, -1.3, d, h, mix(C.steel, C.bone, 0.45), k, { seg: 1.5, dome: 0.4 });
-      ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect(-3.2 * k, 1 * k, 6.4 * k, Math.max(1, 0.18 * k));
-    } else if (p.m === 'skimmer') {
-      // a docking node with a skimmer craft berthed beneath it: a scorched lifting body, intake mouth, He-3 band
-      cylH(ctx, -3.2, 0, 6.4, 2.4, weather(C.bone), k, { seg: 1.6, end: 'both' });
-      port(ctx, 0, 1.2, k, Math.PI / 2, 1.1);
-      // the docking arm holding the skimmer: an elbowed boom from the node down to a clamp on its back
-      ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.35); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-1.6 * k, 1.1 * k); ctx.lineTo(-2.4 * k, 2.6 * k); ctx.lineTo(-0.6 * k, 3.6 * k); ctx.stroke(); ctx.lineCap = 'butt';
-      ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.arc(-2.4 * k, 2.6 * k, 0.28 * k, 0, Math.PI * 2); ctx.fill();
-      pipe(ctx, 0.8, 1.2, 0.8, 3.7, k, 0.18, C.he3);
-      ctx.save(); ctx.translate(0, 4.4 * k);
-      const Ls = 8;
-      ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-Ls / 2 * k, 0); ctx.quadraticCurveTo(-Ls * 0.2 * k, -1.6 * k, Ls / 2 * k, -0.5 * k); ctx.lineTo(Ls / 2 * k, 0.3 * k); ctx.closePath(); ctx.fill();
-      const g = ctx.createLinearGradient(0, 0, 0, 1.5 * k); g.addColorStop(0, '#3a3836'); g.addColorStop(1, '#161514');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-Ls / 2 * k, 0); ctx.lineTo(Ls / 2 * k, 0.3 * k); ctx.quadraticCurveTo(Ls * 0.1 * k, 1.5 * k, -Ls / 2 * k, 0.5 * k); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#0b0c0d'; ctx.fillRect(-Ls / 2 * k, -0.25 * k, 0.6 * k, 0.7 * k);
-      ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect(-0.8 * k, -0.8 * k, 3 * k, Math.max(1, 0.14 * k));
-      ctx.fillStyle = rgba(C.glass); ctx.fillRect((Ls / 2 - 1.6) * k, -0.65 * k, 0.8 * k, 0.3 * k);
-      stencil(ctx, `SK-${p.i}`, 1, -0.25, k, 0.45, [60, 60, 60], 0.8, 'center');
-      ctx.restore();
-    } else drawModule2(ctx, 'lab', k, t, 3);
+      hubExtras(ctx, p.lvl, k, t, 3.8);
+    } else if (!drawOrbLevel(ctx, p.m, p.lvl, k, t)) drawModule2(ctx, 'lab', k, t, 3);
     ctx.restore();
   }
   // berthing collars between modules along the spine
-  for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], w = JW[p.m] || 6, x = p.x > 0 ? p.x - w / 2 - 0.6 : p.x + w / 2; collar(ctx, x, x + 0.6, 1.6, k); }
+  for (let i = 1; i < L.mods.length; i++) { const p = L.mods[i], x = p.side > 0 ? p.inner : p.inner - 0.6; collar(ctx, x, x + 0.6, 1.6, k); }
   // the processing column vents a little now and then; lit windows along the crew modules
-  for (const p of L.mods) if (p.m === 'column') vapor(ctx, p.x, -9.4, k, 0.6, 7, 0.5, 4);
+  for (const p of L.mods) if (p.m === 'column') for (const v of columnVents(p.lvl)) vapor(ctx, p.x + v.x, -9.4, k, 0.6, 7, 0.5, 4);
   trussWalker(ctx, tl + 1, tl + 12, ty - 0.75, k, 4);
   // the hub drum (it turns with the ring, on bearings at both ends) and a short tunnel to the last module, then the
   // near half of the ring with its spokes, windows sliding round as it spins
@@ -148,9 +130,22 @@ function drawJovus3_(ctx, mods, k, t) {
 // ---------------------------------------------------------------- Aurelia skyhook
 // a small station hung on a tether: the hub is a tether-reel node with modules on its sides, a truss and solar arrays
 // like any station; below, the tether drops into the cloud tops to a scoop; above, a ballast cage balances it
-export function skyhookExtent3(mods, tip = 60) { return { left: -26, right: 26, top: -34, bottom: tip + 10 }; }
+// the skyhook's sections: the reel node in the middle, habitats, labs and tanks either side (the skimmer is the scoop
+// on the tether, which grows from one hull to three)
+const SKY_NODE = 3.4;
+export function skyLayout(mods, pop = 0) {
+  const groups = orbGroups(mods).filter(g => g.m !== 'skimmer'), out = [{ m: 'hub', x: 0, w: SKY_NODE * 2, lvl: orbHubLevel(pop), idxs: [0], side: 0 }];
+  let right = SKY_NODE, left = -SKY_NODE;
+  groups.forEach((g, j) => { const w = (ORB_W[g.m] || [6, 6, 6, 6, 6])[g.lvl - 1], gap = 0.8;
+    if (j % 2 === 0) { out.push({ ...g, w, x: right + gap + w / 2, inner: right, side: 1 }); right += gap + w; }
+    else { out.push({ ...g, w, x: left - gap - w / 2, inner: left, side: -1 }); left -= gap + w; } });
+  const sk = orbGroups(mods).find(g => g.m === 'skimmer');
+  return { mods: out, left, right, scoop: sk ? sk.lvl : 1, scoopIdxs: sk ? sk.idxs : [] };
+}
+export const scoopXs = L => L >= 5 ? [-14, 0, 14] : L >= 3 ? [-7.5, 7.5] : [0];
+export function skyhookExtent3(mods, tip = 60, pop = 0) { const L = skyLayout(mods, pop), sw = scoopXs(L.scoop); return { left: Math.min(-26, L.left - 24, sw[0] - 10), right: Math.max(26, L.right + 24, sw[sw.length - 1] + 10), top: -34, bottom: tip + 10 }; }
 export function drawSkyhook3(ctx, mods, k, t, o = {}) {
-  const tip = o.tether ?? 60, nHab = mods.filter(m => m === 'hab').length, lab = mods.includes('lab'), depot = mods.includes('depot');
+  const tip = o.tether ?? 60, SC = skyLayout(mods, o.pop || 0).scoop, SX = scoopXs(SC);
   const sway = Math.sin(t * 0.2) * 1.2;
   // the tether: a flat braided band, down to the scoop and up to the ballast
   // the tether: a braided band, a darker edge and a lit edge, with marker sleeves every so often
@@ -173,15 +168,19 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
     // the cloud deck it skims: soft banded tops with a little drift
     if (o.deck !== false) {
     const cg = ctx.createLinearGradient(0, (y + 2.2) * k, 0, (y + 9) * k); cg.addColorStop(0, 'rgba(226,206,170,0)'); cg.addColorStop(0.35, 'rgba(226,206,170,0.35)'); cg.addColorStop(1, 'rgba(190,160,120,0.55)');
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo((x - 30) * k, (y + 3.6) * k);
-    for (let xx = -30; xx <= 30; xx += 2) ctx.lineTo((x + xx) * k, (y + 3.4 + Math.sin(xx * 0.35 + t * 0.6) * 0.5 + Math.sin(xx * 0.9 - t) * 0.25) * k);
-    for (let xx = 30; xx >= -30; xx -= 2) ctx.lineTo((x + xx) * k, (y + 3.6 + 5.4 * Math.sqrt(Math.max(0, 1 - (xx / 30) ** 2))) * k); ctx.closePath(); ctx.fill();
+    const DW = Math.max(30, SX[SX.length - 1] + 16); ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo((x - DW) * k, (y + 3.6) * k);
+    for (let xx = -DW; xx <= DW; xx += 2) ctx.lineTo((x + xx) * k, (y + 3.4 + Math.sin(xx * 0.35 + t * 0.6) * 0.5 + Math.sin(xx * 0.9 - t) * 0.25) * k);
+    for (let xx = DW; xx >= -DW; xx -= 2) ctx.lineTo((x + xx) * k, (y + 3.6 + 5.4 * Math.sqrt(Math.max(0, 1 - (xx / DW) ** 2))) * k); ctx.closePath(); ctx.fill();
     }
     ctx.save(); ctx.translate(x * k, y * k);
     // swivel and spreader bar
-    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.5 * k, -3.6 * k, 1 * k, 1.2 * k); ctx.fillRect(-4.6 * k, -2.5 * k, 9.2 * k, 0.45 * k);
+    // (one hull at first; a second at level 3 and a third at 5, the spreader widening to carry them)
+    const sp0 = SX[0] - 4.6, sp1 = SX[SX.length - 1] + 4.6;
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.5 * k, -3.6 * k, 1 * k, 1.2 * k); ctx.fillRect(sp0 * k, -2.5 * k, (sp1 - sp0) * k, 0.45 * k);
+    if (SX.length > 1) { ctx.fillStyle = rgba(C.orange); for (const hx of SX) ctx.fillRect((hx - 0.3) * k, -2.6 * k, 0.6 * k, 0.65 * k); }
     ctx.strokeStyle = rgba([172, 166, 152]); ctx.lineWidth = Math.max(1, 0.16 * k); ctx.beginPath();
-    for (const s2 of [-1, 1]) { ctx.moveTo(s2 * 4.4 * k, -2.1 * k); ctx.lineTo(s2 * 3.4 * k, -0.6 * k); } ctx.stroke();
+    SX.forEach((hx, hi) => { const hy = hi % 2 ? 1.8 : 0; for (const s2 of [-1, 1]) { ctx.moveTo((hx + s2 * 4.4) * k, -2.1 * k); ctx.lineTo((hx + s2 * 3.4) * k, (hy - 0.6) * k); } }); ctx.stroke();
+    SX.forEach((hx, hi) => { ctx.save(); ctx.translate(hx * k, (hi % 2 ? 1.8 : 0) * k);
     // wake: heated streaks trailing behind (to the left)
     for (let i = 0; i < 6; i++) { const ph = ((t * 0.8 + i / 6) % 1), wy = 0.6 + (i % 3) * 0.35; const wg = ctx.createLinearGradient(-6 * k, 0, (-6 - 10 * (0.5 + ph)) * k, 0);
       wg.addColorStop(0, `rgba(255,170,110,${0.35 * (1 - ph)})`); wg.addColorStop(1, 'rgba(255,170,110,0)'); ctx.fillStyle = wg; ctx.fillRect((-6 - 10 * (0.5 + ph)) * k, wy * k, 10 * (0.5 + ph) * k, Math.max(1, 0.18 * k)); }
@@ -201,28 +200,21 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
     // trim fins at the tail, nav lights
     ctx.fillStyle = rgba(shade(C.bone, 0.8)); ctx.beginPath(); ctx.moveTo(-5.4 * k, -0.6 * k); ctx.lineTo(-6.8 * k, -2.2 * k); ctx.lineTo(-5.9 * k, -2.2 * k); ctx.lineTo(-4.4 * k, -0.9 * k); ctx.closePath(); ctx.fill();
     navLight(ctx, -6.4, -2.3, k, 'strobe', t, 0.4); navLight(ctx, 6.2, -1, k, 'green', t, 0);
-    stencil(ctx, 'SCOOP 1', -2.2, 0.2, k, 0.45, [80, 80, 80], 0.8, 'center');
+    if (SC === 2 || SC >= 4) for (const dx of [2.2, 3.6]) { ctx.fillStyle = rgba(mix(C.silver, C.bone, 0.3)); ctx.beginPath(); ctx.ellipse(dx * k, -2.9 * k, 0.6 * k, 0.5 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 0.6) * k, -2.95 * k, 1.2 * k, Math.max(1, 0.1 * k)); }   // extra dewars
+    stencil(ctx, `SCOOP ${hi + 1}`, -2.2, 0.2, k, 0.45, [80, 80, 80], 0.8, 'center');
+    ctx.restore(); });
     ctx.restore(); }
-  // the station: truss with classic arrays, the reel node at the centre, modules either side
-  const ty = -6;
-  const side = [];
-  for (let i = 0; i < nHab; i++) side.push('hab'); if (lab) side.push('lab');
-  // the truss runs past the outermost module (and the depot) so the wings at its ends stand clear of everything
-  const nR = Math.ceil(side.length / 2), nL = Math.floor(side.length / 2), outR = 4.2 + nR * 6.6, outL = Math.max(4.2 + nL * 6.6, depot ? 4.2 + nR * 6.6 + 6.2 : 0);
-  const te = Math.max(18, outR + 5), tw = Math.max(18, outL + 5);
+  // the station: truss with classic arrays, the reel node at the centre, each kind's section either side
+  const ty = -6, SL = skyLayout(mods, o.pop || 0);
+  const te = Math.max(18, SL.right + 5), tw = Math.max(18, -SL.left + 5);
   radiator(ctx, -6, ty - 6.8, 2, 5.4, k, { root: 'bottom' }); radiator(ctx, 4, ty - 6.8, 2, 5.4, k, { root: 'bottom' });
   boxTruss(ctx, -tw, te, ty, k);
   for (const x of [-tw + 2, te - 2]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.6) * k, (ty - 0.7) * k, 1.2 * k, 1.4 * k); solarArray(ctx, x, ty - 0.75, 9, 1.5, k, -1); solarArray(ctx, x, ty + 0.75, 9, 1.5, k, 1); }
   pylon(ctx, 0, ty + 0.75, -3.4, k);
-  // tunnels: the node to the first module each side, and module to module
-  side.forEach((m, i) => { const s2 = i % 2 ? -1 : 1, n = Math.floor(i / 2), a = 4.2 + n * 6.6, prevEnd = n === 0 ? 3.4 : 4.2 + (n - 1) * 6.6 + MOD2[side[i - 2]].L;
-    s2 > 0 ? collar(ctx, prevEnd, a, 1.5, k) : collar(ctx, -a, -prevEnd, 1.5, k);
-    if (n % 2 === 0) pylon(ctx, s2 * (a + MOD2[m].L / 2), ty + 0.75, -MOD2[m].D / 2 - 0.1, k); });
+  for (const p of SL.mods) if (p.m !== 'hub') { pylon(ctx, p.x - p.side * (p.w / 2 - 1.1), ty + 0.75, p.m === 'hab' ? -2.1 : -1.3, k); collarL(ctx, p.side > 0 ? p.inner : p.inner - 0.8, p.side > 0 ? p.inner + 0.8 : p.inner, 1.5, k); }
   trussWalker(ctx, 6, te - 4, ty - 0.75, k, 9);
-  side.forEach((m, i) => { const s = i % 2 ? -1 : 1, n = Math.floor(i / 2), x = s * (4.2 + n * 6.6 + MOD2[m].L / 2); ctx.save(); ctx.translate(x * k, 0); drawModule2(ctx, m, k, t, 3 + i); ctx.restore(); });
-  if (depot) { const x = -(4.2 + Math.ceil(side.length / 2) * 6.6 + 3);
-    // the tank cage hangs from the truss on its own pylon, a fuel line running up into it
-    pylon(ctx, x, ty + 0.75, -1.4, k); ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.12); ctx.strokeRect((x - 2.8) * k, -1.5 * k, 5.6 * k, 3 * k); pipe(ctx, x + 2.8, 0, nL ? -(4.2 + (nL - 1) * 6.6 + MOD2[side[(nL - 1) * 2 + 1]].L) : -3.4, 0, k, 0.16, C.fuel); for (const dx of [-1.3, 1.3]) { sphere(ctx, x + dx, 0, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.fuel, 0.85); ctx.fillRect((x + dx - 1.25) * k, -0.06 * k, 2.5 * k, Math.max(1, 0.14 * k)); } }
+  for (const p of SL.mods) if (p.m !== 'hub') { ctx.save(); ctx.translate(p.x * k, 0); drawOrbLevel(ctx, p.m, p.lvl, k, t); ctx.restore(); }
+  { ctx.save(); hubExtras(ctx, SL.mods[0].lvl, k, t, 3.6); ctx.restore(); }
   // the reel node: a squat drum with the tether spools top and bottom
   cylV(ctx, 0, 3.4, 6.8, 6.8, C.bone, k, { seg: 1.7 });
   for (const y of [-3.9, 3.4]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(-3.6 * k, y * k, 7.2 * k, 0.6 * k);
@@ -230,14 +222,14 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
     ctx.fillStyle = 'rgba(200,196,186,0.5)'; for (let i = 0; i < 6; i++) { const ph = ((t * 0.12 + i / 6) % 1); ctx.fillRect((-3.4 + ph * 6.8) * k, y * k, lw(k, 0.15), 0.6 * k); } }
   stripe(ctx, -3.4, 1.8, 6.8, 0.18, k); windows(ctx, -2.4, -1.4, 4, 1.3, k, 0.5, 0.4, 5);
   mark(ctx, 0, -2.6, 0.9, k); stencil(ctx, 'AURELIA SKYHOOK', 0, 0.6, k, 0.55, [70, 66, 60], 0.8, 'center');
-  navLight(ctx, -18.4, ty, k, 'red', t, 0); navLight(ctx, 18.4, ty, k, 'green', t, 1);
+  navLight(ctx, -tw - 0.4, ty, k, 'red', t, 0); navLight(ctx, te + 0.4, ty, k, 'green', t, 1);
 }
 
 // v8: traffic and moving parts around it
-export function drawJovus3(ctx, mods, k, t) {
-  drawJovus3_(ctx, mods, k, t);
+export function drawJovus3(ctx, mods, k, t, pop = 0) {
+  drawJovus3_(ctx, mods, k, t, pop);
   if (style() >= 9) { const T = time(); 
-    const Lj = jovusLayout3(mods), dx = Lj.left - 2.6, r = dockRun(T, { from: [Lj.left - 60, 26], near: [dx - 10, 0], dock: [dx - 2.4, 0], away: [Lj.left - 70, -30], hold: 12 });
+    const Lj = jovusLayout3(mods, pop), dx = Lj.left - 2.6, r = dockRun(T, { from: [Lj.left - 60, 26], near: [dx - 10, 0], dock: [dx - 2.4, 0], away: [Lj.left - 70, -30], hold: 12 });
     const fill = r.phase === 'hold' ? r.u : r.phase === 'back' || r.phase === 'out' ? 1 : 0;
     ctx.save(); ctx.globalAlpha *= r.fade; pod(ctx, r.x + 2.4, r.y, k, 0, 1);
     ctx.fillStyle = 'rgba(216,164,74,0.9)'; ctx.fillRect((r.x + 1.1) * k, (r.y - 0.12) * k, 2.6 * fill * k, Math.max(1, 0.24 * k));

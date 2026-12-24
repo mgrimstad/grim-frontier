@@ -12,7 +12,8 @@ import { drawModule2, MOD2, berth, drawSat2, drawPayload2, drawStore2 } from '..
 import { drawArk3, ARK_BOX } from '../dev/designs/ark3.js';
 import { colonyModule10 } from '../dev/designs/colony7.js';
 import { drawLevel, LVL_W } from '../dev/designs/colonylvl.js';
-import { drawJovus3, jovusLayout3, drawSkyhook3 } from '../dev/designs/orbital3.js';
+import { drawJovus3, jovusLayout3, drawSkyhook3, skyLayout, scoopXs, orbHubLevel, ORB_POP } from '../dev/designs/orbital3.js';
+export { orbHubLevel, ORB_POP };
 
 export { ARK_BOX, LVL_W };
 let failed = new Set();                 // anything that threw once is not tried again this session
@@ -167,31 +168,27 @@ export function colonyFront(ctx, L, k, t, world, night) {
 // ---------------------------------------------------------------- the orbital colonies: Jovus refinery, Aurelia skyhook
 // each returns the module tap targets in the base's own drawing frame (metres along x, y down), indexed like the
 // game's module list, so selecting a module works exactly as before
-function jovusPts(mods) {
-  const L = jovusLayout3(mods), out = []; let j = 0;
-  for (const p of L.mods) { if (p.m === 'column') continue; out[j] = { x: p.x, y: 0, r: (p.m === 'hub' ? 4 : 3.4) }; j++; }
+// tap targets, by module index: every module of a kind points at its section (so tapping it selects the first of them)
+function jovusPts(mods, pop) {
+  const L = jovusLayout3(mods, pop), out = [];
+  for (const p of L.mods) for (const j of p.idxs) out[j] = { x: p.x, y: p.m === 'hab' && p.lvl >= 3 ? 2 : 0, r: p.m === 'hub' ? 4 : Math.max(3.4, p.w * 0.42) };
   return out;
 }
 export const SKY_TIP = 60;
-function skyPts(mods) {
-  const out = [], side = []; mods.forEach((m, j) => { if (m === 'hab' || m === 'lab') side.push(j); });
-  const nSide = side.length;
-  mods.forEach((m, j) => {
-    if (m === 'hub') out[j] = { x: 0, y: 0, r: 3.5 };
-    else if (m === 'skimmer') out[j] = { x: 0, y: SKY_TIP, r: 6 };
-    else if (m === 'depot') out[j] = { x: -(4.2 + Math.ceil(nSide / 2) * 6.6 + 3), y: 0, r: 3 };
-    else if (m === 'hab' || m === 'lab') { const i = side.indexOf(j), sd = i % 2 ? -1 : 1, n = Math.floor(i / 2); out[j] = { x: sd * (4.2 + n * 6.6 + (MOD2[m] || MOD2.lab).L / 2), y: 0, r: 3 }; }
-    else out[j] = { x: 0, y: 0, r: 3 };
-  });
+function skyPts(mods, pop) {
+  const L = skyLayout(mods, pop), out = [];
+  for (const p of L.mods) for (const j of p.idxs) out[j] = { x: p.x, y: 0, r: p.m === 'hub' ? 3.5 : Math.max(3, p.w * 0.42) };
+  const sx = scoopXs(L.scoop); for (const j of L.scoopIdxs) out[j] = { x: (sx[0] + sx[sx.length - 1]) / 2, y: SKY_TIP, r: 6 + (sx[sx.length - 1] - sx[0]) / 2 };
+  mods.forEach((m, j) => { if (!out[j]) out[j] = { x: 0, y: 0, r: 3 }; });
   return out;
 }
-export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night, noDeck = false) {
+export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night, noDeck = false, pop = 0) {
   const sky = body === 'aurelia';
   const ok = run('ob:' + (sky ? 'sky' : 'jov'), ctx, t, night, 1, () => {
-    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP, deck: !noDeck }); else drawJovus3(ctx, mods, k, t);
+    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP, deck: !noDeck, pop }); else drawJovus3(ctx, mods, k, t, pop);
   });
   if (!ok) return false;
-  const pts = sky ? skyPts(mods) : jovusPts(mods);
+  const pts = sky ? skyPts(mods, pop) : jovusPts(mods, pop);
   pts.forEach((p, i) => {
     if (!p) return;
     if (i === selIdx) { ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x * k, p.y * k, p.r * k + 3, 0, Math.PI * 2); ctx.stroke(); }

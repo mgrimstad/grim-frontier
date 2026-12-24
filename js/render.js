@@ -5147,7 +5147,7 @@ function skyhookTether(ctx, k, t) {
   ctx.restore();
 }
 export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0, body = 'jovus', noDeck = false) {
-  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0, noDeck)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
+  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0, noDeck, pop)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
   // tankers berthed below the spine; they drift out on departure and in on arrival
   sc_freight.filter(x => x.world === 'jovus').forEach((x, i) => {
     const r = x.r; if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;

@@ -684,7 +684,7 @@ function assetPanel(v) {
       mods.forEach((m, i) => { const key = isBase ? St.levelKind(m) : m, k = kinds.find(x => x.m === key); if (k) k.idx.push(i); else kinds.push({ m: key, idx: [i] }); });
       // a colony: one chip per building, with its level; tapping it selects the building, again lets go
       // the hub on a surface colony grows with its population, not with modules sent
-      const surf = v.mode === 'landed', pop = (v.base && v.base.pop) || 0, hubLv = Rn.hubLevel(pop), nextPop = Rn.HUB_POP[hubLv];
+      const surf = isBase, pop = (v.base && v.base.pop) || 0, hubLv = Rn.hubLevel(pop), nextPop = Rn.HUB_POP[hubLv];
       if (isBase) for (const kd of kinds) {
         const on = kd.idx.includes(sel), lv = kd.m === 'hub' ? hubLv : Math.min(COLONY.maxLevel, kd.idx.length);
         const c = el('button', `btn chip${on ? ' on' : ''}`, (INFO[kd.m] || [kd.m])[0] + (kd.m !== 'hub' || surf ? `<span class="n">Lv ${lv}</span>` : ''));

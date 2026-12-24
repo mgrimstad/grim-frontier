@@ -1,0 +1,177 @@
+// Orbital colony buildings by level (1..5): on the Jovus refinery and the Aurelia skyhook every module sent of a kind
+// grows that kind's section of the station instead of adding another copy. Each function draws its section centred on
+// the station's spine (y = 0), returns its length, and keeps clear of the truss above (y < -5).
+import { C, rgba, mix, shade, lw, detail, cylH, cylV, sphere, truss, radiator, dish, port, navLight, windows, stencil, pipe, block, hash, time, vapor } from '../kit.js';
+import { drawModule2, MOD2 } from './craft.js';
+
+const at = (ctx, x, y, k, fn) => { ctx.save(); ctx.translate(x * k, y * k); fn(); ctx.restore(); };
+const can = (ctx, m, x, k, t, seed) => at(ctx, x, 0, k, () => drawModule2(ctx, m, k, t, seed));
+// a pressurised tunnel between two sections: a short ribbed cylinder with berthing rings at both ends
+export function collar(ctx, x0, x1, d, k) {
+  if (x1 - x0 < 0.05) return;
+  cylH(ctx, x0, 0, x1 - x0, d, mix(C.bone, C.steel, 0.4), k, { seg: 0.3 });
+  ctx.fillStyle = rgba(C.graphite); for (const x of [x0, x1 - 0.12]) ctx.fillRect(x * k, -d / 2 * k, 0.12 * k, d * k);
+}
+// a node: a short fat cylinder with berthing ports on its faces (they join the sections; ports point down for things
+// that hang below)
+function node(ctx, x, k, down = false, up = false) {
+  cylH(ctx, x - 1.3, 0, 2.6, 3.2, mix(C.bone, C.steel, 0.2), k, { seg: 1.3, end: 'both' });
+  if (down) port(ctx, x, 1.6, k, Math.PI / 2, 1.3);
+  if (up) port(ctx, x, -1.6, k, -Math.PI / 2, 1.3);
+}
+// an inflatable (expandable) habitat: a ribbed soft hull, woven straps, a band of small round windows
+function inflatable(ctx, x, y, rx, ry, k, t, seed) {
+  const g = ctx.createRadialGradient((x - rx * 0.3) * k, (y - ry * 0.4) * k, 0, x * k, y * k, rx * 1.15 * k);
+  g.addColorStop(0, rgba(shade(C.bone, 1.08))); g.addColorStop(0.7, rgba(shade(C.bone, 0.84))); g.addColorStop(1, rgba(shade(C.bone, 0.58)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = 'rgba(60,56,50,0.22)'; ctx.lineWidth = lw(k, 0.07);
+  for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.ellipse(x * k, y * k, rx * i / 6 * k, ry * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  for (let j = -2; j <= 2; j++) { const yy = y + ry * j / 3; ctx.beginPath(); ctx.moveTo((x - rx) * k, yy * k); ctx.lineTo((x + rx) * k, yy * k); ctx.stroke(); }
+  ctx.restore();
+  const n = Math.max(3, Math.round(rx * 1.4)); for (let i = 0; i < n; i++) { const a = -0.75 + 1.5 * i / (n - 1), px = x + Math.sin(a) * rx * 0.8;
+    ctx.fillStyle = hash(i * 7 + seed) < 0.7 ? 'rgba(255,214,150,0.92)' : rgba(C.glass); ctx.beginPath(); ctx.arc(px * k, (y - ry * 0.15) * k, Math.max(0.6, 0.28 * k), 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - rx * 0.92) * k, (y + ry * 0.35) * k, rx * 1.84 * k, Math.max(1, 0.16 * k));
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = lw(k, 0.14); ctx.beginPath(); ctx.ellipse(x * k, y * k, (rx - 0.2) * k, (ry - 0.2) * k, 0, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
+}
+// a stand-off strut from the spine down to something hanging below it
+function strut(ctx, x, y0, y1, k) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect((x - 0.35) * k, y0 * k, 0.7 * k, (y1 - y0) * k); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect((x - 0.35) * k, y0 * k, 0.15 * k, (y1 - y0) * k); }
+
+// ---- HABITATS: one module; two; a node with an inflatable hung under it; a second node and inflatable; a lower deck
+const HAB_W = [6.4, 12.4, 17.6, 25.4, 31];
+function hab(ctx, k, t, L) {
+  const W = HAB_W[L - 1], x0 = -W / 2, hl = MOD2.hab.L;
+  if (L === 1) { can(ctx, 'hab', 0, k, t, 7); return W; }
+  // the spine of sections, left to right
+  const parts = L === 2 ? ['hab', 'hab'] : L === 3 ? ['hab', 'node', 'hab'] : ['hab', 'node', 'hab', 'node', 'hab'];
+  const wOf = p => p === 'node' ? 2.6 : hl, gap = 0.6, total = parts.reduce((s, p) => s + wOf(p), 0) + gap * (parts.length - 1);
+  let x = -total / 2; const nodes = [];
+  parts.forEach((p, i) => { const w = wOf(p); if (i) collar(ctx, x - gap, x, 1.7, k); if (p === 'node') { node(ctx, x + w / 2, k, true, L >= 5 && nodes.length === 0); nodes.push(x + w / 2); } else can(ctx, 'hab', x + w / 2, k, t, 7 + i); x += w + gap; });
+  // inflatables hang under the nodes on short tunnels
+  nodes.forEach((nx, i) => { const rx = L >= 4 ? 4.2 : 3.6, ry = rx * 0.68, y = 2.4 + ry + 0.6; cylV(ctx, nx, 2.4 + 0.7, 1.3, 0.8, mix(C.bone, C.steel, 0.4), k); inflatable(ctx, nx, y, rx, ry, k, t, i * 13); });
+  if (L >= 5) { // the lower residential deck: a second row of cans below the inflatables, joined at the ends by trusses
+    const dy = 12.6, dx = HAB_W[4] / 2 - hl / 2 - 0.2;
+    for (const s of [-1, 1]) { truss(ctx, s * dx, 2.2, s * dx, dy - 2, 0.6, k, C.steelD); at(ctx, s * dx, dy, k, () => drawModule2(ctx, 'hab', k, t, s > 0 ? 21 : 22)); }
+    cylH(ctx, -dx + hl / 2, dy, 2 * dx - hl, 1.6, mix(C.bone, C.steel, 0.4), k, { seg: 0.8 });
+    stencil(ctx, 'LOWER DECK', 0, dy + 2.4, k, 0.5, [190, 190, 186], 0.7, 'center');
+    // a cupola on top of the first node, looking down at the planet from above the spine
+  }
+  stencil(ctx, L >= 4 ? 'CREW QUARTERS' : 'HAB', 0, -2.9, k, 0.5, [190, 190, 186], 0.7, 'center');
+  return W;
+}
+// ---- LABS: one module; an airlock and an exposed pallet; a second lab and an arm; a telescope; a big dish and a second scope
+const LAB_W = [6.6, 10.8, 17.2, 21, 25];
+function telescope(ctx, x, y, len, d, ang, k) {
+  at(ctx, x, y, k, () => { ctx.rotate(ang);
+    cylH(ctx, 0, 0, len, d, C.bone, k, { seg: len / 4, end: 'right' });
+    ctx.fillStyle = rgba(C.graphite); ctx.fillRect(0, -d / 2 * k, 0.4 * k, d * k);
+    ctx.fillStyle = rgba(mix(C.silver, C.bone, 0.4)); ctx.beginPath(); ctx.moveTo(len * k, -d / 2 * k); ctx.lineTo((len + 1.2) * k, -d * 0.95 * k); ctx.lineTo((len + 1.2) * k, -d / 2 * k); ctx.closePath(); ctx.fill();   // the sunshade lip
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(len * 0.3 * k, -d / 2 * k, 0.25 * k, d * k); });
+}
+function pallet(ctx, x, w, y, k) {
+  truss(ctx, x - w / 2, y, x + w / 2, y, 0.4, k, C.steelD);
+  for (let i = 0; i < Math.floor(w / 1.2); i++) { const bx = x - w / 2 + 0.2 + i * 1.2, bh = 0.6 + hash(i * 3 + x) * 0.6; block(ctx, bx, y - 0.2 - bh, 0.9, bh, i % 3 === 1 ? C.graphite : mix(C.silver, C.bone, 0.5), k); }
+}
+function arm(ctx, x, y, k, t) { // a two-boom robotic arm with an end effector, slowly working
+  const a1 = -1.1 + Math.sin(t * 0.15) * 0.15, a2 = 1.5 + Math.sin(t * 0.21) * 0.2, l = 3.2;
+  const x1 = x + Math.cos(a1) * l, y1 = y + Math.sin(a1) * l, x2 = x1 + Math.cos(a1 + a2) * l, y2 = y1 + Math.sin(a1 + a2) * l;
+  ctx.strokeStyle = rgba(C.bone); ctx.lineWidth = lw(k, 0.32); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x * k, y * k); ctx.lineTo(x1 * k, y1 * k); ctx.lineTo(x2 * k, y2 * k); ctx.stroke(); ctx.lineCap = 'butt';
+  for (const [px, py] of [[x, y], [x1, y1]]) { ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(px * k, py * k, 0.3 * k, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = rgba(C.orange); ctx.fillRect((x2 - 0.25) * k, (y2 - 0.25) * k, 0.5 * k, 0.5 * k);
+}
+function lab(ctx, k, t, L) {
+  const W = LAB_W[L - 1], ll = MOD2.lab.L, al = MOD2.air.L, gap = 0.6;
+  if (L === 1) { can(ctx, 'lab', 0, k, t, 3); return W; }
+  const parts = L === 2 ? ['air', 'lab'] : ['lab', 'air', 'lab'];
+  const total = parts.reduce((s, p) => s + MOD2[p].L, 0) + gap * (parts.length - 1); let x = -total / 2; const xs = [];
+  parts.forEach((p, i) => { const w = MOD2[p].L; if (i) collar(ctx, x - gap, x, 1.5, k); can(ctx, p === 'lab' && i === 2 ? 'bio' : p, x + w / 2, k, t, 3 + i); xs.push(x + w / 2); x += w + gap; });
+  pallet(ctx, xs[xs.length - 1], ll * 0.8, -1.5, k);                                   // an exposed-experiment pallet on top
+  if (L >= 3) arm(ctx, xs[0] - ll * 0.2, 1.4, k, t);
+  if (L >= 4) { strut(ctx, -2.6, 1.3, 3.5, k); strut(ctx, 2.6, 1.3, 3.5, k); telescope(ctx, -5, 4.6, 9.4, 2, 0, k); stencil(ctx, 'DEEP FIELD SCOPE', -0.6, 6.4, k, 0.45, [190, 190, 186], 0.7, 'center'); }   // a survey telescope slung beneath
+  if (L >= 5) { const dx = xs[2] + 1.4; strut(ctx, dx, 1.3, 8, k); dish(ctx, dx, 9.4, 3, k, 0.9); pallet(ctx, xs[0], ll * 0.8, -1.5, k); }   // the big dish below the far end, a second pallet
+  stencil(ctx, L >= 4 ? 'SCIENCE WING' : 'LAB', 0, -3.6, k, 0.5, [190, 190, 186], 0.7, 'center');
+  return W;
+}
+// ---- HE-3 TANKS: an open cage of sage-banded spheres that grows longer, then gains a second tier below and a big tank
+const DEP_W = [6.4, 9.4, 12.4, 15.4, 22];
+function cage(ctx, cols, y, k, rows = 2) {
+  const w = cols * 3, x0 = -w / 2;
+  truss(ctx, x0, y - 2.3, x0 + w, y - 2.3, 0.35, k, C.steel); truss(ctx, x0, y + 2.3, x0 + w, y + 2.3, 0.35, k, C.steel);
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const dx = x0 + 1.5 + c * 3, dy = y + (r ? 1.1 : -1); sphere(ctx, dx, dy, 1.25, mix(C.silver, C.bone, 0.3), k); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect((dx - 1.25) * k, (dy - 0.06) * k, 2.5 * k, Math.max(1, 0.14 * k)); }
+  for (const x of [x0, x0 + w - 0.3]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, (y - 2.3) * k, 0.3 * k, 4.6 * k); }
+}
+function depot(ctx, k, t, L) {
+  const W = DEP_W[L - 1], cols = [2, 3, 4, 5, 5][L - 1];
+  cage(ctx, cols, 0, k);
+  if (L >= 4) { const c2 = L >= 5 ? 5 : 4; strut(ctx, -c2 * 1.5 + 0.6, 2.4, 3.6, k); strut(ctx, c2 * 1.5 - 0.6, 2.4, 3.6, k); cage(ctx, c2, 6, k); pipe(ctx, c2 * 1.5 - 0.4, 2.3, c2 * 1.5 - 0.4, 3.7, k, 0.18, C.he3); }
+  if (L >= 5) { // a big pressure tank at the end, on its own bracket, with a transfer line
+    strut(ctx, W / 2 - 3, 1.4, 2.6, k); cylH(ctx, 7.8, 0, 3.2, 3.6, mix(C.silver, C.bone, 0.25), k, { seg: 1.6, end: 'both' }); ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect(7.8 * k, -0.08 * k, 3.2 * k, Math.max(1, 0.16 * k));
+    pipe(ctx, 7.5, 0.8, 7.8, 0.8, k, 0.16, C.he3);
+  }
+  stencil(ctx, L >= 4 ? 'HE-3 TANK FARM' : 'HE-3', 0, (L >= 4 ? 9.2 : 3.2), k, 0.55, [190, 196, 190], 0.7, 'center');
+  return W;
+}
+// ---- SKIMMERS: a docking node with skimmer craft berthed beneath on arms; more craft, a fuel truss, a hangar frame
+export function skimmerCraft(ctx, x, k, seed, drop = 4.4) {
+  // the docking arm holding the skimmer: an elbowed boom from the node down to a clamp on its back
+  ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.35); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo((x - 1.6) * k, 1.1 * k); ctx.lineTo((x - 2.4) * k, (drop - 1.8) * k); ctx.lineTo((x - 0.6) * k, (drop - 0.8) * k); ctx.stroke(); ctx.lineCap = 'butt';
+  ctx.fillStyle = rgba(C.orange); ctx.beginPath(); ctx.arc((x - 2.4) * k, (drop - 1.8) * k, 0.28 * k, 0, Math.PI * 2); ctx.fill();
+  pipe(ctx, x + 0.8, 1.2, x + 0.8, drop - 0.7, k, 0.18, C.he3);
+  ctx.save(); ctx.translate(x * k, drop * k);
+  const Ls = 8;
+  ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-Ls / 2 * k, 0); ctx.quadraticCurveTo(-Ls * 0.2 * k, -1.6 * k, Ls / 2 * k, -0.5 * k); ctx.lineTo(Ls / 2 * k, 0.3 * k); ctx.closePath(); ctx.fill();
+  const g = ctx.createLinearGradient(0, 0, 0, 1.5 * k); g.addColorStop(0, '#3a3836'); g.addColorStop(1, '#161514');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-Ls / 2 * k, 0); ctx.lineTo(Ls / 2 * k, 0.3 * k); ctx.quadraticCurveTo(Ls * 0.1 * k, 1.5 * k, -Ls / 2 * k, 0.5 * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0b0c0d'; ctx.fillRect(-Ls / 2 * k, -0.25 * k, 0.6 * k, 0.7 * k);
+  ctx.fillStyle = rgba(C.he3, 0.9); ctx.fillRect(-0.8 * k, -0.8 * k, 3 * k, Math.max(1, 0.14 * k));
+  ctx.fillStyle = rgba(C.glass); ctx.fillRect((Ls / 2 - 1.6) * k, -0.65 * k, 0.8 * k, 0.3 * k);
+  stencil(ctx, `SK-${seed}`, 1, -0.25, k, 0.45, [60, 60, 60], 0.8, 'center');
+  ctx.restore();
+}
+const SKM_W = [7, 9.4, 18, 19.4, 27];
+function skimmer(ctx, k, t, L) {
+  const W = SKM_W[L - 1], n = [1, 1, 2, 2, 3][L - 1], len = W - 0.6;
+  const weather = c => mix(c, [150, 140, 126], 0.18);
+  if (L >= 4) { // the hangar frame: an open truss box around the berths, lit at the corners
+    const x0 = -W / 2 + 0.3, x1 = W / 2 - 0.3; for (const x of [x0, x1]) truss(ctx, x, 1.4, x, 6.8, 0.5, k, C.steelD); truss(ctx, x0, 6.8, x1, 6.8, 0.5, k, C.steelD);
+    for (const x of [x0, x1]) navLight(ctx, x, 6.8, k, 'white', time(), x);
+  }
+  cylH(ctx, -len / 2, 0, len, 2.4, weather(C.bone), k, { seg: 1.6, end: 'both' });
+  const xs = n === 1 ? [0] : n === 2 ? [-4.4, 4.4] : [-8.6, 0, 8.6];
+  xs.forEach((x, i) => { port(ctx, x, 1.2, k, Math.PI / 2, 1.1); skimmerCraft(ctx, x, k, i + 1); });
+  if (L >= 2) { // the fuel transfer line along the node and a radiator for the compressors
+    pipe(ctx, -len / 2 + 0.4, -1.3, len / 2 - 0.4, -1.3, k, 0.16, C.he3); radiator(ctx, len / 2 - 2.2, -4.6, 1.8, 3.2, k, { root: 'bottom' });
+  }
+  if (L >= 5) radiator(ctx, -len / 2 + 0.4, -4.6, 1.8, 3.2, k, { root: 'bottom' });
+  windows(ctx, -len / 2 + 0.8, -0.4, Math.floor(len / 1.4), 1.4, k, 0.45, 0.3, 9);
+  stencil(ctx, L >= 4 ? 'SKIMMER HANGAR' : 'SKIMMER DOCK', 0, -2.1, k, 0.5, [70, 66, 60], 0.75, 'center');
+  return W;
+}
+// ---- the refinery's processing module (Jovus only): more and taller fractionation columns as the skimmers grow
+const COL_W = [6.4, 8, 10.4, 12, 14.4];
+function column(ctx, k, t, L) {
+  const W = COL_W[L - 1], weather = c => mix(c, [150, 140, 126], 0.18), n = [3, 4, 5, 6, 7][L - 1];
+  cylH(ctx, -W / 2, 0, W, 2.6 + (L >= 3 ? 0.4 : 0), weather(shade(C.steel, 1.2)), k, { seg: 1.6, end: 'both' });
+  for (let i = 0; i < n; i++) { const dx = -W / 2 + W * (i + 0.5) / n, h = 4.4 + ((i * 7 + 3) % 5) * 0.75 + (i === Math.floor(n / 2) ? 1.4 : 0), d = 0.8 + ((i * 3) % 3) * 0.15;
+    cylV(ctx, dx, -1.3, d, Math.min(h, 7.8 - 1.3 + 4.2 - 2.4), mix(C.steel, C.bone, 0.45), k, { seg: 1.5, dome: 0.4 }); }
+  ctx.fillStyle = rgba(C.hazard, 0.85); ctx.fillRect(-W / 2 * k, 1 * k, W * k, Math.max(1, 0.18 * k));
+  if (L >= 3) for (let i = 0; i < L - 1; i++) { const dx = -W / 2 + 1.2 + i * 2.6; cylV(ctx, dx, 3.6, 1.1, 2, mix(C.silver, C.bone, 0.3), k, { dome: 0.5 }); pipe(ctx, dx, 1.5, dx, 1.7, k, 0.14, C.steelD); }   // condensate drums underneath
+  return W;
+}
+export function columnVents(L) { const W = COL_W[L - 1], n = [3, 4, 5, 6, 7][L - 1], i = Math.floor(n / 2); return [{ x: -W / 2 + W * (i + 0.5) / n }]; }
+// ---- the hub's additions as the colony grows (drawn around a hub at the origin; nothing straight below, where a
+// skyhook's tether runs): a dish, a docked crew capsule, radiators, a second port and capsule, a big dish
+export function hubExtras(ctx, L, k, t, r = 3.6) {
+  // all of it kept within the hub's own width, so it never reaches into the sections beside it
+  if (L >= 2) { ctx.fillStyle = rgba(C.steelD); ctx.fillRect((r * 0.55 - 0.12) * k, (r * 0.5) * k, 0.24 * k, 2.6 * k); dish(ctx, r * 0.55, r * 0.5 + 3, L >= 5 ? 2.1 : 1.4, k, 0.7); }
+  if (L >= 3) { const cx = -r * 0.55; port(ctx, cx, r * 0.5, k, Math.PI / 2, 1.1);
+    at(ctx, cx, r * 0.5 + 2.2, k, () => { ctx.rotate(Math.PI / 2); ctx.fillStyle = rgba(C.bone); ctx.beginPath(); ctx.moveTo(-1.4 * k, -1 * k); ctx.lineTo(1 * k, -0.65 * k); ctx.lineTo(1 * k, 0.65 * k); ctx.lineTo(-1.4 * k, 1 * k); ctx.closePath(); ctx.fill(); ctx.fillStyle = rgba(C.carbon); ctx.fillRect(1 * k, -0.9 * k, 0.3 * k, 1.8 * k); ctx.fillStyle = rgba(C.glass); ctx.fillRect(-0.9 * k, -0.4 * k, 0.4 * k, 0.3 * k); }); }   // a crew capsule docked, nose up
+  if (L >= 4) for (const s of [-1, 1]) radiator(ctx, s * r * 0.5 - 0.6, -r - 2.6, 1.2, 2.4, k, { root: 'bottom' });
+  if (L >= 5) navLight(ctx, -r * 0.55, r * 0.5 + 4, k, 'strobe', t, 0.2);
+}
+
+export const ORB_LVL = { hab, lab, depot, skimmer, column };
+export const ORB_W = { hab: HAB_W, lab: LAB_W, depot: DEP_W, skimmer: SKM_W, column: COL_W };
+export function drawOrbLevel(ctx, m, L, k, t) { const f = ORB_LVL[m]; return f ? f(ctx, k, t, Math.max(1, Math.min(5, L))) : 0; }
+// how far a section reaches below the spine (for framing and the skyhook's tether), by kind and level
+export function orbDrop(m, L) { return m === 'hab' ? (L >= 5 ? 15 : L >= 3 ? 8.6 : 2.2) : m === 'lab' ? (L >= 5 ? 12.6 : L >= 4 ? 7 : 2) : m === 'depot' ? (L >= 4 ? 10 : 3.4) : m === 'skimmer' ? 7 : 4.2; }

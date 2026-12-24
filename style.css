@@ -345,6 +345,9 @@ canvas.blueprint { display: block; width: 100%; height: 132px; margin: 10px 0 6p
 #fleetbtn span { font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: .14em; }
 #fleetbtn b { font: 500 10px var(--mono); color: var(--dim); }
 #fleetbtn[hidden] { display: none; }
+/* a bigger touch area than it looks (30 px tall drawn, ~48 px to the finger): a tap a little off it landed on the
+   view behind and did nothing, so it took two presses to open */
+#fleetbtn::before { content: ''; position: absolute; left: -12px; right: -6px; top: -9px; bottom: -9px; }
 body.tab-base #fleetbtn { top: 24px; }
 /* fleet sheet */
 .fleet .seg { display: flex; gap: 6px; margin-bottom: 4px; } .fleet .seg .btn { flex: 1; min-height: 34px; }

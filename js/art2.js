@@ -18,6 +18,17 @@ let failed = new Set();                 // anything that threw once is not tried
 export const failedArt = () => [...failed];      // (for tests)
 // (the canvas's own pixel scale, which is capped below the phone's: the phone's made every drawing pick less detail)
 const dpr = () => (App && App.dpr) || (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+// A negative radius makes canvas ellipse() and arc() throw, and a throw switches that drawing to its old art for the rest
+// of the session. Shapes that grow in as they are built pass through tiny and inset sizes, so clamp radii at zero
+// (a zero-size shape draws nothing) rather than lose the drawing over one frame's arithmetic.
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.__gfSafe) {
+  for (const P of [CanvasRenderingContext2D.prototype, typeof OffscreenCanvasRenderingContext2D !== 'undefined' && OffscreenCanvasRenderingContext2D.prototype, typeof Path2D !== 'undefined' && Path2D.prototype].filter(Boolean)) {
+    const el = P.ellipse, ar = P.arc;
+    if (el) P.ellipse = function (x, y, rx, ry, ...r) { return el.call(this, x, y, rx > 0 ? rx : 0, ry > 0 ? ry : 0, ...r); };
+    if (ar) P.arc = function (x, y, rr, ...r) { return ar.call(this, x, y, rr > 0 ? rr : 0, ...r); };
+  }
+  CanvasRenderingContext2D.prototype.__gfSafe = true;
+}
 function run(key, ctx, t, night, bias, fn) {
   if (failed.has(key)) return false;
   const ps = K.style(); ctx.save();

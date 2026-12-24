@@ -491,7 +491,11 @@ function updateCamera(dt) {
     // berthing at the station: frame the rocket and the station together (the module flies between them)
     if (v.kind === 'ship' && v.mission && v.mission.dest === 'station' && (v.mission.step === 'final' || v.mission.step === 'return')) {
       const st = St.stations(v.body)[0];
-      if (st) { const b2 = V.vAbs(st, UT); if (Math.hypot(b2.x - a.x, b2.y - a.y) < 400) { cx = (cx + b2.x) / 2; cy = (cy + b2.y) / 2; } }
+      // (only while both fit: a craft waiting its turn holds up to a few hundred metres back, and the midpoint then left it
+      // off the screen at every zoom; past that the view eases over to centre on the craft)
+      if (st) { const b2 = V.vAbs(st, UT), d = Math.hypot(b2.x - a.x, b2.y - a.y);
+        if (d < 400) { const fit = App.H * 0.42 / ((d / 2 + size) * 1.15), f = Math.max(0, Math.min(1, (fit / scale - 0.7) / 0.3));
+          cx += ((cx + b2.x) / 2 - cx) * f; cy += ((cy + b2.y) / 2 - cy) * f; } }
     }
     // landing at a colony: over the last stretch of the descent the view eases out to the colony's own framing, so the
     // lander is seen setting down on its pad, in the place the colony view will show it (no cut, no jump afterwards)

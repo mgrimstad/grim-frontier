@@ -266,7 +266,7 @@ function ringBand(ctx, x, rx, ry, th, k, spin, front) {
   ctx.beginPath(); ctx.ellipse(x * k, 0, (rx + th * 0.32) * k, (ry + th * 0.32) * k, 0, a0, a1); ctx.stroke();
   if (!front) return;
   ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, th * 0.12);
-  ctx.beginPath(); ctx.ellipse(x * k, 0, (rx - th * 0.4) * k, (ry - th * 0.4) * k, 0, a0, a1); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(0, rx - th * 0.4) * k, Math.max(0, ry - th * 0.4) * k, 0, a0, a1); ctx.stroke();      // (a ring just starting to go up is thinner than its band)
   for (let j = 0; j < 36; j++) {
     const a = spin + j / 36 * Math.PI * 2, c = Math.cos(a); if (c <= 0.08) continue;
     const px = x + c * rx, py = Math.sin(a) * ry;

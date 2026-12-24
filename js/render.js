@@ -1852,7 +1852,9 @@ function litVessel(ctx, v, UT, hits, dpr) {
   const b = BODIES[v.body], bp = O.bodyAbs(v.body, UT), rx = a.x - bp.x, ry = a.y - bp.y, sl = Math.hypot(bp.x, bp.y) || 1;
   const dxs = -bp.x / sl, dys = -bp.y / sl, along = rx * dxs + ry * dys, perp = Math.abs(rx * dys - ry * dxs);
   const shade = along < 0 ? smooth(b.R * 1.02, b.R * 0.97, perp) : 0;
-  vesselNight = shade; A2.lights.list = shade > 0.3 ? [] : null;
+  // (night in orbit is never pitch black: the planet's night side still glows and the station has its own lights, so
+  // the hulls go most of the way to their night colours, not all of it: a player found it unreadably black)
+  vesselNight = shade * 0.78; A2.lights.list = shade > 0.3 ? [] : null;
   try { drawVessel(g, v, UT, true, false, hits); } finally { vesselNight = 0; }
   const lit = A2.lights.list; A2.lights.list = null;
   let ux = qx - sx, uy = qy - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
@@ -1865,7 +1867,12 @@ function litVessel(ctx, v, UT, hits, dpr) {
   // (a station's modules dim their own hulls for the night, so its overlay is light; a satellite, a ship, an orbital
   // base's ring and radiators, the Ark have no night art of their own and were left a pale grey in the dark: the night
   // bot's finding)
-  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${(v.kind === 'station' ? 0.55 : 0.8) * shade})`; g.fillRect(0, 0, T.W, T.H); }
+  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${(v.kind === 'station' ? 0.36 : 0.74) * shade})`; g.fillRect(0, 0, T.W, T.H);
+    // planetshine: a faint cool light from the planet's night side (city lights, airglow, moonlight off the clouds) on
+    // the side of the craft facing it, so its shape still reads in the shadow
+    const pg2 = g.createLinearGradient(sx + ux * R, sy + uy * R, sx - ux * R * 0.6, sy - uy * R * 0.6);
+    pg2.addColorStop(0, `rgba(96,122,170,${0.2 * shade})`); pg2.addColorStop(0.5, `rgba(80,100,146,${0.09 * shade})`); pg2.addColorStop(1, 'rgba(70,90,130,0)');
+    g.fillStyle = pg2; g.fillRect(0, 0, T.W, T.H); }
   g.globalCompositeOperation = 'source-over';
   // and the lit windows glow out of the dark again, with a soft spill of light round each
   if (lit && lit.length) {
@@ -4347,7 +4354,9 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     bays.push(null, null);
     const sel = L.mods.find(p => p.depot && p.i === selIdx), reveal = arrD && D.n === 1 ? smooth(0, 0.6, arrU) : 1;
     let lamps = [];
-    dimmed(() => { lamps = drawGeoSphere(ctx, X, DEPOT_R * k * uT, { t, nc, bays, sel: sel ? sel.bay : -1, reveal, neckAft: D.aft }); });
+    // (not through dimmed: the sphere's colours already go to the night through nc, and dimming it again on top left it
+    // a black disc at night)
+    lamps = drawGeoSphere(ctx, X, DEPOT_R * k * uT, { t, nc, bays, sel: sel ? sel.bay : -1, reveal, neckAft: D.aft });
     if (reveal > 0.15) A2.berthAt(ctx, D.x0 + yardOff + 0.4, 0, 'h', 0.8, MOD.core.D * 0.8, k, t, 7, vesselNight);
     depotLights(ctx, lamps);
     if (sc_ark && (sc_ark.haul || sc_ark.parked) && reveal >= 1) depotTenders(ctx, X, k * uT, t, sc_ark, nc);

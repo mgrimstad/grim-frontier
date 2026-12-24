@@ -2,15 +2,15 @@
 // (2001) and the Endurance (Interstellar): everything hangs off one long tensioned spine, the dangerous end (the fusion
 // drive) as far from the people as possible behind a shadow shield, heat dumped by enormous radiators, the colonists
 // asleep in two counter-rotating rings, a cluster of eight geodesic depot spheres whose bays hold the stockpile the Ark
-// leaves with (He-3, propellant, the last sleepers), and a layered dust shield on the bow for the crossing.
-// Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +362, y centred on the spine.
+// leaves with (He-3, propellant, the last sleepers), and a stand-off Whipple dust shield on the bow for the crossing.
+// Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +386, y centred on the spine.
 import { drawGeoSphere, depotLights, drawTender, bayAt, TENDER_CAS } from '../../js/depot.js';
 import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
 import { ENGINES } from './arkengines.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
-const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 362], bridge: [150, 296] };
-export const ARK_BOX = { left: -440, right: 362, top: -125, bottom: 125 };
+const SPAN = { keel: [-330, 316], drive: [-440, -300], tanks: [-210, -60], rings: [-50, 140], shield: [316, 386], bridge: [150, 296] };
+export const ARK_BOX = { left: -440, right: 386, top: -125, bottom: 125 };
 
 // state: { built: number of sections finished, cur: index under construction or -1, prog 0..1, t, blueprint: bool }
 function drawArk3_(ctx, k, st) {
@@ -409,32 +409,65 @@ function cluster(ctx, k, t, f) {
   if (f >= 1) for (const sy of [-1, 1]) truss(ctx, x0 + R * 0.5, sy * (Math.abs(S[0].y) - R - 1.6), x1 - R * 0.5, sy * (Math.abs(S[0].y) - R - 1.6), 1.6, k, C.steelD);
   return L;
 }
-// the shield, seen a little from behind: the ribbed back of a great dish (like an umbrella's frame), its lit rim, and the
-// layered Whipple plates stacked on its face, the outermost scorched and pitted by the crossing
-const DISH = { x0: 330, x: 344, R: 118, RX: 14 };
-function shield(ctx, k, t, f) {
-  const x = DISH.x, R = DISH.R * Math.max(0.1, f), RX = DISH.RX * Math.max(0.1, f), x0 = DISH.x0;
-  for (let i = 3; i >= 1; i--) { ctx.fillStyle = rgba(mix(C.bone, C.graphite, 0.2 + i * 0.12)); ctx.beginPath(); ctx.ellipse((x + 6 + i * 3.2) * k, 0, RX * 0.55 * k, R * (1 - i * 0.025) * k, 0, -Math.PI / 2, Math.PI / 2); ctx.fill(); }
-  const g = ctx.createLinearGradient((x - RX) * k, 0, (x + RX) * k, 0);
-  g.addColorStop(0, rgba(shade(C.bone, 0.62))); g.addColorStop(0.55, rgba(shade(C.bone, 0.86))); g.addColorStop(1, rgba(shade(C.bone, 0.7)));
+// the shield: a stand-off Whipple shield, the way real dust shields are built. Three thin bumpers spaced out along a
+// central mast and four truss booms: a dust grain hitting the front bumper at a few percent of light speed shatters and
+// vaporises, and the cloud spreads out over the gap before it reaches the next. Front: a thin aluminium sheet, pitted and
+// scorched by the crossing; middle: a ceramic-fabric blanket on a hoop; rear: the thick backstop. Each bumper is built
+// of radial petals on a rim hoop truss, with tension stays between them and lights on the rims.
+const WH = { x0: 330, xs: [338, 360, 382], Rs: [110, 104, 98], RX: 3.2 };
+const BUMP = [{ c: [196, 192, 182], g: 0.95 }, { c: [214, 204, 178], g: 0.9 }, { c: [176, 180, 186], g: 1 }];          // rear, middle, front
+function bumper(ctx, k, t, i, R, front) {
+  const x = WH.xs[i], RX = WH.RX, B = BUMP[i], col = (c, f) => rgba(shade(c, f));
+  // the disc, nearly edge-on: its aft face toward us, shaded across, darker toward the bottom
+  const g = ctx.createLinearGradient(0, -R * k, 0, R * k); g.addColorStop(0, col(B.c, 1.1 * B.g)); g.addColorStop(0.45, col(B.c, 0.86 * B.g)); g.addColorStop(1, col(B.c, 0.5 * B.g));
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.clip();
-  ctx.strokeStyle = rgba(shade(C.steel, 0.8), 0.8); ctx.lineWidth = lw(k, 0.9);
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x * k, 0); ctx.lineTo((x + Math.cos(a) * RX) * k, Math.sin(a) * R * k); ctx.stroke(); }
-  for (const f2 of [0.42, 0.75]) { ctx.lineWidth = lw(k, 0.7); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * f2 * k, R * f2 * k, 0, 0, Math.PI * 2); ctx.stroke(); }
-  if (detail(k) > 0.02) for (let i = 0; i < 16; i++) for (let j = 0; j < 3; j++) {
-    if (hash(i * 7 + j) < 0.6) continue;
-    const a = (i + 0.5) / 16 * Math.PI * 2, rr = 0.25 + j * 0.28;
-    ctx.fillStyle = `rgba(0,0,0,${0.05 + hash(i + j * 9) * 0.08})`; ctx.beginPath(); ctx.ellipse((x + Math.cos(a) * RX * rr) * k, Math.sin(a) * R * rr * k, RX * 0.1 * k, R * 0.09 * k, 0, 0, Math.PI * 2); ctx.fill();
+  // the petals: radial seams, and every other petal a shade apart
+  for (let j = 0; j < 24; j++) { const a0 = j / 24 * Math.PI * 2, a1 = (j + 1) / 24 * Math.PI * 2; if (j % 2) { ctx.fillStyle = 'rgba(0,0,0,0.06)'; ctx.beginPath(); ctx.moveTo(x * k, 0); ctx.ellipse(x * k, 0, RX * k, R * k, 0, a0, a1); ctx.closePath(); ctx.fill(); } }
+  ctx.strokeStyle = 'rgba(30,32,36,0.35)'; ctx.lineWidth = lw(k, 0.25);
+  for (let j = 0; j < 24; j++) { const a = j / 24 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x * k, 0); ctx.lineTo((x + Math.cos(a) * RX) * k, Math.sin(a) * R * k); ctx.stroke(); }
+  for (const f2 of [0.3, 0.55, 0.8]) { ctx.beginPath(); ctx.ellipse(x * k, 0, RX * f2 * k, R * f2 * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  if (i === 1 && detail(k) > 0.03) { ctx.strokeStyle = 'rgba(120,100,70,0.12)'; ctx.lineWidth = lw(k, 0.15); for (let y = -R; y < R; y += 1.6) { ctx.beginPath(); ctx.moveTo((x - RX) * k, y * k); ctx.lineTo((x + RX) * k, y * k); ctx.stroke(); } }    // the blanket's weave
+  if (front) {      // pitting and scorch from the crossing: holes punched clean through, burn halos round them
+    const sc = ctx.createLinearGradient(0, -R * k, 0, R * k); sc.addColorStop(0, 'rgba(70,52,38,0.25)'); sc.addColorStop(0.5, 'rgba(70,52,38,0.1)'); sc.addColorStop(1, 'rgba(70,52,38,0.3)'); ctx.fillStyle = sc; ctx.fillRect((x - RX) * k, -R * k, 2 * RX * k, 2 * R * k);
+    if (detail(k) > 0.02) for (let j = 0; j < 46; j++) { const yy = (hash(j * 3 + 1) * 2 - 1) * R * 0.95, xx = x + (hash(j * 5 + 2) * 2 - 1) * RX * Math.sqrt(Math.max(0, 1 - (yy / R) ** 2)) * 0.9, r = 0.3 + hash(j + 7) * 0.8;
+      ctx.fillStyle = 'rgba(60,44,32,0.22)'; ctx.beginPath(); ctx.ellipse(xx * k, yy * k, r * 0.5 * k, r * 1.4 * k, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(8,10,14,0.85)'; ctx.beginPath(); ctx.ellipse(xx * k, yy * k, r * 0.22 * k, r * 0.6 * k, 0, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.restore();
-  ctx.strokeStyle = rgba(shade(C.bone, 0.9)); ctx.lineWidth = lw(k, 3.2); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, 1); ctx.beginPath(); ctx.ellipse(x * k, 0, (RX - 1) * k, (R - 1) * k, 0, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke();
-  if (detail(k) > 0.02) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; ctx.fillRect((x + Math.cos(a) * RX) * k - lw(k, 0.4), Math.sin(a) * R * k - lw(k, 0.2), lw(k, 0.8), lw(k, 0.4)); } }
-  // the hub where it mounts to the spine, and the four stays
-  cylH(ctx, x0, 0, x - x0, 9, C.graphite, k, { seg: 3, end: 'left' }); ctx.fillStyle = rgba(C.steelD); ctx.fillRect((x0 - 1) * k, -5.5 * k, 1.6 * k, 11 * k);
-  ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 1.1);
-  for (const sy of [-1, 1]) for (const fr of [0.55, 0.92]) { ctx.beginPath(); ctx.moveTo((x0 + 1) * k, sy * 4.5 * k); ctx.lineTo((x + Math.cos(Math.PI * 0.62) * RX * fr) * k, sy * R * fr * 0.98 * k); ctx.stroke(); }
+  // the rim hoop: a light box truss round the edge, lit along the top; bolted segment joints
+  ctx.strokeStyle = col(C.steel, 0.9); ctx.lineWidth = lw(k, 1.6); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = col(C.steel, 0.55); ctx.lineWidth = lw(k, 0.6); ctx.beginPath(); ctx.ellipse(x * k, 0, (RX + 1.1) * k, (R + 1.1) * k, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,252,240,0.55)'; ctx.lineWidth = lw(k, 0.7); ctx.beginPath(); ctx.ellipse(x * k, 0, RX * k, R * k, 0, Math.PI * 0.62, Math.PI * 1.32); ctx.stroke();
+  if (detail(k) > 0.02) { ctx.fillStyle = 'rgba(20,22,26,0.6)'; for (let j = 0; j < 48; j++) { const a = j / 48 * Math.PI * 2; ctx.fillRect((x + Math.cos(a) * (RX + 0.5)) * k - lw(k, 0.4), Math.sin(a) * (R + 0.5) * k - lw(k, 0.3), lw(k, 0.8), lw(k, 0.6)); } }
+  // the mast collar where the bumper rides on it
+  ctx.fillStyle = col(C.graphite, 1); ctx.fillRect((x - 1.6) * k, -4.2 * k, 3.2 * k, 8.4 * k); ctx.fillStyle = col(C.orange, 1); ctx.fillRect((x - 0.25) * k, -4.2 * k, 0.5 * k, 8.4 * k);
+}
+function shield(ctx, k, t, f) {
+  const { x0, xs, Rs } = WH, n = Math.min(3, f * 3), R = i => Rs[i] * Math.max(0.08, Math.min(1, n - i)), xe = xs[Math.min(2, Math.ceil(n) - 1)] || xs[0];
+  // the adapter off the spine's nose, flaring out to the mast, and the mast itself through every bumper
+  { ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.moveTo(x0 * k, -4 * k); ctx.lineTo((x0 + 5) * k, -5.5 * k); ctx.lineTo((x0 + 5) * k, 5.5 * k); ctx.lineTo(x0 * k, 4 * k); ctx.fill(); }
+  cylH(ctx, x0 + 5, 0, xe - x0 - 3, 6, C.steelD, k, { seg: 4, end: 'right' });
+  if (detail(k) > 0.03) { ctx.strokeStyle = rgba(C.gold, 0.7); ctx.lineWidth = lw(k, 0.3); ctx.beginPath(); ctx.moveTo((x0 + 5) * k, -3.4 * k); ctx.lineTo(xe * k, -3.4 * k); ctx.stroke(); }
+  // back to front: each bumper, then the booms and stays out to it from the one behind
+  const BOOM = [0.9, 0.42];
+  for (let i = 0; i < 3; i++) {
+    if (n <= i) break;
+    if (i > 0) {
+      for (const sy of [-1, 1]) for (const fr of BOOM) truss(ctx, xs[i - 1], sy * R(i - 1) * fr, xs[i], sy * R(i) * fr, 2.2, k, C.steel);
+      ctx.strokeStyle = 'rgba(190,196,204,0.55)'; ctx.lineWidth = lw(k, 0.25);                                  // crossed tension stays between the booms
+      for (const sy of [-1, 1]) { ctx.beginPath(); ctx.moveTo(xs[i - 1] * k, sy * R(i - 1) * 0.9 * k); ctx.lineTo(xs[i] * k, sy * R(i) * 0.42 * k); ctx.moveTo(xs[i - 1] * k, sy * R(i - 1) * 0.42 * k); ctx.lineTo(xs[i] * k, sy * R(i) * 0.9 * k); ctx.stroke(); }
+    } else {
+      ctx.strokeStyle = rgba(C.steel); ctx.lineWidth = lw(k, 1);                                                    // the rear bumper's stays to the spine
+      for (const sy of [-1, 1]) for (const fr of BOOM) { ctx.beginPath(); ctx.moveTo((x0 + 2) * k, sy * 4 * k); ctx.lineTo(xs[0] * k, sy * R(0) * fr * k); ctx.stroke(); }
+    }
+    bumper(ctx, k, t, i, R(i), i === 2);
+  }
+  if (n >= 3) {
+    // the dust detector on the front bumper's hub, and nav lights at the rims' top and bottom
+    block(ctx, xs[2] + 1.2, -2.4, 3.4, 4.8, C.graphite, k); ctx.fillStyle = rgba(C.glass); ctx.fillRect((xs[2] + 3.6) * k, -1.2 * k, 0.8 * k, 2.4 * k);
+    for (let i = 0; i < 3; i++) { navLight(ctx, xs[i], -Rs[i] - 1.4, k, 'red', t + i * 0.3); navLight(ctx, xs[i], Rs[i] + 1.4, k, 'green', t + i * 0.3); }
+  }
 }
 // tenders hauling the departure load out from the station: each comes in from aft, slides its cassette into the next
 // empty bay of its kind, backs off and climbs away. h.u: 0..1 through the round trip (unloaded at 0.5)
@@ -469,7 +502,7 @@ function ghost(ctx, id, k) {
   else if (id === 'tanks') { ctx.strokeRect(-296 * k, -112 * k, 82 * k, 224 * k); ctx.beginPath(); for (const sp of spheres()) { ctx.moveTo((sp.x + sp.R) * k, sp.y * k); ctx.arc(sp.x * k, sp.y * k, sp.R * k, 0, Math.PI * 2); } ctx.stroke(); }
   else if (id === 'rings') { for (const x of [8, 82]) { ctx.beginPath(); ctx.ellipse(x * k, 0, 11 * k, 88 * k, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.strokeRect(-48 * k, -8 * k, 186 * k, 16 * k); }
   else if (id === 'bridge') { ctx.strokeRect(152 * k, -26 * k, 86 * k, 52 * k); ctx.strokeRect(238 * k, -9 * k, 68 * k, 18 * k); }
-  else if (id === 'shield') { ctx.beginPath(); ctx.ellipse(DISH.x * k, 0, DISH.RX * k, DISH.R * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  else if (id === 'shield') { ctx.beginPath(); WH.xs.forEach((x, i) => { ctx.moveTo((x + WH.RX) * k, 0); ctx.ellipse(x * k, 0, WH.RX * k, WH.Rs[i] * k, 0, 0, Math.PI * 2); }); ctx.stroke(); }
   ctx.restore();
 }
 // the work site around the section being built: a scaffold box, drones, weld sparks
@@ -568,11 +601,13 @@ function underway(ctx, k, T) {
     if (puff && (T * 3) % 1 < 0.5) { const g = ctx.createRadialGradient(6.5 * k, 0, 0, 6.5 * k, 0, 3 * k); g.addColorStop(0, 'rgba(240,244,250,0.7)'); g.addColorStop(1, 'rgba(240,244,250,0)'); ctx.fillStyle = g; ctx.fillRect(3.5 * k, -3 * k, 6 * k, 6 * k); }
     if (!puff && ph >= 14 && ph < 65 && !(ph >= 35 && ph < 45)) { const g = ctx.createRadialGradient(-8.5 * k, 0, 0, -8.5 * k, 0, 4 * k); g.addColorStop(0, 'rgba(255,230,190,0.75)'); g.addColorStop(1, 'rgba(255,200,150,0)'); ctx.fillStyle = g; ctx.fillRect(-12.5 * k, -4 * k, 8 * k, 8 * k); }
     ctx.restore(); }
-  // dust strikes on the bow shield: a hard white flash at the rim's bow face and a few sparks thrown off
-  for (let q = 0; q < 3; q++) { const P = 4.3 + q * 1.7, n = Math.floor(T / P), ph = T - n * P; if (ph > 0.6) continue;
-    const yy = (hash(n * 13 + q * 101) * 2 - 1) * 100, xx = 352 + 8 * Math.sqrt(Math.max(0, 1 - (yy / 118) ** 2)), f = 1 - ph / 0.6;
-    const g = ctx.createRadialGradient(xx * k, yy * k, 0, xx * k, yy * k, (2 + ph * 10) * k); g.addColorStop(0, `rgba(235,240,255,${0.95 * f})`); g.addColorStop(1, 'rgba(160,190,255,0)'); ctx.fillStyle = g; ctx.fillRect((xx - 9) * k, (yy - 9) * k, 18 * k, 18 * k);
-    ctx.fillStyle = `rgba(255,236,200,${f})`; for (let j = 0; j < 5; j++) { const a = -1.2 + hash(n * 7 + j + q) * 2.4, r = ph * (14 + j * 4); ctx.fillRect((xx + Math.cos(a) * r) * k, (yy + Math.sin(a) * r) * k, lw(k, 0.6), lw(k, 0.6)); } }
+  // dust strikes on the shield: a hard white flash on the front bumper, sparks thrown off it, and a moment later the
+  // spreading debris cloud lighting a wider, fainter patch on the middle bumper
+  for (let q = 0; q < 3; q++) { const P = 4.3 + q * 1.7, n = Math.floor(T / P), ph = T - n * P; if (ph > 0.75) continue;
+    const xf = WH.xs[2], yy = (hash(n * 13 + q * 101) * 2 - 1) * WH.Rs[2] * 0.85, xx = xf + WH.RX * Math.sqrt(Math.max(0, 1 - (yy / WH.Rs[2]) ** 2)), f = Math.max(0, 1 - ph / 0.6);
+    if (f > 0) { const g = ctx.createRadialGradient(xx * k, yy * k, 0, xx * k, yy * k, (2 + ph * 10) * k); g.addColorStop(0, `rgba(235,240,255,${0.95 * f})`); g.addColorStop(1, 'rgba(160,190,255,0)'); ctx.fillStyle = g; ctx.fillRect((xx - 9) * k, (yy - 9) * k, 18 * k, 18 * k);
+      ctx.fillStyle = `rgba(255,236,200,${f})`; for (let j = 0; j < 5; j++) { const a = -1.2 + hash(n * 7 + j + q) * 2.4, r = ph * (14 + j * 4); ctx.fillRect((xx + Math.cos(a) * r) * k, (yy + Math.sin(a) * r) * k, lw(k, 0.6), lw(k, 0.6)); } }
+    const p2 = ph - 0.12; if (p2 > 0 && p2 < 0.5) { const f2 = 1 - p2 / 0.5, xm = WH.xs[1] + WH.RX * 0.6, r = 4 + p2 * 30, g = ctx.createRadialGradient(xm * k, yy * k, 0, xm * k, yy * k, r * k); g.addColorStop(0, `rgba(255,200,150,${0.45 * f2})`); g.addColorStop(1, 'rgba(255,170,120,0)'); ctx.fillStyle = g; ctx.fillRect((xm - r) * k, (yy - r) * k, 2 * r * k, 2 * r * k); } }
 }
 function lerp2(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 // a gentle arc between two points, bowed by `bow` metres (default: up)

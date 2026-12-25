@@ -23,6 +23,7 @@
     const log = [], flights = [];
     let lastSec = 0, lastQ = 0, padFreeAt = 0, padRem = 0, activeSec = 0, sessions = 0, goalSeen = 0, seenGoals = new Set(), departed = false, launches = 0;
     const day = () => (now - 1.8e12) / 864e5;
+    const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
     const note = s => log.push({ d: +day().toFixed(2), act: Math.round(activeSec / 60), s });
     // ---- launches
     const sciWorlds = ['jovus', 'ignis', 'aurelia', 'rubra', 'selene', 'terra'];
@@ -31,8 +32,9 @@
       v.el = O.toElements(B.mu, r * Math.cos(ph), r * Math.sin(ph), -Math.sqrt(B.mu / r) * Math.sin(ph), Math.sqrt(B.mu / r) * Math.cos(ph), S.ut);
       v.mode = 'rails'; v.sat = { part, sci: PARTS[part].sci }; S.vessels.push(v);
     }
-    function outcome(pl, dest) {
+    function outcome(pl, dest, fl) {
       const body = D.DESTS[dest].body;
+      if (pl === 'transport') { const b = St.worldBase(body); if (b) { const n = St.landColonists(b, fl.seats); note(`transport ${body}: ${n} of ${fl.seats} settlers · ${Math.round(b.base.pop)}/${St.colonyCap(b)}`); } return; }
       if (dest === 'sub') { St.gain('science', St.soundingSci()); S.stats.sounding++; return; }
       if (PARTS[pl].payload === 'sat') return addSat(pl, body);
       if (pl === 'stcore') { addSat('sat1', 'terra'); const v = S.vessels[S.vessels.length - 1]; v.kind = 'station'; v.sat = null; v.station = { modules: ['core'], fuel: 0 }; return; }
@@ -92,6 +94,9 @@
         if (!b) { if (w !== 'selene' && !fly(`${w}_hub`)) push(`${w}_hub`, dest); continue; }
         if (S.tech.logistics && !St.freighters(w).length && !flights.some(f => f.pl === 'freighter' && f.dest === dest)) push('freighter', dest);
         for (const [m, n] of colonyPlan[w]) if (modCount(w, m) < n) push(w === 'selene' ? sid[m] : `${w}_${m}`, dest);
+        // (prof.transport: a player who sends settlers to any colony with a transport's worth of spare room)
+        if (prof.transport) { const air = flights.filter(f => f.pl === 'transport' && f.dest === dest).reduce((n, f) => n + f.seats, 0);
+          if (St.colonyRoom(w) - air >= St.transportSeats(w) * (prof.transport.fill || 1)) push('transport', dest); }
       }
       if (St.arkVessel() && St.docks() && St.arkStillNeeds('metal') > St.holdGet('metal') && St.holdRoom('metal') > St.podCargo('arkpod') && !S.complex.routes.some(r => r.kind === 'ark')) push('arkpod', 'ark');
       // more science satellites where they pay most
@@ -115,7 +120,7 @@
         // (before the Exodus: once the shipyard is on, the extra crew modules and airlocks are mop-up launches)
         if (!S.tech.exodus) { const inc = Math.max(1e-6, (G.R.metal || 0) * 60), mins = x.bill.metal / inc, k = x.rk;
           if (!prices[k] || mins < prices[k].mins) prices[k] = { mins: +mins.toFixed(3), metal: Math.round(x.bill.metal), perMin: Math.round(inc), day: +day().toFixed(2), pl: x.pl }; }
-        flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest }); return true;
+        flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest, seats: x.pl === 'transport' ? St.transportSeats(D.DESTS[x.dest].body) : 0 }); St.countFlight(x.pl, x.dest); if (x.pl === 'transport') note(`transport sent to ${x.dest}: ${fmtN(x.bill.metal)} metal (${(x.bill.metal / Math.max(1e-6, (G.R.metal || 0) * 60)).toFixed(1)} min of income)`); return true;
       }
       return false;
     }
@@ -182,7 +187,7 @@
     function tickWorld(dt) {
       St.recalc(); St.econTick(dt); setClock();
       St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now);
-      for (let i = flights.length - 1; i >= 0; i--) if (flights[i].at <= now) { outcome(flights[i].pl, flights[i].dest); flights.splice(i, 1); St.recalc(); }
+      for (let i = flights.length - 1; i >= 0; i--) if (flights[i].at <= now) { outcome(flights[i].pl, flights[i].dest, flights[i]); flights.splice(i, 1); St.recalc(); }
       St.checkGoals(() => {});
       { const n = St.goalsDoneCount(); if (n !== goalSeen) { for (const g of St.GOALS) if (St.goalDone(g) && !seenGoals.has(g.text)) { seenGoals.add(g.text); note(`goal ${St.GOALS.indexOf(g) + 1}: ${g.text}`); } goalSeen = n; } }
     }
@@ -190,6 +195,7 @@
     const DAYS = prof.maxDays || 200;
     for (let d = 0; d < DAYS && !departed; d++) {
       const plan = (d === 0 && prof.firstDay) ? prof.firstDay : prof.sessions;
+      if (St.bases().length) note(`pop day ${d}: ${St.bases().map(b => `${b.body} ${Math.round(b.base.pop)}/${St.colonyCap(b)}`).join(', ')}`);
       for (const [hour, mins] of plan) {
         const t = 1.8e12 + d * 864e5 + hour * 36e5;
         if (t > now) { const away = (t - now) / 1000; now = t; setClock(); St.recalc(); { const a = Math.min(St.OFFLINE_CAP, away); St.econTick(a, St.awaySci(a), true); } St.tickFreight(now, freightLog); St.tickComplex(now); St.tickSurveys(now); St.checkGoals(() => {}); }
@@ -199,6 +205,7 @@
         const every = HUM ? Math.max(1, Math.round(HUM.every / 5)) : 3;
         while (now < end && !departed) {
           const dt = 5; now += dt * 1000; activeSec += dt; tickWorld(dt);
+          if (prof.fullPop) for (const b of St.bases()) b.base.pop = St.colonyCap(b);          // (balance probe: colonies always full)
           if (k++ % every === 0) { researchStep(); surveyStep(); logisticsStep(); arkStep(); tryLaunch(); buildStep(); }
         }
         // flights still in the air when the app closes fly on while it is closed (caught up when it opens again)

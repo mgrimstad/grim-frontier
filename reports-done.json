@@ -492,6 +492,54 @@
       "status": "fixed",
       "v": "0.18.2",
       "what": "Slow and glitchy at the station at night: shadowed craft and the station's night parts were darkened with a canvas filter, a full-screen pass per line drawn. Now one darkened layer: frames about 4x faster there"
+    },
+    {
+      "id": "r1798123912153",
+      "status": "fixed",
+      "v": "0.23.1",
+      "what": "Night at the station is no longer pitch black: hulls keep some planetshine and the storage sphere shows"
+    },
+    {
+      "id": "r1798126996098",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "The white bars were the lander's engine flame, grown endless from a timer saved in an old game; it can't outgrow full throttle now"
+    },
+    {
+      "id": "r1798135974646",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "No zooming at all from roll-out until the rocket is in space, in any view"
+    },
+    {
+      "id": "r1798136031575",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "The shade behind the Fleet sheet fades in with it instead of dropping over the screen at once"
+    },
+    {
+      "id": "r1798137395258",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "A lander at a colony stands straight up (it tipped over as the world turned) and no longer shows the white flame bars"
+    },
+    {
+      "id": "r1798137418908",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "Same: landers at colonies stay upright"
+    },
+    {
+      "id": "r1798156914500",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "Modules that gather an exotic say so (Greenhouse: the only source of biomass); the biomass ledger names the module"
+    },
+    {
+      "id": "r1798156964800",
+      "status": "fixed",
+      "v": "0.26.0",
+      "what": "Stations, colonies and the Ark keep their close-up at any time speed, drawn on a calm clock of their own"
     }
   ]
 }

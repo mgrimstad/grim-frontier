@@ -94,7 +94,7 @@ async def main():
     if not night['can']: run.find('high', 'Keep hauling through a night away did not fill the stockpile', state=night)
     if night['over']: run.find('high', 'the stockpile went over what the crossing needs', kinds=night['over'])
     await ev(pg, "() => __gf.UI.setTab('goals')"); await step(pg, 10)
-    launched = await ev(pg, "() => { const b = [...document.querySelectorAll('button')].find(b => /Launch the Exodus/i.test(b.textContent)); if (!b) return 'no button'; if (b.disabled) return 'disabled'; b.click(); return 'clicked'; }")
+    launched = await ev(pg, "() => { window.__noVesper = true; const b = [...document.querySelectorAll('button')].find(b => /Launch the Exodus/i.test(b.textContent)); if (!b) return 'no button'; if (b.disabled) return 'disabled'; b.click(); const L = [...document.querySelectorAll('#modal-btns .btn')].find(b => /LEAVE SOL/.test(b.textContent)); if (!L) return 'no leaving sheet'; L.click(); return 'clicked'; }")
     for _ in range(40): await step(pg, 60, 100)
     dep = await ev(pg, "() => ({ leaving: !!__gf.G.S.ark.leaving, departed: !!__gf.G.S.ark.departed, modal: (document.querySelector('#modal') || {}).textContent || '' })")
     run.note(f'launch {launched} -> {dict(leaving=dep["leaving"], departed=dep["departed"])}')

@@ -3,7 +3,7 @@ import * as Keys from '../keys.js';
 import * as D from './vdata.js';
 import * as S from './vsim.js';
 import * as R from './vrender.js';
-import { U, setupShell, setTab, refresh, tickTop, renderPanel, welcomeBack, hints, shellForTrip, openSky, ending } from './vui.js';
+import { U, setupShell, setTab, refresh, tickTop, renderPanel, welcomeBack, hints, shellForTrip, openSky, ending, expFound } from './vui.js';
 import { jump } from './vbot.js';
 import { toast, modal, backOut } from '../ui.js';
 import * as Report from '../report.js';
@@ -75,7 +75,7 @@ function frame(now) {
     if (e.ev === 'mission') { const m = D.MISSIONS.find(q => q[0] === e.id); toast(`Mission done: ${m[2]} · ${e.reward.glass ? `+${S.fmtN(e.reward.glass)} glass` : `+${S.fmtN(e.reward.science)} science`}`, 'good'); }
     else if (e.ev === 'landed' && e.k !== 'part') toast(`${e.name}: arrived`, 'good');
     else if (e.ev === 'proof') toast(`${D.WORLDS[e.w].proof.name}: proven`, 'good');
-    else if (e.ev === 'exp') toast(`${D.EXPEDITIONS.list[e.i][1]}: found. +3% to everything`, 'good');
+    else if (e.ev === 'exp') { if ($('modal').hidden) expFound(e.i); else toast(`${D.EXPEDITIONS.list[e.i][1]}: found. +3% to everything`, 'good'); }
     else if (e.ev === 'opened') toast('The glass is down. Solace has an open sky.', 'good');
     else if (e.ev === 'rain') toast('First rain on Solace', 'good');
     else if (e.ev === 'haulhome') { if (!U.haulToast) { U.haulToast = 1; toast(`A Hauler is home from ${D.WORLDS[e.w].name}: send it from Fleet`); } }

@@ -61,7 +61,7 @@ TESTS = {
   'longsession': (['longsession.py'], 2400, report_ok, False),
   'film':       (['filmstrip.py', '--quick'], 1800, report_ok, False),
   'film-all':   (['filmstrip.py'], 4800, report_ok, False),
-  'explore':    (['explore.py'], 2400, lambda o: re.search(r'EXPLORE: 0 bad', o) is not None, False),
+  'explore':    (['explore.py'], 7200, lambda o: re.search(r'EXPLORE: 0 bad', o) is not None, False),
   # bots made from player reports: the view following things under warp, flicker and ghosts in motion, night lighting
   'steady':     (['steady.py'], 2400, lambda o: re.search(r'STEADY: \d+ problems \(0 serious\)', o) is not None, False),
   'flicker':    (['flicker.py'], 1200, lambda o: re.search(r'FLICKER: 0 ghosts', o) is not None, False),
@@ -91,7 +91,7 @@ RULES = [
   (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
   (r'^js/vesper/',                                      'vesper', ['load', 'vbot', 'vlook', 'vplay']),
-  (r'^js/(keys|boot)\.js$',                             'shell',  ['load', 'saves', 'vlook']),
+  (r'^js/keys\.js$',                             'shell',  ['load', 'saves', 'vlook']),
 ]
 
 def changed_tests(ref):

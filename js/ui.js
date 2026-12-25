@@ -1590,6 +1590,7 @@ export function leaveSol(go) {
 }
 // what carries over, then Vesper opens (the trip starts now)
 export async function goVesper(point) {
+  if (globalThis.__noVesper) return;          // (tests that go on playing Sol after the Exodus)
   const S = G.S, carry = { launches: S.stats.launches, families: Object.assign({ lifters: 0, cargo: 0, scouts: 0, tugs: 0 }, S.stats.families || {}), sleepers: 400, arkPieces: 6, settings: S.settings };
   try { const m = await import('./vesper/go.js'); St.save(); G.noSave = true; m.goVesper(point, carry, S.settings); location.reload(); }
   catch (e) { G.noSave = false; toast('Could not open Vesper: ' + e.message, 'bad'); }

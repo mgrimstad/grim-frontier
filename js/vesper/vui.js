@@ -120,6 +120,7 @@ function cityOverview() {
   const V = U.V, r = S.rates(V), b = S.bars(V);
   setPanel(`city|${minute()}|${V.L.home}|${V.opened}|${V.wx.cracks}|${(V.wx.cur || {}).k}`, p => {
     head(p, 'Solace', `${S.skyStage(V)} · ${N(V.awake)} people`);
+    if (V.arkQ.length) { const it = S.launchList(V).find(x => x.key === 'ark'); if (it) { p.appendChild(act(it.name.toUpperCase().replace(' FROM THE ARK', ''), it.why, {}, () => doLaunch(it), 'big')); tip(p, `Skydock holds what the Ark brought: ${V.arkQ.map(k => D.BUILD[k].name).join(', ')}. Each lands free, one Dropship flight at a time.`); } }
     p.appendChild(el('div', 'stats', [['Homes', `${N(S.homes(V))}`], ['Food for', N(r.food)], ['Water for', N(r.water)], ['Power', r.power.pw >= 1 ? 'balanced' : `${Math.round(r.power.pw * 100)}% output`], ['Runs while away', `${S.holdHours(V).toFixed(1)} h`], ['Next weather', weatherLine(V)]].map(([a, x]) => `<div class="stat"><span class="k">${a}</span><b>${x}</b></div>`).join('')));
     weatherCard(p);
     const blk = S.growthBlock(V); if (blk && blk !== 'sleepers' && S.growthPerHour(V) === 0) tip(p, `Growth has stopped: <b>no ${blk}</b>. Raise the ${blk === 'homes' ? 'First Dome' : blk === 'food' ? 'Grow Dome' : 'Cisterns'}.`, 'warn');
@@ -404,6 +405,15 @@ function expPanel() {
     }
   });
 }
+// an expedition back: its picture and its line
+export async function expFound(i) {
+  const [w, name, line] = D.EXPEDITIONS.list[i], box = el('div'), cv = document.createElement('canvas'), W = 340, Hh = 150;
+  cv.width = W * 2; cv.height = Hh * 2; cv.style.cssText = `width:100%;max-width:${W}px;height:auto;display:block;margin:0 auto 10px`;
+  box.appendChild(cv); box.appendChild(el('p', 'tip', `${line}. Everything made on every world +3%, for good.`));
+  modal(name, box, [{ label: 'OK' }]);
+  try { const A = await import('./art/lib.js'), c = cv.getContext('2d'); c.scale(2, 2); A.bg(c, W, Hh, i * 7 + 3); if (w === 'halcyon') A.rings(c, W * .62, Hh * .55, 46, false); A.put(c, w, W * .62, Hh * .55, w === 'solace' ? 60 : 46, 1); if (w === 'halcyon') A.rings(c, W * .62, Hh * .55, 46, true);
+    c.strokeStyle = '#f06a2c'; c.lineWidth = 2; c.beginPath(); c.arc(W * .62 + (A.H(i) - .5) * 40, Hh * .55 + (A.H(i * 3) - .5) * 30, 9, 0, Math.PI * 2); c.stroke(); } catch (e) {}
+}
 // ---------------------------------------------------------------- Fleet (screen 9)
 export function openFleet() {
   const V = U.V, w = el('div', 'fleet');
@@ -512,7 +522,7 @@ export function openMenu() {
   row('Vibration', () => V.settings.haptics, x => { V.settings.haptics = x; });
   row('Battery saver', () => !!V.settings.saver, x => { V.settings.saver = x; window.dispatchEvent(new Event('resize')); });
   row('Report button', () => V.settings.reportBtn !== false, x => { V.settings.reportBtn = x; $('btn-report').hidden = !x; });
-  row('Developer mode', () => V.dev, x => { V.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refresh(true); });
+  row('Developer mode', () => V.dev, x => { V.dev = x; if (x && !V.arrived) V.trip.dur = Math.min(V.trip.dur, V.clk - V.trip.t0 + D.TRIP.devMin * 6e4); document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refresh(true); });
   const f = el('div', 'row2'); f.appendChild(btn('Save to a file', 'ghost', () => { U.save(); Keys.exportFile(); })); f.appendChild(btn('Load a file', 'ghost', () => Keys.importFile(go => modal('Load this save?', 'It replaces the game on this device.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Load', fn: go }]), m => toast(m)))); wrap.appendChild(f);
   if (V.dev) devJumps(wrap);
   wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · Vesper · saved on this device, with three daily copies`));

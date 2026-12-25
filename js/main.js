@@ -10,10 +10,12 @@ import { App } from './app.js';
 import * as Rn from './render.js';
 import * as UI from './ui.js';
 import * as Report from './report.js';
-import { persist } from './keys.js';
+import { persist, openSystem } from './keys.js';
 persist();
 import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
 
+// Vesper open: that game runs instead, and none of Sol's code below ever starts (its imports are only definitions)
+if (openSystem() === 'vesper') { import('./vesper/vmain.js'); await new Promise(() => {}); }
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 

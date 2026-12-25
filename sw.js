@@ -3,7 +3,7 @@
 const CACHE = 'grim-frontier-v147';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/boot.js', 'js/keys.js', 'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/launchers.js', 'js/ui.js', 'js/report.js', 'js/runs.js', 'js/art2.js', 'js/depot.js', 'dev/kit.js', 'dev/designs/buildings.js', 'dev/designs/buildings3.js', 'dev/designs/power9.js', 'dev/designs/craft.js', 'dev/designs/ark3.js', 'dev/designs/colony7.js', 'dev/designs/colonylvl.js', 'dev/designs/orbitlvl.js', 'dev/designs/colony.js', 'dev/designs/orbital3.js',
+  'js/keys.js', 'js/main.js', 'js/app.js', 'js/audio.js', 'js/data.js', 'js/orbit.js', 'js/vessel.js', 'js/state.js', 'js/render.js', 'js/art.js', 'js/launchers.js', 'js/ui.js', 'js/report.js', 'js/runs.js', 'js/art2.js', 'js/depot.js', 'dev/kit.js', 'dev/designs/buildings.js', 'dev/designs/buildings3.js', 'dev/designs/power9.js', 'dev/designs/craft.js', 'dev/designs/ark3.js', 'dev/designs/colony7.js', 'dev/designs/colonylvl.js', 'dev/designs/orbitlvl.js', 'dev/designs/colony.js', 'dev/designs/orbital3.js',
   'js/vesper/vdata.js', 'js/vesper/vsim.js', 'js/vesper/vbot.js', 'js/vesper/vmain.js', 'js/vesper/vui.js', 'js/vesper/vrender.js', 'js/vesper/go.js',
   'js/vesper/art/lib.js', 'js/vesper/art/geo.js', 'js/vesper/art/core.js', 'js/vesper/art/worlds.js', 'js/vesper/art/ranks.js', 'js/vesper/art/space.js', 'js/vesper/art/city.js', 'js/vesper/art/perp.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

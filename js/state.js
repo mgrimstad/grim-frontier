@@ -420,6 +420,21 @@ export const returning = v => !!(v.mission && RETURNING.has(v.mission.step));
 export function flying() {
   return G.S.vessels.find(v => v.mission && (v.mission.step === 'launch' || v.mission.step === 'ascent')) || null;
 }
+// how long until the rocket climbing now reaches orbit and frees the pad, in game seconds (null: can't tell yet).
+// Each rocket's last climbs are timed (stats.climbT, eased toward each new one); before any is timed, a typical climb
+// (measured in the test browser, game seconds from liftoff to the end of the ascent)
+const CLIMB_GUESS = { pathfinder: 205, workhorse: 86, voyager: 114, colossus: 241 };
+export function climbLeft(v) {
+  if (!v || !v.mission || v.mission.step !== 'ascent' || v.liftUT == null) return null;
+  const S = G.S, el = S.ut - v.liftUT, T = (S.stats.climbT && S.stats.climbT[v.rocket]) || CLIMB_GUESS[v.rocket];
+  return T ? Math.max(1, T - el) : null;
+}
+export function timeClimb(v) {
+  if (v.liftUT == null || v.body !== HOME) return;
+  const S = G.S, dt = S.ut - v.liftUT, c = S.stats.climbT || (S.stats.climbT = {});
+  if (dt > 10 && dt < 3600) c[v.rocket] = c[v.rocket] ? c[v.rocket] * 0.5 + dt * 0.5 : dt;
+  delete v.liftUT;
+}
 export const enRoute = () => G.S.vessels.filter(v => v.mission && v.mission.step !== 'done' && v.mission.step !== 'failed' && !RETURNING.has(v.mission.step));
 
 // ---------------------------------------------------------------- catalog & pricing

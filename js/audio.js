@@ -1,6 +1,12 @@
 // Tiny synthesized sound: engine rumble + UI blips. Starts only after the first tap.
 let ctx = null, noiseGain = null, noiseFilter = null, noiseBuf = null, subOsc = null, subGain = null;
 export const audio = { enabled: true };
+// the sound engine stops altogether while the app is out of sight (its loops kept the phone's audio thread running in
+// the background even at zero volume), and starts again on return
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  try { if (document.hidden) ctx.suspend(); else if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* no audio */ }
+});
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }

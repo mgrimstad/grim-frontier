@@ -73,6 +73,18 @@ PL.hooks.snapshot = () => {
     ark: ark ? Math.round(St.arkProgress() * 100) : null, stats: S.stats };
 };
 Report.install();
+// the battery saver comes on by itself when the battery runs low off the charger, and goes off again on the charger
+// (only if it came on by itself: one turned on or off by hand stays as it was put)
+if (navigator.getBattery) navigator.getBattery().then(b => {
+  let tried = false;                   // (once a discharge: turned off by hand, it stays off)
+  const check = () => {
+    const st = G.S.settings;
+    if (b.charging) tried = false;
+    if (!b.charging && b.level <= 0.25 && !st.saver && !tried) { tried = true; st.saver = true; st.saverAuto = true; window.dispatchEvent(new Event('resize')); UI.toast('Battery low: battery saver on (turn it off in the menu)'); }
+    else if (b.charging && st.saver && st.saverAuto) { st.saver = false; st.saverAuto = false; window.dispatchEvent(new Event('resize')); UI.toast('Charging: battery saver off'); }
+  };
+  b.addEventListener('levelchange', check); b.addEventListener('chargingchange', check); check();
+}).catch(() => {});
 $('btn-report').addEventListener('click', () => { sfx.click(); Report.openReport(); });
 $('btn-report').hidden = G.S && G.S.settings && G.S.settings.reportBtn === false;
 V.hooks.event = (e, v, x) => {
@@ -90,7 +102,7 @@ V.hooks.event = (e, v, x) => {
   } else if (e === 'soi') {
     S.stats.soi[x] = true;
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
-  } else if (e === 'liftoff') { /* the timeline shows it */ }
+  } else if (e === 'liftoff') { if (v.body === HOME) v.liftUT = S.ut; }      // (the climb is timed: see St.climbLeft)
   else if (e === 'ignition') { if (hears) sfx.ignition(); }
   else if (e === 'separate') { if (!LANE) { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); } v._sepAt = performance.now(); if (hears) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
@@ -136,6 +148,7 @@ function resize() {
   // battery than it showed; 1.75x is sharp on a phone, and the battery saver draws at 1.25x)
   App.dpr = Math.min(window.devicePixelRatio || 1, G.S.settings.saver ? 1.25 : 1.75);
   App.W = Math.max(1, r.width); App.H = Math.max(1, r.height);
+  { const tb = document.getElementById('tabs'); if (tb) document.documentElement.style.setProperty('--tabsH', tb.offsetHeight + 'px'); }
   const w = Math.round(App.W * App.dpr), h = Math.round(App.H * App.dpr);
   if (cv.width === w && cv.height === h) return;
   // resizing wipes the canvas, and the resize lands after this frame was drawn but before it is shown: keep the old
@@ -154,6 +167,7 @@ if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 // whatever craft happened to be looked at last; with nothing flying it opens the Fleet list to pick from
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => {
   initAudio(); sfx.click();
+  { const m = $('modal'); if (!m.hidden && m.dataset.sticky !== '1') UI.closeModal(); }      // (a sheet open over the view goes when you change tabs)
   if (b.dataset.tab === 'flight' && App.tab !== 'flight') {
     const S = G.S, cur = St.active(), busy = St.enRoute().filter(v => v.kind === 'ship' && !v.gone);
     const pick = St.flying() || busy.slice().sort((a, b2) => (b2.launchUT || 0) - (a.launchUT || 0))[0];
@@ -529,6 +543,9 @@ function updateCamera(dt) {
     // and in the low climb from any world, no zooming out past the scenery either (the rocket shrank to a speck over an
     // empty plain, the launch site and its hills gone)
     if (v.kind === 'ship' && v.mode === 'flight' && v.mission && CLIMB_STEPS.has(v.mission.step) && alt < edge * 0.5) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
+    // and coming down to land, the same: the lander stays big enough to watch over the ground it is landing on (a player
+    // zoomed out until it was a speck over an empty plain)
+    if (v.kind === 'ship' && v.mode === 'flight' && v.mission && (v.mission.step === 'land_descent' || v.mission.step === 'land_burn') && alt < 20000) c.closeMul = Math.max(alt < 3000 ? 0.7 : 0.5, c.closeMul);
     if (launchZoomLock(v)) c.closeMul = 1;          // (and none at all until it is out of the air: see launchZoomLock)
     { const maxIn = v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3; if (c.closeMul > maxIn) c.closeMul = maxIn; if ((v.kind === 'outpost' || v.kind === 'station') && c.closeMul < 0.3) c.closeMul = 0.3; }     // (the same limits as zooming by hand: a zoom left over from a rocket doesn't shrink a colony or station to a speck)
     scale = App.H * 0.42 / hv * c.closeMul;
@@ -994,6 +1011,8 @@ $('hud-stage').addEventListener('click', () => {
 // ---------------------------------------------------------------- bookkeeping
 let slow = 0, approachT = 0;
 function bookkeeping(dt) {
+  // a climb is timed from liftoff to the moment the pad frees (the end of the ascent)
+  for (const v of G.S.vessels) if (v.liftUT != null && v.mission && v.mission.step !== 'launch' && v.mission.step !== 'ascent') St.timeClimb(v);
   const S = G.S;
   slow += dt;
   if (slow < 0.25) return;
@@ -1215,9 +1234,10 @@ let last = performance.now(), saveT = 0;
 // a phone's processor and graphics flat out: warm, and the battery draining fast. Now it draws:
 //  · 60 a second only while something moves fast: a finger on the screen (and a moment after), a rocket climbing or
 //    landing in the close-up, a camera cut fading in, the base scrolling to a building
-//  · 30 a second otherwise (the base, a station or colony, the map: their motion is slow)
 //  · 12 a second, without drawing at all, while a page (Launch, Research, Missions) covers the view
-//  · with the battery saver on: 30 at most, 20 when nothing moves fast
+//  · 24 a second otherwise (the base, a station or colony, the map: their motion is slow; it was 30, and a player's
+//    phone ran warm watching the station and colonies)
+//  · with the battery saver on: 30 at most, 15 when nothing moves fast
 App.touchAt = -1e9;
 // (only a finger on the view itself: scrolling a panel or a page is the browser's own work and needs no redraws)
 for (const ev of ['pointerdown', 'pointermove', 'wheel']) cv.addEventListener(ev, () => { App.touchAt = performance.now(); }, { capture: true, passive: true });
@@ -1225,16 +1245,19 @@ function frameGap(now) {
   const saver = G.S.settings.saver;
   if (App.tab !== 'base' && App.tab !== 'flight' && !App.drawPage) return 1000 / 12;
   const v = St.active(), c = App.cam;
+  // (a ship in flight is smooth near the ground, where the scenery races past; out in space, on a long burn with the
+  // stars still behind it, 30 frames look the same and cost half: long Colossus burns ran at 60 for minutes)
   const fast = now - App.touchAt < 1500 || App.baseScrollTo != null || (App.tab === 'flight' && c.fadeAt) ||
-    (App.tab === 'flight' && c.mode === 'close' && v && v.kind === 'ship' && (v.mode === 'flight' || (v.mode === 'landed' && (v.thrusting || (v.mission && v.mission.t0 != null))))) ||
+    (App.tab === 'flight' && c.mode === 'close' && v && v.kind === 'ship' && ((v.mode === 'flight' && V.altitude(v, G.S.ut) < 70e3) || (v.mode === 'landed' && (v.thrusting || (v.mission && v.mission.t0 != null))))) ||
     (App.tab === 'base' && G.S.vessels.some(x => x.kind === 'ship' && x.body === HOME && (x.mode === 'flight' || x.thrusting) && x.mission && CLIMB_STEPS.has(x.mission.step)));
-  return fast ? (saver ? 1000 / 30 : 1000 / 60) : (saver ? 1000 / 20 : 1000 / 30);
+  return fast ? (saver ? 1000 / 30 : 1000 / 60) : (saver ? 1000 / 15 : 1000 / 24);
 }
 let lastFrame = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);           // keep the loop alive even if a frame throws
   // (a frame is skipped until its time has come; 2 ms of slack so a 60 Hz screen's frames aren't missed by jitter)
-  if (!globalThis.__DET && !globalThis.__noPace && now - lastFrame < frameGap(now) - 2) return;
+  if (!globalThis.__DET && !globalThis.__noPace && !App.forceFrame && now - lastFrame < frameGap(now) - 2) return;
+  App.forceFrame = false;
   lastFrame = now;
   if (globalThis.__toff) now += globalThis.__toff;      // tests shift the scenery clock
   const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;

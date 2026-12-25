@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.29.0';
+export const VERSION = '0.29.1';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -381,7 +381,7 @@ for (const w of ['rubra', 'ignis', 'jovus', 'aurelia']) {
   const W = WORLDS[w];
   for (const m in W.mods) {
     const id = `${w}_${m}`, hub = m === 'hub';
-    PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : m === 'habx' ? 3.6 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price * (m === 'habx' ? 1.8 : 1)), w: 1.25, h: 2.6,
+    PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : m === 'habx' ? 3.2 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price * (m === 'habx' ? 1.8 : 1)), w: 1.25, h: 2.6,
                   payload: 'module', mod: m, world: w, desc: `${hub ? `Founds the ${W.name}.` : `Joins the ${W.name}.`} ${(MOD_TEXT_W[w] || {})[m] || MOD_TEXT[m]}${exoLine(W.mods[m])}` };
     PAYLOADS[id] = hub ? { dests: [W.dest], tech: W.tech, max: 1, world: w } : { dests: [W.dest], tech: W.tech, grow: 1.7, base: true, world: w };
     PAYLOAD_ORDER.push(id);

@@ -222,6 +222,8 @@ h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 /* (the shade behind a sheet comes in with the sheet: it fell over the whole screen at once, a dark blink before the sheet arrived) */
 @keyframes dimin { from { background: rgba(5,6,7,0); } to { background: rgba(5,6,7,.76); } }
 #modal[hidden] { display: none; }
+/* a sheet you can put away (Fleet, a craft's details, the menu) stops above the tab bar, so the tabs stay in reach */
+#modal:not([data-sticky="1"]) { bottom: var(--tabsH, 0px); }
 .mbox { width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto; touch-action: pan-y; background: var(--s1); border-top: 2px solid var(--sig);
   border-radius: 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2,.7,.2,1); }
 .mbox h2 { font-family: var(--display); font-size: 26px; font-weight: 500; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 10px; }

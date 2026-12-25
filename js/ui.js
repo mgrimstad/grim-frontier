@@ -239,7 +239,8 @@ export function setTab(t) {
     if (t === 'tech') renderTech(page);
     if (t === 'goals') renderGoals(page);
     pulse(page, 'fadein');
-  } else page.hidden = true;
+    lastSig = pageSig();          // (or the first page tick drew it all again mid fade-in: the Launch tab flickered)
+  } else { page.hidden = true; App.forceFrame = true; }      // (the view under it is drawn at once, not left showing its old picture)
   $('hud').hidden = t !== 'flight';
   $('fleetbtn').hidden = t !== 'flight' && t !== 'base';
   document.body.classList.toggle('tab-base', t === 'base');
@@ -1140,7 +1141,7 @@ export function renderLaunch(page) {
   page.appendChild(el('div', 'pg-head', `<h2>Launch</h2><span>Pad ${S.pad} · Hall ${S.hangar}</span>`));
   const flying = St.flying();
   if (flying) {
-    const f = el('button', 'banner', `<span class="dotlive"></span><span><b>${flying.name}</b> is climbing to orbit · the pad frees up once it's there</span>`);
+    const f = el('button', 'banner', `<span class="dotlive"></span><span><b>${flying.name}</b> is climbing to orbit · the pad frees up once it's there<span class="pad-eta"></span></span>`);
     f.addEventListener('click', () => { S.active = flying.id; setTab('flight'); });
     page.appendChild(f);
   }
@@ -1206,7 +1207,7 @@ export function renderLaunch(page) {
     });
     if (!St.rocketUnlocked(rk)) reason = reason || (R.tech && !St.hasTech(R.tech) ? `Research ${TECH.find(t => t.id === R.tech).name}` : `Upgrade the Launch Pad to level ${R.pad}`);
   }
-  if (flying && !reason) reason = flying.mode === 'landed' ? `${flying.name} is on the pad` : `Wait for ${flying.name} to reach orbit`;
+  if (flying && !reason) reason = flying.mode === 'landed' ? `${flying.name} is on the pad` : `Wait for ${flying.name} to reach orbit<span class="pad-eta"></span>`;
   const cost = rk ? St.launchBill(rk, pay, dest) : { metal: 0, fuel: 0, depot: 0 };
   const bar = el('div', 'lbar'); page.appendChild(bar);
   const w = !reason ? why(cost) : '';
@@ -1243,6 +1244,8 @@ function doLaunch(rk, pay, dest) {
   v.launchMetal = cost.metal - (pay && PARTS[pay] && PARTS[pay].cargo ? St.podCargo(pay) : 0);     // (what a landed stage's refund is a share of)
   // the big rockets' first stages come down downrange (their crews can't fly them home): scrap for the salvage crews
   if (rk === 'voyager' || rk === 'colossus') { const scrap = Math.round(v.rocketCost * BOOSTER_SCRAP), s = V.vState(v, S.ut); S.wrecks.push({ surf: O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(HOME, S.ut) + 0.012 + Math.random() * 0.01), scrap, max: scrap, booster: true }); St.recalc(); }
+  // (the new rocket takes the view: following a freighter's run stops, or the camera stayed on the freighter)
+  runFollow = null; if (App.cam.focus && App.cam.focus.type === 'run') App.cam.focus = null;
   S.vessels.push(v); S.active = v.id; S.stats.launches++; St.countFlight(pay, dest); Report.log('act', `launch ${pay || 'sounding'} to ${dest} on ${rk} · ${fmtCost(cost)}`); S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
   setTab('flight'); setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; App.cam.autoMap = false;
@@ -1756,7 +1759,7 @@ export function openMenu() {
   row('Sound', () => S.settings.sound, x => { S.settings.sound = x; audio.enabled = x; music(S.settings.music && x); });
   row('Music', () => S.settings.music, x => { S.settings.music = x; initAudio(); music(x && S.settings.sound); });
   row('Vibration', () => S.settings.haptics, x => { S.settings.haptics = x; });
-  row('Battery saver', () => !!S.settings.saver, x => { S.settings.saver = x; window.dispatchEvent(new Event('resize')); toast(x ? 'Battery saver: fewer frames and pixels, a cooler phone' : 'Battery saver off'); });
+  row('Battery saver', () => !!S.settings.saver, x => { S.settings.saver = x; S.settings.saverAuto = false; window.dispatchEvent(new Event('resize')); toast(x ? 'Battery saver: fewer frames and pixels, a cooler phone' : 'Battery saver off'); });
   row('Report button', () => S.settings.reportBtn !== false, x => { S.settings.reportBtn = x; $('btn-report').hidden = !x; });
   row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
   { const f = el('div', 'row2'); f.appendChild(btn('Save to a file', 'ghost', () => { St.save(); Keys.exportFile(); })); f.appendChild(btn('Load a file', 'ghost', () => Keys.importFile(go => modal('Load this save?', 'It replaces the game on this device.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Load', fn: () => { G.noSave = true; go(); } }]), m => toast(m)))); wrap.appendChild(f); }
@@ -1800,9 +1803,8 @@ export function showWelcome() {
 
 // refresh an open page only when something the player can act on has changed
 let lastSig = '';
-export function pageTick() {
+function pageSig() {
   const S = G.S, t = App.tab;
-  if ($('page').hidden) { lastSig = ''; return; }
   let sig = t + '|' + (St.flying() ? St.flying().id : '') + '|' + S.goal + '|' + St.goalsDoneCount();
   if (t === 'launch') {
     const rk = St.rocketFor(S.pick.payload, S.pick.dest);
@@ -1810,6 +1812,19 @@ export function pageTick() {
   }
   if (t === 'goals') sig += '|' + S.ark.sec + '|' + S.ark.crew + '|' + Math.floor(Date.now() / 4000);
   if (t === 'tech') sig += '|' + TECH.map(x => St.canAfford(St.techCost(x)) ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);
+  return sig;
+}
+// the climbing rocket's time to orbit, kept up to date on the Launch page without redrawing the page
+function padEta() {
+  const f = St.flying(), s = f && St.climbLeft(f);
+  if (s == null) return '';
+  const real = s / Math.max(1, App.rate || 1);
+  return real < 60 ? ` · about ${Math.max(1, Math.round(real / 5) * 5)} s` : ` · about ${Math.round(real / 60)} min`;
+}
+export function pageTick() {
+  if ($('page').hidden) { lastSig = ''; return; }
+  if (App.tab === 'launch') { const t = padEta(); for (const e of document.querySelectorAll('#page .pad-eta')) if (e.textContent !== t) e.textContent = t; }
+  const sig = pageSig();
   if (sig !== lastSig) { lastSig = sig; refreshPage(); }
 }
 

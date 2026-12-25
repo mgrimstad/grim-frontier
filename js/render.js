@@ -1632,7 +1632,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx: pin > 0.5 ? px : sx, sy: pin > 0.5 ? py : sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
-  const cullM = v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1240 : vesselSize(v) * 2.5) * T.scale);
+  const cullM = reachOf(v);
   if (sx < -cullM || sx > T.W + cullM || sy < -cullM || sy > T.H + cullM) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
@@ -1648,7 +1648,9 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (v.kind === 'ship') {
     const hM = partsHeight(v.parts) || 1;
     if (hM * VIS * k > 10 || (isActive && !mapMode)) {
-      const kk = rocketK(v, isActive, mapMode);
+      // (a lander left standing at a colony is drawn true to scale beside it, not at the flight view's double size: it
+      // towered over the whole colony)
+      const kk = rocketK(v, isActive, mapMode) * (!isActive && !mapMode && v.mode === 'landed' && v.body !== HOME ? 1 / VIS : 1);
       // on the pad and right after liftoff the rocket stands exactly as it is; after that its attitude is eased
       // (standing on a world it points straight up from where it stands, worked out each frame: a lander left at a colony
       // isn't steered any more, and its stored heading stayed put while the world turned under it, tipping it over)
@@ -1833,6 +1835,16 @@ function groundNight(v, UT, mapMode) {
 // at night) without ctx.filter: Chrome runs a filter as a full-canvas pass for every fill and stroke drawn under it, so
 // a station drawn darkened that way cost some 80 ms a frame (the slow, glitchy station at night). It is drawn into a
 // layer instead, darkened there with one fill toward a night colour, and put down in one go (a layer per nesting depth)
+// how far a craft's drawing can reach from its centre on screen (also what decides it is off screen altogether)
+function reachOf(v) { return v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1240 : vesselSize(v) * 2.5) * T.scale); }
+// a craft drawn darkened: a craft wholly off screen needs no layer at all (every craft in the planet's shadow used to
+// cost a whole-screen layer each frame, seen or not)
+function darkCraft(ctx, f, v, UT, draw) {
+  if (!(f > 0.01)) return draw(ctx);
+  const a = V.vAbs(v, UT), [sx, sy] = w2s(a.x, a.y), m = reachOf(v);
+  if (sx < -m || sx > T.W + m || sy < -m || sy > T.H + m) return draw(ctx);
+  return darkened(ctx, f, draw);
+}
 const DARK = []; let darkDepth = 0;
 function darkened(ctx, f, draw, tint = '4,6,14') {
   if (!(f > 0.01)) return draw(ctx);
@@ -2114,6 +2126,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
 
 // ---------------------------------------------------------------- the whole map / flight scene
 export function drawScene(ctx, W, H, dpr, sc) {
+  mPoolI = 0;
   shimmerBudget = 3;
   const { UT, vessels, active, mapMode } = sc;
   const sky = mapMode ? null : skyState(UT);
@@ -2245,7 +2258,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   for (const v of order) {
     if (deferLanded && v.mode === 'landed' && v.body === deferLanded && v.kind !== 'outpost') { late.push(v); continue; }
     const sh = !mapMode && v.kind !== 'outpost' && v.mode !== 'landed' ? (() => { const a = V.vAbs(v, UT); return shadowAt(v.body, a.x, a.y, UT); })() : groundNight(v, UT, mapMode);
-    darkened(ctx, 0.8 * sh * (v.kind === 'station' ? 0.69 : 1), c => drawVessel(c, v, UT, false, mapMode, hits));
+    darkCraft(ctx, 0.8 * sh * (v.kind === 'station' ? 0.69 : 1), v, UT, c => drawVessel(c, v, UT, false, mapMode, hits));
   }
   if (mapMode) { drawWreckMarks(ctx, UT, sc.wrecks); drawGlyphCounts(ctx); }
   if (active) {
@@ -2258,7 +2271,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
     const gn = inSpace ? 0 : groundNight(active, UT, mapMode);
     if (inSpace) litVessel(ctx, active, UT, hits, dpr);
     else darkened(ctx, 0.8 * gn, c => drawVessel(c, active, UT, true, mapMode, hits));
-    for (const v of late) darkened(ctx, 0.8 * groundNight(v, UT, mapMode), c => drawVessel(c, v, UT, false, mapMode, hits));
+    for (const v of late) darkCraft(ctx, 0.8 * groundNight(v, UT, mapMode), v, UT, c => drawVessel(c, v, UT, false, mapMode, hits));
     drawDebris(ctx, UT, active, mapMode, true);                // fairing halves in front of the craft
   }
   // cargo runs last on the map, so their labels only take the space the craft you are flying left free
@@ -3221,6 +3234,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
 }
 export function drawBase(ctx, W, H, o) {
+  bPoolI = 0;
   shimmerBudget = 3;
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
   baseScrap = o.scrap || 0; baseCx = o.complex || null;
@@ -3548,7 +3562,8 @@ function roofKit(ctx, x, y, w, seed) {
 // sunlight on the building itself: it is drawn into a layer, then the side facing the sun is warmed a touch (more at
 // dusk) and the far side falls into shade, only on the building's own pixels. Faint under cloud, off at night (the
 // art kit darkens everything at night by itself). Only where the view is not rotated (the Base tab).
-let bLayer = null;
+// (a layer per building, from a pool, for the same reason as the station's modules: see mPool)
+const bPool = []; let bPoolI = 0, bLayer = null;
 function litBuilding(ctx, type, draw) {
   const sun = baseSunS, m = ctx.getTransform();
   const wx = baseWx || { cloud: 0, rain: 0 };
@@ -3557,7 +3572,7 @@ function litBuilding(ctx, type, draw) {
   if ((str < 0.03 && nite < 0.15) || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || !shadeOn) return draw(ctx);
   const sx = m.a, top = type === 'pad' ? 330 : 190, X = 78, W = Math.ceil(2 * X * sx), H = Math.ceil((top + 14) * sx);
   if (W < 4 || H < 4 || W * H > 4e6) return draw(ctx);
-  if (!bLayer) bLayer = document.createElement('canvas');
+  bLayer = bPool[bPoolI] || (bPool[bPoolI] = document.createElement('canvas')); bPoolI = (bPoolI + 1) % 24;
   if (bLayer.width < W || bLayer.height < H) { bLayer.width = Math.max(bLayer.width, W); bLayer.height = Math.max(bLayer.height, H); }
   const g = bLayer.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H);
@@ -4544,7 +4559,9 @@ function stationLife(ctx, L, k, t, arriving = -1) {
 }
 // sunlight on a station module in space: no air to soften it, so the side away from the sun falls into deep shade
 // and the lit side catches a hard highlight. The module is drawn into a layer and shaded on its own pixels only.
-let mLayer = null;
+// (each module of a frame gets a layer of its own, from a pool: one layer drawn, put down, cleared and drawn again for
+// every module made a phone's graphics wait on each module in turn before it could reuse the layer)
+const mPool = []; let mPoolI = 0, mLayer = null;
 const SUN_EXTRA = { obs: 6 };
 function sunModule(ctx, p, k, draw, sx, sy, ang) {
   const tm = ctx.getTransform(), ds = Math.hypot(tm.a, tm.b) || 1;      // device pixels per drawing unit (sharp layer)
@@ -4552,7 +4569,7 @@ function sunModule(ctx, p, k, draw, sx, sy, ang) {
   // cut off at the edge of the layer)
   const d = MOD[p.m] || MOD.lab, out = SUN_EXTRA[p.m] || 0, Wu = (d.L + 3) * k, Hu = (d.D + 5 + 2 * out) * k, Wl = Math.ceil(Wu * ds), Hl = Math.ceil(Hu * ds);
   if (legacyArt || Wl * Hl > 4e6 || Wl < 6) return draw(ctx);
-  if (!mLayer) mLayer = document.createElement('canvas');
+  mLayer = mPool[mPoolI] || (mPool[mPoolI] = document.createElement('canvas')); mPoolI = (mPoolI + 1) % 64;
   if (mLayer.width < Wl || mLayer.height < Hl) { mLayer.width = Math.max(mLayer.width, Wl); mLayer.height = Math.max(mLayer.height, Hl); }
   const g = mLayer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, Wl, Hl);
   g.setTransform(ds, 0, 0, ds, Wl / 2, Hl / 2);

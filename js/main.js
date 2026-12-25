@@ -10,6 +10,7 @@ import { App } from './app.js';
 import * as Rn from './render.js';
 import * as UI from './ui.js';
 import * as Report from './report.js';
+import * as PL from './playlog.js';
 import { persist, openSystem } from './keys.js';
 persist();
 import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
@@ -59,6 +60,18 @@ V.hooks.dockRank = v => { const m = v.mission; if (!m || m.stId == null) return 
     (key(x) < mk || (key(x) === mk && x.id < v.id))).length; };
 V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
+// what the play log records about Sol every few minutes of play (see playlog.js)
+PL.hooks.system = 'sol';
+PL.hooks.snapshot = () => {
+  const S = G.S, R = G.R || {}, r0 = n => Math.round(n || 0), ark = St.arkVessel();
+  return { ut: r0(S.ut), tab: App.tab, goal: S.goal, warp: S.warp, autoWarp: S.autoWarp, dev: !!S.dev,
+    res: Object.fromEntries(Object.entries(S.res).map(([k, v]) => [k, r0(v)])),
+    perMin: { metal: r0((R.metal || 0) * 60), fuel: +((R.fuel || 0) * 60).toFixed(1) }, perHour: { science: r0((R.science || 0) * 3600), he3: r0((R.he3 || 0) * 3600) },
+    tech: Object.keys(S.tech).length, pad: S.pad, hangar: S.hangar, plots: S.plots.map(p => p ? p.b + p.l : null),
+    stations: St.stations().map(x => x.station.modules.length), bases: St.bases().map(b => [b.body, b.base.modules.length, Math.floor(b.base.pop), St.colonyCap(b)]),
+    freighters: S.freighters.length, flying: St.enRoute().length, vessels: S.vessels.length,
+    ark: ark ? Math.round(St.arkProgress() * 100) : null, stats: S.stats };
+};
 Report.install();
 $('btn-report').addEventListener('click', () => { sfx.click(); Report.openReport(); });
 $('btn-report').hidden = G.S && G.S.settings && G.S.settings.reportBtn === false;

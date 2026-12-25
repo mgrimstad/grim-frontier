@@ -7,6 +7,7 @@ import { sfx, initAudio } from '../audio.js';
 import * as Keys from '../keys.js';
 import { VERSION } from '../data.js';
 import * as Report from '../report.js';
+import * as PL from '../playlog.js';
 export const U = { V: null, tab: 'base', sel: null, place: null, chip: 'vesper', save: () => {}, redraw: 0, hint: null };
 const $ = id => document.getElementById(id);
 export const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -20,7 +21,7 @@ function act(label, why, cost, fn, cls = '', go) {
   if (why) cls = cls.replace('big', 'ghost');
   const b = btn(`${label}<small>${why ? (why === 'MAX' ? 'MAX LEVEL' : why) : costText(cost || {})}</small>`, cls + (why ? ' why' : ''), () => {
     if (why) { sfx.no && sfx.no(); toast(why === 'MAX' ? 'At its highest level' : why[0].toUpperCase() + why.slice(1)); if (go) go(); return; }
-    if (fn() !== false) { sfx.build && sfx.build(); buzz(15); U.save(); refresh(true); }
+    if (fn() !== false) { try { Report.log('act', `${label.replace(/<[^>]+>/g, '')} · ${costText(cost || {})}`); } catch (e) {} sfx.build && sfx.build(); buzz(15); U.save(); refresh(true); }
   });
   if (why) b.classList.add('off');
   return b;
@@ -230,6 +231,7 @@ function launchLine(it) {
 export function doLaunch(it) {
   const V = U.V, f = S.launch(V, it.key, { w: it.w, i: it.i, p: it.p });
   if (!f) { toast('Could not launch'); return false; }
+  try { Report.log('act', `launch ${it.key}${it.w ? ' to ' + it.w : ''} · ${it.name}`); } catch (e) {}
   toast(`${it.name}: on its way${f.first ? '' : ' · Fleet follows it'}`, 'good'); sfx.ignition && sfx.ignition(); buzz(25);
   if (f.first && it.where === 'solace') { U.sel = null; setTab('base'); }
   U.save(); refresh(true); return true;
@@ -526,7 +528,7 @@ export function openMenu() {
   const f = el('div', 'row2'); f.appendChild(btn('Save to a file', 'ghost', () => { U.save(); Keys.exportFile(); })); f.appendChild(btn('Load a file', 'ghost', () => Keys.importFile(go => modal('Load this save?', 'It replaces the game on this device.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Load', fn: go }]), m => toast(m)))); wrap.appendChild(f);
   if (V.dev) devJumps(wrap);
   wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · Vesper · saved on this device, with three daily copies`));
-  modal('Menu', wrap, [{ label: 'How it works', cls: 'ghost', fn: help }, { label: 'Reports', cls: 'ghost', fn: Report.openReports }, { label: 'Resume' },
+  modal('Menu', wrap, [{ label: 'How it works', cls: 'ghost', fn: help }, { label: 'Reports', cls: 'ghost', fn: Report.openReports }, { label: 'Send play log', cls: 'ghost', fn: () => PL.send(false, toast) }, { label: 'Resume' },
     { label: 'Reset progress', cls: 'danger', fn: () => modal('Reset everything?', 'This deletes Vesper and starts a new game in Sol. It can\'t be undone.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Reset', cls: 'danger', fn: () => { U.noSave = true; Keys.clearAll(); location.reload(); } }]) }]);
 }
 // Developer: Go to Vesper, at a jump point, at normal costs (shared with Sol's menu)

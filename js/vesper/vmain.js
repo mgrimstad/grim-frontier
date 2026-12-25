@@ -7,6 +7,7 @@ import { U, setupShell, setTab, refresh, tickTop, renderPanel, welcomeBack, hint
 import { jump } from './vbot.js';
 import { toast, modal, backOut } from '../ui.js';
 import * as Report from '../report.js';
+import * as PL from '../playlog.js';
 import { initAudio, audio, music, sfx, place, placeVolume } from '../audio.js';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -34,6 +35,12 @@ catchUp();
 // ---------------------------------------------------------------- the shell
 setupShell();
 document.body.classList.toggle('dev', !!V.dev);
+// what the play log records about Vesper every few minutes of play (see playlog.js)
+PL.hooks.system = 'vesper';
+PL.hooks.snapshot = () => { const V = U.V; return { tab: U.tab, clk: Math.round(V.clk), arrived: V.arrived, stage: V.stage, opened: V.opened, town: V.town, dev: V.dev,
+  res: Object.fromEntries(Object.entries(V.res).map(([k, x]) => [k, Math.round(x)])), awake: V.awake, down: V.down, L: V.L, tech: Object.keys(V.tech).length,
+  worlds: Object.fromEntries(Object.entries(V.worlds).map(([w, W]) => [w, { wr: W.wr, proof: !!W.proof }])), scouts: V.scouts, haulers: V.haulers.length, flights: V.flights.length,
+  parts: V.parts, bars: V.bars, inside: V.inside, stats: { launches: V.stats.launches, families: V.stats.families } }; };
 Report.install(); Report.hooks.situation = () => ({ system: 'vesper', tab: U.tab, sel: U.sel, arrived: V.arrived, clk: V.clk, stage: V.stage, modalOpen: !$('modal').hidden });
 Report.hooks.save = () => { U.save(); return localStorage.getItem(Keys.VES_KEY); };
 audio.enabled = V.settings.sound !== false; U.onSound = () => { audio.enabled = V.settings.sound; placeVolume(V.settings.music); };

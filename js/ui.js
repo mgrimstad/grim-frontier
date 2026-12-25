@@ -13,6 +13,7 @@ import * as A2 from './art2.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 import * as Report from './report.js';
 import * as Keys from './keys.js';
+import * as PL from './playlog.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -94,7 +95,7 @@ export function openLedger(k) {
   else if (k === 'he3') { add('Colonies', R.he3); need.push('Voyager (30) and Colossus (100) launches'); }
   else if (exo) { const W = WORLDS[exo.world], mod = W && Object.keys(W.mods).find(m => W.mods[m].exo && W.mods[m].exo[k]);
     rows.push(stat('Made at', BODIES[exo.world] ? BODIES[exo.world].name : '—'), stat('Made by', mod ? `${MOD_NAMES[mod]} module` : '—'), stat('Comes home by', 'freighter or colony run')); }
-  else if (k === 'colonists') rows.push(stat('Colonies', St.bases().length));
+  else if (k === 'colonists') rows.push(stat('Colonies', St.bases().length), stat('Comes from', `Growth in each colony's room${St.payloadUnlocked('transport') ? ' · Colonist Transports from Terra' : ''}`));
   // what it's needed for
   const open = TECH.filter(t => !S.tech[t.id] && St.techState(t) !== 'locked'), tc = t => St.techCost(t)[k] || 0;
   const rs = open.filter(t => tc(t) > 0);
@@ -344,7 +345,7 @@ function buildMenu(p, plot) {
   const b = btn(`Build ${B.name}<small></small>`, '', () => {
     const c = St.buildCost(type);
     if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
-    St.pay(c); G.S.plots[plot] = { b: type, l: 1 }; St.recalc(); St.save(); sfx.build(); buzz(15);
+    St.pay(c); G.S.plots[plot] = { b: type, l: 1 }; Report.log('act', `build ${type} · ${fmtCost(c)}`); St.recalc(); St.save(); sfx.build(); buzz(15);
     App.flash = { i: plot + 3, t: performance.now() };
     invalidatePanel();
   });
@@ -434,6 +435,7 @@ function buildingCard(p, i, slot) {
     if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
     St.pay(c);
     if (type === 'pad') S.pad++; else if (type === 'hangar') S.hangar++; else S.plots[i - 3].l++;
+    Report.log('act', `upgrade ${type} to ${type === 'pad' ? S.pad : type === 'hangar' ? S.hangar : S.plots[i - 3].l} · ${fmtCost(c)}`);
     St.recalc(); St.save(); sfx.build(); buzz(15);
     App.flash = { i, t: performance.now() };
     invalidatePanel();
@@ -724,6 +726,7 @@ function assetPanel(v) {
         const can = left > 0 && St.canAfford(o.cost);
         const b = btn(`${MOD_NAMES[o.mod]}<small>${fmtCost(o.cost)}</small>`, 'chip' + (can ? '' : ' ghost'), () => {
           if (!St.buildLocal(v, o)) { sfx.no(); return; }
+          Report.log('act', `local build ${o.mod} at ${v.body}`);
           sfx.goal(); buzz(20); toast(`${MOD_NAMES[o.mod]} built at the ${WORLDS[v.body].name}`, 'good'); invalidatePanel();
         });
         b.disabled = !can; grid.appendChild(b);
@@ -735,6 +738,12 @@ function assetPanel(v) {
     row.appendChild(btn('Fleet', 'ghost', openVessels));
     row.appendChild(btn('Launch more', '', () => setTab('launch')));
     p.appendChild(row);
+    // settlers from Terra, once Lunar Habitation is researched and the colony has spare room
+    if (isBase && St.payloadUnlocked('transport') && WORLDS[v.body]) {
+      const tb = btn('Send settlers', 'ghost', () => { G.S.pick = { dest: WORLDS[v.body].dest, payload: 'transport' }; setTab('launch'); });
+      tb.style.cssText = 'width:100%;margin-top:8px'; p.appendChild(tb);
+      updaters.push(() => { const room = St.colonyRoom(v.body); tb.disabled = room < 1; tb.innerHTML = room < 1 ? 'Send settlers<small>No spare room: launch a Habitat</small>' : `Send settlers<small>Colonist Transport · ${Math.min(room, St.transportSeats(v.body))} move in</small>`; });
+    }
     updaters.push(() => {
       const UT = G.S.ut, B = BODIES[v.body], fx = G.R.fx || {};
       if (isBase) {
@@ -1063,6 +1072,7 @@ const PAYLOAD_TEXT = {
   mvault: () => `+${fmt(SHIPYARD.per.vault * St.holdMul())} of each exotic in the hold · +${fmt(FREIGHT.store.vault)} per freighter`,
   mdock: () => St.docks() ? `A second berth: room for ${SHIPYARD.dockCrew} more crew on the Ark` : 'Turns Station Alpha into the Ark\'s shipyard',
   freighter: () => 'Hauls this colony\'s cargo yard up to your station',
+  transport: () => 'Settlers from Terra for a colony with spare room',
   arkpod: () => `${fmt(St.podCargo('arkpod'))} metal and ${fmt(St.podFuel('arkpod'))} t fuel into the shipyard hold`,
 };
 const payText = id => (PAYLOAD_TEXT[id] || (() => { const d = PARTS[id]; return d.world ? (d.mod === 'hub' ? `Founds the ${WORLDS[d.world].name}` : MOD_TEXT[d.mod] + exoLine(WORLDS[d.world].mods[d.mod])) : d.desc || ''; }))();
@@ -1085,7 +1095,14 @@ function enrouteText(dk) {
   const k = Object.keys(n), part = k.slice(0, 2).map(m => (n[m] > 1 ? n[m] + '× ' : '') + m).join(', ');
   return part + (k.length > 2 ? ` +${L.length - k.slice(0, 2).reduce((a, m) => a + n[m], 0)}` : '') + ' on the way';
 }
-const payFits = (id, dk) => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id) && !(PAYLOADS[id].freighter && !St.worldBase(DESTS[dk].body));
+const needsColony = id => !!(PAYLOADS[id].freighter || PAYLOADS[id].colony);
+const payFits = (id, dk) => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id) && !(needsColony(id) && !St.worldBase(DESTS[dk].body));
+// what a Colonist Transport would do at this colony: how many it seats, and how many there is room for
+function transportText(dk) {
+  const w = DESTS[dk] && DESTS[dk].body, b = w && St.worldBase(w); if (!b) return payText('transport');
+  const seats = St.transportSeats(w), room = St.colonyRoom(w);
+  return room >= seats ? `${seats} settlers move in · ${Math.floor(b.base.pop)} of ${St.colonyCap(b)} now` : `Room for ${room} of its ${seats} settlers · ${Math.floor(b.base.pop)} of ${St.colonyCap(b)} now`;
+}
 const destOpen = dk => St.destUnlocked(dk) && PAYLOAD_ORDER.some(id => payFits(id, dk));
 const hasTechOf = P => !P.tech || G.S.tech[P.tech];
 function payloadBlock(id) {
@@ -1104,11 +1121,13 @@ function payloadBlock(id) {
 function destBlock(pay, dk) {
   if (!PAYLOADS[pay].dests.includes(dk)) return 'Not for this payload';
   if (!St.destUnlocked(dk)) return 'Research ' + TECH.find(t => t.id === DESTS[dk].tech).name;
-  if (PAYLOADS[pay].freighter && !St.worldBase(DESTS[dk].body)) return `Found the ${WORLDS[DESTS[dk].body].name} first`;
+  if (needsColony(pay) && !St.worldBase(DESTS[dk].body)) return `Found the ${WORLDS[DESTS[dk].body].name} first`;
+  if (pay === 'transport' && St.colonyRoom(DESTS[dk].body) < 1) return enroute(dk).some(x => x.cargo === 'transport') ? 'Full once the transport on its way lands: launch a Habitat for more room' : 'No spare room: launch a Habitat first';
   return null;
 }
 function yieldText(pay, dest) {
   const D = DESTS[dest];
+  if (pay === 'transport') return transportText(dest);
   if ((pay === 'sat1' || pay === 'sat2') && D.body) {
     const n = St.sciSatsAt(D.body), k = Math.pow(0.7, n);
     return `+${fmt(St.SAT_RATE_H(pay, D.body) * k)}/h science at ${BODIES[D.body].name}${n ? ` · ${Math.round(k * 100)}% (overlaps ${n} already there)` : ''}`;
@@ -1152,14 +1171,15 @@ export function renderLaunch(page) {
   // 2. what to send there
   const dest0 = S.pick.dest;
   const opts = PAYLOAD_ORDER.filter(id => payFits(id, dest0));
-  if (!opts.includes(S.pick.payload) || payloadBlock(S.pick.payload)) S.pick.payload = opts.find(id => !payloadBlock(id)) || opts[0];
+  const blockAt = id => payloadBlock(id) || (id === 'transport' ? destBlock(id, dest0) : null);
+  if (!opts.includes(S.pick.payload) || blockAt(S.pick.payload)) S.pick.payload = opts.find(id => !blockAt(id)) || opts[0];
   page.appendChild(el('h3', '', 'What to send'));
   const grid = el('div', 'pgrid'); page.appendChild(grid);
   for (const id of opts) {
-    const d = PARTS[id], block = payloadBlock(id), own = St.ownedAt(id, dest0);      // (how many are already at this destination)
+    const d = PARTS[id], block = blockAt(id), own = St.ownedAt(id, dest0);      // (how many are already at this destination)
     const going = enroute(dest0).filter(x => x.cargo === id).length;                    // (and how many are flying there now)
     const c = el('button', 'pcard' + (S.pick.payload === id ? ' on' : '') + (block ? ' locked' : ''),
-      `<b>${d.name}${own ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || payText(id)}</small>${going ? `<i class="enr">${going} on the way</i>` : ''}`);
+      `<b>${d.name}${own ? ` <span class="m">×${own}</span>` : ''}</b><small>${block || (id === 'transport' ? transportText(dest0) : payText(id))}</small>${going ? `<i class="enr">${going} on the way</i>` : ''}`);
     c.addEventListener('click', () => { if (block) { toast(block); return; } S.pick.payload = id; sfx.click(); refreshPage(); });
     grid.appendChild(c);
   }
@@ -1203,6 +1223,7 @@ function doLaunch(rk, pay, dest) {
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
   v.rocket = rk;
   v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
+  if (pay === 'transport') v.seats = St.transportSeats(DESTS[dest].body);
   v.autostage = St.hasTech('autostage'); v.manual = !v.autostage; v.fairing = !!pay;
   // each payload type has its own band of altitudes, so Terra's satellites spread out instead of sharing one orbit
   const BAND = { sat1: [90e3, 190e3], sat2: [130e3, 260e3], comm1: [220e3, 360e3], stcore: [160e3, 160e3] };
@@ -1222,7 +1243,7 @@ function doLaunch(rk, pay, dest) {
   v.launchMetal = cost.metal - (pay && PARTS[pay] && PARTS[pay].cargo ? St.podCargo(pay) : 0);     // (what a landed stage's refund is a share of)
   // the big rockets' first stages come down downrange (their crews can't fly them home): scrap for the salvage crews
   if (rk === 'voyager' || rk === 'colossus') { const scrap = Math.round(v.rocketCost * BOOSTER_SCRAP), s = V.vState(v, S.ut); S.wrecks.push({ surf: O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(HOME, S.ut) + 0.012 + Math.random() * 0.01), scrap, max: scrap, booster: true }); St.recalc(); }
-  S.vessels.push(v); S.active = v.id; S.stats.launches++; St.countFlight(pay, dest); S.warp = 0; App.warpTo = null;
+  S.vessels.push(v); S.active = v.id; S.stats.launches++; St.countFlight(pay, dest); Report.log('act', `launch ${pay || 'sounding'} to ${dest} on ${rk} · ${fmtCost(cost)}`); S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
   setTab('flight'); setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; App.cam.autoMap = false;
 }
@@ -1231,7 +1252,7 @@ export function finishMission(v, how) {
   const S = G.S, UT = S.ut;
   if (how === 'sounding') { const n = St.soundingSci(); St.gain('science', n); toast(`Reached space · +${n} science`, 'good'); return; }
   if (how === 'recover') { S.stats.sounding++; St.removeVessel(v); toast('Sounding rocket recovered'); St.save(); invalidatePanel(); return; }
-  let asset = null, freighter = null;
+  let asset = null, freighter = null, settled = 0, settledOf = 0;
   if (how === 'deploy') {
     asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
     if (asset) { S.vessels.push(asset); asset._born = performance.now(); }
@@ -1247,6 +1268,9 @@ export function finishMission(v, how) {
       const a = V.vAbs(v, UT), b = V.vAbs(st, UT), nose = v.parts.reduce((h, p) => h + PARTS[p.id].h, 0) * Rn.VIS * 0.45;
       Rn.moduleArrival(st, st.station.modules.length - 1, a.x - b.x + Math.cos(v.heading) * nose, a.y - b.y + Math.sin(v.heading) * nose, v.heading);
     }
+  } else if ((how === 'orbitbase' || how === 'land') && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'transport' && St.worldBase(v.body)) {
+    asset = St.worldBase(v.body); const seats = v.seats || St.transportSeats(v.body); settled = St.landColonists(asset, seats); settledOf = seats;
+    if (how === 'orbitbase') { const pi = V.payloadIndex(v); v.parts.splice(pi, 1); v.ver++; }
   } else if (how === 'orbitbase' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'freighter') {
     const pi = V.payloadIndex(v); asset = St.worldBase(v.body); freighter = St.addFreighter(v.body);
     v.parts.splice(pi, 1); v.ver++;
@@ -1317,6 +1341,7 @@ export function finishMission(v, how) {
   }
   St.recalc(); St.save(); sfx.goal(); buzz(30);
   if (freighter) { toast(`${freighter.name} is based at the ${WORLDS[freighter.world].name}`, 'good'); invalidatePanel(); return; }
+  if (settledOf) { toast(settled ? `${settled} settlers moved into the ${asset ? asset.name : 'colony'}${settled < settledOf ? ` · ${settledOf - settled} flew home: no room` : ''}` : 'No room left at the colony: the settlers flew home', settled ? 'good' : ''); invalidatePanel(); return; }
   const what = how === 'land' || how === 'orbitbase' ? (asset && asset.base && asset.base.modules.length > 1 ? 'has a new module' : 'is up and running') : how === 'dock' ? 'has a new module' : 'is operating';
   toast(asset ? `${asset.name} ${what}` : 'Mission complete', 'good');
   invalidatePanel();
@@ -1395,7 +1420,7 @@ function renderTech(page) {
         const eta = (st === 'open' && !can && isFinite(wt) ? fmtT(wt) : 'science') + (t.he3 ? ` · ${fmt(t.he3)} He-3` : '');
         const b = btn(`${fmt(t.cost)}<small>${eta}</small>`, can ? '' : 'ghost', () => {
           if (!can) { sfx.no(); return; }
-          St.pay(tc); S.tech[t.id] = true; S.lastTech = { id: t.id, at: Date.now(), cost: tc, auto: t.id === 'autoroute' ? S.freighters.map(f => [f.id, f.auto]) : null };
+          St.pay(tc); S.tech[t.id] = true; Report.log('act', `research ${t.id}`); S.lastTech = { id: t.id, at: Date.now(), cost: tc, auto: t.id === 'autoroute' ? S.freighters.map(f => [f.id, f.auto]) : null };
           St.recalc(); St.save(); sfx.goal(); buzz(25);
           toast(`Researched ${t.name}`, 'good'); refreshPage();
           setTimeout(() => { if (App.tab === 'tech') refreshPage(); }, UNDO_MS + 50);     // (the Undo button goes away on its own)
@@ -1745,6 +1770,7 @@ export function openMenu() {
   modal('Menu', wrap, [
     { label: 'How it works', cls: 'ghost', fn: showHelp },
     { label: 'Reports', cls: 'ghost', fn: Report.openReports },
+    { label: 'Send play log', cls: 'ghost', fn: () => PL.send(false, toast) },
     { label: 'Resume' },
     { label: 'Reset progress', cls: 'danger', fn: () => modal('Reset everything?', 'This deletes your base, fleet and research and starts over. It can\'t be undone.', [
       { label: 'Cancel', cls: 'ghost' },
@@ -1780,7 +1806,7 @@ export function pageTick() {
   let sig = t + '|' + (St.flying() ? St.flying().id : '') + '|' + S.goal + '|' + St.goalsDoneCount();
   if (t === 'launch') {
     const rk = St.rocketFor(S.pick.payload, S.pick.dest);
-    sig += '|' + (rk ? St.canAfford(St.launchCost(rk, S.pick.payload)) : '') + '|' + St.canAfford(St.launchCost('sounding', null)) + '|' + Math.floor(Date.now() / 15000);
+    sig += '|' + (rk ? St.canAfford(St.launchCost(rk, S.pick.payload, S.pick.dest)) : '') + '|' + St.canAfford(St.launchCost('sounding', null)) + '|' + Math.floor(Date.now() / 15000);
   }
   if (t === 'goals') sig += '|' + S.ark.sec + '|' + S.ark.crew + '|' + Math.floor(Date.now() / 4000);
   if (t === 'tech') sig += '|' + TECH.map(x => St.canAfford(St.techCost(x)) ? 1 : 0).join('') + '|' + Math.floor(Date.now() / 10000);

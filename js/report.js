@@ -13,16 +13,19 @@ import { G } from './state.js';
 import { VERSION } from './data.js';
 import * as St from './state.js';
 import { modal, toast } from './ui.js';
+import * as PL from './playlog.js';
 
 // ---------------------------------------------------------------- the log: the last few hundred things that happened
 const LOG = [], LOG_MAX = 220;
 export function log(kind, msg) {
   LOG.push({ t: Date.now(), ut: G.S && G.S.ut != null ? Math.round(G.S.ut) : null, kind, msg: String(msg).slice(0, 300) });
   if (LOG.length > LOG_MAX) LOG.shift();
+  PL.add(kind, msg);                        // (and into the play log kept on the phone)
 }
 let hooked = false;
 export function install() {
   if (hooked) return; hooked = true;
+  PL.start();
   for (const lvl of ['error', 'warn']) {
     const o = console[lvl].bind(console);
     console[lvl] = (...a) => { try { log(lvl, a.map(x => x && x.stack ? x.stack : String(x)).join(' ')); } catch (e) {} o(...a); };

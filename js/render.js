@@ -1410,10 +1410,12 @@ export function drawRocket(ctx, parts, k, opts = {}) {
           if (d.sci > 1) { ctx.fillStyle = '#e9eaec'; ctx.beginPath(); ctx.ellipse(0, top + h * 0.06, w * 0.22, h * 0.07, 0, 0, O.TAU); ctx.fill(); }
           if (d.comm) { ctx.strokeStyle = '#e9eaec'; ctx.lineWidth = Math.max(0.6, k * 0.06); ctx.beginPath(); ctx.moveTo(0, top + h * 0.08); ctx.lineTo(0, top - h * 0.12); ctx.stroke(); }
         } else {
-          const band = { station: '#5b6068', lab: '#8fa8d0', hab: '#ece7dc', depot: '#d8a44a', hub: '#f06a2c', he3: '#9fc7b5', skimmer: '#9fc7b5' }[d.mod || d.payload] || '#8f949b';
+          const band = { station: '#5b6068', lab: '#8fa8d0', hab: '#ece7dc', depot: '#d8a44a', hub: '#f06a2c', he3: '#9fc7b5', skimmer: '#9fc7b5', transport: '#6fa8dc' }[d.mod || d.payload] || '#8f949b';
           cyl(ctx, -w / 2, top, w, h, [226, 224, 218]);
           ctx.fillStyle = band; ctx.fillRect(-w / 2, top + h * 0.15, w, Math.max(0.8, h * 0.05));
           ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-w / 2, top + h * 0.5, w, Math.max(0.4, h * 0.02));
+          // a Colonist Transport has a row of lit cabin windows
+          if (d.payload === 'transport') { ctx.fillStyle = '#ffd88a'; const ws = Math.max(0.6, w * 0.1); for (let j = -1; j <= 1; j++) ctx.fillRect(j * w * 0.26 - ws / 2, top + h * 0.3, ws, Math.max(0.6, h * 0.08)); }
         }
         break;
       }

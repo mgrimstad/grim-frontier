@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.28.0';
+export const VERSION = '0.29.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -53,6 +53,7 @@ export const PARTS = {
   mvault:  { name: 'Exotics Vault', cat: 'payload', mass: 3.1, cost: 4000, w: 1.25, h: 3.0, payload: 'module', mod: 'vault', tech: 'logistics', desc: 'Dock to a station: a shielded hold for exotic materials. Each takes 250 more of each exotic from every freighter that docks.' },
   mdock:   { name: 'Construction Dock', cat: 'payload', mass: 3.2, cost: 6000, w: 1.25, h: 3.0, payload: 'module', mod: 'dock', tech: 'exodus', desc: 'Dock to a station: a berth and work platform for building the Ark. Station crew assigned to it build the sections from what is in the station hold.' },
   arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, fuelCargo: 20000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can of structural metal (40K) and propellant (20,000 t) for the station hold, both doubled from a level 5 pad. Docks, unloads, and the empty can is scrapped into the build.' },
+  transport: { name: 'Colonist Transport', cat: 'payload', mass: 2.6, cost: 2000, w: 1.25, h: 2.7, payload: 'transport', tech: 'lunarhab', desc: 'A crewed lander with settlers from Terra. They move straight into a colony\'s spare room, so a new or emptied colony fills in a day instead of growing slowly.' },
   freighter: { name: 'Cargo Freighter', cat: 'payload', mass: 3.0, cost: 900, w: 1.25, h: 2.8, payload: 'freighter', tech: 'logistics', desc: 'A reusable cargo lander. Based at a colony, it hauls the colony\'s surplus up to your station and flies back for more.' },
   tank_s:  { name: 'FT-100 Tank', cat: 'tank', mass: 0.125, fuel: 1, cost: 4, w: 1.25, h: 1.9, desc: 'Small fuel tank (1 t fuel).' },
   tank_m:  { name: 'FT-400 Tank', cat: 'tank', mass: 0.5, fuel: 4, cost: 12, w: 1.25, h: 3.75, tech: 'rocketry', desc: 'Long fuel tank (4 t fuel).' },
@@ -126,10 +127,13 @@ export const PAYLOADS = {
   mair:    { dests: ['station'], tech: 'eva', max: 2, grow: 1.8 },
   mobs:    { dests: ['station'], tech: 'telescope', max: 2, grow: 2 },
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
+  // (goes to any colony you have founded; each one sent to a colony costs more than the last one there, so it speeds
+  // a colony along rather than replacing growth)
+  transport: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'lunarhab', grow: 1.35, colony: true },
   mdock:   { dests: ['station'], tech: 'exodus', max: 2, grow: 2.5 },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
-export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'marray', 'mring', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'mdock', 'arkpod', 'outpost', 'freighter', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
+export const PAYLOAD_ORDER = ['sat1', 'comm1', 'sat2', 'stcore', 'mlab', 'mhab', 'marray', 'mring', 'mbio', 'mair', 'mobs', 'mdepot', 'msilo', 'mhe3t', 'mvault', 'mdock', 'arkpod', 'outpost', 'freighter', 'transport', 'lmine', 'lhab', 'lhabx', 'lice', 'llab', 'lhe3'];
 export const SOUNDING_SCI = 8;
 
 // ---------------------------------------------------------------- base buildings (on Terra)
@@ -243,7 +247,7 @@ export const TECH = [
   { id: 'complex2', g: 'upgrade', name: 'Rapid Turnaround', cost: 1900000, exo: { biomass: 400 }, req: ['complex'], unlocks: 'Launch Complex rockets turn around 35% faster.' },
   { id: 'exo1', g: 'upgrade', name: 'Exotic Extraction', cost: 1300000, he3: 300, exo: { iridium: 200 }, req: ['logistics', 'foundry'], fx: { exo: 0.5 }, unlocks: '+50% iridium, biomass, metallic hydrogen and aerogel from your colonies.' },
   { id: 'exo2', g: 'upgrade', name: 'Deep Extraction', cost: 4800000, he3: 1500, exo: { iridium: 500, mhyd: 500 }, req: ['exo1', 'exodus'], fx: { exo: 1 }, unlocks: '+100% exotic materials from your colonies.' },
-  { id: 'lunarhab', g: 'program', name: 'Lunar Habitation', cost: 19000, req: ['lunar'], needBase: true, unlocks: 'Habitat modules for the Selene base: +15% base output each.' },
+  { id: 'lunarhab', g: 'program', name: 'Lunar Habitation', cost: 19000, req: ['lunar'], needBase: true, unlocks: 'Habitat modules for the Selene base: +15% base output each. Colonist Transports: settlers from Terra for any colony with room.' },
   { id: 'lunarice', g: 'program', name: 'Polar Ice Mining', cost: 29000, req: ['lunar'], needBase: true, unlocks: 'Ice Extractor modules: the Selene base makes rocket fuel.' },
   { id: 'lunarlab', g: 'program', name: 'Lunar Science', cost: 48000, req: ['lunarhab'], needBase: true, unlocks: 'Lunar Lab modules: science from the Selene base.' },
   { id: 'regolith', g: 'upgrade', name: 'Regolith Processing', cost: 96000, req: ['lunarice'], needBase: true, fx: { lunar: 0.4 }, unlocks: '+40% from everything at the Selene base.' },
@@ -367,7 +371,9 @@ export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony
   crew: { mine: 3, ice: 2, lab: 4, he3: 2, skimmer: 3, depot: 1, farm: 2, solar: 0 }, arrive: 2,
   // each kind of module is one building that levels up as more of that kind arrive, to this level (habitats and
   // expandable habitats count together as the Habitat)
-  maxLevel: 5 };
+  maxLevel: 5,
+  // a Colonist Transport seats 10 settlers, or a tenth of the colony's room if that is more (a 280-room Rubra takes 28)
+  transport: { seats: 10, share: 0.1 } };
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
 // (a module that gathers an exotic says so: nothing told you the Greenhouse is where biomass comes from)
 export const exoLine = d => d && d.exo ? ` The only source of ${Object.keys(d.exo).map(k => EXO[k].name.toLowerCase()).join(' and ')}.` : '';

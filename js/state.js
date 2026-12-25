@@ -169,7 +169,21 @@ export function flightFamily(pay, dest) {
   if (P && /tug|tender/i.test(pay)) return 'tugs';
   return 'lifters';
 }
-export function countFlight(pay, dest) { const S = G.S, f = S.stats.families || (S.stats.families = { lifters: 0, cargo: 0, scouts: 0, tugs: 0 }); f[flightFamily(pay, dest)]++; }
+export function countFlight(pay, dest) { const S = G.S, f = S.stats.families || (S.stats.families = { lifters: 0, cargo: 0, scouts: 0, tugs: 0 }); f[flightFamily(pay, dest)]++;
+  if (pay === 'transport') { const b = DESTS[dest] && worldBase(DESTS[dest].body); S.stats.transports = (S.stats.transports || 0) + 1; if (b) b.base.sent = (b.base.sent || 0) + 1; } }
+// ---- Colonist Transports: settlers from Terra moving straight into a colony's spare room
+const flyingTo = (pay, world) => G.S.vessels.filter(x => x.cargo === pay && x.mission && !['done', 'failed'].includes(x.mission.step) && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === world);
+export function transportSeats(world) { const b = worldBase(world), T = COLONY.transport; return Math.max(T.seats, Math.round((b ? colonyCap(b) : 0) * T.share)); }
+// room a transport can still fill: the colony's room, less its people and the seats already on their way
+export function colonyRoom(world) {
+  const b = worldBase(world); if (!b) return 0;
+  return Math.max(0, Math.floor(colonyCap(b) - b.base.pop - flyingTo('transport', world).reduce((n, x) => n + (x.seats || transportSeats(world)), 0)));
+}
+// a transport landed: its settlers move in (as many as there is room for: the rest fly home with the lander's crew)
+export function landColonists(b, seats) {
+  const n = Math.max(0, Math.min(seats, Math.floor(colonyCap(b) - b.base.pop + 1e-6)));
+  b.base.pop += n; G.S.stats.settlers = (G.S.stats.settlers || 0) + n; return n;
+}
 export function onSaveFail(fn) { saveFailHook = fn; }
 
 // ---------------------------------------------------------------- research effects
@@ -425,6 +439,7 @@ export function owned(payload) {
 export function ownedAt(payload, dest) {
   const b = DESTS[dest] && DESTS[dest].body;
   if (payload === 'freighter') return G.S.freighters.filter(f => f.world === b).length;      // (each world's own freighters)
+  if (payload === 'transport') return 0;                                                     // (its people join the colony)
   if (payload === 'outpost') return worldBase(b) ? 1 : 0;                                    // (the Lunar Base Hub: is there a base there)
   if (b && !PAYLOADS[payload].base && !(PARTS[payload].payload === 'module') && !['stcore', 'freighter', 'outpost'].includes(payload) && !(PARTS[payload].world && PARTS[payload].mod === 'hub'))
     return G.S.vessels.filter(v => v.kind === 'sat' && v.sat.part === payload && v.body === b).length;
@@ -432,7 +447,14 @@ export function ownedAt(payload, dest) {
 }
 // (a second Construction Dock needs the Orbital Drydock research)
 export const payloadMax = id => id === 'mdock' ? (G.S.tech.drydock ? 2 : 1) : PAYLOADS[id].max;
-export const payloadPrice = id => Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
+// (a Colonist Transport is priced by its colony: each one sent there costs more than the last, so it kick-starts a new
+// colony cheaply but can't stand in for growth everywhere)
+export const transportsTo = world => { const b = worldBase(world); return (b && b.base.sent) || 0; };
+export function payloadPrice(id, dest) {
+  if (id !== 'transport') return Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
+  const w = DESTS[dest] && DESTS[dest].body;           // (and, like a colony's modules, dearer on the far worlds)
+  return Math.round(PARTS[id].cost * ((WORLDS[w] && WORLDS[w].price) || 1) * Math.pow(PAYLOADS[id].grow, transportsTo(w)));
+}
 export const payloadUnlocked = id => hasTech(PAYLOADS[id].tech) && (!PAYLOADS[id].base || !!worldBase(PAYLOADS[id].world || 'selene'));
 export const destUnlocked = id => hasTech(DESTS[id].tech);
 export const rocketUnlocked = id => hasTech(ROCKETS[id].tech) && G.S.pad >= ROCKETS[id].pad;
@@ -458,10 +480,10 @@ export function salvageLander(v, base) {
   else gain('metal', m);
   return m;
 }
-export function launchCost(rocket, payload) {
+export function launchCost(rocket, payload, dest) {
   const ids = rocketStack(rocket, null), d = rocketDiscount();
   return {
-    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? podCargo(payload) : 0)),   // a Supply Pod's metal comes out of your stores
+    metal: Math.round(ids.reduce((s, id) => s + PARTS[id].cost, 0) * d * rocketMul(rocket) + (payload ? payloadPrice(payload, dest) : 0) + (payload && PARTS[payload] && PARTS[payload].cargo ? podCargo(payload) : 0)),   // a Supply Pod's metal comes out of your stores
     // (the Assembly Hall trims the propellant bill too; a Supply Pod's propellant cargo comes out of your stores)
     fuel: ids.reduce((s, id) => s + (PARTS[id].fuel || 0), 0) * ((ROCKETS[rocket] && ROCKETS[rocket].fuelCost) || 1) * d + (payload ? podFuel(payload) : 0),
     // the nuclear and heavy stages burn helium-3 in their reactors and kick stages
@@ -508,7 +530,7 @@ export function depotTake(t) { const st = homeStation(); if (!st) return 0; cons
 // a launch headed beyond Terra orbit tops up at the depot: up to half its fuel comes from there
 export const beyondHome = dest => !!(DESTS_[dest] && DESTS_[dest].body && DESTS_[dest].body !== HOME);
 export function launchBill(rocket, payload, dest) {
-  const c = launchCost(rocket, payload);
+  const c = launchCost(rocket, payload, dest);
   const dep = beyondHome(dest) ? Math.min(depotFuel(), c.fuel * FREIGHT.depotShare) : 0;
   return { metal: c.metal, fuel: c.fuel - dep, depot: dep, he3: c.he3 };
 }

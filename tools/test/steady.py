@@ -57,7 +57,7 @@ FOLLOW = """async ({ sub, mode, warp, frames, dt }) => {
   for (let i = 0; i < frames; i++) {
     const err = window.__step(1, dt);
     const p = subj(), body = p && p[2] && BODIES[p[2]] ? p[2] : null;
-    let bx = null, by = null; if (body) { const B = O.bodyAbs(body, S.ut); [bx, by] = Rn.w2s(B.x, B.y); }
+    let bx = null, by = null; if (body) { const B = O.bodyAbs(body, App.drawUT != null ? App.drawUT : S.ut); [bx, by] = Rn.w2s(B.x, B.y); }      // (where it is drawn: the close-up of a station or colony can be on its own steady clock)
     rec.push({ x: p ? p[0] : null, y: p ? p[1] : null, bx, by, rot: c.rot || 0, scale: c.scale || 0, mode: c.mode, focus: focusKey(), rate: App.rate || 1,
                fade: !!c.fadeAt, fadeAt: c.fadeAt || 0, err, gone: sub.type === 'run' ? !(run && run.t1) : !S.vessels.some(q => q.id === sub.id && !q.gone) });
   }

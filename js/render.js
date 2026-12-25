@@ -1650,7 +1650,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       // on the pad and right after liftoff the rocket stands exactly as it is; after that its attitude is eased
       // (standing on a world it points straight up from where it stands, worked out each frame: a lander left at a colony
       // isn't steered any more, and its stored heading stayed put while the world turned under it, tipping it over)
-      const hd = v.mode === 'landed' ? (v._dh = (sv => Math.atan2(sv.y, sv.x))(V.vState(v, UT))) : easeAng(v, '_dh', v.heading);
+      const hd = v.mode === 'landed' ? (v._dh = (sv => Math.atan2(sv.y, sv.x))(V.vState(v, UT))) : easeAng(v, '_dh', v.heading + V.laneTurn(v, UT));
       ctx.save();
       // near the ground the exhaust disappears into the trench / ground instead of drawing over it
       if (groundClip && !mapMode && v.body === groundClipBody && V.altitude(v, UT) < 400) { const cp = new Path2D(); cp.rect(-10, -10, T.W + 20, T.H + 20); cp.addPath(groundClip); ctx.clip(cp, 'evenodd'); }

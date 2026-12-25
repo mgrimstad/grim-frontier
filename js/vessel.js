@@ -95,8 +95,16 @@ export function pressure(body, alt) {
   const a = BODIES[body].atm; if (!a || alt >= a.h) return 0;
   return Math.exp(-alt / a.H);
 }
+// how far a craft flying on its own clock is turned when drawn at the game clock UT (0 for everything else)
+export function laneTurn(v, UT) { return v.clock != null && v.mode === 'flight' && UT !== v.clock && BODIES[v.body].rot ? O.wrapPi(O.rotAngle(v.body, UT) - O.rotAngle(v.body, v.clock)) : 0; }
 export function vState(v, UT) {          // position/velocity relative to v.body
-  if (v.mode === 'flight') return { x: v.pos.x, y: v.pos.y, vx: v.vel.x, vy: v.vel.y, r: Math.hypot(v.pos.x, v.pos.y) };
+  if (v.mode === 'flight') {
+    // a mission on its own clock (see main.js, laneStep), looked at from the game clock: turned with its world by the
+    // difference between the two clocks, so a background launch or landing shows over the right piece of ground
+    const d = laneTurn(v, UT);
+    if (d) { const c = Math.cos(d), sn = Math.sin(d); return { x: v.pos.x * c - v.pos.y * sn, y: v.pos.x * sn + v.pos.y * c, vx: v.vel.x * c - v.vel.y * sn, vy: v.vel.x * sn + v.vel.y * c, r: Math.hypot(v.pos.x, v.pos.y) }; }
+    return { x: v.pos.x, y: v.pos.y, vx: v.vel.x, vy: v.vel.y, r: Math.hypot(v.pos.x, v.pos.y) };
+  }
   if (v.mode === 'rails' || v.mode === 'docked') return O.stateAt(v.el, UT);
   const b = BODIES[v.body], ang = v.surf + O.rotAngle(v.body, UT), w = O.omega(v.body);
   const x = b.R * Math.cos(ang), y = b.R * Math.sin(ang);

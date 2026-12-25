@@ -547,7 +547,7 @@ function missionPanel(v) {
     });
     updaters.push(() => {
       const vv = St.byId(v.id); if (!vv || !vv.mission) return;
-      const UT = G.S.ut, k = V.missionStep(vv, UT);
+      const UT = vv.clock != null ? vv.clock : G.S.ut, k = V.missionStep(vv, UT);      // (a mission flies on its own clock: see main.js)
       rows.forEach((r, i) => {
         const c = 'tls ' + (i < k ? 'done' : i === k ? 'cur' : '');
         if (r.className !== c) r.className = c;

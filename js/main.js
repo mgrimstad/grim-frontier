@@ -75,7 +75,7 @@ V.hooks.event = (e, v, x) => {
     if (isActive) { UI.toast(x === 'sol' ? `Left ${BODIES[HOME].name}'s sphere of influence` : `Entered ${BODIES[x].name}'s sphere of influence`, 'good'); }
   } else if (e === 'liftoff') { /* the timeline shows it */ }
   else if (e === 'ignition') { if (hears) sfx.ignition(); }
-  else if (e === 'separate') { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); v._sepAt = performance.now(); if (hears) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
+  else if (e === 'separate') { if (!LANE) { Rn.addDebris(v, x, S.ut); Rn.sepPuff(v, S.ut); } v._sepAt = performance.now(); if (hears) { UI.buzz(20); sfx.sep(); } v.stageReady = false; App.stageWait = 0; }
   else if (e === 'stageready') {
     if (isActive) { App.stageWait = 0; if (S.warp > 0 && S.autoWarp) S.warp = 0; if (hears) { sfx.beep && sfx.beep(); UI.buzz(15); } }
   } else if (e === 'fairing') { Rn.addFairing(v, S.ut); }
@@ -690,8 +690,45 @@ function updateCamera(dt) {
 //    missions fly in the background, a pace that keeps that view calm
 // After each step simulate() checks the first rule held (dev console warning if not; the test bots fail on it).
 // Every rocket with a mission flies itself, watched or not: several missions can be under way at once.
-const controlled = () => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mode !== 'docked' && x.mission &&
+const flyingAll = () => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mode !== 'docked' && x.mission &&
   ((x.mission.step !== 'done' && x.mission.step !== 'failed') || (x.mode === 'flight')) && !(x !== St.active() && St.returning(x)));
+// Each mission flies on a clock of its own (its "lane"). The craft you are watching sets the game clock (G.S.ut); every
+// other mission carries its own time (x.clock) and is flown on at its own pace, so a launch you watch in real time no
+// longer holds a Rubra cruise to real time, and a background launch no longer drags your view's clock down (the
+// clock used to be slowed for whatever any rocket needed, and sped up and slowed down with each of them in turn).
+// Picking a craft to watch moves the game clock to that craft's time. Craft on rails are drawn at the game clock (their
+// orbits are exact at any time); a craft under power near a world is drawn turned with that world, so it stays over the
+// right piece of ground (see V.vState).
+let LANE = null, laneWatch = null;      // the background mission being flown right now (see laneStep), else null; and the craft being watched meanwhile
+const controlled = () => LANE ? [LANE] : flyingAll().filter(x => x.clock == null);
+// keep one rule: the watched craft (if it is a flying mission) has no clock of its own, every other flying mission has one
+function syncLanes() {
+  const S = G.S, a = St.active(), all = flyingAll();
+  for (const x of all) if (x !== a && x.clock == null) { x.clock = S.ut; x.lane = { warp: 0, warpTo: null, rate: 1 }; }
+  for (const x of S.vessels) if (x.clock != null && x !== a && !all.includes(x)) { delete x.clock; delete x.lane; }      // (its mission is over)
+  if (a && a.clock != null) {
+    const t = a.clock; delete a.clock; delete a.lane;
+    if (Math.abs(t - S.ut) > 1) {
+      S.ut = t; App.warpTo = null; App.warpInfo = null;
+      if (App.tab === 'flight') { App.cam.snap = true; App.cam.fadeAt = performance.now(); }
+    }
+  }
+}
+// fly one background mission on by a frame, on its own clock: the same flight code as ever, run as if on the Base
+// tab with auto warp (unwatched burns as kicks, coasts fast-forwarded to its next event, launches in real time)
+function laneStep(x, realDt) {
+  const S = G.S, L = x.lane || (x.lane = { warp: 0, warpTo: null, rate: 1 });
+  const keep = { ut: S.ut, active: S.active, warp: S.warp, auto: S.autoWarp, warpTo: App.warpTo, rate: App.rate, gov: App.gov, eff: App.warpEff, tab: App.tab, info: App.warpInfo };
+  S.ut = x.clock; S.active = null; S.warp = L.warp; S.autoWarp = true; App.warpTo = L.warpTo; App.rate = L.rate; App.tab = 'base';
+  delete x.clock; LANE = x; laneWatch = keep.active;
+  try { simulate(realDt); }
+  catch (e) { console.error(e); }
+  finally {
+    LANE = null; laneWatch = null;
+    if (St.byId(x.id)) { x.clock = S.ut; L.warp = S.warp; L.warpTo = App.warpTo; L.rate = App.rate; }
+    S.ut = keep.ut; S.active = keep.active; S.warp = keep.warp; S.autoWarp = keep.auto; App.warpTo = keep.warpTo; App.rate = keep.rate; App.gov = keep.gov; App.warpEff = keep.eff; App.tab = keep.tab; App.warpInfo = keep.info;
+  }
+}
 function nextEvent() {
   const S = G.S, v = St.active();
   let t = v ? V.nextEventTime(v, S.ut) : Infinity;
@@ -783,7 +820,7 @@ function govern() {
   }
   // a rocket on the pad, counting down or in the first part of its climb always runs in real time, whatever else is
   // waiting and whichever craft you're looking at
-  { const f = St.flying(); if (f && f.kind === 'ship' && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { g.autoIdx = 0; g.coast = false; why.push(`${f.name}: launch in real time`); } }
+  { const f = St.flying(); if (f && f.kind === 'ship' && flying.includes(f) && (f.mode === 'landed' || (f.mode === 'flight' && V.altitude(f, S.ut) < 2500))) { g.autoIdx = 0; g.coast = false; why.push(`${f.name}: launch in real time`); } }
   if (g.physics) { g.coast = false; g.autoIdx = Math.min(g.autoIdx, PH); }
   return (App.gov = g);
 }
@@ -799,13 +836,23 @@ function warpCap() { return App.gov ? App.gov.capIdx : St.WARPS.length - 1; }
 function autoRate() { return App.gov ? App.gov.rateCap : 1e5; }
 const smoothRain = r => Math.max(0, Math.min(1, (r - 0.05) / 0.6));
 function simulate(realDt) {
+  if (!LANE) {
+    syncLanes();
+    simulateOne(realDt);
+    // then every background mission, each on its own clock
+    for (const x of flyingAll()) if (x.clock != null && St.byId(x.id)) laneStep(x, realDt);
+    return;
+  }
+  simulateOne(realDt);
+}
+function simulateOne(realDt) {
   govern(); autoWarp();
   // landers being scrapped at a colony: the robots work in real time (about 45 s of cutting however fast the clock
   // runs, so it can be watched under warp; paused when the game is); when they're done the metal is salvaged and the
   // lander is gone
   // (old saves carry a game-time start, t0; newer ones a real-time wait while the module comes off)
   const scrapDt = Math.min(realDt, realDt * (App.rate || 0), 0.25);
-  for (const x of G.S.vessels) if (x.scrap) {
+  if (!LANE) for (const x of G.S.vessels) if (x.scrap) {
     const sc = x.scrap;
     if (sc.look != null) { sc.look -= scrapDt; if (sc.look <= 0) delete sc.look; }    // let it settle on the pad for a moment
     // watching it: over to the colony's view (it can't be picked once it's being scrapped, so the view can't stay on it)
@@ -820,14 +867,14 @@ function simulate(realDt) {
     else if (sc.t0 != null && G.S.ut < sc.t0) continue;
     sc.done = Math.min(sc.dur, (sc.done || 0) + scrapDt);
   }
-  for (const x of G.S.vessels.slice()) if (x.scrap && (x.scrap.done || 0) >= x.scrap.dur) {
+  if (!LANE) for (const x of G.S.vessels.slice()) if (x.scrap && (x.scrap.done || 0) >= x.scrap.dur) {
     const base = St.byId(x.scrap.base) || St.worldBase(x.body), m = St.salvageLander(x, base);
     if (G.S.active === x.id && base) G.S.active = base.id;
     St.removeVessel(x); UI.toast(`${x.name} scrapped at the ${base ? base.name : BODIES[x.body].name}${m ? ` · +${m} metal ${St.yardOpen() ? 'in its yard' : 'salvaged'}` : ''}`, 'good'); UI.invalidatePanel(); St.save();
   }
   const S = G.S, v = St.active();
   // (not while it is in the close-up next to what you are watching: it would visibly jump)
-  for (const x of S.vessels) if (x.spread && S.ut >= x.spreadAt) {
+  if (!LANE) for (const x of S.vessels) if (x.spread && S.ut >= x.spreadAt) {
     const near = App.cam.mode === 'close' && v && v.body === x.body && v.mode === 'rails' && (() => { const a = V.vAbs(v, S.ut), b = V.vAbs(x, S.ut); return Math.hypot(a.x - b.x, a.y - b.y) < 5e3; })();
     if (!near) V.spreadSat(x, S.ut);
   }
@@ -886,6 +933,8 @@ function simulate(realDt) {
     }
   }
   for (const x of S.vessels.slice()) {
+    if (LANE ? x !== LANE && !St.returning(x) : x.clock != null && !St.returning(x)) continue;      // (each mission's own clock: see laneStep)
+    if (LANE && x !== LANE && x.id === laneWatch) continue;
     if (x !== v && St.returning(x)) {
       // nobody is watching this stage: it comes down at once
       UI.stageReturned(x, x.recover ? 'recovered' : BODIES[x.body].atm ? 'burnup' : 'impact');
@@ -1019,12 +1068,12 @@ function baseSun(now, dt) {
 // its way to Rubra sat at Terra all night.)
 const CATCH_MS = 600, CATCH_FRAME_MS = 40, CATCH_MAX_MS = 30000;
 let catchJob = null;
-const catchLive = () => controlled().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
+const catchLive = () => flyingAll().filter(x => !(x.mission && x.mission.gate) && !x.stageReady);
 function startCatch(away) {
   const S = G.S;
   if (away > 60) for (const x of S.vessels) if (x.scrap) x.scrap.done = x.scrap.dur;   // the robots kept cutting while you were away
   if (away < 5 || !catchLive().length) { S.catchLeft = 0; return null; }
-  return { away, left: away, spent: 0, log: [], before: controlled().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body })) };
+  return { away, left: away, spent: 0, log: [], before: flyingAll().map(x => ({ id: x.id, name: x.name, dest: x.mission.dest, step: x.mission.step, body: x.body })) };
 }
 // fly the job on for up to ms of real time; true when it is done (every second flown, nothing left flying, or out of time)
 function runCatch(job, ms) {
@@ -1034,7 +1083,7 @@ function runCatch(job, ms) {
     // coasting, a step can cover a lot of the time away at once (it warps to the next event anyway, at the same
     // rates); anything flown under physics goes a second at a time
     while (job.left > 0 && performance.now() - t0 < ms) {
-      const powered = controlled().some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0) || (x.mode === 'rails' && x.throttle > 0));
+      const powered = flyingAll().some(x => x.mode === 'flight' || (x.mode === 'landed' && x.throttle > 0) || (x.mode === 'rails' && x.throttle > 0));
       const dt = powered ? 1 : Math.min(job.left, 30);
       simulate(dt); job.left -= dt;
       if (!catchLive().length) { job.left = 0; break; }
@@ -1211,7 +1260,7 @@ function frame(now) {
     { const UT = G.S.ut, cv2 = G.S.vessels.find(x => x.kind === 'ship' && x.body === HOME && x.mode === 'flight' && x.mission && (x.mission.step === 'ascent' || x.mission.step === 'up'));      // (a sounding rocket's climb is 'up')
       if (cv2) { const s = V.vState(cv2, UT), up = Math.atan2(s.y, s.x), alt = V.altitude(cv2, UT);
         const down = O.wrapPi(up - O.rotAngle(HOME, UT) - LAUNCH_SITE) * BODIES[HOME].R;
-        if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }
+        if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading + V.laneTurn(cv2, UT)) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
       survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,

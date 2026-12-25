@@ -145,7 +145,7 @@ export function repair(S) {
 }
 // (the last ones are times on this page's own clock, performance.now(), which starts again from zero when the app is
 // reopened: saved, a stage drop "18 minutes in the future" held a background burn at real time for that long)
-const PAGE_CLOCK = ['_sepAt', '_rkAt', '_iaAt', '_iaFrom', '_legAt', '_rcsAt', '_rcsPrev', '_rcsRate'];
+const PAGE_CLOCK = ['_sepAt', '_rkAt', '_iaAt', '_iaFrom', '_legAt', '_rcsAt', '_rcsPrev', '_rcsRate', '_thrAt', '_thrV', '_rcsSnd'];
 const SKIP = new Set(['pred', 'nodePredCache', 'nodeKey', 'predUT', 'search', '_born', 'gone', '_arrive', ...PAGE_CLOCK]);
 // another tab took over the game: this one stops writing so it can't overwrite that tab's progress
 let savingPaused = false;

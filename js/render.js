@@ -1648,7 +1648,9 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
     if (hM * VIS * k > 10 || (isActive && !mapMode)) {
       const kk = rocketK(v, isActive, mapMode);
       // on the pad and right after liftoff the rocket stands exactly as it is; after that its attitude is eased
-      const hd = v.mode === 'landed' ? (v._dh = v.heading) : easeAng(v, '_dh', v.heading);
+      // (standing on a world it points straight up from where it stands, worked out each frame: a lander left at a colony
+      // isn't steered any more, and its stored heading stayed put while the world turned under it, tipping it over)
+      const hd = v.mode === 'landed' ? (v._dh = (sv => Math.atan2(sv.y, sv.x))(V.vState(v, UT))) : easeAng(v, '_dh', v.heading);
       ctx.save();
       // near the ground the exhaust disappears into the trench / ground instead of drawing over it
       if (groundClip && !mapMode && v.body === groundClipBody && V.altitude(v, UT) < 400) { const cp = new Path2D(); cp.rect(-10, -10, T.W + 20, T.H + 20); cp.addPath(groundClip); ctx.clip(cp, 'evenodd'); }
@@ -1668,8 +1670,11 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (v.scrap) { ctx.save(); ctx.beginPath(); ctx.rect(-hEst, -hEst * (1 - scrapP * 0.93), hEst * 2, hEst * 2); ctx.clip(); }
       // (the flame dies away over a few tenths of a second when the engine cuts, at touchdown say, instead of vanishing
       // between one frame and the next)
-      const thr0 = burning ? Math.max(0.3, v.throttle) * ramp : 0, thrDt = Math.min(0.1, (nowMs - (v._thrAt || nowMs)) / 1000); v._thrAt = nowMs;
-      v._thrV = thr0 >= (v._thrV || 0) ? thr0 : Math.max(thr0, (v._thrV || 0) - thrDt * 3.5);
+      const thr0 = burning ? Math.max(0.3, v.throttle) * ramp : 0, thrDt = Math.max(0, Math.min(0.1, (nowMs - (v._thrAt || nowMs)) / 1000)); v._thrAt = nowMs;
+      // (a stamp from an earlier page clock, in an old save, gave a negative step that grew the flame without end: two
+      // solid white bars thousands of metres long behind a coasting lander. The flame never exceeds full throttle.)
+      const thrOld = Math.min(1.2, v._thrV || 0);
+      v._thrV = thr0 >= thrOld ? thr0 : Math.max(thr0, thrOld - thrDt * 3.5);
       const hpx = drawRocket(ctx, v.parts, kk * VIS, { rocket: v.rocket, throttle: v._thrV, P, fairing: v.fairing, heat: heatOf(v, UT), hM,
         gimbal: v.landing === 'powered' && v.gimbal ? O.wrapPi(screenAngle(v.heading + v.gimbal) - screenAngle(v.heading)) : 0,
         legs: v._legs > 0 ? smooth(0, 1, v._legs) : null, fins: back && V.altitude(v, UT) < 80e3 ? true : null, soot: back ? 0.8 : 0 });

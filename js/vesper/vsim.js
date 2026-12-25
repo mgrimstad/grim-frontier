@@ -107,7 +107,7 @@ export function rates(V) {
   const boost = (1 + B.park.boost * (1 + (f.park || 0)) * V.L.park) * (1 + D.EXPEDITIONS.boost * V.exp.done.length) * wx.all;
   const use = (B.glass.power * V.L.glass + B.grow.power * V.L.grow + B.cist.power * V.L.cist) * (1 - (f.power || 0));
   const make = B.hearth.makes * V.L.hearth * (1 + 0.03 * V.mirrors) * wx.power;
-  const pw = use > 0 ? Math.min(1, make / use) : 1;
+  const pw = use > 0 ? Math.max(0.25, Math.min(1, make / use)) : 1;     // (never below 25%: the Ark's cells carry the city until the Hearth is lit)
   const need = crewNeed(V), crew = need > 0 ? Math.min(1, 0.25 + 0.75 * V.awake / need) : 1;
   const world = {};
   for (const w of cities(V)) {

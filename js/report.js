@@ -17,7 +17,7 @@ import { modal, toast } from './ui.js';
 // ---------------------------------------------------------------- the log: the last few hundred things that happened
 const LOG = [], LOG_MAX = 220;
 export function log(kind, msg) {
-  LOG.push({ t: Date.now(), ut: G.S ? Math.round(G.S.ut) : null, kind, msg: String(msg).slice(0, 300) });
+  LOG.push({ t: Date.now(), ut: G.S && G.S.ut != null ? Math.round(G.S.ut) : null, kind, msg: String(msg).slice(0, 300) });
   if (LOG.length > LOG_MAX) LOG.shift();
 }
 let hooked = false;
@@ -80,7 +80,10 @@ async function screenshot() {
 }
 
 // ---------------------------------------------------------------- what was going on
+// the open system can describe itself (Vesper has no craft or camera)
+export const hooks = { situation: null, save: null };
 function situation() {
+  if (hooks.situation) return hooks.situation();
   const S = G.S, v = St.active(), c = App.cam || {};
   const craft = v && {
     id: v.id, name: v.name, kind: v.kind, mode: v.mode, body: v.body, rocket: v.rocket, parts: v.parts && v.parts.length,
@@ -161,7 +164,7 @@ export async function openReport() {
     toast('Taking a screenshot…');
     const t = Date.now(), sit = situation();                    // (what was on screen at the moment of the press)
     const png = await screenshot();
-    let save = null; try { St.save(); save = localStorage.getItem(St.SAVE_KEY); } catch (e) { log('warn', 'report: save not read ' + e); }
+    let save = null; try { if (hooks.save) save = hooks.save(); else { St.save(); save = localStorage.getItem(St.SAVE_KEY); } } catch (e) { log('warn', 'report: save not read ' + e); }
     const r = { id: 'r' + t, t, type: 'bug', note: '', png, data: {
       version: VERSION, at: new Date(t).toISOString(), device: device(), situation: sit, log: LOG.slice(), stills: STILLS.slice(), save,
     } };

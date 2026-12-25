@@ -10,6 +10,8 @@ import { App } from './app.js';
 import * as Rn from './render.js';
 import * as UI from './ui.js';
 import * as Report from './report.js';
+import { persist } from './keys.js';
+persist();
 import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -1315,7 +1317,7 @@ function departFx(now) {
     depart.done = true;
     const ark = St.arkVessel(); G.S.ark.departed = true; G.S.ark.fuel = 0;
     if (ark) St.removeVessel(ark);
-    G.S.active = null; St.save(); UI.setCamMode('map'); UI.showEnding(); UI.invalidatePanel(); depart = null;
+    G.S.active = null; St.save(); UI.setCamMode('map'); UI.invalidatePanel(); depart = null; UI.goVesper();
     return { burn: 0, slide: 0 };
   }
   // the camera pulls back as it goes, so the Ark shrinks away on its torch with Terra turning below

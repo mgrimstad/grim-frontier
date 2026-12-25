@@ -12,6 +12,7 @@ import { drawArk, ARK_EXTENT } from './art.js';
 import * as A2 from './art2.js';
 import { sfx, audio, initAudio, music } from './audio.js';
 import * as Report from './report.js';
+import * as Keys from './keys.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -1515,7 +1516,7 @@ function exodusBuild(box) {
     box.appendChild(el('div', 'xsec', '<b>Ready for departure</b><small>Stock the depot cluster for the crossing: He-3 for the drive, propellant and the last sleepers. Tenders haul it out from the station depot, a bay at a time.</small>'));
     haulCard(box, true);
     if (S.ark.leaving) { box.appendChild(el('p', 'tip', 'The drive is lit. The Ark is leaving Terra orbit.')); return; }
-    const go = btn('Launch the Exodus', 'big', () => { if (!St.arkCanDepart()) { sfx.no(); return; } closeModal(); startDeparture(); });
+    const go = btn('Launch the Exodus', 'big', () => { if (!St.arkCanDepart()) { sfx.no(); return; } closeModal(); leaveSol(startDeparture); });
     go.disabled = !St.arkCanDepart(); box.appendChild(go);
   }
   holdCard(box);
@@ -1580,7 +1581,18 @@ export function showEnding() {
   const S = G.S, pop = Math.floor(St.totalColonists());
   modal('Exodus', `${brand()}<p>The Ark's fusion torch has burned out past the orbit of Jovus. Four hundred sleepers ride it toward another star, and the program that began with a sounding rocket on Terra goes with them.</p>
     <div class="stats" style="margin-top:12px">${stat('Launches', S.stats.launches)}${stat('Missions flown', S.stats.missions)}${stat('Colonies', St.bases().length)}${stat('People in the colonies', pop)}${stat('Research', `${TECH.filter(t => S.tech[t.id]).length} / ${TECH.length}`)}${stat('Cargo runs', (S.stats.runs || 0) + (S.stats.lifts || 0))}</div>
-    <p class="tip">Your colonies carry on. Keep playing as long as you like.</p>`, [{ label: 'Keep playing' }]);
+    <p class="tip">Your colonies carry on without you. The Ark is on its way to Vesper.</p>`, [{ label: 'FOLLOW THE ARK', fn: () => leaveSol(() => goVesper()) }], { sticky: true });
+}
+// screen 1: leaving Sol is one way. One clear warning, then the day-long crossing to Vesper
+export function leaveSol(go) {
+  modal('Leaving Sol', `<p>The Ark leaves for Vesper with 400 sleepers, its six pieces and your flight record. The crossing takes <b>24 hours</b>, by the clock, with a few things to do on the way.</p><p><b>There is no way back.</b> Once you leave, Sol can't be opened or visited again. Your bases, research and stores stay behind.</p>`,
+    [{ label: 'NOT YET', cls: 'ghost' }, { label: 'LEAVE SOL', fn: go }], { sticky: true });
+}
+// what carries over, then Vesper opens (the trip starts now)
+export async function goVesper(point) {
+  const S = G.S, carry = { launches: S.stats.launches, families: Object.assign({ lifters: 0, cargo: 0, scouts: 0, tugs: 0 }, S.stats.families || {}), sleepers: 400, arkPieces: 6, settings: S.settings };
+  try { const m = await import('./vesper/go.js'); St.save(); G.noSave = true; m.goVesper(point, carry, S.settings); location.reload(); }
+  catch (e) { G.noSave = false; toast('Could not open Vesper: ' + e.message, 'bad'); }
 }
 // the Ark in orbit, tapped in the flight view
 function arkPanel(v) {
@@ -1721,7 +1733,14 @@ export function openMenu() {
   row('Battery saver', () => !!S.settings.saver, x => { S.settings.saver = x; window.dispatchEvent(new Event('resize')); toast(x ? 'Battery saver: fewer frames and pixels, a cooler phone' : 'Battery saver off'); });
   row('Report button', () => S.settings.reportBtn !== false, x => { S.settings.reportBtn = x; $('btn-report').hidden = !x; });
   row('Developer mode', () => S.dev, x => { S.dev = x; document.body.classList.toggle('dev', x); toast(x ? 'Developer mode: everything is free' : 'Developer mode off'); refreshPage(); invalidatePanel(); });
-  wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · saved on this device`));
+  { const f = el('div', 'row2'); f.appendChild(btn('Save to a file', 'ghost', () => { St.save(); Keys.exportFile(); })); f.appendChild(btn('Load a file', 'ghost', () => Keys.importFile(go => modal('Load this save?', 'It replaces the game on this device.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Load', fn: () => { G.noSave = true; go(); } }]), m => toast(m)))); wrap.appendChild(f); }
+  if (S.dev) {
+    wrap.appendChild(el('h4', 'sub', 'Go to Vesper <span>normal costs, played to the point</span>'));
+    const r = el('div', 'row2'); r.style.gridTemplateColumns = '1fr 1fr 1fr';
+    for (const [id, label] of [['trip', 'The trip'], ['arrival', 'Arrival'], ['worlds', 'Four worlds'], ['sky', 'Open sky'], ['perpetua', 'Perpetua'], ['last', 'Last stage']]) r.appendChild(btn(label, 'ghost sm', () => modal('Go to Vesper?', 'Sol is left behind for good: there is no way back.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Go', fn: () => goVesper(id) }])));
+    wrap.appendChild(r);
+  }
+  wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · saved on this device, with three daily copies`));
   modal('Menu', wrap, [
     { label: 'How it works', cls: 'ghost', fn: showHelp },
     { label: 'Reports', cls: 'ghost', fn: Report.openReports },

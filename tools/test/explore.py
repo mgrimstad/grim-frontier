@@ -99,7 +99,8 @@ async def run_save(b, name, save, run, maxn):
   async def look(where, expect=None, need_on=True, sev_off='BAD'):
     st = await ev(pg, STATE)
     if st['tab'] == 'flight' and not st['modal']:
-      if expect and norm(expect) not in norm(st['head']) and norm(expect) not in norm(st['panel']):
+      exps = expect if isinstance(expect, tuple) else (expect,)
+      if expect and not any(norm(e) in norm(st['head']) or norm(e) in norm(st['panel']) for e in exps):
         run.find('BAD', f'{where}: tapped "{expect}" but the view shows "{st["head"] or st["active"]}"', save=name, state={k: st[k] for k in ('mode', 'focus', 'active')})
       # (following a freighter, CLOSE is the freighter's own close-up: the selected craft isn't what is shown)
       if need_on and st['mode'] == 'close' and st['active'] and st['nHits'] and not st['nOn'] and not str(st['focus']).startswith('run'):
@@ -133,7 +134,9 @@ async def run_save(b, name, save, run, maxn):
       found = await pg.evaluate("(lab) => { const r = [...document.querySelectorAll('#modal .fleet .vrow, #modal .fleet .ctile')].find(e => ((e.querySelector('b') || e).textContent.trim()) === lab); if (r) r.click(); return !!r; }", lab)
       if not found: await pg.evaluate("__gf.UI.closeModal()"); continue
       await stepf()
-      st = await look(f'Fleet > {lab}', expect=lab)
+      # (a freighter parked at its colony opens the colony, where it stands on its pad: by design since v0.25)
+      parked = 'freighter' in it['cls'] and ' · ' in it['sub'] and not re.search(r'climb|coming|flying|landing|lifting|under way|out to|home', it['sub'], re.I)
+      st = await look(f'Fleet > {lab}', expect=(lab, it['sub'].split(' · ')[0]) if parked else lab)
       await snap(f'{lab}: tapped ({st["tab"]} {st["mode"]})')
       if st['tab'] != 'flight': continue
       name0 = st['head']

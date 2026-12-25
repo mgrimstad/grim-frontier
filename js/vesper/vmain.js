@@ -7,7 +7,7 @@ import { U, setupShell, setTab, refresh, tickTop, renderPanel, welcomeBack, hint
 import { jump } from './vbot.js';
 import { toast, modal, backOut } from '../ui.js';
 import * as Report from '../report.js';
-import { initAudio, audio, music, sfx } from '../audio.js';
+import { initAudio, audio, music, sfx, place, placeVolume } from '../audio.js';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 // ---------------------------------------------------------------- the save
@@ -36,8 +36,8 @@ setupShell();
 document.body.classList.toggle('dev', !!V.dev);
 Report.install(); Report.hooks.situation = () => ({ system: 'vesper', tab: U.tab, sel: U.sel, arrived: V.arrived, clk: V.clk, stage: V.stage, modalOpen: !$('modal').hidden });
 Report.hooks.save = () => { U.save(); return localStorage.getItem(Keys.VES_KEY); };
-audio.enabled = V.settings.sound !== false; U.onSound = () => { audio.enabled = V.settings.sound; music(V.settings.music && V.settings.sound); };
-document.addEventListener('pointerdown', () => { initAudio(); if (!U.music) { U.music = 1; music(V.settings.music && V.settings.sound); } }, { once: true });
+audio.enabled = V.settings.sound !== false; U.onSound = () => { audio.enabled = V.settings.sound; placeVolume(V.settings.music); };
+document.addEventListener('pointerdown', () => initAudio(), { once: true });
 try { history.replaceState({ gf: 0 }, ''); history.pushState({ gf: 1 }, ''); window.addEventListener('popstate', () => { if (backOut()) { history.pushState({ gf: 1 }, ''); return; } if (U.sel) { U.sel = null; refresh(true); history.pushState({ gf: 1 }, ''); return; } if (U.tab !== 'base') { setTab('base'); history.pushState({ gf: 1 }, ''); return; } history.back(); }); } catch (e) {}
 function resize() {
   const r = $('main').getBoundingClientRect(), dpr = Math.min(V.settings.saver ? 1.25 : 2, window.devicePixelRatio || 1);
@@ -52,7 +52,7 @@ window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.cl
 window.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); tap(e.clientX - r.left, e.clientY - r.top); });
 function tap(x, y) {
   const v = view();
-  if (v === 'city' && U.hits) { const h = U.hits.find(q => x >= q.x0 && x <= q.x1 && (q.top == null || y >= q.top - 20)); if (y < U.H * 0.22) { openSky(); return; } U.sel = h ? (U.sel === h.b ? null : h.b) : null; sfx.click && sfx.click(); refresh(true); return; }
+  if (v === 'city' && U.hits) { const h = U.hits.find(q => x >= q.x0 && x <= q.x1 && (q.top == null || y >= q.top - 20)); if (y < U.H * 0.22) { if (x < U.W * 0.45) { setTab('flight'); U.sel = 'skydock'; refresh(true); } else { U.sel = 'mirrors'; refresh(true); } sfx.click && sfx.click(); return; } U.sel = h ? (U.sel === h.b ? null : h.b) : null; sfx.click && sfx.click(); refresh(true); return; }
   if (v === 'map' && U.mapHits) { const h = U.mapHits.find(q => Math.hypot(x - q.x, y - q.y) < q.r); if (h) { U.sel = h.key; sfx.click && sfx.click(); refresh(true); } }
 }
 export function view() {
@@ -70,7 +70,6 @@ function frame(now) {
   if (!globalThis.__DET && now - lastFrame < gap - 2) return; lastFrame = now;
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
   if (Date.now() - lastWall > 4000) catchUp(); lastWall = Date.now();
-  const wasArrived = V.arrived;
   const out = S.tick(V, dt * 1000 * (globalThis.__vspeed || 1), true);
   for (const e of out) {
     if (e.ev === 'mission') { const m = D.MISSIONS.find(q => q[0] === e.id); toast(`Mission done: ${m[2]} · ${e.reward.glass ? `+${S.fmtN(e.reward.glass)} glass` : `+${S.fmtN(e.reward.science)} science`}`, 'good'); }
@@ -83,12 +82,14 @@ function frame(now) {
     else if (e.ev === 'survey') toast('Survey data in: +50 science on arrival', 'good');
     if (e.ev !== 'mission') refresh(true);
   }
-  if (!wasArrived && V.arrived) { shellForTrip(false); setTab('base'); toast('Vesper. Skydock is in orbit, with the First Dome loaded.', 'good'); U.save(); }
+  if (U.onTrip && V.arrived) { U.onTrip = false; shellForTrip(false); setTab('base'); toast('Vesper. Skydock is in orbit, with the First Dome loaded.', 'good'); U.save(); }
   if (V.left && !U.ended) { U.ended = 1; }
   saveT += dt; if (saveT > 5) { saveT = 0; U.save(); }
   tickTop(); renderPanel(); hints();
   if (Math.floor(now / 1000) !== U.sec) { U.sec = Math.floor(now / 1000); refresh(false); }
-  const v = view(); if (v === 'page') return;
+  const v = view();
+  { const pl = v === 'trip' ? 'trip' : v === 'world' ? U.sel : v === 'perpetua' || v === 'aboard' ? 'perpetua' : V.opened ? 'birds' : 'solace'; if (pl !== U.place && V.settings.music !== false) { if (place(pl) !== false) U.place = pl; } }
+  if (v === 'page') return;
   R.beginFrame();
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(U.dpr, 0, 0, U.dpr, 0, 0);
   const t = now / 1000, W = U.W, Hh = U.H;
@@ -101,7 +102,7 @@ function frame(now) {
   else if (v === 'aboard') R.drawAboard(ctx, W, Hh, U.dpr, V);
 }
 resize();
-setTab('base'); if (!V.arrived) shellForTrip(true);
+setTab('base'); if (!V.arrived) { shellForTrip(true); U.onTrip = true; }
 if (V.left) setTimeout(ending, 500);
 requestAnimationFrame(t => { last = t; frame(t); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

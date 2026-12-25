@@ -68,6 +68,10 @@ TESTS = {
   'night':      (['night.py'], 900, lambda o: re.search(r'NIGHT: 0 lit', o) is not None, False),
   'layout':     (['layout.py'], 900, lambda o: re.search(r'LAYOUT: 0 problems', o) is not None, False),
   'arkbot':     (['arkbot.py'], 900, lambda o: re.search(r'ARKBOT: 0 problems', o) is not None, False),
+  # Vesper: the playtime bot (Node), every screen at each jump point (layout, night, frame time), a whole game in the page
+  'vbot':       (['vbot_run.py'], 300, lambda o: re.search(r'VBOT: 0 problems', o) is not None, True),
+  'vlook':      (['vlook.py'], 1200, lambda o: re.search(r'VLOOK: 0 problems', o) is not None, True),
+  'vplay':      (['vplay.py', 'regular', '--quick'], 1800, lambda o: re.search(r'VPLAY: 0 problems', o) is not None, False),
   'stationgeo': (['stationgeo.py'], 600, lambda o: re.search(r'STATIONGEO: \d+ layouts, 0 with overlaps, 0 kinds of module moving, 0 errors', o) is not None, True),
 }
 SOLO = {'perf', 'film', 'film-all', 'explore'}                              # run alone, after the rest
@@ -86,6 +90,8 @@ RULES = [
   (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline']),
   (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
+  (r'^js/vesper/',                                      'vesper', ['load', 'vbot', 'vlook', 'vplay']),
+  (r'^js/(keys|boot)\.js$',                             'shell',  ['load', 'saves', 'vlook']),
 ]
 
 def changed_tests(ref):

@@ -43,6 +43,19 @@ async def visit(browser, point):
   for m in ['openFleet', 'openMenu', 'openSky', 'missingSheet']:
     await pg.evaluate("async (m) => { const u = await import('/js/vesper/vui.js'); u[m](); }", m); await shot(pg, run, f'{point}_m_{m}')
     await pg.evaluate("() => { document.getElementById('modal').hidden = true; }")
+  # night: the city at Solace's midnight must be darker than at noon, and not black (lit windows, glowing domes)
+  await pg.evaluate("() => { __vf.U.sel = null; __vf.setTab('base'); __vf.V.clk = Math.floor(__vf.V.clk / 7.2e6) * 7.2e6 + 0.25 * 7.2e6; }"); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}/{point}_noon.png')
+  await pg.evaluate("() => { __vf.V.clk += 0.5 * 7.2e6; }"); await pg.wait_for_timeout(900); await pg.screenshot(path=f'{OUT}/{point}_night.png')
+  from PIL import Image, ImageStat
+  def lum(n): im = Image.open(f'{OUT}/{point}_{n}.png').convert('L').crop((0, 130, 412, 470)); return ImageStat.Stat(im).mean[0]
+  d, n = lum('noon'), lum('night')
+  run.note(f'{point}: brightness noon {d:.0f}, night {n:.0f}')
+  if not (n < d - 8): run.find('night', f'night not darker than day ({n:.0f} vs {d:.0f})')
+  if n < 6: run.find('night', f'night is black ({n:.0f})')
+  # frame time on the city once everything is painted
+  ft = await pg.evaluate("() => new Promise(res => { let n = 0, t0 = performance.now(); const f = () => { if (++n < 30) requestAnimationFrame(f); else res((performance.now() - t0) / 30); }; requestAnimationFrame(f); })")
+  run.note(f'{point}: city frame {ft:.1f} ms')
+  if ft > 70: run.find('perf', f'city frame {ft:.0f} ms')
   st = await pg.evaluate('__vf.R.stats')
   run.note(f"{point}: painted {st['painted']} pictures in {st['ms']:.0f} ms; slowest {st.get('slow')}")
   errs = [e for e in run.errs if 'favicon' not in e]

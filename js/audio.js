@@ -212,3 +212,49 @@ export function music(on) {
   };
   step(); mus.timer = setInterval(step, 1000);
 }
+
+// ---------------------------------------------------------------- Vesper: a sound for each place, crossfaded
+// solace: soft piano and wind on glass (birds once the sky is open); fornax: low rumble and ringing glass; nerea: slow
+// swell, wind and creaking steel; halcyon: thin air, cables, far thunder; umbra: wind, near silence, cracking ice;
+// perpetua: all five together, quieter; trip: the Ark's hum
+const PLACES = {
+  solace: { bed: [['bandpass', 900, 6, 0.012, 0.07]], ev: ['piano', 'piano', 'glasswind'], every: 2.6 },
+  birds: { bed: [['bandpass', 700, 4, 0.008, 0.05]], ev: ['piano', 'bird', 'bird', 'piano'], every: 2.2 },
+  fornax: { bed: [['lowpass', 110, 0.7, 0.08, 0.02], ['bandpass', 300, 2, 0.01, 0.05]], ev: ['ring', 'rumble'], every: 3.5 },
+  nerea: { bed: [['lowpass', 380, 0.5, 0.05, 0.1], ['bandpass', 1200, 3, 0.008, 0.08]], ev: ['creak', 'swell'], every: 3 },
+  halcyon: { bed: [['highpass', 2600, 0.5, 0.006, 0.04]], ev: ['cable', 'thunder', 'cable'], every: 3.2 },
+  umbra: { bed: [['bandpass', 520, 3, 0.02, 0.12]], ev: ['ice', null, null], every: 4 },
+  perpetua: { bed: [['lowpass', 140, 0.6, 0.03, 0.03], ['bandpass', 800, 4, 0.006, 0.06]], ev: ['piano', 'ring', 'creak', 'cable', 'ice', 'bird'], every: 2.4 },
+  trip: { bed: [['lowpass', 90, 0.6, 0.05, 0.01]], ev: [null], every: 6 },
+};
+let plc = null;
+export function place(name) {
+  if (!ctx) return false;
+  if (plc && plc.name === name) return;
+  if (plc) { const p = plc; p.out.gain.setTargetAtTime(0, ctx.currentTime, 1.2); clearInterval(p.timer); setTimeout(() => { try { p.out.disconnect(); p.srcs.forEach(s => s.stop()); } catch (e) {} }, 5000); plc = null; }
+  const P = PLACES[name]; if (!P || !noiseBuf) return;
+  const out = ctx.createGain(); out.gain.value = 0; out.gain.setTargetAtTime(audio.enabled ? 1 : 0, ctx.currentTime, 2); out.connect(ctx.destination);
+  const srcs = [];
+  for (const [type, f, q, vol, lfo] of P.bed) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const g = ctx.createGain(); g.gain.value = vol; const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = lfo; lg.gain.value = vol * 0.8; l.connect(lg).connect(g.gain); l.start();
+    s.connect(fl).connect(g).connect(out); s.start(0, Math.random() * 1.5); srcs.push(s, l);
+  }
+  const ping = (f, t0, dur, vol, type = 'sine') => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(out); o.start(t0); o.stop(t0 + dur + 0.05); };
+  const burst = (dur, f, q, vol, type = 'bandpass', at = 0.01) => { const t0 = ctx.currentTime, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); s.connect(fl).connect(g).connect(out); s.start(t0, Math.random()); s.stop(t0 + dur + 0.1); };
+  const PIANO = [57, 60, 62, 64, 67, 69, 72, 74];
+  const EV = {
+    piano: () => { const t = ctx.currentTime; for (let i = 0; i < 1 + (Math.random() * 3 | 0); i++) { const f = hz(PIANO[Math.random() * PIANO.length | 0]); ping(f, t + i * 0.45, 3.5, 0.025, 'triangle'); ping(f * 2, t + i * 0.45, 1.2, 0.006); } },
+    glasswind: () => burst(3.5, 2400 + Math.random() * 800, 18, 0.01, 'bandpass', 1.2),
+    bird: () => { const t = ctx.currentTime; for (let i = 0; i < 3; i++) { const o = ctx.createOscillator(), g = ctx.createGain(), t0 = t + i * 0.12; o.frequency.setValueAtTime(2800 + Math.random() * 900, t0); o.frequency.exponentialRampToValueAtTime(1900 + Math.random() * 500, t0 + 0.09); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.012, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1); o.connect(g).connect(out); o.start(t0); o.stop(t0 + 0.12); } },
+    ring: () => { const f = 1800 + Math.random() * 1600; ping(f, ctx.currentTime, 4, 0.01); ping(f * 1.5, ctx.currentTime, 2.5, 0.004); },
+    rumble: () => burst(4, 70, 0.8, 0.06, 'lowpass', 1),
+    creak: () => burst(0.9, 160 + Math.random() * 120, 14, 0.03, 'bandpass', 0.2),
+    swell: () => burst(6, 300, 0.6, 0.05, 'lowpass', 2.5),
+    cable: () => { const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime, f = 150 + Math.random() * 90; o.frequency.setValueAtTime(f, t0); o.frequency.linearRampToValueAtTime(f * 1.04, t0 + 2); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.008, t0 + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 3); o.connect(g).connect(out); o.start(t0); o.stop(t0 + 3.1); },
+    thunder: () => burst(5, 90, 0.7, 0.05, 'lowpass', 0.6),
+    ice: () => burst(0.12, 3200, 3, 0.04, 'highpass', 0.002),
+  };
+  plc = { name, out, srcs, timer: setInterval(() => { if (!audio.enabled || !plc || Math.random() > 0.7) return; const e = P.ev[Math.random() * P.ev.length | 0]; if (e) EV[e](); }, P.every * 1000) };
+}
+export function placeVolume(on) { if (plc && ctx) plc.out.gain.setTargetAtTime(on && audio.enabled ? 1 : 0, ctx.currentTime, 0.8); }

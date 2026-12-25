@@ -116,7 +116,7 @@ function weatherFx(ctx, W, Hh, g, V, t, N) {
 export function drawWorld(ctx, W, Hh, dpr, V, w) {
   const Wd = V.worlds[w], rank = Wd ? S.rankOf(Wd) : 0, v = rank >= 18 ? 4 : rank >= 13 ? 3 : rank >= 7 ? 2 : 1;
   const pw = Math.max(W, Hh * 1.45), ph = Hh;
-  const p = pic(`w|${w}|${v}|${pw | 0}|${ph | 0}|${Wd ? 1 : 0}`, pw, ph, dpr, (c, ww, hh) => { if (Wd) world(c, w, ww, hh, v); else { bg(c, ww, hh, 7); put(c, w, ww / 2, hh / 2, hh * 0.3, 1); } }, 'world', true);
+  const p = pic(`w|${w}|${v}|${pw | 0}|${ph | 0}|${Wd ? 1 : 0}`, pw, ph, dpr, (c, ww, hh) => { if (Wd) world(c, w, ww, hh, v); else { bg(c, ww, hh, 7); put(c, w, ww / 2, hh / 2, hh * 0.3, 0.6); } }, 'world', true);
   blit(ctx, p, (W - pw) / 2, 0, 1);
 }
 export function drawSkydock(ctx, W, Hh, dpr, V) {
@@ -126,7 +126,7 @@ export function drawSkydock(ctx, W, Hh, dpr, V) {
 // ---------------------------------------------------------------- Perpetua from the side, with Skydock or the Ark beside her for scale
 export function drawPerpetua(ctx, W, Hh, dpr, V, t = 0) {
   const st = V.stage, k = Math.min(W / 12.4, Hh / 6.2);
-  const back = pic(`pbg|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 21); put(c, 'solace2', w * .2, h * 2.1, h * 1.3, .3, .55, -.75, .4); }, 'pbg', true);
+  const back = pic(`pbg|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 21); put(c, 'solace2', w * .2, h * 2.1, h * 1.3, .15, .55, -.75, .4); }, 'pbg', true);
   blit(ctx, back, 0, 0, 1);
   const ship = pic(`ps|${st}|${k.toFixed(1)}`, 12.6 * k, 6.0 * k, dpr, (c, w, h) => { c.translate(w * 0.47, h / 2); perpSide(c, k, { st }); }, 'ps', false);
   const go = V.left ? Math.min(60, (V.clk - V.left) / 6e4) : 0, sxp = go * go * 0.4;

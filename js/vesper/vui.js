@@ -111,7 +111,7 @@ function ledger(k) {
 export function renderPanel() {
   const V = U.V;
   if (!V.arrived) return tripPanel();
-  if (U.tab === 'base') return U.sel ? buildingCard(U.sel) : cityOverview();
+  if (U.tab === 'base') return U.sel === 'mirrors' ? mirrorsCard() : U.sel ? buildingCard(U.sel) : cityOverview();
   if (U.tab === 'flight') { const s = U.sel; if (D.WORLDS[s]) return colonyPanel(s); if (s === 'skydock') return skydockPanel(); if (s === 'perpetua') return perpetuaPanel(); if (s === 'aboard') return aboardPanel(); if (s === 'exp') return expPanel(); if (s === 'solace') { U.sel = null; setTab('base'); return; } return mapPanel(); }
   setPanel('none', () => {});
 }
@@ -158,6 +158,15 @@ function buildingCard(k) {
     if (k === 'hearth' && r.power.pw < 1) tip(p, 'Power is short: every building runs slower until the Hearth catches up.', 'warn');
     if (k === 'beacon') tip(p, `${S.haulCount(V)} of ${S.haulMax(V)} Haulers flying.`);
     if (k === 'field') tip(p, `${V.L.field} pad${V.L.field > 1 ? 's' : ''}: ${V.L.field} launch${V.L.field > 1 ? 'es' : ''} at a time. ${S.padsBusy(V)} in use.`);
+  });
+}
+function mirrorsCard() {
+  const V = U.V;
+  setPanel(`mir|${V.mirrors}|${minute()}`, p => {
+    head(p, 'Sun Mirrors', `${V.mirrors} of 10 in orbit`, () => { U.sel = null; refresh(true); });
+    tip(p, `Each mirror adds 3% power and 10% of the Warmth bar. The first is the Ark's old shield; the rest are cast by Fornax's Mirror Foundry (2 for each of its levels) and set in place by a Tug.`);
+    p.appendChild(el('div', 'nrow', `<span>Warmth</span>${prog(V.mirrors / 10, '#e8c070')}<b>${V.mirrors * 10}%</b>`));
+    const it = S.launchList(V).find(x => x.key === 'mirror'); if (it) p.appendChild(act('Launch a mirror', it.why, it.cost, () => doLaunch(it), 'big', it.why && /Foundry/.test(it.why) ? () => goTo('fornax') : null));
   });
 }
 function what(k, L) {

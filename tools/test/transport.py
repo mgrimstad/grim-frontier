@@ -1,6 +1,7 @@
 # Grim Frontier test: transport.py. Colonist Transports: the Launch tab offers one to a colony with spare room (and
 # blocks it, with a reason, when there is none), the colony panel's Send settlers button opens it, and one that lands
-# (Selene, on the surface) or berths (Jovus, an orbital base) moves its settlers in. Fails on a wrong count or any error.
+# (Selene, on the surface) or berths (Jovus, an orbital base) moves its settlers in. Also that every payload has a rocket
+# for every place it is offered for. Fails on a wrong count or any error.
 import os, asyncio, sys, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from h import *
 from t6 import rollout, GO
@@ -38,6 +39,12 @@ async def main():
     ctx, pg = await page(b, run, det=True); await late(pg)
     await ev(pg, "() => { const S=__gf.G.S; S.autoWarp=true; S.pad=4; for (const k in S.res) S.res[k]=Math.max(S.res[k],5e7); }")
     have = await ev(pg, "()=>__gf.St.bases().map(b=>b.body)")
+    # every payload can be flown to every place it is offered for (the world Expandable Habitats once weighed more than a
+    # Colossus could land, and showed "No rocket can fly this")
+    nork = await ev(pg, """async()=>{const d=await import('/js/data.js'); const out=[];
+      for (const [id,P] of Object.entries(d.PAYLOADS)) for (const dest of P.dests) if (!__gf.St.rocketFor(id,dest)) out.push(id+' -> '+dest);
+      return out}""")
+    if nork: run.find('high', 'payloads no rocket can fly', which=nork)
     run.note(f'colonies {have}')
     # a full colony: the card says why it can't go
     await ev(pg, "()=>{const b=__gf.St.worldBase('selene'); b.base.pop=__gf.St.colonyCap(b); __gf.G.S.pick={dest:'selene_surface',payload:'transport'}; __gf.UI.setTab('launch');}"); await step(pg, 2)

@@ -66,6 +66,7 @@ ul.ledger li { margin: 3px 0; }
 .xwh .xe small { color: var(--faint); font-size: 9.5px; }
 .tip.warn { color: var(--warn); }
 .xwh .xe.warn { color: var(--warn); flex-basis: 100%; }
+.xwh .xe.off { opacity: .55; } .xwh .xe.note { flex-basis: 100%; color: var(--dim); line-height: 1.45; text-align: left; }
 .res.low .v { color: var(--warn); }
 #r-fuel .k { color: var(--fuel); opacity: .8; } #r-sci .k { color: var(--sci); opacity: .9; } #r-he3 .k { color: var(--he3); }
 #btn-menu { width: 30px; flex: none; display: flex; align-items: center; justify-content: flex-end; color: var(--dim); }

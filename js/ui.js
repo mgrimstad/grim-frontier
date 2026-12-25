@@ -585,7 +585,9 @@ function shipPanel(v) {
   });
 }
 // what each station module is, and what it feeds (so nothing up there is a mystery)
-const MOD_INFO = {
+// (the shipyard hold opens with the first Construction Dock: until then a silo or tank only lets a docking take in more)
+const DOCK_NOTE = ' <b>Not storing yet:</b> the shipyard hold opens once a Construction Dock is aboard (Exodus Initiative). Until then the metal and He-3 that freighters bring go on down to Terra\'s stores, and this module only lets each docking take in more.';
+const MOD_INFO = new Proxy({
   core: ['Station Core', `Command and docking ports, crew for 2, and body-mounted panels that power ${STATION_POWER.core} modules. Everything else docks to it. Feeds: the labs (crew), the shipyard hold (${fmt(SHIPYARD.hold.metal)} metal, ${fmt(SHIPYARD.hold.he3)} He-3, ${fmt(SHIPYARD.hold.exo)} of each exotic, ${SHIPYARD.hold.sleepers} sleepers).`],
   lab: ['Lab Module', 'Runs experiments around the clock with a crew of 3, on power from the Solar Arrays. Each extra lab adds a little less, and an understaffed or underpowered lab only does part of its work. Feeds: science.'],
   array: ['Solar Array', `A wing pair of solar panels and a radiator. Feeds: power for ${STATION_POWER.array} more labs, biospheres or observatories (up to 6 arrays: the first on the core's mast, the rest along a boom off the aft end).`],
@@ -599,7 +601,7 @@ const MOD_INFO = {
   he3t: ['He-3 Tank Module', `Cryogenic helium-3 tanks. Feeds: +${fmt(SHIPYARD.per.he3t)} He-3 in the shipyard hold (the Ark's drive burns it), and ${fmt(FREIGHT.store.he3t)} more He-3 taken from every freighter.`],
   vault: ['Exotics Vault', `A shielded hold for exotic materials. Feeds: +${fmt(SHIPYARD.per.vault)} of each exotic in the hold (late research and the Ark use them), and ${fmt(FREIGHT.store.vault)} more of each taken from every freighter.`],
   dock: ['Construction Dock', `A berth and work platform for the Ark, staffed by up to ${SHIPYARD.dockCrew} station crew. Feeds: the Ark's sections, built from the hold. With a dock aboard, freighters unload metal and He-3 into the hold and colonists ride up as sleepers.`],
-};
+}, { get: (o, m) => (m === 'silo' || m === 'he3t') && o[m] && !St.shipyardOpen() ? [o[m][0], o[m][1] + DOCK_NOTE] : o[m] });
 const baseInfo = w => new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, (MOD_TEXT[m] || '') + exoLine(WORLDS[w] && WORLDS[w].mods[m])] });
 const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
 // ---- the colony's cargo yard and the freighters based there
@@ -1015,7 +1017,7 @@ const freightToastAt = {};
 export function freightEvent(e, f, got, c) {
   const st = St.homeStation();
   if (e === 'unload') {
-    const parts = [got.hold >= 1 ? `${fmt(got.hold)} metal to the hold` : '', got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.holdHe3 >= 0.05 ? `${fmt(got.holdHe3)} He-3 to the hold` : '', got.he3 - (got.holdHe3 || 0) >= 0.05 ? `+${fmt(got.he3 - (got.holdHe3 || 0))} He-3` : '', got.sleepers >= 1 ? `${fmt(got.sleepers)} sleepers` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : '', ...EXO_ORDER.map(e => got[e] >= 0.05 ? `+${fmt(got[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean);
+    const parts = [got.hold >= 1 ? `${fmt(got.hold)} metal to the hold` : '', got.metal >= 1 ? `+${fmt(got.metal)} metal` : '', got.holdHe3 >= 0.05 ? `${fmt(got.holdHe3)} He-3 to the hold` : '', got.he3 - (got.holdHe3 || 0) >= 0.05 ? `+${fmt(got.he3 - (got.holdHe3 || 0))} He-3${St.shipyardOpen() ? '' : ' to Terra'}` : '', got.sleepers >= 1 ? `${fmt(got.sleepers)} sleepers` : '', got.depot >= 0.5 ? `${fmt(got.depot)} t to the depot` : '', got.fuel >= 0.5 ? `+${fmt(got.fuel)} t fuel` : '', ...EXO_ORDER.map(e => got[e] >= 0.05 ? `+${fmt(got[e])} ${EXO[e].name.toLowerCase()}` : '')].filter(Boolean);
     const room = [got.noRoom >= 1 ? `${fmt(got.noRoom)} metal` : '', got.noRoomHe3 >= 0.05 ? `${fmt(got.noRoomHe3)} He-3` : '', got.noRoomExo >= 0.05 ? `${fmt(got.noRoomExo)} exotics` : ''].filter(Boolean);
     const lost = room.length ? ` · no room aboard for ${room.join(', ')}: dock storage modules · it rides back to the yard` : c && c.metal - got.metal - (got.hold || 0) > 1 ? ` · storage full: ${fmt(c.metal - got.metal - (got.hold || 0))} metal rides back to the yard` : '';
     const what = parts.length ? ' · ' + parts.join(' · ') : lost ? '' : ' · the yard was empty';
@@ -1055,8 +1057,8 @@ const PAYLOAD_TEXT = {
   llab: () => 'Science from the Selene base',
   lhe3: () => 'Helium-3 from the Selene base',
   mdepot: () => `Holds ${fmt(PARTS.mdepot.fuelCap * St.holdMul())} t of propellant at the station · for freighters, launches and the Ark`,
-  msilo: () => `+${fmt(SHIPYARD.per.silo * St.holdMul())} metal in the station hold · +${fmt(FREIGHT.store.silo)} per freighter`,
-  mhe3t: () => `+${fmt(SHIPYARD.per.he3t * St.holdMul())} He-3 in the station hold · +${fmt(FREIGHT.store.he3t)} per freighter`,
+  msilo: () => St.shipyardOpen() ? `+${fmt(SHIPYARD.per.silo * St.holdMul())} metal in the station hold · +${fmt(FREIGHT.store.silo)} per freighter` : `+${fmt(FREIGHT.store.silo)} metal taken in per freighter · stores metal once a Construction Dock is aboard`,
+  mhe3t: () => St.shipyardOpen() ? `+${fmt(SHIPYARD.per.he3t * St.holdMul())} He-3 in the station hold · +${fmt(FREIGHT.store.he3t)} per freighter` : `+${fmt(FREIGHT.store.he3t)} He-3 taken in per freighter · stores He-3 once a Construction Dock is aboard`,
   mvault: () => `+${fmt(SHIPYARD.per.vault * St.holdMul())} of each exotic in the hold · +${fmt(FREIGHT.store.vault)} per freighter`,
   mdock: () => St.docks() ? `A second berth: room for ${SHIPYARD.dockCrew} more crew on the Ark` : 'Turns Station Alpha into the Ark\'s shipyard',
   freighter: () => 'Hauls this colony\'s cargo yard up to your station',
@@ -1556,10 +1558,12 @@ function crewControl(box) {
 // the shipyard hold at Station Alpha: what is up there, out of how much, and where it comes from
 function holdCard(box, live) {
   const S = G.S, wh = el('div', 'xwh'), st = St.homeStation(); box.appendChild(wh);
-  const cell = (k, label, col) => { const cap = St.holdCap(k), got = St.holdGet(k), need = St.arkStillNeeds(k); return `<span class="xe"><i style="background:${col}"></i>${label} <b>${fmt(got)}</b><small>${cap === Infinity ? '' : ` / ${fmt(cap)}`}${need > 0 ? ` · Ark needs ${fmt(need)}` : ''}</small></span>`; };
+  const shut = k => (k === 'metal' || k === 'he3') && !St.shipyardOpen();      // (not taken in until a Construction Dock is aboard)
+  const cell = (k, label, col) => { const cap = St.holdCap(k), got = St.holdGet(k), need = St.arkStillNeeds(k); return `<span class="xe${shut(k) ? ' off' : ''}"><i style="background:${col}"></i>${label} <b>${fmt(got)}</b><small>${shut(k) ? ' · goes to Terra for now' : `${cap === Infinity ? '' : ` / ${fmt(cap)}`}${need > 0 ? ` · Ark needs ${fmt(need)}` : ''}`}</small></span>`; };
   const fill = () => { wh.innerHTML = `<span class="k">Station hold${st ? '' : ' · no station yet'}</span>` + cell('metal', 'Metal', RES_COL.metal) + cell('he3', 'He-3', RES_COL.he3) + cell('fuel', 'Fuel', RES_COL.fuel) +
     EXO_ORDER.map(e => cell(e, EXO[e].name, EXO[e].color)).join('') + cell('sleepers', 'Sleepers', RES_COL.sleepers) +
     ((S.stats.rodeBack || 0) + (S.stats.rodeBackExo || 0) + (S.stats.rodeBackHe3 || 0) >= 1 ? `<span class="xe rb">Rode back for want of room <b>${[S.stats.rodeBack >= 1 ? `${fmt(S.stats.rodeBack)} metal` : '', S.stats.rodeBackHe3 >= 1 ? `${fmt(S.stats.rodeBackHe3)} He-3` : '', S.stats.rodeBackExo >= 1 ? `${fmt(S.stats.rodeBackExo)} exotics` : ''].filter(Boolean).join(' · ')}</b></span>` : '') +
+    (st && !St.shipyardOpen() ? `<span class="xe note">Exotics and sleepers come up here now. Metal and He-3 only once a Construction Dock is aboard (research the Exodus Initiative, then launch one): until then freighters take them on down to Terra's stores, the top bar.</span>` : '') +
     (st && EXO_ORDER.some(e => St.holdRoom(e) < 1) ? `<span class="xe warn">Vault full: ${EXO_ORDER.filter(e => St.holdRoom(e) < 1).map(e => EXO[e].name.toLowerCase()).join(', ')} now rides back. Dock an Exotics Vault for room.</span>` : ''); };
   fill(); if (live) { let at = 0; updaters.push(() => { const n = performance.now(); if (n - at > 1000) { at = n; fill(); } }); }
   if (live) return;

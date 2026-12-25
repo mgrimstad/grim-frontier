@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.27.0';
+export const VERSION = '0.27.1';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -48,8 +48,8 @@ export const PARTS = {
   marray:  { name: 'Solar Array', cat: 'payload', mass: 1.8, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'array', tech: 'orbital', desc: 'Dock to a station: a wing pair of solar panels and their radiators. Powers 4 more labs, biospheres or observatories.' },
   mring:   { name: 'Gravity Ring', cat: 'payload', mass: 3.0, cost: 400, w: 1.25, h: 3.0, payload: 'module', mod: 'ring', tech: 'lifesup', desc: 'Dock to a station: a spun habitat ring with gravity. Room for 24 more crew aboard, and +10% station science.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20000, tech: 'depots', desc: 'Dock to a station: holds 20,000 t of propellant in the station hold. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
-  msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks.' },
-  mhe3t:   { name: 'He-3 Tank Module', cat: 'payload', mass: 3.0, cost: 3000, w: 1.25, h: 3.0, payload: 'module', mod: 'he3t', tech: 'logistics', desc: 'Dock to a station: cryogenic helium-3 tanks. Each takes 120 more He-3 from every freighter that docks.' },
+  msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks; once a Construction Dock is aboard it also stores metal for the Ark.' },
+  mhe3t:   { name: 'He-3 Tank Module', cat: 'payload', mass: 3.0, cost: 3000, w: 1.25, h: 3.0, payload: 'module', mod: 'he3t', tech: 'logistics', desc: 'Dock to a station: cryogenic helium-3 tanks. Each takes 120 more He-3 from every freighter that docks; once a Construction Dock is aboard it also stores He-3 for the Ark (until then freighted He-3 goes to Terra).' },
   mvault:  { name: 'Exotics Vault', cat: 'payload', mass: 3.1, cost: 4000, w: 1.25, h: 3.0, payload: 'module', mod: 'vault', tech: 'logistics', desc: 'Dock to a station: a shielded hold for exotic materials. Each takes 250 more of each exotic from every freighter that docks.' },
   mdock:   { name: 'Construction Dock', cat: 'payload', mass: 3.2, cost: 6000, w: 1.25, h: 3.0, payload: 'module', mod: 'dock', tech: 'exodus', desc: 'Dock to a station: a berth and work platform for building the Ark. Station crew assigned to it build the sections from what is in the station hold.' },
   arkpod:  { name: 'Ark Supply Pod', cat: 'payload', mass: 3.0, cost: 600, cargo: 40000, fuelCargo: 20000, w: 1.25, h: 2.6, payload: 'module', mod: 'pod', tech: 'exodus', desc: 'A pressurised cargo can of structural metal (40K) and propellant (20,000 t) for the station hold, both doubled from a level 5 pad. Docks, unloads, and the empty can is scrapped into the build.' },

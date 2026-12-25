@@ -1221,7 +1221,7 @@ function doLaunch(rk, pay, dest) {
   v.launchMetal = cost.metal - (pay && PARTS[pay] && PARTS[pay].cargo ? St.podCargo(pay) : 0);     // (what a landed stage's refund is a share of)
   // the big rockets' first stages come down downrange (their crews can't fly them home): scrap for the salvage crews
   if (rk === 'voyager' || rk === 'colossus') { const scrap = Math.round(v.rocketCost * BOOSTER_SCRAP), s = V.vState(v, S.ut); S.wrecks.push({ surf: O.wrapPi(Math.atan2(s.y, s.x) - O.rotAngle(HOME, S.ut) + 0.012 + Math.random() * 0.01), scrap, max: scrap, booster: true }); St.recalc(); }
-  S.vessels.push(v); S.active = v.id; S.stats.launches++; S.warp = 0; App.warpTo = null;
+  S.vessels.push(v); S.active = v.id; S.stats.launches++; St.countFlight(pay, dest); S.warp = 0; App.warpTo = null;
   St.save(); sfx.build(); buzz(25);
   setTab('flight'); setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; App.cam.autoMap = false;
 }

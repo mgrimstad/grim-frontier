@@ -5,7 +5,8 @@ import * as V from './vessel.js';
 import * as O from './orbit.js';
 
 // ?sandbox in the address keeps a separate save, for testing without touching the real game
-export const SAVE_KEY = 'grimFrontier.save.v3' + (typeof location !== 'undefined' && /[?&]sandbox/.test(location.search) ? '-sandbox' : '');
+import * as Keys from './keys.js';
+export const SAVE_KEY = Keys.SOL_KEY;
 export const OFFLINE_CAP = 12 * 3600;
 export const WARPS = [1, 2, 4, 10, 50, 100, 1000, 10000, 100000];
 export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while flying under physics
@@ -28,7 +29,7 @@ export function freshState() {
 }
 export function resetAll() {
   G.noSave = true;
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* blocked */ }
+  Keys.clearAll();                       // every key: Sol, Vesper, the daily copies
   location.reload();
 }
 // a save that can't be read is never silently thrown away: it is kept under a backup key (the newest one wins) and
@@ -154,10 +155,21 @@ export function save() {
   if (savingPaused) return;
   if (G.noSave) return;                  // a reset is under way: never write the old game back
   const S = G.S; S.t = Date.now(); S.nextId = V.getNextId();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v)); saveWarned = false; }
+  try { const raw = JSON.stringify(S, (k, v) => SKIP.has(k) ? undefined : v); localStorage.setItem(SAVE_KEY, raw); saveWarned = false;
+    const day = new Date().toDateString(); if (day !== dailyAt) { dailyAt = day; Keys.daily('sol', raw); } }
   catch (e) { if (!saveWarned && saveFailHook) { saveWarned = true; try { saveFailHook(e); } catch (e2) { /* the hook itself failed */ } } }
 }
-let saveFailHook = null, saveWarned = false;
+let saveFailHook = null, saveWarned = false, dailyAt = '';
+// flights counted by family, carried to the next star: Lifters (people, modules, landers, Ark parts), Cargo (freighters,
+// supply pods), Scouts (satellites and probes, sounding rockets), Tugs (tugs and tenders)
+export function flightFamily(pay, dest) {
+  const P = PARTS[pay];
+  if (dest === 'sub' || (P && P.payload === 'sat')) return 'scouts';
+  if (P && (P.payload === 'freighter' || P.cargo)) return 'cargo';
+  if (P && /tug|tender/i.test(pay)) return 'tugs';
+  return 'lifters';
+}
+export function countFlight(pay, dest) { const S = G.S, f = S.stats.families || (S.stats.families = { lifters: 0, cargo: 0, scouts: 0, tugs: 0 }); f[flightFamily(pay, dest)]++; }
 export function onSaveFail(fn) { saveFailHook = fn; }
 
 // ---------------------------------------------------------------- research effects

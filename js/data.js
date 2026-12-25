@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.25.2';
+export const VERSION = '0.26.0';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -369,12 +369,14 @@ export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony
   // expandable habitats count together as the Habitat)
   maxLevel: 5 };
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
+// (a module that gathers an exotic says so: nothing told you the Greenhouse is where biomass comes from)
+export const exoLine = d => d && d.exo ? ` The only source of ${Object.keys(d.exo).map(k => EXO[k].name.toLowerCase()).join(' and ')}.` : '';
 for (const w of ['rubra', 'ignis', 'jovus', 'aurelia']) {
   const W = WORLDS[w];
   for (const m in W.mods) {
     const id = `${w}_${m}`, hub = m === 'hub';
     PARTS[id] = { name: hub ? W.name.split(' ')[1] + ' Hub' : `${MOD_NAMES[m]}`, cat: 'payload', mass: hub ? 3.0 : m === 'habx' ? 3.6 : 2.8, cost: Math.round((hub ? 150 : 120) * W.price * (m === 'habx' ? 1.8 : 1)), w: 1.25, h: 2.6,
-                  payload: 'module', mod: m, world: w, desc: `${hub ? `Founds the ${W.name}.` : `Joins the ${W.name}.`} ${(MOD_TEXT_W[w] || {})[m] || MOD_TEXT[m]}` };
+                  payload: 'module', mod: m, world: w, desc: `${hub ? `Founds the ${W.name}.` : `Joins the ${W.name}.`} ${(MOD_TEXT_W[w] || {})[m] || MOD_TEXT[m]}${exoLine(W.mods[m])}` };
     PAYLOADS[id] = hub ? { dests: [W.dest], tech: W.tech, max: 1, world: w } : { dests: [W.dest], tech: W.tech, grow: 1.7, base: true, world: w };
     PAYLOAD_ORDER.push(id);
   }

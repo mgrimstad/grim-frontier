@@ -217,7 +217,9 @@ h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .mini i { display: block; height: 100%; background: var(--sig); }
 
 /* ---------- modal ---------- */
-#modal { position: fixed; inset: 0; background: rgba(5,6,7,.76); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+#modal { position: fixed; inset: 0; background: rgba(5,6,7,.76); display: flex; align-items: flex-end; justify-content: center; z-index: 20; animation: dimin .22s ease; }
+/* (the shade behind a sheet comes in with the sheet: it fell over the whole screen at once, a dark blink before the sheet arrived) */
+@keyframes dimin { from { background: rgba(5,6,7,0); } to { background: rgba(5,6,7,.76); } }
 #modal[hidden] { display: none; }
 .mbox { width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto; touch-action: pan-y; background: var(--s1); border-top: 2px solid var(--sig);
   border-radius: 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2,.7,.2,1); }

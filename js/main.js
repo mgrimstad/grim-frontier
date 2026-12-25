@@ -167,7 +167,7 @@ $('hud-cam').addEventListener('click', () => {
     { const hc = document.getElementById('hud-cam'); if (hc) hc.textContent = App.cam.mode === 'close' ? 'MAP' : 'CLOSE'; }
     App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0; sfx.click(); return;
   }
-  if (App.cam.mode !== 'close' && v && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
+  if (App.cam.mode !== 'close' && v && !steadyKind(v) && (((v.mode === 'rails' || v.mode === 'docked') && (App.rate || 1) > 40) || predSpin(v) > 0.5)) { App.cam.warpMap = predSpin(v) > 0.5 ? 'spin' : true; UI.toast('Time is flying: the close-up comes back when it slows down'); sfx.click(); return; }
   if (App.cam.mode === 'close' || !v) { UI.setCamMode('map'); App.cam.warpMap = false; } else { UI.setCamMode('close'); App.cam.closeMul = 1; }
   App.cam.noFade = true; App.cam.noFadeAt = performance.now(); App.cam.fadeAt = 0;         // (a view the player asked for cuts straight over; the fade is for switches they didn't ask for)
   sfx.click();
@@ -209,7 +209,7 @@ cv.addEventListener('pointermove', e => {
     // stations, bases and the Ark: drag sideways to look along them
     const r = cv.getBoundingClientRect(), v = St.active();
     const [x1, y1] = Rn.s2w(prev.x - r.left, prev.y - r.top), [x2, y2] = Rn.s2w(cur.x - r.left, cur.y - r.top);
-    const s0 = V.vState(v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v, G.S.ut), up = Math.atan2(s0.y, s0.x), hx = Math.cos(up - Math.PI / 2), hy = Math.sin(up - Math.PI / 2);
+    const s0 = V.vState(v.kind === 'outpost' ? Rn.baseAnchor(v, G.S.vessels) : v, App.drawUT != null ? App.drawUT : G.S.ut), up = Math.atan2(s0.y, s0.x), hx = Math.cos(up - Math.PI / 2), hy = Math.sin(up - Math.PI / 2);
     const c = App.cam; if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }
     c.pan += (x1 - x2) * hx + (y1 - y2) * hy;
   }
@@ -234,12 +234,14 @@ cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomBy(f) {
   if (App.tab !== 'flight') return;
-  const c = App.cam; c.userZoomAt = performance.now();
+  const c = App.cam;
+  // from roll-out to space the launch view keeps its framing whichever view is up, the countdown included
+  if (launchZoomLock(St.active())) { if (!c.lockToldAt || performance.now() - c.lockToldAt > 8000) { c.lockToldAt = performance.now(); UI.toast('Zoom unlocks once the rocket reaches space'); } return; }
+  c.userZoomAt = performance.now();
   if (c.mode === 'close') {
     // how far in you can zoom past the default framing: a little closer on a craft or a station (it already fills the
     // view), more on a colony (to see the people out on the surface)
     const v = St.active(), maxIn = !v ? 3 : v.kind === 'outpost' && v.mode === 'landed' ? 6 : v.kind === 'sat' ? 3.5 : 3;
-    if (launchZoomLock(v)) { if (!c.lockToldAt || performance.now() - c.lockToldAt > 8000) { c.lockToldAt = performance.now(); UI.toast('Zoom unlocks once the rocket reaches space'); } return; }
     // and how far out: a rocket a long way (to watch a whole climb), anything else only until it is still clearly
     // itself on screen (past that a colony or a station was just a speck, and the colony's sky showed its edges)
     const maxOut = !v || v.kind === 'ship' ? 0.01 : 0.3;
@@ -342,6 +344,39 @@ function predSpin(x) {
   if ((x.mode === 'rails' || x.mode === 'docked') && x.el && x.el.e < 1) per = O.period(x.el); else if (x.mode === 'landed' && B.rot) per = Math.abs(B.rot);
   return isFinite(per) && per > 0 ? (App.rate || 1) * O.TAU / per : 0;
 }
+// a station, colony or the Ark keeps its close-up however fast time flies: the view is drawn on a steady clock of its own
+// that turns its orbit (or its world) at a calm pace, like the Space Center's sky, while the game runs at full speed
+// underneath. The drawn moment is always within one orbit (or one day) of the real one, and once time slows it catches
+// up and hands back to the real clock. (Handing over to the map made a station or colony impossible to look at while
+// fast-forwarding.)
+const steadyKind = x => !!x && (x.kind === 'station' || x.kind === 'outpost' || x.kind === 'ark');
+const STEADY = { id: null, phi: 0, at: 0, on: false };
+const STEADY_CAP = 0.12;     // (radians a second: a whole orbit or day in under a minute)
+function steadyPer(x) {
+  const B = BODIES[x.body];
+  if ((x.mode === 'rails' || x.mode === 'docked') && x.el && x.el.e < 1) return O.period(x.el);
+  if (x.mode === 'landed' && B.rot) return Math.abs(B.rot);
+  return Infinity;
+}
+function steadyUT(x, dt) {
+  const UT = G.S.ut; App.steadyRate = null;
+  if (!steadyKind(x) || App.tab !== 'flight' || App.cam.mode !== 'close' || (App.cam.focus && App.cam.focus.type === 'run')) { STEADY.on = false; STEADY.id = null; return UT; }
+  const per = steadyPer(x); if (!isFinite(per) || per <= 0) { STEADY.on = false; return UT; }
+  const real = ((UT % per) + per) % per / per * O.TAU, spin = (App.rate || 1) * O.TAU / per;
+  if (STEADY.id !== x.id) { STEADY.id = x.id; STEADY.phi = real; STEADY.on = false; }
+  if (!STEADY.on && spin <= STEADY_CAP * 4) { STEADY.phi = real; return UT; }
+  STEADY.on = true;
+  const d = ((real - STEADY.phi) % O.TAU + O.TAU) % O.TAU;
+  if (spin > STEADY_CAP) STEADY.phi += STEADY_CAP * Math.min(0.1, dt);
+  else {      // time has slowed: back to the real moment, through a short fade (gliding round to it took many seconds)
+    STEADY.on = false; STEADY.phi = real;
+    if (d > 0.02 && O.TAU - d > 0.02) { App.cam.fadeAt = performance.now(); App.cam.snap = true; }
+    return UT;
+  }
+  const lag = ((real - STEADY.phi) % O.TAU + O.TAU) % O.TAU;
+  App.steadyRate = Math.min(App.rate || 1, STEADY_CAP / O.TAU * per);
+  return UT - lag / O.TAU * per;
+}
 // The camera's hard limits, in one place, applied every frame after it has moved (whatever moved it): the view turns
 // at most ~70 degrees a second and zooms at most ~55x a second; anything faster is a cut, and every cut (but the very
 // first frame) fades, so the eye never sees the world jump or whirl
@@ -372,8 +407,9 @@ function launchZoomLock(v) {
 }
 function updateCamera(dt) {
   // test hook: hold the camera still so a test can compare the same view before and after something happens
+  App.drawUT = null; App.steadyRate = null;
   if (globalThis.__camLock) { const L = typeof globalThis.__camLock === 'function' ? globalThis.__camLock(G.S.ut) : globalThis.__camLock; App.closeSpace = null; Rn.setView(L.cx, L.cy, L.scale, L.rot, App.W, App.H, 0); return; }
-  const c = App.cam, v = St.active(), UT = G.S.ut;
+  const c = App.cam, v = St.active(), UT = App.drawUT = steadyUT(v, dt);
   let cx, cy, scale, rot, key;
   // at high time warp the close view would whip the planet round under the craft: show the calm orbit view instead,
   // and go back to the close-up by itself once time slows down again
@@ -409,13 +445,14 @@ function updateCamera(dt) {
   //    ~30 degrees a second) whatever sets the pace (your warp, auto warp, missions in the background); back when it
   //    would be calm again (< ~11 deg/s). A quarter-second spike doesn't flip it; the camera's turn is capped meanwhile.
   else if (c.focus && c.focus.type === 'run') { /* a followed freighter: its own close-up and map, see below */ }
+  else if (c.mode === 'close' && steadyKind(v)) { c.warpMap = false; c.fastFor = 0; }
   else if (c.mode === 'close' && v && (orbiting(v) || v.mode === 'landed') && !(v.mission && v.mission.step === 'reentry')) {
     c.fastFor = predSpin(v) > 0.5 ? (c.fastFor || 0) + dt : 0;
     if (orbiting(v) && (App.rate || 1) > 40 && (!G.S.autoWarp || (v.kind === 'ship' && v.mission && controlled().includes(v))) && ((App.warpTo != null ? App.warpTo : nextEvent()) - UT) / (App.rate || 1) > 3) { c.warpMap = 'fast'; UI.setCamMode('map'); }
     else if (c.fastFor > 0.25) { c.fastFor = 0; c.warpMap = 'spin'; UI.setCamMode('map'); }
   }
   else if (c.warpMap) {
-    const calm = !v || !(orbiting(v) || v.mode === 'landed') || (c.warpMap === 'spin' ? predSpin(v) < 0.2 : (App.rate || 1) < 6 && predSpin(v) < 0.2);
+    const calm = !v || steadyKind(v) || !(orbiting(v) || v.mode === 'landed') || (c.warpMap === 'spin' ? predSpin(v) < 0.2 : (App.rate || 1) < 6 && predSpin(v) < 0.2);
     c.calmFor = calm ? (c.calmFor || 0) + dt : 0;
     // (a moment of calm first: a brief slowdown for something in the background no longer flicks the view in and out)
     if (c.calmFor > (c.warpMap === 'spin' ? 0.5 : 1.5)) { c.warpMap = false; c.calmFor = 0; if (c.mode === 'map' && v) UI.setCamMode('close'); }
@@ -1186,11 +1223,11 @@ function frame(now) {
     computeRuns();
     updateCamera(realDt);
     App.hits = Rn.drawScene(ctx, App.W, App.H, App.dpr, {
-      UT: G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
-      nodePred: null, target: null, approach: null, realDt, rate: App.rate || 1, subject: App.closeSubject,
+      UT: App.drawUT != null ? App.drawUT : G.S.ut, vessels: G.S.vessels, active: v, mapMode: App.cam.mode === 'map', wrecks: G.S.wrecks, closeSpace: App.closeSpace, base: { plots: G.S.plots, hangar: G.S.hangar, obs: G.S.obs, pad: G.S.pad, survey: G.S.survey.runs }, selModule: App.selModule,
+      nodePred: null, target: null, approach: null, realDt, rate: App.steadyRate || App.rate || 1, subject: App.closeSubject,
       freight: G.S.freighters.map(f => ({ world: f.world, name: f.name, r: St.runPhase(f) })), yards: yardFills(),
       ark: St.arkOpen() ? Object.assign(UI.arkState(), departFx(now), { lifters: arkLifters() }) : null,
-      runs: runStates,
+      runs: App.steadyRate ? [] : runStates,      // (freighters fly on the real clock: on the steady one they'd be out of place)
       sysPair: App.cam.sysWarp && St.active() && St.active().mission ? [St.active().body, DESTS[St.active().mission.dest].body] : null,
       // (the scenery behind the pad is drawn at the scale the world really has on screen this frame, compared with the
       // Base tab's: pinching, the camera easing and its speed limit, and the climb's own pull-back all move the ground and

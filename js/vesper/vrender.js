@@ -3,7 +3,7 @@
 // one is shown until the new one is ready, so a level-up never stalls a frame. No ctx.filter anywhere.
 import * as D from './vdata.js';
 import * as S from './vsim.js';
-import { BLD, STREET, backdrop, ground, mirror } from './art/city.js';
+import { BLD, STREET, backdrop, ground } from './art/city.js';
 import { world } from './art/ranks.js';
 import { skydock, dockLevel, hauler, scout, tug } from './art/space.js';
 import { perpSide, inner, plume } from './art/perp.js';
@@ -50,6 +50,8 @@ export function drawCity(ctx, W, Hh, dpr, V, o = {}) {
   const k = Math.min(1.25, Math.max(0.55, Hh / 430)), g = Hh * 0.72, gw = g / k, N = nightOf(V), si = skyIndex(V), site = V.trip.site || 'plain';
   const lay = cityLayout(V, k), worldW = lay.width * k;
   if (city.scroll == null) city.scroll = Math.max(0, (lay.L.find(q => q.b === 'home').x * k) - W / 2);
+  else if (city.k && city.k !== k) city.scroll = (city.scroll + W / 2) * k / city.k - W / 2;   // (the view changed height: keep the same spot in the middle)
+  city.k = k;
   city.scroll = Math.max(0, Math.min(Math.max(0, worldW - W), city.scroll)); const sx = city.scroll;
   // the land behind: day and night pictures, crossfaded (parallax: it moves at a third of the speed)
   const bw = W + 200, bk = `bg|${si}|${site}|${bw | 0}|${Hh | 0}`;
@@ -57,10 +59,6 @@ export function drawCity(ctx, W, Hh, dpr, V, o = {}) {
   const off = -((sx / 3) % 200);
   blit(ctx, dayBg, off, 0, 1);
   if (N > 0.01) blit(ctx, pic(bk + '|1', bw, Hh, dpr, (c, w, h) => backdrop(c, w, h, g, si, 1, site), 'bg1', true), off, 0, N);
-  // sky things: Skydock, the sun mirrors (count), flights climbing to orbit
-  const skyY = Hh * 0.14;
-  { const m = V.mirrors, sk = pic(`sky|${m}`, 220, 90, dpr, c => { for (let i = 0; i < m; i++) mirror(c, 20 + (i % 5) * 34, 22 + Math.floor(i / 5) * 34 + (i % 2) * 6, 12, -.45); }, 'sky', true); blit(ctx, sk, W - 240 - off * 0.2, skyY - 10, 0.85); }
-  { const dk = pic(`skyd|${V.dock}`, 160, 70, dpr, c => dockLevel(c, 80, 35, 0.16, V.dock), 'skyd', true); blit(ctx, dk, 30 + off * 0.2, skyY - 20, 0.9); }
   // the ground, then the buildings, each its own picture
   const gk = `gr|${si}|${Math.ceil(worldW / 400)}|${Hh | 0}`, grW = Math.min(4096, worldW + 400);
   const gr0 = pic(gk + '|0', grW / 2, Hh - g + 10, dpr, (c, w, h) => { c.save(); c.translate(0, -g + 10); ground(c, w, Hh, g, si, 0); c.restore(); }, 'gr0', true);
@@ -126,7 +124,7 @@ export function drawSkydock(ctx, W, Hh, dpr, V) {
 // ---------------------------------------------------------------- Perpetua from the side, with Skydock or the Ark beside her for scale
 export function drawPerpetua(ctx, W, Hh, dpr, V, t = 0) {
   const st = V.stage, k = Math.min(W / 12.4, Hh / 6.2);
-  const back = pic(`pbg|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 21); put(c, 'solace2', w * .2, h * 2.1, h * 1.3, .15, .55, -.75, .4); }, 'pbg', true);
+  const back = pic(`pbg|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 21); put(c, 'solace2', w * .2, h * 2.1, h * 1.3, .28, .55, -.75, .4); }, 'pbg', true);
   blit(ctx, back, 0, 0, 1);
   const ship = pic(`ps|${st}|${k.toFixed(1)}`, 12.6 * k, 6.0 * k, dpr, (c, w, h) => { c.translate(w * 0.47, h / 2); perpSide(c, k, { st }); }, 'ps', false);
   const go = V.left ? Math.min(60, (V.clk - V.left) / 6e4) : 0, sxp = go * go * 0.4;

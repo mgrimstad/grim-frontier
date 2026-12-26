@@ -119,7 +119,7 @@ export function renderPanel() {
 const minute = () => Math.floor(U.V.clk / 6e4);
 function cityOverview() {
   const V = U.V, r = S.rates(V), b = S.bars(V);
-  setPanel(`city|${minute()}|${V.L.home}|${V.opened}|${V.wx.cracks}|${(V.wx.cur || {}).k}`, p => {
+  setPanel(`city|${minute()}|${V.mirrors}|${V.L.home}|${V.opened}|${V.wx.cracks}|${(V.wx.cur || {}).k}`, p => {
     head(p, 'Solace', `${S.skyStage(V)} · ${N(V.awake)} people`);
     if (V.arkQ.length) { const it = S.launchList(V).find(x => x.key === 'ark'); if (it) { p.appendChild(act(it.name.toUpperCase().replace(' FROM THE ARK', ''), it.why, {}, () => doLaunch(it), 'big')); tip(p, `Skydock holds what the Ark brought: ${V.arkQ.map(k => D.BUILD[k].name).join(', ')}. Each lands free, one Dropship flight at a time.`); } }
     p.appendChild(el('div', 'stats', [['Homes', `${N(S.homes(V))}`], ['Food for', N(r.food)], ['Water for', N(r.water)], ['Power', r.power.pw >= 1 ? 'balanced' : `${Math.round(r.power.pw * 100)}% output`], ['Runs while away', `${S.holdHours(V).toFixed(1)} h`], ['Next weather', weatherLine(V)]].map(([a, x]) => `<div class="stat"><span class="k">${a}</span><b>${x}</b></div>`).join('')));
@@ -127,6 +127,7 @@ function cityOverview() {
     const blk = S.growthBlock(V); if (blk && blk !== 'sleepers' && S.growthPerHour(V) === 0) tip(p, `Growth has stopped: <b>no ${blk}</b>. Raise the ${blk === 'homes' ? 'First Dome' : blk === 'food' ? 'Grow Dome' : 'Cisterns'}.`, 'warn');
     if (V.down < D.START.sleepers && V.awake >= V.down - 1) tip(p, `Everyone landed is awake. ${D.START.sleepers - V.down} sleepers are still aboard the Ark: bring the next 25 down from the Launch tab.`);
     if (S.fx(V).lift || Math.max(...Object.values(b)) > 0) { const r2 = el('div', 'row2'); r2.appendChild(btn('Open the sky', 'ghost', openSky)); r2.appendChild(btn('Missions', 'ghost', () => setTab('goals'))); p.appendChild(r2); }
+    if (V.mirrors) p.appendChild(btn(`Sun mirrors · ${V.mirrors} of 10 in orbit`, 'ghost', () => { U.sel = 'mirrors'; refresh(true); }));
     tip(p, 'Tap a building to raise it. Swipe to see the whole city.');
   });
 }

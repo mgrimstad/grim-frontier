@@ -46,12 +46,17 @@ Report.hooks.save = () => { U.save(); return localStorage.getItem(Keys.VES_KEY);
 audio.enabled = V.settings.sound !== false; U.onSound = () => { audio.enabled = V.settings.sound; placeVolume(V.settings.music); };
 document.addEventListener('pointerdown', () => initAudio(), { once: true });
 try { history.replaceState({ gf: 0 }, ''); history.pushState({ gf: 1 }, ''); window.addEventListener('popstate', () => { if (backOut()) { history.pushState({ gf: 1 }, ''); return; } if (U.sel) { U.sel = null; refresh(true); history.pushState({ gf: 1 }, ''); return; } if (U.tab !== 'base') { setTab('base'); history.pushState({ gf: 1 }, ''); return; } history.back(); }); } catch (e) {}
+// the backing store follows the canvas's own box (not #main's): the bottom panel covers part of #main, and sizing to
+// #main drew every scene twice as tall as it was shown, squashed. Same rule and density cap as Sol's resize.
 function resize() {
-  const r = $('main').getBoundingClientRect(), dpr = Math.min(V.settings.saver ? 1.25 : 2, window.devicePixelRatio || 1);
+  const r = cv.getBoundingClientRect(), dpr = Math.min(V.settings.saver ? 1.25 : 1.75, window.devicePixelRatio || 1);
   U.W = Math.max(1, r.width); U.H = Math.max(1, r.height); U.dpr = dpr;
-  cv.width = Math.round(U.W * dpr); cv.height = Math.round(U.H * dpr);
+  const w = Math.round(U.W * dpr), h = Math.round(U.H * dpr); if (cv.width === w && cv.height === h) return;
+  let keep = null; if (cv.width > 1 && cv.height > 1) { keep = document.createElement('canvas'); keep.width = cv.width; keep.height = cv.height; keep.getContext('2d').drawImage(cv, 0, 0); }
+  cv.width = w; cv.height = h; if (keep) cv.getContext('2d').drawImage(keep, 0, 0);
 }
 window.addEventListener('resize', () => setTimeout(resize, 50));
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 // ---------------------------------------------------------------- input: tap a building, a world; drag the city sideways
 let drag = null;
 cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, s: R.city.scroll || 0, moved: false, t: performance.now() }; U.touchAt = performance.now(); });
@@ -59,7 +64,7 @@ window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.cl
 window.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); tap(e.clientX - r.left, e.clientY - r.top); });
 function tap(x, y) {
   const v = view();
-  if (v === 'city' && U.hits) { const h = U.hits.find(q => x >= q.x0 && x <= q.x1 && (q.top == null || y >= q.top - 20)); if (y < U.H * 0.22) { if (x < U.W * 0.45) { setTab('flight'); U.sel = 'skydock'; refresh(true); } else { U.sel = 'mirrors'; refresh(true); } sfx.click && sfx.click(); return; } U.sel = h ? (U.sel === h.b ? null : h.b) : null; sfx.click && sfx.click(); refresh(true); return; }
+  if (v === 'city' && U.hits) { const h = U.hits.find(q => x >= q.x0 && x <= q.x1 && (q.top == null || y >= q.top - 20)); U.sel = h ? (U.sel === h.b ? null : h.b) : null; sfx.click && sfx.click(); refresh(true); return; }
   if (v === 'map' && U.mapHits) { const h = U.mapHits.find(q => Math.hypot(x - q.x, y - q.y) < q.r); if (h) { U.sel = h.key; sfx.click && sfx.click(); refresh(true); } }
 }
 export function view() {

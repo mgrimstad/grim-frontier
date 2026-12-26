@@ -1034,7 +1034,7 @@ function bookkeeping(dt) {
   if (St.ensureArk(S.ut)) { UI.toast('The Ark\'s docking frame is in orbit · Missions tab for the build', 'good'); St.save(); }
   let hauled = null;          // (tender unloads: one toast for them all, after a night away too)
   for (const ev of (G.events || []).splice(0)) {
-    if (ev.e === 'wreck') UI.toast(`Wreck site cleared · ${UI.fmt(ev.max)} metal hauled in`, 'good');
+    if (ev.e === 'wreck') { /* (no toast: 44 in one evening's play log. The Salvage Yard card shows its wreck sites) */ }
     else if (ev.e === 'haul') (hauled = hauled || {})[ev.k] = (hauled[ev.k] || 0) + ev.amt;
     else if (ev.e === 'arkSection') { UI.toast(`The Ark's ${ev.sec.name.toLowerCase()} is complete`, 'good'); sfx.section && sfx.section(); St.save(); UI.invalidatePanel(); }
   }
@@ -1326,6 +1326,7 @@ function frame(now) {
       zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (v && v.body === HOME && App.cam.scale > 0 ? App.cam.scale / (Rn.baseK / 0.55) : App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
+    if (Rn.takeVisSnap() && !(App.cam.fadeAt && performance.now() - App.cam.fadeAt < 400)) App.cam.fadeAt = performance.now();      // (a planet's turn put right at once: behind a fade)
     // the fade-in after a camera cut (see updateCamera)
     const fa = App.cam.fadeAt ? (performance.now() - App.cam.fadeAt) / 420 : 1;
     if (fa < 1) { ctx.save(); ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0); ctx.fillStyle = `rgba(11,12,14,${(1 - fa) * (1 - fa)})`; ctx.fillRect(0, 0, App.W, App.H); ctx.restore(); }

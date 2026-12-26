@@ -454,3 +454,20 @@ body.tab-base #panel { height: 48%; }
 .pg-grab { height: 22px; margin: -10px 0 -6px; position: relative; touch-action: none; }
 .pg-grab::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255,255,255,.16); }
 #page .pg-grab + .pg-head { touch-action: pan-x; }
+
+/* the Ark's sections as a strip of tiles; tap one for its bill */
+.xstrip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 8px 0 4px; }
+.xt { display: flex; align-items: center; gap: 6px; padding: 6px 7px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--txt); text-align: left; min-width: 0; }
+.xt i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 500 10px var(--mono); font-style: normal; color: var(--dim); }
+.xt b { font-size: 11px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.xt.ok { opacity: .6; } .xt.ok i { border-color: var(--sig); color: var(--sig); }
+.xt.cur { border-color: var(--sig); } .xt.cur i { background: var(--sig); border-color: var(--sig); color: #111; }
+.xt.lock b { color: var(--dim); }
+.xinfo { margin: 2px 0 6px; } .xinfo b { color: var(--txt); font-weight: 500; }
+/* a colony's resources in the Fleet: rate, and how full its yard is */
+.cress { display: grid; gap: 3px; margin-top: 8px; }
+.cres { display: grid; grid-template-columns: 8px 1fr auto 52px 76px; gap: 0 7px; align-items: center; font-size: 11px; color: var(--dim); }
+.cres > i { width: 6px; height: 6px; border-radius: 50%; }
+.cres b { font: 500 11px var(--mono); color: var(--txt); text-align: right; }
+.cres .progress { margin: 0; height: 3px; }
+.cres small { font: 500 10px var(--mono); text-align: right; white-space: nowrap; }

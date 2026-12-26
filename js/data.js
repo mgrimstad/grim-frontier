@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.29.5';
+export const VERSION = '0.29.6';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -129,7 +129,7 @@ export const PAYLOADS = {
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
   // (goes to any colony you have founded; each one sent to a colony costs more than the last one there, so it speeds
   // a colony along rather than replacing growth)
-  transport: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'lunarhab', grow: 1.35, colony: true },
+  transport: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base', 'station'], tech: 'lunarhab', grow: 1.35, colony: true },
   mdock:   { dests: ['station'], tech: 'exodus', max: 2, grow: 2.5 },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
@@ -238,7 +238,7 @@ export const TECH = [
   { id: 'starcharts', g: 'program', name: 'Stellar Cartography', cost: 4000000, he3: 800, exo: { aerogel: 500 }, req: ['exodus', 'skyhook'], unlocks: 'Maps the nearby stars and picks where the Ark is going. Needed for Interstellar Navigation.' },
   { id: 'autoweld', g: 'upgrade', name: 'Automated Welding', cost: 4000000, he3: 1500, exo: { iridium: 1500 }, req: ['drones', 'fusion'], fx: { dock: 0.25 }, unlocks: '+25% more building speed at the Construction Docks.' },
   { id: 'crewrot', g: 'upgrade', name: 'Crew Rotation', cost: 4800000, he3: 1500, exo: { biomass: 3000 }, req: ['drydock', 'cryo'], unlocks: 'Shifts at the Construction Docks run round the clock: full building speed while the app is closed (half without it).' },
-  { id: 'sleeperx', g: 'upgrade', name: 'Sleeper Transports', cost: 1200000, he3: 300, exo: { biomass: 600 }, req: ['cryo', 'bulk'], unlocks: 'Freighters and colony runs carry twice as many sleepers a run.' },
+  { id: 'sleeperx', g: 'upgrade', name: 'Sleeper Transports', cost: 1200000, he3: 300, exo: { biomass: 600 }, req: ['cryo', 'bulk'], unlocks: 'Colonist Transports to Station Alpha carry twice as many sleepers.' },
   { id: 'compact', g: 'upgrade', name: 'Exotic Compaction', cost: 5000000, he3: 1200, exo: { aerogel: 800 }, req: ['skyhook', 'cryohold'], unlocks: 'Exotics Vaults hold half as much again of each exotic.' },
   { id: 'drydock', g: 'upgrade', name: 'Orbital Drydock', cost: 2000000, he3: 800, req: ['exodus'], unlocks: 'Room for a second Construction Dock at the station: twice the crew on the Ark.' },
   { id: 'drones', g: 'upgrade', name: 'Construction Drones', cost: 3000000, he3: 600, exo: { iridium: 600 }, req: ['exodus', 'eva'], fx: { dock: 0.5 }, unlocks: '+50% building speed at the Construction Docks.' },
@@ -373,7 +373,7 @@ export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony
   // expandable habitats count together as the Habitat)
   maxLevel: 5,
   // a Colonist Transport seats 10 settlers, or a tenth of the colony's room if that is more (a 280-room Rubra takes 28)
-  transport: { seats: 10, share: 0.1 } };
+  transport: { seats: 10, share: 0.1, station: 40, stationGrow: 1.06 } };      // (station: sleepers a transport takes up to Station Alpha's cryo hold for the Ark, 2x with Sleeper Transports)
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
 // (a module that gathers an exotic says so: nothing told you the Greenhouse is where biomass comes from)
 export const exoLine = d => d && d.exo ? ` The only source of ${Object.keys(d.exo).map(k => EXO[k].name.toLowerCase()).join(' and ')}.` : '';

@@ -184,6 +184,9 @@ function drawJovus3_(ctx, mods, k, t, pop = 0) {
   cylH(ctx, ringX - J_DRUM / 2, 0, J_DRUM, 3.4, mix(C.bone, C.steel, 0.35), k, { seg: 1.2, end: 'both' });
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 5; i++) { const ph = ((spin * 3 + i / 5) % 1); ctx.fillRect((ringX - J_DRUM / 2 + 0.4 + ph * (J_DRUM - 0.8)) * k, -1.7 * k, lw(k, 0.12), 3.4 * k); }
   for (const x of [ringX - J_DRUM / 2, ringX + J_DRUM / 2 - 0.35]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, -2 * k, 0.35 * k, 4 * k); }
+  // the docking boom: out through the ring's middle to a collar clear of it, where the tug and its pod berth (they
+  // used to berth inside the ring, overlapping it)
+  cylH(ctx, ringX - J_DRUM / 2 - 4.2, 0, 4.2, 1.5, C.steel, k, { seg: 1.4 }); cylH(ctx, ringX - J_DRUM / 2 - 5, 0, 0.8, 2.4, C.graphite, k);
   alphaRing(ctx, ringX, J_RX, J_RY, J_TUBE, k, spin, true);
   stencil(ctx, 'HAB RING', ringX, J_RY + 2.6, k, 0.7, [190, 190, 186], 0.6, 'center');
   if (SPINE === 'truss' || SPINE === 'backbone') { navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); } else navLight(ctx, SPINE === 'train' ? L.right + 13.4 : 0, SPINE === 'train' ? 0 : -27.4, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
@@ -322,7 +325,7 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
 export function drawJovus3(ctx, mods, k, t, pop = 0) {
   drawJovus3_(ctx, mods, k, t, pop);
   if (style() >= 9) { const T = time(); 
-    const Lj = jovusLayout3(mods, pop), dx = Lj.left - 2.6, r = dockRun(T, { from: [Lj.left - 60, 26], near: [dx - 10, 0], dock: [dx - 2.4, 0], away: [Lj.left - 70, -30], hold: 12 });
+    const Lj = jovusLayout3(mods, pop), dx = Lj.left - 0.6 - J_DRUM - 5.2, r = dockRun(T, { from: [Lj.left - 60, 26], near: [dx - 10, 0], dock: [dx - 2.4, 0], away: [Lj.left - 70, -30], hold: 12 });
     const fill = r.phase === 'hold' ? r.u : r.phase === 'back' || r.phase === 'out' ? 1 : 0;
     ctx.save(); ctx.globalAlpha *= r.fade; pod(ctx, r.x + 2.4, r.y, k, 0, 1);
     ctx.fillStyle = 'rgba(216,164,74,0.9)'; ctx.fillRect((r.x + 1.1) * k, (r.y - 0.12) * k, 2.6 * fill * k, Math.max(1, 0.24 * k));

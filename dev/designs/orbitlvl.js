@@ -118,8 +118,8 @@ function hab(ctx, k, t, L) {
   // inflatables hang under the nodes on short tunnels
   nodes.forEach((nx, i) => { const rx = L >= 4 ? 4.2 : 3.6, ry = rx * 0.68, y = 2.4 + ry + 0.6; cylV(ctx, nx, 2.4 + 0.7, 1.3, 0.8, mix(C.bone, C.steel, 0.4), k); inflatable(ctx, nx, y, rx, ry, k, t, i * 13); });
   if (L >= 5) { // the lower residential deck: a second row of cans below the inflatables, joined at the ends by trusses
-    const dy = 12.6, dx = HAB_W[4] / 2 - hl / 2 - 0.2;
-    for (const s of [-1, 1]) { truss(ctx, s * dx, 2.2, s * dx, dy - 2, 0.6, k, C.steelD); at(ctx, s * dx, dy, k, () => drawModule2(ctx, 'hab', k, t, s > 0 ? 21 : 22)); }
+    const dy = 12.6, dx = total / 2 - hl / 2;      // (under the end cans of the row above, so the trusses come down from them: they hung beside the row, attached to nothing)
+    for (const s of [-1, 1]) { truss(ctx, s * dx, 1.4, s * dx, dy - 2, 0.6, k, C.steelD); at(ctx, s * dx, dy, k, () => drawModule2(ctx, 'hab', k, t, s > 0 ? 21 : 22)); }
     cylH(ctx, -dx + hl / 2, dy, 2 * dx - hl, 1.6, mix(C.bone, C.steel, 0.4), k, { seg: 0.8 });
     stencil(ctx, 'LOWER DECK', 0, dy + 2.4, k, 0.5, [190, 190, 186], 0.7, 'center');
     // a cupola on top of the first node, looking down at the planet from above the spine

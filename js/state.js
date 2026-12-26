@@ -170,10 +170,18 @@ export function flightFamily(pay, dest) {
   return 'lifters';
 }
 export function countFlight(pay, dest) { const S = G.S, f = S.stats.families || (S.stats.families = { lifters: 0, cargo: 0, scouts: 0, tugs: 0 }); f[flightFamily(pay, dest)]++;
-  if (pay === 'transport') { const b = DESTS[dest] && worldBase(DESTS[dest].body); S.stats.transports = (S.stats.transports || 0) + 1; if (b) b.base.sent = (b.base.sent || 0) + 1; } }
+  if (pay === 'transport') { const b = dest === 'station' ? null : DESTS[dest] && worldBase(DESTS[dest].body); S.stats.transports = (S.stats.transports || 0) + 1; if (b) b.base.sent = (b.base.sent || 0) + 1; if (dest === 'station') S.stats.sleeperRuns = (S.stats.sleeperRuns || 0) + 1; } }
 // ---- Colonist Transports: settlers from Terra moving straight into a colony's spare room
 const flyingTo = (pay, world) => G.S.vessels.filter(x => x.cargo === pay && x.mission && !['done', 'failed'].includes(x.mission.step) && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === world);
 export function transportSeats(world) { const b = worldBase(world), T = COLONY.transport; return Math.max(T.seats, Math.round((b ? colonyCap(b) : 0) * T.share)); }
+// to Station Alpha: sleepers from Terra for the Ark's cryo hold (they used to be taken from the colonies, which a player
+// didn't want: the colonies keep their people now)
+export const stationSeats = () => Math.round(COLONY.transport.station * (G.S.tech.sleeperx ? 2 : 1));
+export function stationSleeperRoom() {
+  if (!shipyardOpen() || !homeStation()) return 0;
+  const coming = G.S.vessels.filter(x => x.cargo === 'transport' && x.mission && x.mission.dest === 'station' && !['done', 'failed'].includes(x.mission.step)).reduce((n, x) => n + (x.seats || stationSeats()), 0);
+  return Math.max(0, Math.floor(Math.min(holdRoom('sleepers'), arkStillNeeds('sleepers') - holdGet('sleepers')) - coming + 1e-6));      // (+1e-6: 9.9999 sleepers still wanted is 10)
+}
 // room a transport can still fill: the colony's room, less its people and the seats already on their way
 export function colonyRoom(world) {
   const b = worldBase(world); if (!b) return 0;
@@ -467,6 +475,7 @@ export const payloadMax = id => id === 'mdock' ? (G.S.tech.drydock ? 2 : 1) : PA
 export const transportsTo = world => { const b = worldBase(world); return (b && b.base.sent) || 0; };
 export function payloadPrice(id, dest) {
   if (id !== 'transport') return Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
+  if (dest === 'station') return Math.round(PARTS[id].cost * 2 * Math.pow(COLONY.transport.stationGrow, G.S.stats.sleeperRuns || 0));      // (a bigger cabin of sleepers, a little dearer each time)
   const w = DESTS[dest] && DESTS[dest].body;           // (and, like a colony's modules, dearer on the far worlds)
   return Math.round(PARTS[id].cost * ((WORLDS[w] && WORLDS[w].price) || 1) * Math.pow(PAYLOADS[id].grow, transportsTo(w)));
 }
@@ -719,6 +728,8 @@ export const dockCrewMax = () => { const st = homeStation(); return st ? Math.mi
 export const buildRate = () => dockCrew() * (1 + SHIPYARD.air * Math.min(2, nMod('air'))) * (1 + ((G.R.fx && G.R.fx.dock) || 0)) * (G.S.dev ? 20 : 1);
 // colonists board a freighter for the hold's cryo berths while the Ark wants sleepers (a colony keeps half its room)
 export function boardSleepers(b, max) {
+  return 0;      // (sleepers now come from Terra on Colonist Transports to the station: the colonies keep their people)
+  // eslint-disable-next-line no-unreachable
   if (!shipyardOpen() || !b || !b.base) return 0;
   const want = arkStillNeeds('sleepers') - holdGet('sleepers') - G.S.freighters.reduce((n, f) => n + ((f.t1 && f.cargo && !f.unloaded && f.cargo.sleepers) || 0), 0);
   const spare = Math.floor(colonyPop(b) - colonyCap(b) * SHIPYARD.keepPop);
@@ -1050,3 +1061,12 @@ export const names = {
   sat: body => `${BODIES[body].name} Sat ${++G.S.count.sat}`,
   station: () => `Station ${GREEK[G.S.count.station++ % GREEK.length]}`,
 };
+// Developer: jump the Ark on (a player testing the later game asked for it). Finishes the section at the docks as if
+// built (its research needs aside), so the next one starts; the events and toasts run as usual
+export function devFinishSection() {
+  const S = G.S, sec = arkSection(); if (!sec) return null;
+  S.ark.sec++; S.ark.got = {}; S.ark.work = 0; S.ark.short = null; S.ark.doneAt = Date.now(); S.stats.arkSections = S.ark.sec;
+  (G.events = G.events || []).push({ e: 'arkSection', sec }); return sec;
+}
+// Developer: fill the station hold to its room (and the depot), to test the build and the haul without the supply runs
+export function devFillHold() { for (const k of HOLD_KEYS) { const room = holdRoom(k); if (room > 0 && isFinite(room)) holdAdd(k, room); } }

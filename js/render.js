@@ -202,10 +202,15 @@ function visRot(id, UT) {
   s.at = now;
   const spin = O.TAU / b.rot * (sc_rate || 1), CAP = 0.35;
   if (spin > CAP) { s.a += CAP * dt; return s.a; }
-  const d = ((real - s.a) % O.TAU + O.TAU) % O.TAU, go = (spin + CAP * 3) * dt;     // catch up forwards only
-  s.a = d <= go || O.TAU - d < 0.002 ? real : s.a + go;
+  // time has slowed: back to the real turn at once, behind a short fade (gliding round to it spun the planet under a
+  // station for seconds, which a player found ugly)
+  const d = ((real - s.a) % O.TAU + O.TAU) % O.TAU;
+  if (d > 0.01 && O.TAU - d > 0.01) visSnap = true;
+  s.a = real;
   return s.a;
 }
+let visSnap = false;
+export function takeVisSnap() { const v = visSnap; visSnap = false; return v; }
 const PATCH = {};
 function surfacePatch(id, layer, u0, v0, u1, v1, res) {
   const key = id + layer, P = PATCH[key], now = performance.now();
@@ -1733,6 +1738,13 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       // stays drawn)
       let pin = 0;
       if (v.mode === 'rails' && v.el && v.el.e < 1) { const per = O.period(v.el); pin = isFinite(per) && per > 0 ? smooth(0.04, 0.2, sc_rate / per) : 0; }
+      // zoomed out to the whole system, the craft round a planet are a pile of arrows on a dot (a player found Terra
+      // messy with them all turning there): the ones you aren't following become one quiet count beside the planet
+      if (!isActive && v.body !== 'sol' && BODIES[v.body].R * T.scale < 8) {
+        const pb = O.bodyAbs(v.body, UT), [bx, by] = w2s(pb.x, pb.y), g = shipPiles.find(q => q.b === v.body);
+        if (g) g.n++; else shipPiles.push({ b: v.body, x: bx, y: by, n: 1 });
+        return;
+      }
       if (pin < 0.97) { ctx.globalAlpha = 1 - pin; icon(ctx, sx, sy, screenAngle(iconAngle(v, fire, fire ? v.heading : Math.atan2(st.vy, st.vx))), isActive ? '#ffffff' : '#8b9099', fire); ctx.globalAlpha = 1; }
       if (pin > 0.03) {
         const pb = O.bodyAbs(v.body, UT), [bx, by] = w2s(pb.x, pb.y), rr = Math.max(4, BODIES[v.body].R * T.scale);
@@ -1879,7 +1891,10 @@ function litVessel(ctx, v, UT, hits, dpr) {
   // (night in orbit is never pitch black: the planet's night side still glows and the station has its own lights, so
   // the hulls go most of the way to their night colours, not all of it: a player found it unreadably black)
   vesselNight = shade * 0.78; A2.lights.list = shade > 0.3 ? [] : null;
-  try { drawVessel(g, v, UT, true, false, hits); } finally { vesselNight = 0; }
+  // an orbital colony and the Ark are drawn with the kit's night colours too, so their windows light up and register
+  // as lights (they had no night art: in the shadow they only faded to grey, with no lights at all)
+  const kn = v.kind === 'outpost' || v.kind === 'ark' ? vesselNight : 0, kn0 = K.night(); if (kn) K.setNight(kn);
+  try { drawVessel(g, v, UT, true, false, hits); } finally { vesselNight = 0; if (kn) K.setNight(kn0); }
   const lit = A2.lights.list; A2.lights.list = null;
   let ux = qx - sx, uy = qy - sy; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
   const R = Math.max(40, Math.min(Math.max(T.W, T.H), vesselSize(v) * T.scale * (v.kind === 'ship' ? 1 : 1.3)));
@@ -1891,7 +1906,7 @@ function litVessel(ctx, v, UT, hits, dpr) {
   // (a station's modules dim their own hulls for the night, so its overlay is light; a satellite, a ship, an orbital
   // base's ring and radiators, the Ark have no night art of their own and were left a pale grey in the dark: the night
   // bot's finding)
-  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${(v.kind === 'station' ? 0.36 : 0.74) * shade})`; g.fillRect(0, 0, T.W, T.H);
+  if (shade > 0) { g.fillStyle = `rgba(4,6,14,${(v.kind === 'station' || kn ? 0.36 : 0.74) * shade})`; g.fillRect(0, 0, T.W, T.H);
     // planetshine: a faint cool light from the planet's night side (city lights, airglow, moonlight off the clouds) on
     // the side of the craft facing it, so its shape still reads in the shadow
     const pg2 = g.createLinearGradient(sx + ux * R, sy + uy * R, sx - ux * R * 0.6, sy - uy * R * 0.6);
@@ -1911,7 +1926,7 @@ function litVessel(ctx, v, UT, hits, dpr) {
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(litCv, 0, 0); ctx.restore();
 }
-let mapGlyphs = [];
+let mapGlyphs = [], shipPiles = [];
 function mapGlyph(ctx, v, x, y, on) {
   const near = !on && mapGlyphs.find(g => Math.hypot(g.x - x, g.y - y) < 9);
   if (near) { near.n++; return; }
@@ -2006,6 +2021,8 @@ function drawRunClose(ctx) {
 function drawGlyphCounts(ctx) {
   ctx.save(); ctx.font = "500 9px 'GF Mono', monospace"; ctx.textBaseline = 'middle';
   for (const g of mapGlyphs) if (g.n) { ctx.fillStyle = 'rgba(236,231,220,0.55)'; ctx.fillText(`+${g.n}`, g.x + 6, g.y - 5); }
+  // (the piles of craft round a far-zoomed planet: a small arrow and a count, low and to the right of it)
+  for (const g of shipPiles) { icon(ctx, g.x + 9, g.y + 9, -Math.PI / 4, '#8b9099', false); ctx.fillStyle = 'rgba(236,231,220,0.6)'; ctx.fillText(`${g.n}`, g.x + 16, g.y + 13); }
   ctx.restore();
 }
 function icon(ctx, x, y, ang, color, burning) {
@@ -2250,7 +2267,7 @@ export function drawScene(ctx, W, H, dpr, sc) {
   updateSmoke(active, UT, sc.realDt || 0, sky);
   faded(c => drawSmoke(c, UT, active, mapMode, sky, false));
   drawDebris(ctx, UT, active, mapMode);
-  mapGlyphs = [];
+  mapGlyphs = []; shipPiles = [];
   // (other craft in space go dark in the planet's shadow too, like the one you're flying: a freighter at the station, a
   // satellite near it; they were left lit in the night)
   // a colony's backdrop (its sky band, far crater rims, the town behind it) is drawn with the colony, so anything
@@ -2888,7 +2905,7 @@ function baseClouds(ctx, W, gy, time, sun, wx, scroll, front) {
   const dayL = mixC(mixC([70, 80, 100], [255, 252, 246], sun.day), [255, 176, 140], sun.dusk * 0.7);
   const L = mixC(dayL, mixC([52, 58, 70], [150, 156, 166], sun.day), Math.min(1, wx.cloud * 0.6 + rn * 0.35)).map(q), S = mixC(L, [40, 46, 58], 0.45 + wx.cloud * 0.25).map(q);
   for (let i = 0; i < n; i++) {
-    const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.25 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind;
+    const sd = i * 13 + (front ? 101 : 0), sp = (front ? 1.25 : 1) * (0.5 + hash(sd) * 0.6) * wx.wind * 0.45;      // (a player found the clouds in fast motion: about half the old drift)
     // three shapes: flat banks, ordinary heaps, and now and then a tall towering one
     const shp = hash(sd + 9), asp = front ? 0.58 : shp < 0.35 ? 0.3 : shp > 0.88 ? 0.95 : 0.58;
     const w = (front ? 260 : (shp < 0.35 ? 220 : 150) + hash(sd + 1) * 130) * (0.7 + wx.cloud * 0.6 + rn * 0.3), h = w * asp;
@@ -3110,11 +3127,11 @@ function baseRain(ctx, W, H, gy, time, wx, sun) {
   if (wx.rain <= 0.01) return;
   const r = wx.rain, slant = 0.18 + wx.wind * 0.012;
   ctx.fillStyle = `rgba(${sun.day > 0.5 ? '120,128,140' : '30,34,42'},${0.18 * r})`; ctx.fillRect(0, 0, W, H);
-  for (const [n, len, sp, a, wdt] of [[90, 9, 420, 0.22, 0.8], [60, 16, 620, 0.35, 1.1]]) {
+  for (const [n, len, sp, a, wdt] of [[90, 12, 250, 0.22, 0.8], [60, 20, 360, 0.35, 1.1]]) {      // (slower, longer streaks: at the idle frame rate the old ones jumped a long way each frame and read as fast motion)
     ctx.strokeStyle = `rgba(200,210,224,${a * r})`; ctx.lineWidth = wdt; ctx.beginPath();
     for (let i = 0; i < n * r; i++) {
       const sx = hash(i * 7 + len), ph = (time * sp / H + hash(i * 3 + len)) % 1;
-      const y = ph * (gy + 30) - 20, x = ((sx * (W + 80) + y * slant + time * wx.wind) % (W + 80)) - 40;
+      const y = ph * (gy + 30) - 20, x = ((sx * (W + 80) + y * slant + time * wx.wind * 0.45) % (W + 80)) - 40;
       ctx.moveTo(x, y); ctx.lineTo(x + len * slant, y + len);
     }
     ctx.stroke();
@@ -3284,7 +3301,7 @@ export function drawBase(ctx, W, H, o) {
     if (amt > 0.02) {
       const span = W + 900, n = 4;
       for (let i = 0; i < n; i++) {
-        const w = (160 + hash(i * 31 + 7) * 220) * K, sp = wx.wind * (0.6 + hash(i * 5) * 0.3);
+        const w = (160 + hash(i * 31 + 7) * 220) * K, sp = wx.wind * 0.45 * (0.6 + hash(i * 5) * 0.3);
         const x = ((hash(i * 11 + 2) * span + time * sp - scroll) % span + span) % span - 450;
         const g = ctx.createRadialGradient(x, gy + 14 * K, 0, x, gy + 14 * K, w / 2);
         g.addColorStop(0, `rgba(10,14,24,${0.16 * amt})`); g.addColorStop(0.6, `rgba(10,14,24,${0.1 * amt})`); g.addColorStop(1, 'rgba(10,14,24,0)');
@@ -3967,7 +3984,10 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
           for (let q = 0; q < 6; q++) { const u = ((t * 0.8 + q / 6) % 1), sd = q % 2 ? 1 : -1, x = px + sd * (3 + u * 16), sz = 3 + u * 6; ctx.globalAlpha = 0.45 * s0 * (1 - u); ctx.drawImage(puffW, x - sz, -sz * 0.7 - 1, sz * 2, sz * 1.4); }
           ctx.globalAlpha = 1;
         }
-        ctx.save(); ctx.translate(px, -3 - alt);
+        // standing on its legs lifts the lifter; folding them away in the climb lowered it again just as it rose, a stutter
+        // in the lift-off. The fold is made up for, so the climb (and the landing) is one smooth motion
+        const F0 = LA.FREIGHTER, liftOf = lg => Math.max(0, -F0.eng * fk - Math.cos(lg * (Math.PI - 0.62)) * F0.legL * fk), comp = liftOf(1) - liftOf(legs);
+        ctx.save(); ctx.translate(px, -3 - alt - comp);
         LA.drawFreighter(ctx, fk, { legs, throttle: fire ? 1 : 0, time: t, night: baseDay < 0.5 });
         if (fire) { const F = LA.FREIGHTER, psi = legs * (Math.PI - 0.62), lift = Math.max(0, -F.eng * fk - Math.cos(psi) * F.legL * fk); ctx.translate(0, -lift); drawPlume(ctx, F.w * fk * 0.75, 0.8, 0, fk, LA.freighterHeight()); }
         ctx.restore();
@@ -4214,13 +4234,29 @@ function pierBody(ctx, x0, x1, k, t, lit, pass) {
     ctx.fillStyle = '#7d828a'; ctx.fillRect((bx - 0.35) * k, Math.min(s * 1.1, s * 2.4) * k, 0.7 * k, 1.3 * k);
     ctx.fillStyle = '#5c6067'; ctx.fillRect((bx - 0.9) * k, (s * 2.4 - 0.2) * k, 1.8 * k, 0.4 * k);
   }
-  // the freighters: glide in to a berth, hold while they unload and fuel up, back away
+  // the freighters: fly in from out of the dark, turn nose-in on their RCS, glide the last stretch to a berth, hold
+  // while they unload and fuel up, back off, turn away and burn out again (they used to pop in a few metres off the
+  // berth and vanish the same way)
   here.slice(0, PIER_BERTHS).forEach((x, b) => {
-    const fk = k * VIS * 0.95, H = LA.freighterHeight() * fk, r = x.r;
-    const u = r.e - (r.D / 2 - r.dock), d = Math.max(0, 6 - u) * 1.2 + Math.max(0, u - 2 * r.dock + 6) * 1.2;
-    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1, nose = 2.6 + d;
-    ctx.save(); ctx.translate(bx * k, s * nose * k); if (s > 0) ctx.translate(0, H); else ctx.rotate(Math.PI); if (s < 0) ctx.translate(0, H);
-    LA.drawFreighter(ctx, fk, { legs: 0, time: t });
+    const fk = k * VIS * 0.95, H = LA.freighterHeight() * fk, r = x.r, W2 = LA.FREIGHTER.w * fk / 2;
+    const u = r.e - (r.D / 2 - r.dock), U = 2 * r.dock, tA = Math.min(7, r.dock * 0.3), tS = Math.min(6, r.dock * 0.3);
+    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1, thB = s > 0 ? 0 : Math.PI;
+    const cen = dd => [bx * k, s * ((2.6 + dd) * k + H / 2)];
+    // the curve in: from well out along the pier and away from it, round to the start of the straight run in
+    const P1 = cen(6), P0 = [P1[0] + 46 * k, P1[1] + s * 40 * k], C = [P1[0] + 4 * k, P1[1] + s * 22 * k];
+    const bez = f => [(1 - f) * (1 - f) * P0[0] + 2 * (1 - f) * f * C[0] + f * f * P1[0], (1 - f) * (1 - f) * P0[1] + 2 * (1 - f) * f * C[1] + f * f * P1[1]];
+    const vel = f => [2 * (1 - f) * (C[0] - P0[0]) + 2 * f * (P1[0] - C[0]), 2 * (1 - f) * (C[1] - P0[1]) + 2 * f * (P1[1] - C[1])];
+    const hd = v2 => Math.atan2(v2[0], -v2[1]);                                    // (0: nose up the screen)
+    const turn = (a0, a1, f) => a0 + O.wrapPi(a1 - a0) * f;
+    let d = 0, cx, cy, th = thB, fire = 0, rcs = 0, al = 1;
+    if (u < tA) { const f = Math.max(0, u / tA), fe = 1 - (1 - f) * (1 - f), w = smooth(0.45, 0.9, f); [cx, cy] = bez(fe); th = turn(hd(vel(fe)), thB, w); fire = f < 0.35 ? 1 : 0; rcs = w > 0.02 && w < 0.98 ? 1 : 0; al = Math.min(1, f / 0.15); d = 6; }
+    else if (u > U - tA) { const f = Math.min(1, (u - (U - tA)) / tA), fe = f * f, w = smooth(0.05, 0.45, f); [cx, cy] = bez(1 - fe); const vv = vel(1 - fe); th = turn(thB, hd([-vv[0], -vv[1]]), w); fire = f > 0.45 ? 1 : 0; rcs = w > 0.02 && w < 0.98 ? 1 : 0; al = Math.min(1, (1 - f) / 0.15); d = 6; }
+    else { d = u < tA + tS ? 6 * (1 - (u - tA) / tS) : u > U - tA - tS ? 6 * (u - (U - tA - tS)) / tS : 0; [cx, cy] = cen(d); }
+    ctx.save(); ctx.globalAlpha *= Math.max(0, al); ctx.translate(cx, cy); ctx.rotate(th); ctx.translate(0, H / 2);
+    if (fire) drawPlume(ctx, LA.FREIGHTER.w * fk * 0.75, 0.8, 0, fk, LA.freighterHeight());
+    LA.drawFreighter(ctx, fk, { legs: 0, throttle: fire, time: t });
+    // RCS: short white puffs from the nose and tail quads while it turns
+    if (rcs) for (const [qx, qy] of [[-W2, -H * 0.86], [W2, -H * 0.18]]) { const ph = (t * 6 + qx) % 1; ctx.fillStyle = `rgba(236,240,246,${0.55 * (1 - ph)})`; ctx.beginPath(); ctx.arc(qx + Math.sign(qx) * ph * W2 * 1.2, qy, Math.max(0.8, W2 * (0.25 + ph * 0.5)), 0, O.TAU); ctx.fill(); }
     ctx.restore();
     if (d > 0.05) return;
     // berthed: fuel pulses down the hose from the main into it, and its cargo rides the rail into the station
@@ -4833,6 +4869,7 @@ function padFreighter(ctx, px, k, r, t, night) {
   ctx.save(); ctx.beginPath(); ctx.rect(px * k - 4000, -8000, 8000, 8000 - 0.4 * k); ctx.clip();      // the exhaust never shows through the pad
   ctx.translate(px * k, (-0.4 - alt) * k);
   const fk = k * FR_VIS;
+  { const F0 = LA.FREIGHTER, liftOf = lg => Math.max(0, -F0.eng * fk - Math.cos(lg * (Math.PI - 0.62)) * F0.legL * fk); ctx.translate(0, -(liftOf(1) - liftOf(legs))); }      // (the legs folding away no longer pull it back down mid-climb)
   LA.drawFreighter(ctx, fk, { legs, throttle: firing ? 1 : 0, time: t, night: night > 0.5 });
   if (firing) {
     const F = LA.FREIGHTER, psi = legs * (Math.PI - 0.62), lift = Math.max(0, -F.eng * fk - Math.cos(psi) * F.legL * fk);
@@ -4966,12 +5003,17 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   let pad0 = L.right + (yd ? 34 : 16);
   // while a module comes off a lander the pads stay where they were (the lander is standing on one), then ease over
   if (opt.arrive) { const u = (performance.now() - opt.arrive.at) / 1000; if (u >= 0 && u < ARRIVE_MS / 1000 + 1.5) pad0 = opt.arrive.pad0 + (pad0 - opt.arrive.pad0) * smooth(ARRIVE_MS / 1000, ARRIVE_MS / 1000 + 1.5, u); }
-  for (let i = 0; i < nPads; i++) {
+  // freighters stand on the pads no lander is standing on (a lander that brought a new freighter stood on its pad while
+  // it was unloaded, and the freighter lifted off right through it)
+  const lpads = new Set((sc_vessels || []).filter(x => x.kind === 'ship' && x.body === world && x.mode === 'landed' && x.mission && x.mission.padIdx != null).map(x => x.mission.padIdx));
+  const fpad = []; for (let i = 0, j = 0; j < fl.length; i++) if (!lpads.has(i)) fpad[i] = fl[j++];
+  const nAll = Math.max(nPads, fpad.length);
+  for (let i = 0; i < nAll; i++) {
     const px = pad0 + i * 24;
     ctx.fillStyle = '#4e5056'; ctx.fillRect((px - 9) * k, -0.4 * k, 18 * k, 0.4 * k);
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(px * k, -0.42 * k, 5 * k, 0.12 * k, 0, 0, O.TAU); ctx.fill();   // scorched centre
     ctx.fillStyle = '#f06a2c'; ctx.fillRect((px - 9) * k, -0.42 * k, 1 * k, 0.1 * k); ctx.fillRect((px + 8) * k, -0.42 * k, 1 * k, 0.1 * k);
-    const it = fl[i];
+    const it = fpad[i];
     if (it) padFreighter(ctx, px, k, it.r, t, opt.night || 0);
     // (no parked prop rockets: the only rockets at a colony are real landers, so one never reads as a duplicate)
   }
@@ -5250,7 +5292,7 @@ function skyhookTether(ctx, k, t) {
   ctx.restore();
 }
 export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, pop = 0, body = 'jovus', noDeck = false) {
-  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, 0, noDeck, pop)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
+  if (legacyArt || !A2.orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, K.night(), noDeck, pop)) A.refinery(ctx, mods, k, t, selIdx, hits, sx, sy, ang, pop);
   // tankers berthed below the spine; they drift out on departure and in on arrival
   sc_freight.filter(x => x.world === 'jovus').forEach((x, i) => {
     const r = x.r; if (r.ph !== 'parked' && r.ph !== 'liftoff' && r.ph !== 'landing') return;

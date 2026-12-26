@@ -177,7 +177,7 @@ function ringsBack(ctx, k, t, f) {
     const spin = (i ? -1 : 1) * t * 0.06, ry = R * ff, rx = RX * ff;
     ringBand(ctx, x, rx, ry, 11, k, spin, false);
     for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) >= 0) continue;
-      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, shade(C.steel, 0.55)); }
+      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.97, Math.sin(a) * (ry - 5.5), 3.2, k, spokeCol(Math.cos(a))); }
   });
 }
 // a small ship docked under the hub drum: the Terra ferry that brought the last crew up, nose-in on a docking port,
@@ -237,7 +237,7 @@ function rings(ctx, k, t, f) {
     for (let j = 0; j < 8; j++) { const a = spin * 3 + j * Math.PI / 4, c = Math.cos(a); if (c < 0.1) continue;
       ctx.fillStyle = j % 4 ? `rgba(200,204,210,${0.5 * c})` : `rgba(240,106,44,${0.85 * c})`; ctx.fillRect((x - 6) * k, (Math.sin(a) * 11.5 - 0.5) * k, 12 * k, lw(k, 1)); }
     for (let s = 0; s < 4; s++) { const a = spin + s * Math.PI / 2; if (Math.cos(a) < 0) continue;
-      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.96, Math.sin(a) * ry * 0.96, 3.2, k, C.steel);
+      truss(ctx, x + Math.cos(a) * 4, Math.sin(a) * 12, x + Math.cos(a) * rx * 0.97, Math.sin(a) * (ry - 5.5), 3.2, k, spokeCol(Math.cos(a)));
       // an elevator car riding the spoke between the hub and the ring, pausing at each end
       if (ff >= 1) { const ph = ((t * 0.05 + s * 0.27 + i * 0.4) % 1), u = 0.18 + 0.74 * Math.min(1, Math.max(0, Math.sin(ph * Math.PI * 2) * 0.75 + 0.5));
         const ex = x + Math.cos(a) * (4 + (rx * 0.96 - 4) * u), ey = Math.sin(a) * (12 + (ry * 0.96 - 12) * u);
@@ -255,33 +255,30 @@ function rings(ctx, k, t, f) {
       ctx.fillStyle = 'rgba(214,164,60,0.95)'; ctx.beginPath(); ctx.arc((ax + 0.15) * k, (ay - 2.5) * k, 0.33 * k, -1.2, 1.2); ctx.fill(); }
   }
 }
-// a habitat ring as a band with depth: inner and outer edges, deck segments, cryo-bay windows on the near side
+// a habitat ring drawn in Station Alpha's ring style (a player asked for the two to match): a solid tube shaded round its
+// section (a dark far half, a lit near half with a shadowed underside and a bright crown), segment joints, and lit
+// windows on the near side, here and there a greenhouse bay under its grow-lights
 function ringBand(ctx, x, rx, ry, th, k, spin, front) {
-  const a0 = front ? -Math.PI / 2 : Math.PI / 2, a1 = front ? Math.PI / 2 : Math.PI * 1.5;
-  const col = front ? C.bone : shade(C.bone, 0.5);
-  ctx.strokeStyle = rgba(col); ctx.lineWidth = lw(k, th);
-  ctx.beginPath(); ctx.ellipse(x * k, 0, rx * k, ry * k, 0, a0, a1); ctx.stroke();
-  // the band's shaded underside (outer edge) and lit inner lip
-  ctx.strokeStyle = rgba(shade(col, 0.62)); ctx.lineWidth = lw(k, th * 0.35);
-  ctx.beginPath(); ctx.ellipse(x * k, 0, (rx + th * 0.32) * k, (ry + th * 0.32) * k, 0, a0, a1); ctx.stroke();
+  const a0 = front ? 0 : Math.PI, aS = a0 - Math.PI / 2, aE = a0 + Math.PI / 2, tube = th;
+  const arc = (dy, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw(k, w); ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(0.1, rx) * k, Math.max(0.1, ry + dy) * k, 0, aS, aE); ctx.stroke(); };
+  arc(0, tube, rgba(front ? [212, 207, 194] : [95, 92, 85]));
+  arc(-tube * 0.3, tube * 0.4, front ? 'rgba(60,58,54,0.42)' : 'rgba(20,20,22,0.45)');
+  arc(-tube * 0.44, tube * 0.12, 'rgba(10,10,12,0.35)');
+  arc(tube * 0.24, tube * 0.26, rgba(front ? [246, 243, 234] : [150, 146, 136], front ? 0.75 : 0.35));
   if (!front) return;
-  ctx.strokeStyle = rgba(shade(C.bone, 1.12), 0.8); ctx.lineWidth = lw(k, th * 0.12);
-  ctx.beginPath(); ctx.ellipse(x * k, 0, Math.max(0, rx - th * 0.4) * k, Math.max(0, ry - th * 0.4) * k, 0, a0, a1); ctx.stroke();      // (a ring just starting to go up is thinner than its band)
   for (let j = 0; j < 36; j++) {
-    const a = spin + j / 36 * Math.PI * 2, c = Math.cos(a); if (c <= 0.08) continue;
-    const px = x + c * rx, py = Math.sin(a) * ry;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(px * k - lw(k, th * 0.5), py * k - lw(k, 0.15), lw(k, th), lw(k, 0.3));
-    if (j % 6 === 2) {
-      // a greenhouse bay: crops under pink grow-lights, the farms that feed the crossing
-      ctx.fillStyle = `rgba(30,24,36,${0.9 * c})`; ctx.fillRect(px * k - lw(k, th * 0.34), py * k - lw(k, 2.2), lw(k, th * 0.68), lw(k, 5));
-      ctx.fillStyle = `rgba(255,120,220,${0.6 * c})`; ctx.fillRect(px * k - lw(k, th * 0.3), py * k - lw(k, 1.9), lw(k, th * 0.6), lw(k, 2.6));
-      ctx.fillStyle = `rgba(90,170,80,${0.95 * c})`; ctx.fillRect(px * k - lw(k, th * 0.3), py * k + lw(k, 0.7), lw(k, th * 0.6), lw(k, 1.8));
+    const a = spin + j / 36 * Math.PI * 2, c = Math.cos(a); if (c < 0.1) continue;
+    const px = (x + c * rx) * k, py = Math.sin(a) * ry * k;
+    ctx.fillStyle = 'rgba(40,42,46,0.6)'; ctx.fillRect(px - lw(k, tube * 0.12), py - lw(k, 0.15), lw(k, tube * 0.24), lw(k, 0.3));      // segment joint
+    if (j % 6 === 2) {      // a greenhouse bay: crops under pink grow-lights, the farms that feed the crossing
+      ctx.fillStyle = `rgba(255,120,220,${0.55 * c})`; ctx.fillRect(px - lw(k, tube * 0.07), py + lw(k, 0.5), lw(k, tube * 0.14), lw(k, 1.6));
       continue;
     }
-    ctx.fillStyle = night() > 0.3 ? rgba(C.warm, 0.9 * c) : rgba(C.glass, 0.85);
-    ctx.fillRect(px * k - lw(k, th * 0.18), py * k + lw(k, 0.6), lw(k, th * 0.36), lw(k, 1.2));
+    if (j % 2) { ctx.fillStyle = `rgba(242,194,122,${0.85 * Math.min(1, c * 1.5)})`; ctx.fillRect(px - lw(k, tube * 0.04), py + lw(k, 0.5), lw(k, tube * 0.08), lw(k, 0.8)); }
   }
 }
+// the spokes, as Alpha's: their shade blends with the angle as they turn (nothing flips edge-on)
+const spokeCol = c => { const f = Math.min(1, Math.max(0, (c + 0.35) / 0.7)), sm = f * f * (3 - 2 * f); return mix([90, 95, 102], [163, 169, 178], sm); };
 // ---------------------------------------------------------------- colony kit cassettes
 // Each kit is an 18 m flight cassette holding one part of a colony: a colour band and name for its contents, corrugated
 // walls, corner castings, a door with locking bars, a manifest placard, a status light, and two clamp arms gripping

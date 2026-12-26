@@ -1,665 +1,761 @@
 {
-  "about": "Player reports Claude has reviewed. The game's Menu > Reports marks these done (and clears them after a few days). id = the report's id inside its .txt file.",
-  "done": [
-    {
-      "id": "r1797693109779",
-      "status": "fixed",
-      "v": "0.15.63",
-      "what": "Parked freighter opens its colony"
-    },
-    {
-      "id": "r1797693239658",
-      "status": "fixed",
-      "v": "0.15.65",
-      "what": "Dust-storm haze box; colony zoom-out limit"
-    },
-    {
-      "id": "r1797693302915",
-      "status": "fixed",
-      "v": "0.15.63",
-      "what": "Station zoom-out limit"
-    },
-    {
-      "id": "r1797693698223",
-      "status": "test",
-      "v": "",
-      "what": "Test report"
-    },
-    {
-      "id": "r1797725374060",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Voyager stuck after reopening: a saved page-clock time held its burn at 1x"
-    },
-    {
-      "id": "r1797725645467",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Shaking on open: colonies now turn with the planet as drawn; page-clock times no longer saved"
-    },
-    {
-      "id": "r1797723497720",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Panel top fades when scrolled; parked freighter opens its colony"
-    },
-    {
-      "id": "r1797723550077",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Lift-off shortened from 24 s to 14 s"
-    },
-    {
-      "id": "r1797723595621",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Selene-Terra runs drop straight down to Terra instead of looping far out"
-    },
-    {
-      "id": "r1797723801770",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Endless zoom-out came from that far loop; path fixed"
-    },
-    {
-      "id": "r1797723851107",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Following a freighter centres on it (old pan offset cleared)"
-    },
-    {
-      "id": "r1797723973756",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Pad scenery shrinks with the rocket when you zoom out"
-    },
-    {
-      "id": "r1797723730092",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Station ring darkens in shadow like the rest"
-    },
-    {
-      "id": "r1797723643358",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Module list grouped (He-3 Extractor x4) and scrolls from anywhere"
-    },
-    {
-      "id": "r1797724047240",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Swipe a sheet down from its top to close it"
-    },
-    {
-      "id": "r1797724206120",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Missions open: each counts when achieved, one is suggested"
-    },
-    {
-      "id": "r1797724293584",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Flight tab goes to your flight in progress, or Fleet if none"
-    },
-    {
-      "id": "r1797723412351",
-      "status": "fixed",
-      "v": "0.15.66",
-      "what": "Terra over Selene is the real globe with clouds and city lights"
-    },
-    {
-      "id": "r1797739076955",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Town behind the pad slides with the ground when you zoom (and its sky reaches the top)"
-    },
-    {
-      "id": "r1797739130673",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Pad arms keep the last rocket's height and swing smoothly to a new one"
-    },
-    {
-      "id": "r1797739196114",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Floodlights bigger, follow the rocket up, fade out gradually"
-    },
-    {
-      "id": "r1797739290251",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Module list on one line, counts as small pills"
-    },
-    {
-      "id": "r1797739377957",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Craft circling a planet under warp now wait still above it on the map"
-    },
-    {
-      "id": "r1797739540759",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Base sky catches up at 15x (a sunset takes ~a minute) or cuts when you arrive"
-    },
-    {
-      "id": "r1797739569648",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Launch complex now stands left of the main pad"
-    },
-    {
-      "id": "r1797739607416",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Complex tanks are detailed Horton spheres on columns"
-    },
-    {
-      "id": "r1797739818972",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "Spacewalks at modules all over the station, plus an inspection drone"
-    },
-    {
-      "id": "r1797739885568",
-      "status": "fixed",
-      "v": "0.15.67",
-      "what": "City lights steady: softened and turned in half-pixel steps"
-    },
-    {
-      "id": "r1797773763250",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Spacewalks keep clear of the gravity ring"
-    },
-    {
-      "id": "r1797773804173",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Standing routes fly only when the yard is full; Fly now flies at once"
-    },
-    {
-      "id": "r1797774053470",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "No dark second horizon in the climb; the planet below shows once the sky thins"
-    },
-    {
-      "id": "r1797774110437",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "The climb stays on the rocket: no turning sideways"
-    },
-    {
-      "id": "r1797774136383",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "No automatic zoom out to the whole planet in the climb"
-    },
-    {
-      "id": "r1797774212506",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Big rockets cost far more to fly; destinations show rockets on the way"
-    },
-    {
-      "id": "r1797774400920",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Radiators (Ark style) and the crew capsule go dark at night"
-    },
-    {
-      "id": "r1797774737033",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Swipe the Missions page down to put it away"
-    },
-    {
-      "id": "r1797774871424",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Launch Complex: hold all launches, and every freighter's route and Fly now"
-    },
-    {
-      "id": "r1797775010537",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "CLOSE on a freighter shows the freighter itself"
-    },
-    {
-      "id": "r1797775116609",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Metal Silo, He-3 Tank and Exotics Vault modules on a keel below the station"
-    },
-    {
-      "id": "r1797775324969",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Freighter paths no longer whirl round under time warp"
-    },
-    {
-      "id": "r1797775358649",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "Fixed with the steady freighter paths under warp"
-    },
-    {
-      "id": "r1797775403584",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "CLOSE on a freighter shows the freighter itself"
-    },
-    {
-      "id": "r1797775445966",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "A freighter at the station waits above the planet under warp, as the station does"
-    },
-    {
-      "id": "r1797775509865",
-      "status": "fixed",
-      "v": "0.15.68",
-      "what": "All spacewalkers one size; they climb out from behind a module and back"
-    },
-    {
-      "id": "r1797795887834",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "The game opens where you left it (same tab, craft and view), or at the space center if that craft finished while you were away"
-    },
-    {
-      "id": "r1797795973991",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "A colony's freighter climbs all the way off the top of the screen"
-    },
-    {
-      "id": "r1797796060564",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Launch Complex lifters climb all the way off the top of the screen"
-    },
-    {
-      "id": "r1797796179631",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Spotlights aim at the rocket again (they used the phone's pixel scale, not the canvas's)"
-    },
-    {
-      "id": "r1797796196025",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Spotlight beams end at the top of the service tower"
-    },
-    {
-      "id": "r1797796314287",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Badges name what is on the way (\"Metal Silo on the way\"), and each payload shows how many are flying"
-    },
-    {
-      "id": "r1797796465924",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Wider fairings flare out from the stage on a short boat-tail"
-    },
-    {
-      "id": "r1797796508327",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Docking a module switches the view to the station"
-    },
-    {
-      "id": "r1797796832728",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "The name chip starts after the Fleet button, however wide its waiting count"
-    },
-    {
-      "id": "r1797796870379",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Metal Silo, He-3 Tank and Exotics Vault redrawn; every second storage module goes up through the truss"
-    },
-    {
-      "id": "r1797805065160",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Colossus upper-stage engines fit within the stage"
-    },
-    {
-      "id": "r1797805120757",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "Pad scenery grows and shrinks with the zoom, eased like the camera"
-    },
-    {
-      "id": "r1797805282018",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "The planets-lining-up view holds for the whole launch-window wait (no flipping); leaving it by hand sticks"
-    },
-    {
-      "id": "r1797805416851",
-      "status": "fixed",
-      "v": "0.15.71",
-      "what": "No zooming out past the scenery in the low climb, from any world"
-    },
-    {
-      "id": "r1797819016699",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "The town, hills and clouds behind the pad zoom with the ground exactly (they followed the pinch alone and slid while the camera eased); the sun and Selene keep their size"
-    },
-    {
-      "id": "r1797902702072",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "Sounding rockets get the pad framing and the low-climb zoom limit too; scenery and sun stay in proportion when zoomed"
-    },
-    {
-      "id": "r1797819787561",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "Following a freighter up close keeps time warp calm near a planet or the station, so the view no longer swings and spins"
-    },
-    {
-      "id": "r1797873267411",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "No spacewalks on a module still flying in to dock"
-    },
-    {
-      "id": "r1797873362724",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "The far volcano on Ignis redrawn: a proper cone, glowing crater, lava threads and a soft ash column (was a hoop of hard blobs)"
-    },
-    {
-      "id": "r1797873411441",
-      "status": "fixed",
-      "v": "0.17.1",
-      "what": "Aurelia skyhook: the cloud deck follows the planet curve across the whole view, with the scoop in it"
-    },
-    {
-      "id": "r1797904821622",
-      "status": "fixed",
-      "v": "0.17.3",
-      "what": "Fairing halves and spent stages go dark in the planet's shadow, and so do other craft near the one you're flying"
-    },
-    {
-      "id": "r1797915787714",
-      "status": "fixed",
-      "v": "0.17.3",
-      "what": "Countdown runs a whole five seconds: it opened on T-6 and beeped twice in a fifth of a second"
-    },
-    {
-      "id": "r1797916120206",
-      "status": "fixed",
-      "v": "0.17.3",
-      "what": "Clouds, fog and weather are drawn unscaled in the launch view: they wrapped round a width that changed with the zoom and raced sideways"
-    },
-    {
-      "id": "r1797916239306",
-      "status": "fixed",
-      "v": "0.17.3",
-      "what": "No zooming from the pad until the rocket is out of the air (any world, any launch)"
-    },
-    {
-      "id": "r1797916454844",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "The scenery moon handed over to the sky's moon at the wrong spot when the view was zoomed (fixed in 0.17.1 with the sun); zoom is now locked in the climb too"
-    },
-    {
-      "id": "r1797916956527",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Fairing halves go dark in the planet's shadow (0.17.3)"
-    },
-    {
-      "id": "r1797917011239",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "The station's robotic arm takes hold of a new module on its way in and berths it"
-    },
-    {
-      "id": "r1797917350899",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Other craft near the one you watch go dark at night too (0.17.3)"
-    },
-    {
-      "id": "r1797917417032",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Ring hub, truss and robotic arm dim at night like the modules"
-    },
-    {
-      "id": "r1797917747512",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Fairing halves and spent stages seen from the station are drawn at the rocket's own scale, beside it"
-    },
-    {
-      "id": "r1797943111698",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "A lander on a colony pad is no longer half hidden behind the far hills, and goes dark at night with the colony"
-    },
-    {
-      "id": "r1797956784801",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Past six modules along the spine the station grows towers downward (up to three deep, every other port)"
-    },
-    {
-      "id": "r1797959501592",
-      "status": "fixed",
-      "v": "0.17.4",
-      "what": "Final docking quicker: closing in 10 s (was 20), release at 8 s (was 12), module flies over in 7 s (was 10)"
-    },
-    {
-      "id": "r1797960028949",
-      "status": "fixed",
-      "v": "0.17.5",
-      "what": "The Assembly building at the launch site takes its daylight from the site's own sun (it kept the Base tab's last look, night)"
-    },
-    {
-      "id": "r1797964970842",
-      "status": "fixed",
-      "v": "0.17.5",
-      "what": "Station towers take turns hanging down and standing up through the truss; silos, He-3 tanks and vaults stand on the truss in a yard of their own past the crew capsule"
-    },
-    {
-      "id": "r1797965168936",
-      "status": "fixed",
-      "v": "0.17.5",
-      "what": "New station icon on the map and in the Fleet: a little truss with its solar wings and modules"
-    },
-    {
-      "id": "r1797965221059",
-      "status": "fixed",
-      "v": "0.17.5",
-      "what": "Fleet: colonies come right after Terra, each tile with its tier progress, modules, yard and what's on the way"
-    },
-    {
-      "id": "r1798034717690",
-      "status": "fixed",
-      "v": "0.18.2",
-      "what": "Slow and glitchy at the station at night: shadowed craft and the station's night parts were darkened with a canvas filter, a full-screen pass per line drawn. Now one darkened layer: frames about 4x faster there"
-    },
-    {
-      "id": "r1798123912153",
-      "status": "fixed",
-      "v": "0.23.1",
-      "what": "Night at the station is no longer pitch black: hulls keep some planetshine and the storage sphere shows"
-    },
-    {
-      "id": "r1798126996098",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "The white bars were the lander's engine flame, grown endless from a timer saved in an old game; it can't outgrow full throttle now"
-    },
-    {
-      "id": "r1798135974646",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "No zooming at all from roll-out until the rocket is in space, in any view"
-    },
-    {
-      "id": "r1798136031575",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "The shade behind the Fleet sheet fades in with it instead of dropping over the screen at once"
-    },
-    {
-      "id": "r1798137395258",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "A lander at a colony stands straight up (it tipped over as the world turned) and no longer shows the white flame bars"
-    },
-    {
-      "id": "r1798137418908",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "Same: landers at colonies stay upright"
-    },
-    {
-      "id": "r1798156914500",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "Modules that gather an exotic say so (Greenhouse: the only source of biomass); the biomass ledger names the module"
-    },
-    {
-      "id": "r1798156964800",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "Stations, colonies and the Ark keep their close-up at any time speed, drawn on a calm clock of their own"
-    },
-    {
-      "id": "r1798158343620",
-      "status": "fixed",
-      "v": "0.26.0",
-      "what": "The endless engine flame (white lines/columns from the engines) was fixed in 0.26.0"
-    },
-    {
-      "id": "r1798158432003",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "Sheets like Fleet now stop above the tab bar; tapping a tab puts the sheet away"
-    },
-    {
-      "id": "r1798159228529",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "The Launch page drew itself twice as it faded in; now once. The view under a page is drawn at once on return"
-    },
-    {
-      "id": "r1798161342884",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "Zooming out while landing is limited like the climb (0.7x near the ground, 0.5x higher)"
-    },
-    {
-      "id": "r1798173179987",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "A lander left at a colony is drawn true to scale, not double size"
-    },
-    {
-      "id": "r1798174242238",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "World Expandable Habitats weighed 3.6 t, more than a Colossus can land (3.2 t): now 3.2 t, and a test checks every payload has a rocket"
-    },
-    {
-      "id": "r1798174460001",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "Launching a rocket stops following a freighter, so the view goes to the new rocket"
-    },
-    {
-      "id": "r1798206987613",
-      "status": "fixed",
-      "v": "0.29.1",
-      "what": "Launch page shows about how long until the climbing rocket reaches orbit and frees the pad"
-    },
-    {
-      "id": "r1798221270566",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "The sun keeps its height through the climb (it slid up toward the middle of the screen as the landscape faded)"
-    },
-    {
-      "id": "r1798221878215",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "The Jovus Refinery ring is now the same as Station Alpha's (size, shading, spokes, windows); arriving modules hold well below it"
-    },
-    {
-      "id": "r1798221928408",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Modules for the refinery close in on it from well below, clear of the ring"
-    },
-    {
-      "id": "r1798222068763",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Launch Complex lifters swing their legs out higher up, so standing on them no longer lifts them at touchdown (the bounce)"
-    },
-    {
-      "id": "r1798223054416",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Modules for the Jovus Refinery and Aurelia Skyhook now close in on the base itself before they are added"
-    },
-    {
-      "id": "r1798223631245",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "On a page, a toast could stretch from the top of the screen to the stage bar: now it stays one line high"
-    },
-    {
-      "id": "r1798223713775",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "The Ark build shows the supply chain: where each material comes from, the station hold (and how long it lasts), what goes into the Ark per hour"
-    },
-    {
-      "id": "r1798224332887",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "The refinery's freighter is docked to a port on a collar under the spine"
-    },
-    {
-      "id": "r1798230339716",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Aurelia's cloud swirl had a seam (a straight line from the middle of the planet); gone"
-    },
-    {
-      "id": "r1798234641820",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Station Alpha has a freight and fuel pier: freighters berth there, cargo rides in, fuel pulses in, tugs work the traffic. Long-distance flights show their depot top-up"
-    },
-    {
-      "id": "r1798234783530",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "The skyhook climber rides down, waits, climbs back up with a full tank, and waits at the hub; more detail"
-    },
-    {
-      "id": "r1798234829850",
-      "status": "fixed",
-      "v": "0.29.2",
-      "what": "Labels on stations and bases show from further out and fade in instead of popping in"
-    }
-  ]
+ "about": "Player reports Claude has reviewed. The game's Menu > Reports marks these done (and clears them after a few days). id = the report's id inside its .txt file.",
+ "done": [
+  {
+   "id": "r1797693109779",
+   "status": "fixed",
+   "v": "0.15.63",
+   "what": "Parked freighter opens its colony"
+  },
+  {
+   "id": "r1797693239658",
+   "status": "fixed",
+   "v": "0.15.65",
+   "what": "Dust-storm haze box; colony zoom-out limit"
+  },
+  {
+   "id": "r1797693302915",
+   "status": "fixed",
+   "v": "0.15.63",
+   "what": "Station zoom-out limit"
+  },
+  {
+   "id": "r1797693698223",
+   "status": "test",
+   "v": "",
+   "what": "Test report"
+  },
+  {
+   "id": "r1797725374060",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Voyager stuck after reopening: a saved page-clock time held its burn at 1x"
+  },
+  {
+   "id": "r1797725645467",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Shaking on open: colonies now turn with the planet as drawn; page-clock times no longer saved"
+  },
+  {
+   "id": "r1797723497720",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Panel top fades when scrolled; parked freighter opens its colony"
+  },
+  {
+   "id": "r1797723550077",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Lift-off shortened from 24 s to 14 s"
+  },
+  {
+   "id": "r1797723595621",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Selene-Terra runs drop straight down to Terra instead of looping far out"
+  },
+  {
+   "id": "r1797723801770",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Endless zoom-out came from that far loop; path fixed"
+  },
+  {
+   "id": "r1797723851107",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Following a freighter centres on it (old pan offset cleared)"
+  },
+  {
+   "id": "r1797723973756",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Pad scenery shrinks with the rocket when you zoom out"
+  },
+  {
+   "id": "r1797723730092",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Station ring darkens in shadow like the rest"
+  },
+  {
+   "id": "r1797723643358",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Module list grouped (He-3 Extractor x4) and scrolls from anywhere"
+  },
+  {
+   "id": "r1797724047240",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Swipe a sheet down from its top to close it"
+  },
+  {
+   "id": "r1797724206120",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Missions open: each counts when achieved, one is suggested"
+  },
+  {
+   "id": "r1797724293584",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Flight tab goes to your flight in progress, or Fleet if none"
+  },
+  {
+   "id": "r1797723412351",
+   "status": "fixed",
+   "v": "0.15.66",
+   "what": "Terra over Selene is the real globe with clouds and city lights"
+  },
+  {
+   "id": "r1797739076955",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Town behind the pad slides with the ground when you zoom (and its sky reaches the top)"
+  },
+  {
+   "id": "r1797739130673",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Pad arms keep the last rocket's height and swing smoothly to a new one"
+  },
+  {
+   "id": "r1797739196114",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Floodlights bigger, follow the rocket up, fade out gradually"
+  },
+  {
+   "id": "r1797739290251",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Module list on one line, counts as small pills"
+  },
+  {
+   "id": "r1797739377957",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Craft circling a planet under warp now wait still above it on the map"
+  },
+  {
+   "id": "r1797739540759",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Base sky catches up at 15x (a sunset takes ~a minute) or cuts when you arrive"
+  },
+  {
+   "id": "r1797739569648",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Launch complex now stands left of the main pad"
+  },
+  {
+   "id": "r1797739607416",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Complex tanks are detailed Horton spheres on columns"
+  },
+  {
+   "id": "r1797739818972",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "Spacewalks at modules all over the station, plus an inspection drone"
+  },
+  {
+   "id": "r1797739885568",
+   "status": "fixed",
+   "v": "0.15.67",
+   "what": "City lights steady: softened and turned in half-pixel steps"
+  },
+  {
+   "id": "r1797773763250",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Spacewalks keep clear of the gravity ring"
+  },
+  {
+   "id": "r1797773804173",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Standing routes fly only when the yard is full; Fly now flies at once"
+  },
+  {
+   "id": "r1797774053470",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "No dark second horizon in the climb; the planet below shows once the sky thins"
+  },
+  {
+   "id": "r1797774110437",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "The climb stays on the rocket: no turning sideways"
+  },
+  {
+   "id": "r1797774136383",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "No automatic zoom out to the whole planet in the climb"
+  },
+  {
+   "id": "r1797774212506",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Big rockets cost far more to fly; destinations show rockets on the way"
+  },
+  {
+   "id": "r1797774400920",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Radiators (Ark style) and the crew capsule go dark at night"
+  },
+  {
+   "id": "r1797774737033",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Swipe the Missions page down to put it away"
+  },
+  {
+   "id": "r1797774871424",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Launch Complex: hold all launches, and every freighter's route and Fly now"
+  },
+  {
+   "id": "r1797775010537",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "CLOSE on a freighter shows the freighter itself"
+  },
+  {
+   "id": "r1797775116609",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Metal Silo, He-3 Tank and Exotics Vault modules on a keel below the station"
+  },
+  {
+   "id": "r1797775324969",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Freighter paths no longer whirl round under time warp"
+  },
+  {
+   "id": "r1797775358649",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "Fixed with the steady freighter paths under warp"
+  },
+  {
+   "id": "r1797775403584",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "CLOSE on a freighter shows the freighter itself"
+  },
+  {
+   "id": "r1797775445966",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "A freighter at the station waits above the planet under warp, as the station does"
+  },
+  {
+   "id": "r1797775509865",
+   "status": "fixed",
+   "v": "0.15.68",
+   "what": "All spacewalkers one size; they climb out from behind a module and back"
+  },
+  {
+   "id": "r1797795887834",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "The game opens where you left it (same tab, craft and view), or at the space center if that craft finished while you were away"
+  },
+  {
+   "id": "r1797795973991",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "A colony's freighter climbs all the way off the top of the screen"
+  },
+  {
+   "id": "r1797796060564",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Launch Complex lifters climb all the way off the top of the screen"
+  },
+  {
+   "id": "r1797796179631",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Spotlights aim at the rocket again (they used the phone's pixel scale, not the canvas's)"
+  },
+  {
+   "id": "r1797796196025",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Spotlight beams end at the top of the service tower"
+  },
+  {
+   "id": "r1797796314287",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Badges name what is on the way (\"Metal Silo on the way\"), and each payload shows how many are flying"
+  },
+  {
+   "id": "r1797796465924",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Wider fairings flare out from the stage on a short boat-tail"
+  },
+  {
+   "id": "r1797796508327",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Docking a module switches the view to the station"
+  },
+  {
+   "id": "r1797796832728",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "The name chip starts after the Fleet button, however wide its waiting count"
+  },
+  {
+   "id": "r1797796870379",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Metal Silo, He-3 Tank and Exotics Vault redrawn; every second storage module goes up through the truss"
+  },
+  {
+   "id": "r1797805065160",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Colossus upper-stage engines fit within the stage"
+  },
+  {
+   "id": "r1797805120757",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "Pad scenery grows and shrinks with the zoom, eased like the camera"
+  },
+  {
+   "id": "r1797805282018",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "The planets-lining-up view holds for the whole launch-window wait (no flipping); leaving it by hand sticks"
+  },
+  {
+   "id": "r1797805416851",
+   "status": "fixed",
+   "v": "0.15.71",
+   "what": "No zooming out past the scenery in the low climb, from any world"
+  },
+  {
+   "id": "r1797819016699",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "The town, hills and clouds behind the pad zoom with the ground exactly (they followed the pinch alone and slid while the camera eased); the sun and Selene keep their size"
+  },
+  {
+   "id": "r1797902702072",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "Sounding rockets get the pad framing and the low-climb zoom limit too; scenery and sun stay in proportion when zoomed"
+  },
+  {
+   "id": "r1797819787561",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "Following a freighter up close keeps time warp calm near a planet or the station, so the view no longer swings and spins"
+  },
+  {
+   "id": "r1797873267411",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "No spacewalks on a module still flying in to dock"
+  },
+  {
+   "id": "r1797873362724",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "The far volcano on Ignis redrawn: a proper cone, glowing crater, lava threads and a soft ash column (was a hoop of hard blobs)"
+  },
+  {
+   "id": "r1797873411441",
+   "status": "fixed",
+   "v": "0.17.1",
+   "what": "Aurelia skyhook: the cloud deck follows the planet curve across the whole view, with the scoop in it"
+  },
+  {
+   "id": "r1797904821622",
+   "status": "fixed",
+   "v": "0.17.3",
+   "what": "Fairing halves and spent stages go dark in the planet's shadow, and so do other craft near the one you're flying"
+  },
+  {
+   "id": "r1797915787714",
+   "status": "fixed",
+   "v": "0.17.3",
+   "what": "Countdown runs a whole five seconds: it opened on T-6 and beeped twice in a fifth of a second"
+  },
+  {
+   "id": "r1797916120206",
+   "status": "fixed",
+   "v": "0.17.3",
+   "what": "Clouds, fog and weather are drawn unscaled in the launch view: they wrapped round a width that changed with the zoom and raced sideways"
+  },
+  {
+   "id": "r1797916239306",
+   "status": "fixed",
+   "v": "0.17.3",
+   "what": "No zooming from the pad until the rocket is out of the air (any world, any launch)"
+  },
+  {
+   "id": "r1797916454844",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "The scenery moon handed over to the sky's moon at the wrong spot when the view was zoomed (fixed in 0.17.1 with the sun); zoom is now locked in the climb too"
+  },
+  {
+   "id": "r1797916956527",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Fairing halves go dark in the planet's shadow (0.17.3)"
+  },
+  {
+   "id": "r1797917011239",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "The station's robotic arm takes hold of a new module on its way in and berths it"
+  },
+  {
+   "id": "r1797917350899",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Other craft near the one you watch go dark at night too (0.17.3)"
+  },
+  {
+   "id": "r1797917417032",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Ring hub, truss and robotic arm dim at night like the modules"
+  },
+  {
+   "id": "r1797917747512",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Fairing halves and spent stages seen from the station are drawn at the rocket's own scale, beside it"
+  },
+  {
+   "id": "r1797943111698",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "A lander on a colony pad is no longer half hidden behind the far hills, and goes dark at night with the colony"
+  },
+  {
+   "id": "r1797956784801",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Past six modules along the spine the station grows towers downward (up to three deep, every other port)"
+  },
+  {
+   "id": "r1797959501592",
+   "status": "fixed",
+   "v": "0.17.4",
+   "what": "Final docking quicker: closing in 10 s (was 20), release at 8 s (was 12), module flies over in 7 s (was 10)"
+  },
+  {
+   "id": "r1797960028949",
+   "status": "fixed",
+   "v": "0.17.5",
+   "what": "The Assembly building at the launch site takes its daylight from the site's own sun (it kept the Base tab's last look, night)"
+  },
+  {
+   "id": "r1797964970842",
+   "status": "fixed",
+   "v": "0.17.5",
+   "what": "Station towers take turns hanging down and standing up through the truss; silos, He-3 tanks and vaults stand on the truss in a yard of their own past the crew capsule"
+  },
+  {
+   "id": "r1797965168936",
+   "status": "fixed",
+   "v": "0.17.5",
+   "what": "New station icon on the map and in the Fleet: a little truss with its solar wings and modules"
+  },
+  {
+   "id": "r1797965221059",
+   "status": "fixed",
+   "v": "0.17.5",
+   "what": "Fleet: colonies come right after Terra, each tile with its tier progress, modules, yard and what's on the way"
+  },
+  {
+   "id": "r1798034717690",
+   "status": "fixed",
+   "v": "0.18.2",
+   "what": "Slow and glitchy at the station at night: shadowed craft and the station's night parts were darkened with a canvas filter, a full-screen pass per line drawn. Now one darkened layer: frames about 4x faster there"
+  },
+  {
+   "id": "r1798123912153",
+   "status": "fixed",
+   "v": "0.23.1",
+   "what": "Night at the station is no longer pitch black: hulls keep some planetshine and the storage sphere shows"
+  },
+  {
+   "id": "r1798126996098",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "The white bars were the lander's engine flame, grown endless from a timer saved in an old game; it can't outgrow full throttle now"
+  },
+  {
+   "id": "r1798135974646",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "No zooming at all from roll-out until the rocket is in space, in any view"
+  },
+  {
+   "id": "r1798136031575",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "The shade behind the Fleet sheet fades in with it instead of dropping over the screen at once"
+  },
+  {
+   "id": "r1798137395258",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "A lander at a colony stands straight up (it tipped over as the world turned) and no longer shows the white flame bars"
+  },
+  {
+   "id": "r1798137418908",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "Same: landers at colonies stay upright"
+  },
+  {
+   "id": "r1798156914500",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "Modules that gather an exotic say so (Greenhouse: the only source of biomass); the biomass ledger names the module"
+  },
+  {
+   "id": "r1798156964800",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "Stations, colonies and the Ark keep their close-up at any time speed, drawn on a calm clock of their own"
+  },
+  {
+   "id": "r1798158343620",
+   "status": "fixed",
+   "v": "0.26.0",
+   "what": "The endless engine flame (white lines/columns from the engines) was fixed in 0.26.0"
+  },
+  {
+   "id": "r1798158432003",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "Sheets like Fleet now stop above the tab bar; tapping a tab puts the sheet away"
+  },
+  {
+   "id": "r1798159228529",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "The Launch page drew itself twice as it faded in; now once. The view under a page is drawn at once on return"
+  },
+  {
+   "id": "r1798161342884",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "Zooming out while landing is limited like the climb (0.7x near the ground, 0.5x higher)"
+  },
+  {
+   "id": "r1798173179987",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "A lander left at a colony is drawn true to scale, not double size"
+  },
+  {
+   "id": "r1798174242238",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "World Expandable Habitats weighed 3.6 t, more than a Colossus can land (3.2 t): now 3.2 t, and a test checks every payload has a rocket"
+  },
+  {
+   "id": "r1798174460001",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "Launching a rocket stops following a freighter, so the view goes to the new rocket"
+  },
+  {
+   "id": "r1798206987613",
+   "status": "fixed",
+   "v": "0.29.1",
+   "what": "Launch page shows about how long until the climbing rocket reaches orbit and frees the pad"
+  },
+  {
+   "id": "r1798221270566",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "The sun keeps its height through the climb (it slid up toward the middle of the screen as the landscape faded)"
+  },
+  {
+   "id": "r1798221878215",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "The Jovus Refinery ring is now the same as Station Alpha's (size, shading, spokes, windows); arriving modules hold well below it"
+  },
+  {
+   "id": "r1798221928408",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Modules for the refinery close in on it from well below, clear of the ring"
+  },
+  {
+   "id": "r1798222068763",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Launch Complex lifters swing their legs out higher up, so standing on them no longer lifts them at touchdown (the bounce)"
+  },
+  {
+   "id": "r1798223054416",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Modules for the Jovus Refinery and Aurelia Skyhook now close in on the base itself before they are added"
+  },
+  {
+   "id": "r1798223631245",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "On a page, a toast could stretch from the top of the screen to the stage bar: now it stays one line high"
+  },
+  {
+   "id": "r1798223713775",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "The Ark build shows the supply chain: where each material comes from, the station hold (and how long it lasts), what goes into the Ark per hour"
+  },
+  {
+   "id": "r1798224332887",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "The refinery's freighter is docked to a port on a collar under the spine"
+  },
+  {
+   "id": "r1798230339716",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Aurelia's cloud swirl had a seam (a straight line from the middle of the planet); gone"
+  },
+  {
+   "id": "r1798234641820",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Station Alpha has a freight and fuel pier: freighters berth there, cargo rides in, fuel pulses in, tugs work the traffic. Long-distance flights show their depot top-up"
+  },
+  {
+   "id": "r1798234783530",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "The skyhook climber rides down, waits, climbs back up with a full tank, and waits at the hub; more detail"
+  },
+  {
+   "id": "r1798234829850",
+   "status": "fixed",
+   "v": "0.29.2",
+   "what": "Labels on stations and bases show from further out and fade in instead of popping in"
+  },
+  {
+   "id": "r1798246550766",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Ark page: section tiles, one pace line, chain only"
+  },
+  {
+   "id": "r1798246633620",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Far-zoomed planet: craft become one count"
+  },
+  {
+   "id": "r1798292643214",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Jovus tug docks on a boom clear of the ring"
+  },
+  {
+   "id": "r1798294415205",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Pad-is-free card gone; wait card one line"
+  },
+  {
+   "id": "r1798294981226",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Freighters skip pads a lander stands on"
+  },
+  {
+   "id": "r1798295105183",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Ark rings in Alpha ring style"
+  },
+  {
+   "id": "r1798295204237",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Planet turn snaps behind a fade"
+  },
+  {
+   "id": "r1798295314288",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Dev: finish Ark section, fill hold"
+  },
+  {
+   "id": "r1798295385216",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Time tip only for first flights"
+  },
+  {
+   "id": "r1798295432278",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Freighters fly in/out with RCS turns"
+  },
+  {
+   "id": "r1798295547967",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Leg fold no longer stutters the climb"
+  },
+  {
+   "id": "r1798295622585",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Orbital colonies and Ark get night lights"
+  },
+  {
+   "id": "r1798295697925",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Fleet colony tiles: growth and storage"
+  },
+  {
+   "id": "r1798295762983",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Lower deck trusses hang from the row"
+  },
+  {
+   "id": "r1798296039962",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Base clouds and rain slowed"
+  },
+  {
+   "id": "r1798296118773",
+   "status": "fixed",
+   "v": "0.29.6",
+   "what": "Sleepers from Terra by transport to Alpha"
+  }
+ ]
 }

@@ -6,6 +6,7 @@ import * as V from './vessel.js';
 import * as A from './art.js';
 import * as LA from './launchers.js';
 import * as A2 from './art2.js';
+import * as K from '../dev/kit.js';
 import { drawGeoSphere, depotLights, bayCassette, bayAt, drawTender, DEPOT_R, DEPOT_NECK } from './depot.js';
 // the developer gallery shows the old art as 'v1': it switches the new art off while it draws
 let legacyArt = false;
@@ -140,7 +141,9 @@ function samplerFor(id) {
       const can = Math.abs(nz2(u * 2.2 - 5, v * 2.2 + 1, 4) - 0.5);
       c = mixC(c, [60, 28, 20], smooth(0.016, 0.006, can) * 0.6);
     } else if (id === 'aurelia') {
-      const sw = rr * 9 + nz(u * 2.5, v * 2.5, 4) * 3.2 + Math.atan2(v, u) * 0.6;
+      // (the swirl winds once round: a fraction of a turn left a seam where the angle jumps from +π to −π, a straight
+      // line from the middle of the planet to its edge)
+      const sw = rr * 9 + nz(u * 2.5, v * 2.5, 4) * 3.2 + Math.atan2(v, u);
       c = mixC([196, 170, 116], [238, 220, 170], (0.5 + 0.5 * Math.sin(sw)) * 0.8 + (m - 0.5) * 0.4);
     } else if (id === 'jovus') {
       const turb = nz(u * 4 + 2, v * 4 - 3, 5);
@@ -315,10 +318,12 @@ function drawSky(ctx, W, H, dpr, sky, UT) {
   stars(ctx, W, H, dpr, Math.max(0, 1 - a * (0.25 + day * 0.75)) * (1 - day * a));
   // the sun, when it is up
   if (sky.elev > -0.12 && a > 0.05) {
-    const [sx0, sy0] = w2s(T.cx, T.cy);
-    const sd = Math.atan2(-T.cy + 0, -T.cx + 0);
-    const [dx, dy] = sdir(sd);
-    const px = sx0 + dx * Math.min(W, H) * 0.42, py = sy0 + dy * Math.min(W, H) * 0.42;
+    // placed by its height above the horizon and its side, the way the launch site's landscape places it, so the one sun
+    // stays put as the rocket climbs out of the landscape (it used to slide up toward the middle of the screen: a low
+    // sun is far away and doesn't rise because you do)
+    const sd = Math.atan2(-T.cy, -T.cx), [dx, dy] = sdir(sd), rx = -uy, ry = ux;           // (right, with up = (ux, uy))
+    const h = Math.max(-1, Math.min(1, dx * rx + dy * ry)), gS = H * 0.74, down = gS - Math.max(-0.1, sky.elev) * gS * 0.9 - H / 2;
+    const px = W / 2 + rx * W * 0.45 * h - ux * down, py = H / 2 + ry * W * 0.45 * h - uy * down;
     skySunAt = { x: px, y: py };
     const sg = ctx.createRadialGradient(px, py, 0, px, py, 140);
     const warm = mixC([255, 250, 235], [255, 170, 90], dusk), sa = a * (1 - siteF);
@@ -1836,7 +1841,7 @@ function groundNight(v, UT, mapMode) {
 // a station drawn darkened that way cost some 80 ms a frame (the slow, glitchy station at night). It is drawn into a
 // layer instead, darkened there with one fill toward a night colour, and put down in one go (a layer per nesting depth)
 // how far a craft's drawing can reach from its centre on screen (also what decides it is off screen altogether)
-function reachOf(v) { return v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationLen(v) : v.kind === 'ark' ? 1240 : vesselSize(v) * 2.5) * T.scale); }
+function reachOf(v) { return v.kind === 'ship' ? 400 : Math.max(400, (v.kind === 'station' ? stationReach(v) : v.kind === 'ark' ? 1240 : vesselSize(v) * 2.5) * T.scale); }
 // a craft drawn darkened: a craft wholly off screen needs no layer at all (every craft in the planet's shadow used to
 // cost a whole-screen layer each frame, seen or not)
 function darkCraft(ctx, f, v, UT, draw) {
@@ -3948,8 +3953,10 @@ export function drawBuilding(ctx, type, L, t, eff, rocket, ghost, survey) {
         if (r && r.ph) {
           // (climbs clear off the top of the screen by the end of the lift-off, like a colony's freighter)
           const top = Math.max(60, Math.min(20000, upExit(ctx, px, -3) + LA.freighterHeight() * 7.2 * 1.4));
-          if (r.ph === 'liftoff') { alt = freighterAlt(r, top); fire = r.e > 1.2; legs = smooth(6, 1, alt); }
-          else if (r.ph === 'landing') { alt = freighterAlt(r, top); fire = alt > 0.05; legs = smooth(6, 1, alt); }
+          // (the legs swing down well above the pad: standing on them lifts the lifter about 9 units, and swinging them out
+          // over the last 5 units of the descent lifted it faster than it was coming down, a little bounce at touchdown)
+          if (r.ph === 'liftoff') { alt = freighterAlt(r, top); fire = r.e > 1.2; legs = smooth(90, 25, alt); }
+          else if (r.ph === 'landing') { alt = freighterAlt(r, top); fire = alt > 0.05; legs = smooth(90, 25, alt); }
           else if (r.ph !== 'parked') show = false;
         }
         if (!show) return;
@@ -4111,6 +4118,10 @@ export function stationLayout(mods) {
 }
 // a station's drawn extent along its spine: the end of the solar boom, to the docked capsule (past the depot, if any)
 function stationEnds(L, n) { return [L.left - 0.8 - L.boom - 1, L.right + (n >= 2 ? 10 : 2)]; }
+// (the freight pier past the aft end, when there are freighters, counts for what is on screen, not for the framing: a
+// small station framed with its pier was left a speck in the middle)
+export function pierExtra(v) { return v.kind === 'station' && v.body === HOME && sc_freight.length ? (pierLen() + 4) * STATION_VIS : 0; }
+function stationReach(v) { return stationLen(v) + (v.body === HOME && sc_freight.length ? (pierLen() + 6) * STATION_VIS * 2 : 0); }
 // a station's drawn extent along its spine, in layout units (ring edge or truss end, to the far end of the truss)
 function stationSpan(v) { return stationEnds(stationLayout(v.station.modules), v.station.modules.length); }
 // how far the middle of a station's drawing is from its core, in world units along the spine (for framing it)
@@ -4162,18 +4173,77 @@ const ARRIVE_S = 7;
 export function drawStation(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   k *= STATION_VIS;
   drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang);
-  // freighters berthed at the aft end while they unload and refuel
-  if (v.body !== HOME) return;
-  const here = sc_freight.filter(x => x.r.ph === 'station'), L = stationLayout(v.station.modules);
-  here.forEach((x, i) => {
+  if (v.body !== HOME || !sc_freight.length) return;
+  freightPier(ctx, v, k, t);
+}
+// the freight and fuel pier at Station Alpha's aft end, carrying on from the tip of the solar boom: a truss with berths
+// above and below it, where the colony freighters dock to unload into the hold and take on propellant from the depot. While one is
+// berthed its cargo rides the pier's rail into the station and fuel pulses down the hose into it; floodlights, berth
+// lights and a tug or two working the traffic make it read as the busy hub it is (it was freighters floating off the
+// station's ends)
+const PIER_BERTHS = 4, PIER_STEP = 9;
+function pierX(L, n) { return stationEnds(L, n)[0]; }      // (it carries on from the tip of the aft solar boom, outward)
+function pierLen() { return 8 + Math.ceil(PIER_BERTHS / 2) * PIER_STEP; }
+function freightPier(ctx, v, k, t) {
+  const L = stationLayout(v.station.modules), nf = Math.max(0, Math.min(1, vesselNight)), lit = nf > 0.35;
+  // (drawn outward from the boom tip: mirrored, so the pier's own drawing runs from 0 out to its length)
+  // (the structure and the freighters go to the night as the station does; its lights don't)
+  const draw = (g, pass) => { g.save(); g.translate(pierX(L, v.station.modules.length) * k, 0); g.scale(-1, 1); try { pierBody(g, 0, pierLen(), k, t, lit, pass); } finally { g.restore(); } };
+  darkened(ctx, Math.min(0.9, nf * 1.15), g => draw(g, 'body'), '20,28,46');
+  draw(ctx, 'lights');
+}
+function pierBody(ctx, x0, x1, k, t, lit, pass) {
+  const body = pass === 'body';
+  if (!body) return pierLights(ctx, x0, x1, k, t, lit);
+  // the pier: a box truss along the station's axis, a pressurised walkway on top of it, a beacon at the tip
+  girder(ctx, x0 * k, 0, x1 * k, 0, lwk(k, 2), '#8d929a', '#6a6f77');
+  ctx.fillStyle = '#c9c5ba'; ctx.fillRect(x0 * k, -1.35 * k, (x1 - x0) * k, 0.5 * k);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = x0 + 2; x < x1; x += 2.2) ctx.fillRect(x * k, -1.35 * k, lwk(k, 0.08), 0.5 * k);
+  ctx.fillStyle = '#5c6067'; ctx.fillRect((x0 - 0.4) * k, -1.6 * k, 0.8 * k, 3.2 * k); ctx.fillRect((x1 - 0.4) * k, -1.6 * k, 0.8 * k, 3.2 * k);
+  // the cargo rail along the pier's underside, and the depot's fuel main along its top
+  ctx.fillStyle = '#4a4f57'; ctx.fillRect(x0 * k, 1.05 * k, (x1 - x0) * k, lwk(k, 0.22));
+  ctx.fillStyle = '#b07a2e'; ctx.fillRect(x0 * k, -0.95 * k, (x1 - x0) * k, lwk(k, 0.18));
+  if (k * 0.7 > 5) { ctx.save(); ctx.translate((x0 + x1) / 2 * k, -1.1 * k); ctx.scale(-1, 1); ctx.font = `600 ${Math.round(k * 0.7)}px 'GF Display','Barlow Condensed',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(46,48,54,0.8)'; ctx.fillText('FREIGHT · FUEL', 0, 0); ctx.restore(); }
+  // a tug or two shuttling along the pier (the traffic never quite stops)
+  for (let j = 0; j < 2; j++) { const u = ((t * 0.035 + j * 0.5) % 1), f = u < 0.5 ? u * 2 : 2 - u * 2, e = f * f * (3 - 2 * f);
+    K.tug(ctx, x0 + 2 + e * (x1 - x0 - 4), (j ? -5.2 : 5.2), k, 0, 0.8); }
+  // berths: a clamp arm up and down from the pier at each, lit when free at night
+  const here = sc_freight.filter(x => x.r.ph === 'station');
+  for (let b = 0; b < PIER_BERTHS; b++) {
+    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1;
+    ctx.fillStyle = '#7d828a'; ctx.fillRect((bx - 0.35) * k, Math.min(s * 1.1, s * 2.4) * k, 0.7 * k, 1.3 * k);
+    ctx.fillStyle = '#5c6067'; ctx.fillRect((bx - 0.9) * k, (s * 2.4 - 0.2) * k, 1.8 * k, 0.4 * k);
+  }
+  // the freighters: glide in to a berth, hold while they unload and fuel up, back away
+  here.slice(0, PIER_BERTHS).forEach((x, b) => {
     const fk = k * VIS * 0.95, H = LA.freighterHeight() * fk, r = x.r;
-    // glide in, hold, back away
     const u = r.e - (r.D / 2 - r.dock), d = Math.max(0, 6 - u) * 1.2 + Math.max(0, u - 2 * r.dock + 6) * 1.2;
-    // (at the forward end past the docked capsule, or the tip of the aft solar boom)
-    const side = i % 2 ? -1 : 1, E = stationEnds(L, v.station.modules.length), ex = side > 0 ? L.right + 10 : E[0] - 1;
-    ctx.save(); ctx.translate((ex + side * d) * k + side * H, (i >= 2 ? 6 : 0) * k); ctx.rotate(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1, nose = 2.6 + d;
+    ctx.save(); ctx.translate(bx * k, s * nose * k); if (s > 0) ctx.translate(0, H); else ctx.rotate(Math.PI); if (s < 0) ctx.translate(0, H);
     LA.drawFreighter(ctx, fk, { legs: 0, time: t });
     ctx.restore();
+    if (d > 0.05) return;
+    // berthed: fuel pulses down the hose from the main into it, and its cargo rides the rail into the station
+    const hx = bx + 0.75, hy0 = s > 0 ? -0.95 : -0.95, hy1 = s * 2.7;
+    ctx.strokeStyle = 'rgba(176,122,46,0.9)'; ctx.lineWidth = lwk(k, 0.16); ctx.beginPath(); ctx.moveTo(hx * k, hy0 * k); ctx.lineTo(hx * k, hy1 * k); ctx.stroke();
+    for (let q = 0; q < 2; q++) { const f = ((t * 0.12 + q * 0.5 + b * 0.21) % 1); K.pod(ctx, bx - f * (bx - x0 + 2), 1.85, k * 0.45, 0, Math.min(1, (1 - f) * 4, f * 6)); }
+  });
+}
+// the pier's lights, drawn over its darkened structure: the tip beacon, a light at each berth (green and blinking when a
+// freighter is in, warm when free at night), floodlights on the berthed ones at night, and the fuel pulsing down the hoses
+function pierLights(ctx, x0, x1, k, t, lit) {
+  beacon(ctx, (x1 + 0.6) * k, 0, t, 1.3);
+  const here = sc_freight.filter(x => x.r.ph === 'station');
+  for (let b = 0; b < PIER_BERTHS; b++) {
+    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1, occupied = b < here.length;
+    if (lit || occupied) { const on = (t * 1.3 + b * 0.37) % 2 < 1.6; ctx.fillStyle = occupied ? (on ? 'rgba(120,230,150,0.95)' : 'rgba(60,120,80,0.8)') : 'rgba(255,214,140,0.8)'; ctx.fillRect((bx + 1.1) * k, (s * 2.3 - 0.15) * k, lwk(k, 0.3), lwk(k, 0.3)); }
+    if (lit && occupied) { const g = ctx.createLinearGradient(0, s * 1.2 * k, 0, s * 12 * k); g.addColorStop(0, 'rgba(255,236,200,0.16)'); g.addColorStop(1, 'rgba(255,236,200,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo((bx - 0.6) * k, s * 1.2 * k); ctx.lineTo((bx - 4.5) * k, s * 12 * k); ctx.lineTo((bx + 4.5) * k, s * 12 * k); ctx.lineTo((bx + 0.6) * k, s * 1.2 * k); ctx.fill(); }
+  }
+  here.slice(0, PIER_BERTHS).forEach((x, b) => {
+    const r = x.r, u = r.e - (r.D / 2 - r.dock), d = Math.max(0, 6 - u) * 1.2 + Math.max(0, u - 2 * r.dock + 6) * 1.2; if (d > 0.05) return;
+    const bx = x0 + 8 + Math.floor(b / 2) * PIER_STEP, s = b % 2 ? -1 : 1, hx = bx + 0.75, hy0 = -0.95, hy1 = s * 2.7;
+    ctx.fillStyle = 'rgba(255,200,110,0.95)'; for (let q = 0; q < 3; q++) { const f = ((t * 0.9 + q / 3) % 1); ctx.fillRect((hx - 0.12) * k, (hy0 + (hy1 - hy0) * f - 0.12) * k, lwk(k, 0.24), lwk(k, 0.24)); }
   });
 }
 // a station growing: nothing pops in. When its layout changes the truss extends to its new length, new solar wings
@@ -5187,8 +5257,15 @@ export function drawOrbitalBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 
     const d = r.ph === 'liftoff' ? Math.pow(Math.max(0, r.e - 2), 2) * 0.8 : r.ph === 'landing' ? Math.pow(Math.max(0, r.D - r.e - 2), 2) * 0.8 : 0;
     const fk = k * VIS * 0.95;
     const H = LA.freighterHeight() * fk;
-    const half = (14 + mods.length * 8) / 2;
-    ctx.save(); ctx.translate((half - 7 - i * 11) * k, (4 + d) * k + H);
+    const half = (14 + mods.length * 8) / 2, px = (half - 7 - i * 11) * k;
+    // its docking port: a short pressurised collar down from the spine, flanged at both ends, that the freighter's nose
+    // mates with (it hung below the spine with a gap, as if floating free)
+    const cw = 1.5 * k, y0 = 1.5 * k, y1 = 4.15 * k;
+    const cg = ctx.createLinearGradient(px - cw / 2, 0, px + cw / 2, 0); cg.addColorStop(0, '#8e9299'); cg.addColorStop(0.45, '#d9d6cd'); cg.addColorStop(1, '#6d7178');
+    ctx.fillStyle = cg; ctx.fillRect(px - cw / 2, y0, cw, y1 - y0);
+    ctx.fillStyle = '#5c6067'; ctx.fillRect(px - cw * 0.7, y0, cw * 1.4, Math.max(1, 0.32 * k)); ctx.fillRect(px - cw * 0.7, y1 - Math.max(1, 0.32 * k), cw * 1.4, Math.max(1, 0.32 * k));
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let q = 1; q < 3; q++) ctx.fillRect(px - cw / 2, y0 + (y1 - y0) * q / 3, cw, Math.max(0.5, 0.08 * k));
+    ctx.save(); ctx.translate(px, (4 + d) * k + H);
     LA.drawFreighter(ctx, fk, { legs: 0, time: t });
     ctx.restore();
   });

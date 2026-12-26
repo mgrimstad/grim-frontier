@@ -588,6 +588,78 @@
       "status": "fixed",
       "v": "0.29.1",
       "what": "Launch page shows about how long until the climbing rocket reaches orbit and frees the pad"
+    },
+    {
+      "id": "r1798221270566",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "The sun keeps its height through the climb (it slid up toward the middle of the screen as the landscape faded)"
+    },
+    {
+      "id": "r1798221878215",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "The Jovus Refinery ring is now the same as Station Alpha's (size, shading, spokes, windows); arriving modules hold well below it"
+    },
+    {
+      "id": "r1798221928408",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Modules for the refinery close in on it from well below, clear of the ring"
+    },
+    {
+      "id": "r1798222068763",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Launch Complex lifters swing their legs out higher up, so standing on them no longer lifts them at touchdown (the bounce)"
+    },
+    {
+      "id": "r1798223054416",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Modules for the Jovus Refinery and Aurelia Skyhook now close in on the base itself before they are added"
+    },
+    {
+      "id": "r1798223631245",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "On a page, a toast could stretch from the top of the screen to the stage bar: now it stays one line high"
+    },
+    {
+      "id": "r1798223713775",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "The Ark build shows the supply chain: where each material comes from, the station hold (and how long it lasts), what goes into the Ark per hour"
+    },
+    {
+      "id": "r1798224332887",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "The refinery's freighter is docked to a port on a collar under the spine"
+    },
+    {
+      "id": "r1798230339716",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Aurelia's cloud swirl had a seam (a straight line from the middle of the planet); gone"
+    },
+    {
+      "id": "r1798234641820",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Station Alpha has a freight and fuel pier: freighters berth there, cargo rides in, fuel pulses in, tugs work the traffic. Long-distance flights show their depot top-up"
+    },
+    {
+      "id": "r1798234783530",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "The skyhook climber rides down, waits, climbs back up with a full tank, and waits at the hub; more detail"
+    },
+    {
+      "id": "r1798234829850",
+      "status": "fixed",
+      "v": "0.29.2",
+      "what": "Labels on stations and bases show from further out and fade in instead of popping in"
     }
   ]
 }

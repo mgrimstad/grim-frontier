@@ -525,7 +525,9 @@ function missionPanel(v) {
         St.removeVessel(v); St.save(); toast('Launch scrubbed · rocket rolled back'); setTab('launch');
       }));
     }
-    const steps = V.missionSteps(m.dest, v.recover);
+    // (a long-distance flight that took propellant from the station depot says so where it waits for its window: the
+    // depot is why the far worlds are in reach at all, and nothing in the flight showed it)
+    const steps = V.missionSteps(m.dest, v.recover).map(s => s[0] === 'window' && v.bill && v.bill.depot >= 1 ? [s[0], `Topped up from Station Alpha's depot (${fmt(v.bill.depot)} t) · wait for the window`] : s);
     const tl = el('div', 'tl'); p.appendChild(tl);
     const rows = steps.map(([, label]) => { const r = el('div', 'tls', `<i></i><span>${label}</span><small></small>`); tl.appendChild(r); return r; });
     p.appendChild(el('p', 'tip', v.manual ? 'You give the go for each step: press the orange button. The Flight Computer (research) flies them for you.' : 'Fully automatic. ◀ ▶ at the top changes the time speed.'));
@@ -1534,6 +1536,7 @@ function exodusBuild(box) {
     const left = (N.workNeed - N.work), eta = N.rate > 0 && !N.why ? ` · about ${fmtH(left / N.rate)} at this pace` : '';
     const wr = el('div', 'nrow', `<span>Work</span><div class="progress"><i style="width:${Math.min(100, N.work / N.workNeed * 100)}%;background:#f06a2c"></i></div><b>${fmt(N.work)} / ${fmt(N.workNeed)} h</b>`); rows.appendChild(wr);
     for (const r of N.rows) needRow(rows, r.k, r.got, r.need).appendChild(el('small', 'inhold', r.k === 'science' ? `you have ${fmt(r.hold)}` : `hold ${fmt(r.hold)}`));
+    supplyChain(box, N);
     box.appendChild(el('p', `tip${N.why ? ' warn' : ''}`, N.why ? `${N.why}.` : `${fmt(N.rate)} crew-hours an hour${eta}. Materials go in from the station hold as the work goes on, even while you're away${S.tech.crewrot ? '' : ' (at half pace until Crew Rotation)'}.`));
     // the whole Ark at this pace (work only: materials and research can add to it)
     { const rest = ARK.sections.slice(S.ark.sec + 1).reduce((n, s) => n + s.work, 0) + left; if (N.rate > 0) box.appendChild(el('p', 'tip', `The whole Ark: ${fmt(rest)} crew-hours of work left, about ${fmtH(rest / N.rate)} with the app open at this pace${ARK.sections.slice(S.ark.sec).some(s => s.tech && !S.tech[s.tech]) ? ', plus the research still to come' : ''}.`)); }
@@ -1548,6 +1551,42 @@ function exodusBuild(box) {
     go.disabled = !St.arkCanDepart(); box.appendChild(go);
   }
   holdCard(box);
+}
+// how the materials reach the Ark, one line for each the section still takes: where they come from, the station hold
+// they wait in (how full), and what goes into the Ark at the docks (how fast, at this pace). A player found the build's
+// resource flow from station to Ark confusing: this lays the chain out left to right, with what is holding it up
+const SRC = { metal: 'Shipyard runs · Supply Pods · freighters', he3: 'Supply Pods · Selene and Jovus freighters', fuel: 'Supply Pods · freighters, to the depot',
+  sleepers: 'Colony freighters (colonists ride up asleep)' };
+function supplyChain(box, N) {
+  const live = N.rows.filter(r => r.k !== 'science' && r.got < r.need);
+  if (!live.length) return;
+  const wrap = el('div', 'chain'); box.appendChild(wrap);
+  wrap.appendChild(el('div', 'chain-h', '<span>Where it comes from</span><span>Station hold</span><span>Into the Ark</span>'));
+  const lines = live.map(r => {
+    const src = SRC[r.k] || (EXO[r.k] ? `${WORLDS[EXO[r.k].world].name} freighters` : '');
+    const ln = el('div', 'chain-r', `<span class="src"><b style="color:${RES_COL[r.k] || (EXO[r.k] && EXO[r.k].color) || '#ece7dc'}">${RES_NAME[r.k] || (EXO[r.k] && EXO[r.k].name) || r.k}</b><small>${src}</small></span>`
+      + '<span class="hold"><div class="progress"><i></i></div><small></small></span><span class="ark"><b></b><small></small></span>');
+    wrap.appendChild(ln); return { r, ln };
+  });
+  const tip = el('p', 'tip'); box.appendChild(tip);
+  const fill = () => {
+    const N2 = St.arkNeeds(); if (!N2) return;
+    let short = null;
+    for (const { r, ln } of lines) {
+      const row = N2.rows.find(x => x.k === r.k) || r, cap = St.holdCap(r.k), hold = St.holdGet(r.k);
+      const use = N2.rate > 0 && !N2.why ? N2.sec.need[r.k] / N2.workNeed * N2.rate : 0;
+      const empty = hold < Math.max(1, use * 0.05) && row.got < row.need;
+      if (empty && !short) short = r.k;
+      ln.classList.toggle('dry', empty);
+      ln.querySelector('.hold i').style.width = `${Math.min(100, hold / Math.max(1, cap) * 100)}%`;
+      ln.querySelector('.hold small').textContent = `${fmt(hold)} / ${fmt(cap)}${use > 0 && hold >= 1 ? `\nlasts ${fmtH(hold / use)}` : ''}`;
+      ln.querySelector('.ark b').textContent = `${fmt(row.got)} / ${fmt(row.need)}`;
+      ln.querySelector('.ark small').textContent = row.got >= row.need ? 'all in' : empty ? 'waiting: hold empty' : use > 0 ? `${fmt(use)}/h going in` : 'paused';
+    }
+    tip.textContent = short ? `The ${(RES_NAME[short] || (EXO[short] && EXO[short].name) || short).toLowerCase()} in the hold has run out, so the crew waits. Bring more up and the work picks up again on its own.`
+      : 'Ships carry materials up to the station hold; the dock crew moves them from the hold into the Ark as they work. Keep the hold stocked and the build never stops.';
+  };
+  fill(); let at = 0; updaters.push(() => { const t = performance.now(); if (t - at > 1000) { at = t; fill(); } });
 }
 // the tenders hauling the departure load from the station depot to the Ark's depot cluster: a Haul button on each kind's
 // row, the tenders out and when they're back, and (with Cargo Automation) Keep hauling

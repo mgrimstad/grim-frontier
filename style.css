@@ -335,6 +335,16 @@ canvas.blueprint { display: block; width: 100%; height: 132px; margin: 10px 0 6p
 .xreq li.ok { color: var(--txt); } .xreq li.ok::before { content: '●'; color: var(--sig); }
 .xsec { margin: 8px 0 6px; } .xsec b { font-size: 14px; font-weight: 500; display: block; } .xsec small { font-size: 12px; color: var(--dim); line-height: 1.4; display: block; margin-top: 2px; }
 .needs { display: grid; gap: 6px; margin: 6px 0; }
+/* the Ark's supply chain: source → station hold → into the Ark, one line a material */
+.chain { margin: 10px 0 4px; border: 1px solid var(--line2); border-radius: var(--r); }
+.chain-h, .chain-r { display: grid; grid-template-columns: 1.25fr 1fr 0.95fr; gap: 8px 16px; padding: 6px 10px; align-items: center; }
+.chain-h { font: 10px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); border-bottom: 1px solid var(--line2); }
+.chain-h span + span::before, .chain-r > span + span::before { content: '→ '; color: var(--faint); }
+.chain-r + .chain-r { border-top: 1px solid var(--line); }
+.chain-r b { font-size: 12px; font-weight: 500; display: block; } .chain-r small { font-size: 10.5px; color: var(--faint); display: block; line-height: 1.3; white-space: pre-line; }
+.chain-r .hold .progress { margin: 2px 0 3px; } .chain-r .hold i { background: var(--txt); }
+.chain-r.dry .hold small, .chain-r.dry .ark small { color: var(--warn); }
+.chain-r > span + span { position: relative; } .chain-r > span + span::before { position: absolute; left: -14px; top: 1px; }
 .nrow { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 4px 10px; font-size: 12px; }
 .nrow > span { font-family: var(--display); letter-spacing: .06em; text-transform: uppercase; font-size: 11.5px; }
 .nrow .progress { margin: 0; } .nrow b { font: 500 11px var(--mono); color: var(--dim); }
@@ -386,7 +396,10 @@ body.tab-base #fleetbtn { top: 24px; }
 #hud-wait .progress { margin: 0; } #hud-wait .progress i { background: var(--sig); transition: none; }
 .btn.donefold { width: 100%; margin: 6px 0 4px; min-height: 34px; font-size: 12px; color: var(--dim); }
 /* on the list pages a message drops in at the top, clear of the buttons along the bottom */
-body.tab-page #toast { bottom: auto; top: 10px; left: 50%; transform: translate(-50%, -6px); text-align: center; max-width: 88%; }
+/* (on a page the toast sits at the top; the rules that lift it over the stage and wait bars must not apply there, or it
+   stretched from the top to their height: a toast the height of the screen) */
+body.tab-page #toast, body.tab-page #hud-stage:not([hidden]) ~ #toast, body.tab-page #hud-wait:not([hidden]) ~ #toast {
+  bottom: auto; top: 10px; left: 50%; transform: translate(-50%, -6px); text-align: center; width: max-content; max-width: 88%; }
 body.tab-page #toast.show { transform: translate(-50%, 0); }
 /* "Launch another": the pad is free while this flight goes on */
 .again { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(240,106,44,0.45); border-left: 3px solid var(--orange, #f06a2c); }

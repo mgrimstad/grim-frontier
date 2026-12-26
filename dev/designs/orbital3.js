@@ -117,14 +117,31 @@ export function jovusLayout3(mods, pop = 0) {
     else { out.push({ ...g, w, x: left - gap - w / 2, inner: left, side: -1 }); left -= gap + w; } });
   return { mods: out, left, right };
 }
-export function jovusExtent3(mods, pop = 0) { const L = jovusLayout3(mods, pop); return { left: L.left - 16, right: L.right + 22, top: SPINE === 'mast' ? -30 : -20, bottom: Math.max(19, ...L.mods.map(p => p.m === 'hub' ? 0 : orbDrop(p.m, p.lvl) + 4)) }; }
+export function jovusExtent3(mods, pop = 0) { const L = jovusLayout3(mods, pop); return { left: L.left - 16, right: L.right + 22, top: SPINE === 'mast' ? -32 : -32, bottom: Math.max(33, ...L.mods.map(p => p.m === 'hub' ? 0 : orbDrop(p.m, p.lvl) + 4)) }; }
 // the spin ring: its own spun hub drum on the end of the spine, past the last module (never on a module), and a ring
-// big and thick enough to live in, seen nearly edge-on
-const J_DRUM = 7, J_RY = 16, J_RX = 3, J_TUBE = 2.6;
+// big and thick enough to live in, seen nearly edge-on. The same ring as Station Alpha's (its size, its shading as a
+// solid tube, its girder spokes, joints and lit windows): see the station's ring in render.js
+const J_DRUM = 7, J_RY = 30, J_RX = 3.4, J_TUBE = 3.2;
+function alphaRing(ctx, x, rx, ry, tube, k, spin, front) {
+  const a0 = front ? 0 : Math.PI, aS = a0 - Math.PI / 2, aE = a0 + Math.PI / 2;
+  const arc = (dy, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw(k, w); ctx.beginPath(); ctx.ellipse(x * k, 0, rx * k, Math.max(0.1, ry + dy) * k, 0, aS, aE); ctx.stroke(); };
+  // spokes first, so the tube always covers their ends; their shade blends with the angle (nothing flips edge-on)
+  for (let sp = 0; sp < 4; sp++) { const a = spin + sp * Math.PI / 2, c = Math.cos(a); if ((c >= 0) !== front) continue;
+    const f = Math.min(1, Math.max(0, (c + 0.35) / 0.7)), sm = f * f * (3 - 2 * f), col = mix([90, 95, 102], [163, 169, 178], sm);
+    truss(ctx, x + c * 0.9, Math.sin(a) * 1.4, x + c * rx * 0.97, Math.sin(a) * (ry - tube * 0.5), 1.1, k, col); }
+  arc(0, tube, rgba(front ? [212, 207, 194] : [95, 92, 85]));
+  arc(-tube * 0.3, tube * 0.4, front ? 'rgba(60,58,54,0.42)' : 'rgba(20,20,22,0.45)');
+  arc(-tube * 0.44, tube * 0.12, 'rgba(10,10,12,0.35)');
+  arc(tube * 0.24, tube * 0.26, rgba(front ? [246, 243, 234] : [150, 146, 136], front ? 0.75 : 0.35));
+  if (front) for (let sg = 0; sg < 24; sg++) { const a = spin + sg * Math.PI * 2 / 24, c = Math.cos(a); if (c < 0.1) continue;
+    const px = (x + c * rx) * k, py = Math.sin(a) * ry * k;
+    ctx.fillStyle = 'rgba(40,42,46,0.6)'; ctx.fillRect(px - lw(k, 0.38), py - lw(k, 0.05), lw(k, 0.76), lw(k, 0.1));
+    if (sg % 2) { ctx.fillStyle = 'rgba(242,194,122,0.85)'; ctx.fillRect(px - lw(k, 0.12), py + lw(k, 0.12), lw(k, 0.24), lw(k, 0.18)); } }
+}
 function drawJovus3_(ctx, mods, k, t, pop = 0) {
   const L = jovusLayout3(mods, pop), ty = -6.5, ringX = L.left - 0.6 - J_DRUM / 2, tl = ringX + J_RX + J_TUBE / 2 + 1.2, tr = L.right + 14;
   const T0 = time(), spin = T0 * 0.12;
-  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), false, t, 4, spin, 1.7);    // the far half and far spokes, behind everything
+  alphaRing(ctx, ringX, J_RX, J_RY, J_TUBE, k, spin, false);    // the far half and far spokes, behind everything
   // the truss above the modules, solar arrays at both ends, radiators along it
   const T = time(), heat = 0.75 + 0.25 * Math.sin(T * 0.4);
   const nr = Math.min(4, 1 + Math.floor(L.mods.reduce((n, p) => n + (p.m === 'hub' ? 0 : p.lvl), 0) / 3));
@@ -167,8 +184,7 @@ function drawJovus3_(ctx, mods, k, t, pop = 0) {
   cylH(ctx, ringX - J_DRUM / 2, 0, J_DRUM, 3.4, mix(C.bone, C.steel, 0.35), k, { seg: 1.2, end: 'both' });
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 5; i++) { const ph = ((spin * 3 + i / 5) % 1); ctx.fillRect((ringX - J_DRUM / 2 + 0.4 + ph * (J_DRUM - 0.8)) * k, -1.7 * k, lw(k, 0.12), 3.4 * k); }
   for (const x of [ringX - J_DRUM / 2, ringX + J_DRUM / 2 - 0.35]) { ctx.fillStyle = rgba(C.graphite); ctx.fillRect(x * k, -2 * k, 0.35 * k, 4 * k); }
-  ringSpokesNear(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), 4, spin, 1.7);
-  ring(ctx, ringX, 0, J_RX, J_RY, J_TUBE, k, mix(C.bone, C.steel, 0.3), true, t, 0, spin);
+  alphaRing(ctx, ringX, J_RX, J_RY, J_TUBE, k, spin, true);
   stencil(ctx, 'HAB RING', ringX, J_RY + 2.6, k, 0.7, [190, 190, 186], 0.6, 'center');
   if (SPINE === 'truss' || SPINE === 'backbone') { navLight(ctx, tl - 0.4, ty, k, 'red', t, 0); navLight(ctx, tr + 0.4, ty, k, 'green', t, 1); } else navLight(ctx, SPINE === 'train' ? L.right + 13.4 : 0, SPINE === 'train' ? 0 : -27.4, k, 'green', t, 1); navLight(ctx, 0, ty - 0.8, k, 'strobe', t, 0.5);
   mark(ctx, (L.left + L.right) / 2 - 6.2, -3.6, 0.9, k); stencil(ctx, 'JOVUS REFINERY · GF-04', (L.left + L.right) / 2, -3.6, k, 0.65, [200, 196, 186], 0.8, 'center');
@@ -202,8 +218,31 @@ export function drawSkyhook3(ctx, mods, k, t, o = {}) {
     if (detail(k) > 0.2) { ctx.setLineDash([lw(k, 0.3), lw(k, 0.5)]); ctx.strokeStyle = 'rgba(60,58,54,0.5)'; ctx.lineWidth = Math.max(0.5, 0.3 * k); path(); ctx.stroke(); ctx.setLineDash([]); }
     for (let f = 0.2; f < 1; f += 0.25) { const yy = y0 + (y1 - y0) * f, xx = x1 * f * f; ctx.fillStyle = rgba(C.orange); ctx.fillRect((xx - 0.35) * k, (yy - 0.25) * k, 0.7 * k, 0.5 * k); } };
   band(4, tip - 3.6, sway); band(-3.6, -28, 0);
-  // a climber riding down
-  { const u = (t * 0.03) % 1, y = 8 + u * (tip - 14), x = sway * Math.pow(y / tip, 2); block(ctx, x - 1, y - 1.2, 2, 2.4, C.bone, k); ctx.fillStyle = rgba(C.orange); ctx.fillRect((x - 1) * k, (y - 0.1) * k, 2 * k, Math.max(1, 0.12 * k)); }
+  // the climber: it rides down to the scoop, waits there while its tank fills, climbs back up with it full, and waits
+  // at the hub while it is emptied (it used to ride down and then reappear at the top). Eased at both ends of the run.
+  { const C0 = 72, dw = 7, run = C0 / 2 - dw, e = ((t % C0) + C0) % C0;
+    const ease = u => u * u * (3 - 2 * u), yT = 8, yB = tip - 7;
+    const f = e < dw ? 0 : e < dw + run ? ease((e - dw) / run) : e < 2 * dw + run ? 1 : 1 - ease((e - 2 * dw - run) / run);
+    const up = e >= 2 * dw + run, full = up || (e >= dw + run && e < 2 * dw + run && (e - dw - run) > dw * 0.5);
+    const y = yT + f * (yB - yT), x = sway * Math.pow(y / tip, 2), moving = (e >= dw && e < dw + run) || up;
+    ctx.save(); ctx.translate(x * k, y * k);
+    // grip wheels clamped on the tether, above and below the cabin (turning while it moves)
+    const spinW = moving ? t * (up ? -6 : 6) : 0;
+    for (const wy of [-2.3, 2.3]) for (const sd of [-1, 1]) { ctx.fillStyle = rgba(C.graphite); ctx.beginPath(); ctx.arc(sd * 0.45 * k, wy * k, 0.42 * k, 0, Math.PI * 2); ctx.fill();
+      if (detail(k) > 0.3) { ctx.strokeStyle = 'rgba(200,200,196,0.6)'; ctx.lineWidth = lw(k, 0.06); ctx.beginPath(); const a = spinW * sd; ctx.moveTo(sd * 0.45 * k, wy * k); ctx.lineTo((sd * 0.45 + Math.cos(a) * 0.38) * k, (wy + Math.sin(a) * 0.38) * k); ctx.stroke(); } }
+    ctx.fillStyle = rgba(C.steelD); ctx.fillRect(-0.9 * k, -2.5 * k, 1.8 * k, 0.4 * k); ctx.fillRect(-0.9 * k, 2.1 * k, 1.8 * k, 0.4 * k);       // the wheel yokes
+    // the cabin: a framed box with a lit window band, the program stripe and a little antenna
+    block(ctx, -1.25, -1.6, 2.5, 3.2, C.bone, k);
+    ctx.fillStyle = rgba(C.steelD, 0.55); ctx.fillRect(-1.25 * k, -1.6 * k, 0.18 * k, 3.2 * k); ctx.fillRect(1.07 * k, -1.6 * k, 0.18 * k, 3.2 * k);
+    ctx.fillStyle = 'rgba(242,194,122,0.85)'; for (let i = 0; i < 3; i++) ctx.fillRect((-0.85 + i * 0.62) * k, -1.05 * k, 0.4 * k, 0.5 * k);
+    ctx.fillStyle = rgba(C.orange); ctx.fillRect(-1.25 * k, 0.05 * k, 2.5 * k, Math.max(1, 0.18 * k));
+    ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.08); ctx.beginPath(); ctx.moveTo(0.8 * k, -1.6 * k); ctx.lineTo(1.1 * k, -2.6 * k); ctx.stroke();
+    // its tank slung below: frosted and full climbing up with the He-3, plain and empty going down
+    { const ty0 = 0.5, tg = ctx.createLinearGradient(-0.9 * k, 0, 0.9 * k, 0); const c = full ? [214, 226, 232] : [150, 154, 160];
+      tg.addColorStop(0, rgba(mix(c, [0, 0, 0], 0.3))); tg.addColorStop(0.45, rgba(c)); tg.addColorStop(1, rgba(mix(c, [0, 0, 0], 0.45)));
+      ctx.fillStyle = tg; ctx.beginPath(); ctx.ellipse(0, (ty0 + 0.6) * k, 0.85 * k, 0.55 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+    navLight(ctx, -1.25, -1.6, k, 'strobe', t, 2);
+    ctx.restore(); }
   // ballast cage at the top
   { const y = -30; ctx.strokeStyle = rgba(C.steelD); ctx.lineWidth = lw(k, 0.2); ctx.strokeRect(-3.4 * k, (y - 3) * k, 6.8 * k, 6 * k);
     for (const [dx, dy] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.5], [1.6, 1.5]]) sphere(ctx, dx, y + dy, 1.35, mix(C.steel, C.bone, 0.25), k);

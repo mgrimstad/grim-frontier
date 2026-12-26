@@ -545,7 +545,9 @@ function capturePilot(v, UT) {
   const el = currentElements(v, UT);
   if (el.e < 0.06 || (el.e < 1 && O.apoR(el) < r * 1.15 && Math.abs(vr) < 15)) {
     v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; v.sas = 'pro'; v.circHeading = null;
-    hooks.toast(O.periR(el) > b.hitR ? 'Captured into orbit' : 'Capture burn ended low'); hooks.sound('done', v);
+    // (a capture that leaves the low point in the air or the ground is put right at the high point: the play log showed
+    // 'Capture burn ended low' a dozen times a session, every one of them fixed a moment later, so it reads as planned)
+    hooks.toast(O.periR(el) > b.hitR ? 'Captured into orbit' : 'Captured · raising the low point next'); hooks.sound('done', v);
     return;
   }
   if (st.fuel <= 1e-6) { if (!autoStage(v)) { v.throttle = 0; v.auto = null; v.burning = false; v.circ = null; hooks.toast('Out of fuel'); } return; }
@@ -1065,6 +1067,17 @@ function missionPilot(v, UT) {
     }
     case 'final':
       if (m.qAt == null) m.qAt = UT;                 // (its place in the queue at the station: when it got here)
+      // a module for an orbital base (the Jovus Refinery, the Aurelia Skyhook) closes in on the base itself, as one for the
+      // station does, instead of being added from wherever its capture orbit left it (compressed: it slots in behind)
+      if (m.dest.endsWith('_base') && m.stId == null && v.mode === 'rails') {
+        const bs = hooks.station && hooks.station(v.body, v);
+        if (bs && bs !== v && bs.mode === 'rails' && bs.el) {
+          m.stId = bs.id; m.qAt = UT; const rk = hooks.dockRank(v), qb = 14 + rk * 70, qd = 46 - rk * 14;      // (well below: clear of its hab ring) v._qb = qb; v._qd = qd; v._qT = UT;
+          const s2 = O.stateAt(bs.el, UT), sp = Math.hypot(s2.vx, s2.vy), r2 = Math.hypot(s2.x, s2.y);
+          setOrbitState(v, { x: s2.x - s2.vx / sp * qb - s2.x / r2 * qd, y: s2.y - s2.vy / sp * qb - s2.y / r2 * qd, vx: s2.vx, vy: s2.vy }, UT);
+          v.heading = Math.atan2(s2.vy, s2.vx); m.dockT0 = UT; m.wait = Math.max(m.wait || 0, UT + 10);
+        }
+      }
       if (m.dockT0 != null && m.stId != null && v.mode === 'rails') {
         // close the last few metres to the docking port
         const st = hooks.station && hooks.station(v.body, v);
@@ -1072,7 +1085,7 @@ function missionPilot(v, UT) {
           // station-keeping a little behind and below it (the module flies itself the rest of the way)
           // its place in the queue: only the first in line closes in and delivers; the others hold well clear, and each
           // eases forward into the next place when the one ahead has docked (never through it)
-          const rk = hooks.dockRank(v), tb = 14 + rk * 70, td = 34 - rk * 14;
+          const rk = hooks.dockRank(v), tb = 14 + rk * 70, td = (m.dest.endsWith('_base') ? 46 : 34) - rk * 14;
           if (v._qb == null) { v._qb = tb; v._qd = td; v._qT = UT; }
           const qk = Math.min(1, Math.max(0, UT - v._qT) * 0.25); v._qT = UT; v._qb += (tb - v._qb) * qk; v._qd += (td - v._qd) * qk;
           if (rk > 0) { m.dockT0 = UT; m.wait = Math.max(m.wait, UT + 20); }

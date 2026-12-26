@@ -59,7 +59,8 @@ V.hooks.dockRank = v => { const m = v.mission; if (!m || m.stId == null) return 
   return G.S.vessels.filter(x => x !== v && x.mission && (x.mission.step === 'final' || x.mission.step === 'return') && x.mission.stId === m.stId && x.body === v.body &&
     (key(x) < mk || (key(x) === mk && x.id < v.id))).length; };
 V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.active)) sfx[n] && sfx[n](); };
-V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : St.stations(body)[0];
+// (what a delivery closes in on: the Ark, the station, or a planet's orbital base for a module going to it)
+V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : v && v.mission && /_base$/.test(v.mission.dest) ? St.worldBase(body) : St.stations(body)[0];
 // what the play log records about Sol every few minutes of play (see playlog.js)
 PL.hooks.system = 'sol';
 PL.hooks.snapshot = () => {
@@ -129,6 +130,7 @@ V.hooks.event = (e, v, x) => {
     if (S.autoWarp && App.warpTo == null && isActive && App.tab === 'flight') { const t = nextEvent(); if (isFinite(t) && t - S.ut > 8) App.warpTo = t; }
     return;
   } else if (e === 'morbit') {
+    if (v.body === HOME && v.bill && v.bill.depot >= 1 && v.mission && !/^(station|ark|leo)$/.test(v.mission.dest) && !v._toppedUp) { v._toppedUp = true; UI.toast(`${v.name} takes on ${UI.fmt(v.bill.depot)} t of propellant from Station Alpha's depot`, 'good'); }
     if (isActive) { UI.toast(`Orbit reached around ${BODIES[v.body].name}`, 'good'); UI.setCamMode('map'); }
   } else if (e === 'mcoast') { if (isActive) UI.setCamMode('map'); }
   else if (e === 'mdeploy') { if (isActive && !App.cam.warpMap) { UI.setCamMode('close'); App.cam.closeMul = 1; App.cam.snap = true; } UI.finishMission(v, 'deploy'); }
@@ -599,7 +601,7 @@ function updateCamera(dt) {
     // a sideways look along a station, base or the Ark (dragged with a finger), kept within the thing itself
     if (v.kind !== 'ship') {
       if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }
-      const half = v.kind === 'outpost' && tv.mode === 'landed' ? (() => { const E = Rn.baseExtent(tv); return (E.right - E.left) / 2; })() : size * 0.6;
+      const half = v.kind === 'outpost' && tv.mode === 'landed' ? (() => { const E = Rn.baseExtent(tv); return (E.right - E.left) / 2; })() : size * 0.6 + Rn.pierExtra(v);      // (a station's freight pier is in reach of the drag)
       const lim = Math.max(half * 0.5, half - App.W / 2 / scale * 0.6);
       c.pan = Math.max(-lim, Math.min(lim, c.pan || 0));
       cx += Math.cos(up - Math.PI / 2) * c.pan; cy += Math.sin(up - Math.PI / 2) * c.pan;

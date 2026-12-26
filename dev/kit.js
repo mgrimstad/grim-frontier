@@ -322,7 +322,9 @@ export function windows(ctx, x, y, n, step, k, w = 0.45, h = 0.3, seed = 1) {
 }
 // small stencilled caps text (serials, names); only when it would be legible
 export function stencil(ctx, text, x, y, k, size, col = [40, 42, 46], a = 0.75, align = 'left', vertical = false) {
-  const px = size * k; if (px < 5) return;
+  // (shown from a smaller size than before and faded in as it grows, rather than popping in at one zoom)
+  const px = size * k; if (px < 2.6) return;
+  const fade = Math.min(1, (px - 2.6) / 2.2); a *= fade * fade * (3 - 2 * fade);
   ctx.save(); ctx.translate(x * k, y * k); if (vertical) ctx.rotate(-Math.PI / 2);
   ctx.font = `600 ${px}px 'GF Display', 'Barlow Condensed', sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${px * 0.12}px`;

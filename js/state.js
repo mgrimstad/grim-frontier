@@ -170,7 +170,7 @@ export function flightFamily(pay, dest) {
   return 'lifters';
 }
 export function countFlight(pay, dest) { const S = G.S, f = S.stats.families || (S.stats.families = { lifters: 0, cargo: 0, scouts: 0, tugs: 0 }); f[flightFamily(pay, dest)]++;
-  if (pay === 'transport') { const b = dest === 'station' ? null : DESTS[dest] && worldBase(DESTS[dest].body); S.stats.transports = (S.stats.transports || 0) + 1; if (b) b.base.sent = (b.base.sent || 0) + 1; if (dest === 'station') S.stats.sleeperRuns = (S.stats.sleeperRuns || 0) + 1; } }
+  if (pay === 'transport') { const b = dest === 'station' || dest === 'ark' ? null : DESTS[dest] && worldBase(DESTS[dest].body); S.stats.transports = (S.stats.transports || 0) + 1; if (b) b.base.sent = (b.base.sent || 0) + 1; if (dest === 'ark') S.stats.sleeperRuns = (S.stats.sleeperRuns || 0) + 1; if (dest === 'station') S.stats.crewRuns = (S.stats.crewRuns || 0) + 1; } }
 // ---- Colonist Transports: settlers from Terra moving straight into a colony's spare room
 const flyingTo = (pay, world) => G.S.vessels.filter(x => x.cargo === pay && x.mission && !['done', 'failed'].includes(x.mission.step) && DESTS[x.mission.dest] && DESTS[x.mission.dest].body === world);
 export function transportSeats(world) { const b = worldBase(world), T = COLONY.transport; return Math.max(T.seats, Math.round((b ? colonyCap(b) : 0) * T.share)); }
@@ -179,7 +179,7 @@ export function transportSeats(world) { const b = worldBase(world), T = COLONY.t
 export const stationSeats = () => Math.round(COLONY.transport.station * (G.S.tech.sleeperx ? 2 : 1));
 export function stationSleeperRoom() {
   if (!shipyardOpen() || !homeStation()) return 0;
-  const coming = G.S.vessels.filter(x => x.cargo === 'transport' && x.mission && x.mission.dest === 'station' && !['done', 'failed'].includes(x.mission.step)).reduce((n, x) => n + (x.seats || stationSeats()), 0);
+  const coming = G.S.vessels.filter(x => x.cargo === 'transport' && x.mission && x.mission.dest === 'ark' && !['done', 'failed'].includes(x.mission.step)).reduce((n, x) => n + (x.seats || stationSeats()), 0);
   return Math.max(0, Math.floor(Math.min(holdRoom('sleepers'), arkStillNeeds('sleepers') - holdGet('sleepers')) - coming + 1e-6));      // (+1e-6: 9.9999 sleepers still wanted is 10)
 }
 // room a transport can still fill: the colony's room, less its people and the seats already on their way
@@ -246,12 +246,33 @@ export function recalc() {
 // more), the observatory gains with every lab aboard, and airlocks (spacewalks to service the outside experiments) and
 // biospheres lift everything
 // (the crew aboard is capped by the room the Gravity Rings give: berths beyond it stand empty)
-export function stationCrew(m) {
+// a station's people, like a colony's: its habitats give berths (the ring the room to live in them), and people fill
+// them, a few at a time from Terra on the crew rotation and a whole cabin at once by Colonist Transport. Crew staff the
+// labs and the Construction Docks (a player wanted to send colonists up to work at Station Alpha, as at the colonies)
+export function stationCrew(m, pop) {
   const c = k => m.filter(x => x === k).length, life = !!G.S.tech.lifesup;
   const berths = STATION_CREW.core + c('hab') * (life ? STATION_CREW.hab : STATION_CREW.habNoLife) + c('bio') * STATION_CREW.bio;
-  const room = STATION_RING.room + Math.min(2, c('ring')) * STATION_RING.per;
-  return { have: Math.min(berths, room), berths, room, need: c('lab') * STATION_CREW.lab };
+  const room = STATION_RING.room + Math.min(2, c('ring')) * STATION_RING.per, cap = Math.min(berths, room);
+  if (pop === undefined) { const st = G.S.vessels.find(v => v.kind === 'station' && v.station && v.station.modules === m); pop = st ? stationPop(st) : cap; }
+  return { have: Math.min(cap, Math.floor(pop + 1e-6)), berths, room, cap, pop, need: c('lab') * STATION_CREW.lab };
 }
+// (a station from before this rule keeps the crew it had: its people start at what its berths held)
+export function stationPop(st) { if (st.station.pop == null) { const m = st.station.modules, cr = stationCrew(m, Infinity); st.station.pop = cr.cap; } return st.station.pop; }
+const STATION_FILL_H = 3;           // the crew rotation fills empty berths: about two thirds of them in this many hours
+function growStations(dt) {
+  for (const v of G.S.vessels) {
+    if (v.kind !== 'station' || !v.station) continue;
+    const cap = stationCrew(v.station.modules, Infinity).cap, p = stationPop(v);
+    v.station.pop = p >= cap ? cap : p + (cap - p) * (1 - Math.exp(-dt / (STATION_FILL_H * 3600)));
+  }
+}
+export const stationCrewSeats = () => COLONY.transport.crew;
+export function stationCrewRoom() {
+  const st = homeStation(); if (!st) return 0;
+  const cr = stationCrew(st.station.modules), coming = G.S.vessels.filter(x => x.cargo === 'transport' && x.mission && x.mission.dest === 'station' && !['done', 'failed'].includes(x.mission.step)).reduce((n, x) => n + (x.seats || stationCrewSeats()), 0);
+  return Math.max(0, Math.floor(cr.cap - stationPop(st) - coming + 1e-6));
+}
+export function boardStation(n) { const st = homeStation(); if (!st) return 0; const cap = stationCrew(st.station.modules, Infinity).cap, p = stationPop(st), k = Math.max(0, Math.min(n, Math.floor(cap - p + 1e-6))); st.station.pop = p + k; return k; }
 // power: what the core and the Solar Arrays supply, against the modules that draw it
 export function stationPower(m) {
   const c = k => m.filter(x => x === k).length;
@@ -322,6 +343,7 @@ export function buildLocal(v, opt) {
 }
 // colonists arrive slowly and grow toward the housing the base has (per real hour)
 function growColonies(dt) {
+  growStations(dt);
   for (const v of G.S.vessels) {
     if (v.kind !== 'outpost' || !v.base) continue;
     const cap = colonyCap(v), p = v.base.pop || 0;
@@ -475,7 +497,8 @@ export const payloadMax = id => id === 'mdock' ? (G.S.tech.drydock ? 2 : 1) : PA
 export const transportsTo = world => { const b = worldBase(world); return (b && b.base.sent) || 0; };
 export function payloadPrice(id, dest) {
   if (id !== 'transport') return Math.round(PARTS[id].cost * Math.pow(PAYLOADS[id].grow || 1, owned(id)));
-  if (dest === 'station') return Math.round(PARTS[id].cost * 2 * Math.pow(COLONY.transport.stationGrow, G.S.stats.sleeperRuns || 0));      // (a bigger cabin of sleepers, a little dearer each time)
+  if (dest === 'ark') return Math.round(PARTS[id].cost * 2 * Math.pow(COLONY.transport.stationGrow, G.S.stats.sleeperRuns || 0));      // (a bigger cabin of sleepers, a little dearer each time)
+  if (dest === 'station') return Math.round(PARTS[id].cost * Math.pow(COLONY.transport.crewGrow, G.S.stats.crewRuns || 0));      // (crew for the station)      // (a bigger cabin of sleepers, a little dearer each time)
   const w = DESTS[dest] && DESTS[dest].body;           // (and, like a colony's modules, dearer on the far worlds)
   return Math.round(PARTS[id].cost * ((WORLDS[w] && WORLDS[w].price) || 1) * Math.pow(PAYLOADS[id].grow, transportsTo(w)));
 }
@@ -725,7 +748,7 @@ export function dockCrew() {
 }
 export const dockCrewMax = () => { const st = homeStation(); return st ? Math.min(docks() * SHIPYARD.dockCrew, stationCrew(st.station.modules).have) : 0; };
 // crew-hours of work per hour: airlocks (spacewalks) and Construction Drones speed every hand
-export const buildRate = () => dockCrew() * (1 + SHIPYARD.air * Math.min(2, nMod('air'))) * (1 + ((G.R.fx && G.R.fx.dock) || 0)) * (G.S.dev ? 20 : 1);
+export const buildRate = () => dockCrew() * (1 + SHIPYARD.air * Math.min(2, nMod('air'))) * (1 + ((G.R.fx && G.R.fx.dock) || 0)) * (homeStation() ? stationPower(homeStation().station.modules).f : 1) * (G.S.dev ? 20 : 1);      // (short of power, the docks slow down like the labs)
 // colonists board a freighter for the hold's cryo berths while the Ark wants sleepers (a colony keeps half its room)
 export function boardSleepers(b, max) {
   return 0;      // (sleepers now come from Terra on Colonist Transports to the station: the colonies keep their people)

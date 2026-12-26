@@ -471,3 +471,5 @@ body.tab-base #panel { height: 48%; }
 .cres b { font: 500 11px var(--mono); color: var(--txt); text-align: right; }
 .cres .progress { margin: 0; height: 3px; }
 .cres small { font: 500 10px var(--mono); text-align: right; white-space: nowrap; }
+
+.cposts { margin-top: 6px; font-size: 11px; color: var(--dim); } .cposts b { font: 500 11px var(--mono); color: var(--txt); } .cposts.short b { color: var(--accent, #f06a2c); }

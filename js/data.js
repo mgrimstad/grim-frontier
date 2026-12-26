@@ -1,6 +1,6 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.29.6';
+export const VERSION = '0.29.7';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -45,7 +45,7 @@ export const PARTS = {
   mbio:    { name: 'Biosphere Module', cat: 'payload', mass: 2.6, cost: 90, w: 1.25, h: 2.6, payload: 'module', mod: 'bio', tech: 'lifesup', desc: 'Dock to a station: hydroponic greenhouse. Feeds 4 more crew and +10% station science.' },
   mair:    { name: 'Airlock Module', cat: 'payload', mass: 1.6, cost: 80, w: 1.25, h: 2.2, payload: 'module', mod: 'air', tech: 'eva', desc: 'Dock to a station: spacewalks to service the outside experiments, +15% station science.' },
   mobs:    { name: 'Observatory Module', cat: 'payload', mass: 2.4, cost: 140, w: 1.25, h: 2.6, payload: 'module', mod: 'obs', tech: 'telescope', desc: 'Dock to a station: a space telescope. Science that grows with every lab aboard.' },
-  marray:  { name: 'Solar Array', cat: 'payload', mass: 1.8, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'array', tech: 'orbital', desc: 'Dock to a station: a wing pair of solar panels and their radiators. Powers 4 more labs, biospheres or observatories.' },
+  marray:  { name: 'Solar Array', cat: 'payload', mass: 1.8, cost: 60, w: 1.25, h: 2.4, payload: 'module', mod: 'array', tech: 'orbital', desc: 'Dock to a station: a wing pair of solar panels and their radiators. Powers 5 more modules (labs, habitats, biospheres, airlocks, docks, the ring)' },
   mring:   { name: 'Gravity Ring', cat: 'payload', mass: 3.0, cost: 400, w: 1.25, h: 3.0, payload: 'module', mod: 'ring', tech: 'lifesup', desc: 'Dock to a station: a spun habitat ring with gravity. Room for 24 more crew aboard, and +10% station science.' },
   mdepot:  { name: 'Fuel Depot Module', cat: 'payload', mass: 1.5, cost: 400, w: 1.25, h: 2.6, payload: 'module', mod: 'depot', fuelCap: 20000, tech: 'depots', desc: 'Dock to a station: holds 20,000 t of propellant in the station hold. Ships bound beyond Terra orbit top up here, and freighters refuel here.' },
   msilo:   { name: 'Metal Silo', cat: 'payload', mass: 3.2, cost: 2400, w: 1.25, h: 3.0, payload: 'module', mod: 'silo', tech: 'logistics', desc: 'Dock to a station: a big pressurised bulk store. Each takes 50K more metal from every freighter that docks; once a Construction Dock is aboard it also stores metal for the Ark.' },
@@ -117,7 +117,7 @@ export const PAYLOADS = {
   lice:    { dests: ['selene_surface'], tech: 'lunarice', grow: 1.75, base: true },
   llab:    { dests: ['selene_surface'], tech: 'lunarlab', grow: 1.8, base: true },
   lhe3:    { dests: ['selene_surface'], tech: 'lunarhe3', grow: 1.8, base: true },
-  marray:  { dests: ['station'], tech: 'orbital', max: 6, grow: 1.6 },
+  marray:  { dests: ['station'], tech: 'orbital', max: 8, grow: 1.45 },      // (8 arrays of 5: more modules draw power now)
   mring:   { dests: ['station'], tech: 'lifesup', max: 2, grow: 3 },
   mdepot:  { dests: ['station'], tech: 'depots', grow: 1.9 },
   msilo:   { dests: ['station'], tech: 'logistics', max: 3, grow: 1.7 },
@@ -129,7 +129,7 @@ export const PAYLOADS = {
   freighter: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base'], tech: 'logistics', grow: 1.6, freighter: true },
   // (goes to any colony you have founded; each one sent to a colony costs more than the last one there, so it speeds
   // a colony along rather than replacing growth)
-  transport: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base', 'station'], tech: 'lunarhab', grow: 1.35, colony: true },
+  transport: { dests: ['selene_surface', 'rubra_surface', 'ignis_surface', 'jovus_base', 'aurelia_base', 'station', 'ark'], tech: 'lunarhab', grow: 1.35, colony: true },
   mdock:   { dests: ['station'], tech: 'exodus', max: 2, grow: 2.5 },
   arkpod:  { dests: ['ark'], tech: 'exodus' },
 };
@@ -238,7 +238,7 @@ export const TECH = [
   { id: 'starcharts', g: 'program', name: 'Stellar Cartography', cost: 4000000, he3: 800, exo: { aerogel: 500 }, req: ['exodus', 'skyhook'], unlocks: 'Maps the nearby stars and picks where the Ark is going. Needed for Interstellar Navigation.' },
   { id: 'autoweld', g: 'upgrade', name: 'Automated Welding', cost: 4000000, he3: 1500, exo: { iridium: 1500 }, req: ['drones', 'fusion'], fx: { dock: 0.25 }, unlocks: '+25% more building speed at the Construction Docks.' },
   { id: 'crewrot', g: 'upgrade', name: 'Crew Rotation', cost: 4800000, he3: 1500, exo: { biomass: 3000 }, req: ['drydock', 'cryo'], unlocks: 'Shifts at the Construction Docks run round the clock: full building speed while the app is closed (half without it).' },
-  { id: 'sleeperx', g: 'upgrade', name: 'Sleeper Transports', cost: 1200000, he3: 300, exo: { biomass: 600 }, req: ['cryo', 'bulk'], unlocks: 'Colonist Transports to Station Alpha carry twice as many sleepers.' },
+  { id: 'sleeperx', g: 'upgrade', name: 'Sleeper Transports', cost: 1200000, he3: 300, exo: { biomass: 600 }, req: ['cryo', 'bulk'], unlocks: 'Colonist Transports to the Ark carry twice as many sleepers.' },
   { id: 'compact', g: 'upgrade', name: 'Exotic Compaction', cost: 5000000, he3: 1200, exo: { aerogel: 800 }, req: ['skyhook', 'cryohold'], unlocks: 'Exotics Vaults hold half as much again of each exotic.' },
   { id: 'drydock', g: 'upgrade', name: 'Orbital Drydock', cost: 2000000, he3: 800, req: ['exodus'], unlocks: 'Room for a second Construction Dock at the station: twice the crew on the Ark.' },
   { id: 'drones', g: 'upgrade', name: 'Construction Drones', cost: 3000000, he3: 600, exo: { iridium: 600 }, req: ['exodus', 'eva'], fx: { dock: 0.5 }, unlocks: '+50% building speed at the Construction Docks.' },
@@ -283,7 +283,7 @@ export const STATION_CREW = { core: 2, hab: 4, bio: 4, lab: 3, habNoLife: 1 };
 // a station's power: the core's own panels run 2 of the modules that draw it (labs, biospheres, observatories), each
 // Solar Array module 4 more; short of power, those modules slow down to what there is. Crew: without a Gravity Ring
 // the station has room for 14 aboard, each ring 24 more (and +10% station science: a crew that can live there)
-export const STATION_POWER = { core: 2, array: 4, use: ['lab', 'bio', 'obs'] };
+export const STATION_POWER = { core: 2, array: 5, use: ['lab', 'bio', 'obs', 'hab', 'air', 'dock', 'ring'] };      // (habitats, airlocks, docks and the ring's motors draw power too: a player felt a station this size needed more panels)
 export const STATION_RING = { room: 14, per: 24, sci: 0.1 };
 export const OUTPOST = { metal: 1.2, fuel: 0.04 }; // legacy (per outpost)
 // ---------------------------------------------------------------- world bases (one per world, grown module by module)
@@ -373,7 +373,7 @@ export const COLONY = { tiers: [[0, 'Outpost'], [10, 'Settlement'], [40, 'Colony
   // expandable habitats count together as the Habitat)
   maxLevel: 5,
   // a Colonist Transport seats 10 settlers, or a tenth of the colony's room if that is more (a 280-room Rubra takes 28)
-  transport: { seats: 10, share: 0.1, station: 40, stationGrow: 1.06 } };      // (station: sleepers a transport takes up to Station Alpha's cryo hold for the Ark, 2x with Sleeper Transports)
+  transport: { seats: 10, share: 0.1, station: 40, stationGrow: 1.06, crew: 12, crewGrow: 1.12 } };      // (crew: people a transport brings to Station Alpha to work there)      // (station: sleepers a transport takes up to Station Alpha's cryo hold for the Ark, 2x with Sleeper Transports)
 const MOD_TEXT_W = { aurelia: { skimmer: 'Trails a scoop through the upper clouds: carbon and silica, spun into aerogel.', hub: 'Command, docking and power for the skyhook.' } };
 // (a module that gathers an exotic says so: nothing told you the Greenhouse is where biomass comes from)
 export const exoLine = d => d && d.exo ? ` The only source of ${Object.keys(d.exo).map(k => EXO[k].name.toLowerCase()).join(' and ')}.` : '';

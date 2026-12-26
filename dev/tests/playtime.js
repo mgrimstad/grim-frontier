@@ -34,7 +34,8 @@
     }
     function outcome(pl, dest, fl) {
       const body = D.DESTS[dest].body;
-      if (pl === 'transport' && dest === 'station') { const left = St.holdAdd('sleepers', fl.seats); note(`sleepers to the station: ${fl.seats - left} of ${fl.seats}`); return; }
+      if (pl === 'transport' && dest === 'ark') { const left = St.holdAdd('sleepers', fl.seats); note(`sleepers to the Ark: ${fl.seats - left} of ${fl.seats}`); return; }
+      if (pl === 'transport' && dest === 'station') { const n = St.boardStation(fl.seats); note(`crew to the station: ${n} of ${fl.seats}`); return; }
       if (pl === 'transport') { const b = St.worldBase(body); if (b) { const n = St.landColonists(b, fl.seats); note(`transport ${body}: ${n} of ${fl.seats} settlers · ${Math.round(b.base.pop)}/${St.colonyCap(b)}`); } return; }
       if (dest === 'sub') { St.gain('science', St.soundingSci()); S.stats.sounding++; return; }
       if (PARTS[pl].payload === 'sat') return addSat(pl, body);
@@ -78,7 +79,7 @@
         // power and crew room first, as the station panel asks: a Solar Array when the labs run short of power, a Gravity
         // Ring when the berths outgrow the room aboard
         { const pw = St.stationPower(m), cr = St.stationCrew(m);
-          if (pw.need > pw.have + fly('marray') * 4) push('marray', 'station'); if (S.tech.lifesup && cr.berths > cr.room + fly('mring') * 24) push('mring', 'station'); }
+          if (pw.need > pw.have + fly('marray') * 5) push('marray', 'station'); if (S.tech.lifesup && cr.berths > cr.room + fly('mring') * 24) push('mring', 'station'); }
         if (c('lab') + fly('mlab') < 3) push('mlab', 'station'); if (c('hab') + fly('mhab') < 2) push('mhab', 'station');
         if (c('bio') + fly('mbio') < 1) push('mbio', 'station'); if (c('air') + fly('mair') < 1) push('mair', 'station'); if (c('obs') + fly('mobs') < 1) push('mobs', 'station'); if (c('depot') + fly('mdepot') < 2) push('mdepot', 'station');
         // storage modules once freight flies; the shipyard (docks, crew quarters, more tanks) once the Exodus is on
@@ -100,7 +101,9 @@
           if (St.colonyRoom(w) - air >= St.transportSeats(w) * (prof.transport.fill || 1)) push('transport', dest); }
       }
       // sleepers come up from Terra on Colonist Transports to the station (they no longer board colony freighters)
-      if (St.arkVessel() && St.docks() && St.payloadUnlocked('transport') && St.stationSleeperRoom() >= 1 && !flights.some(f => f.pl === 'transport' && f.dest === 'station')) push('transport', 'station');
+      if (St.arkVessel() && St.docks() && St.payloadUnlocked('transport') && St.stationSleeperRoom() >= 1 && !flights.some(f => f.pl === 'transport' && f.dest === 'ark')) push('transport', 'ark');
+      // crew for the station: a transport whenever a cabin's worth of berths stands empty
+      if (St.homeStation() && St.payloadUnlocked('transport') && St.stationCrewRoom() >= St.stationCrewSeats() && !flights.some(f => f.pl === 'transport' && f.dest === 'station')) push('transport', 'station');
       if (St.arkVessel() && St.docks() && St.arkStillNeeds('metal') > St.holdGet('metal') && St.holdRoom('metal') > St.podCargo('arkpod') && !S.complex.routes.some(r => r.kind === 'ark')) push('arkpod', 'ark');
       // more science satellites where they pay most
       for (const w of sciWorlds) { const d = w === 'terra' ? 'leo' : w; if (St.satsAt(w) && St.satsAt(w) + flights.filter(f => f.dest === d).length < 4) push(S.tech.science ? 'sat2' : 'sat1', d); }
@@ -123,7 +126,7 @@
         // (before the Exodus: once the shipyard is on, the extra crew modules and airlocks are mop-up launches)
         if (!S.tech.exodus) { const inc = Math.max(1e-6, (G.R.metal || 0) * 60), mins = x.bill.metal / inc, k = x.rk;
           if (!prices[k] || mins < prices[k].mins) prices[k] = { mins: +mins.toFixed(3), metal: Math.round(x.bill.metal), perMin: Math.round(inc), day: +day().toFixed(2), pl: x.pl }; }
-        flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest, seats: x.pl === 'transport' ? (x.dest === 'station' ? Math.min(St.stationSeats(), Math.max(1, St.stationSleeperRoom())) : St.transportSeats(D.DESTS[x.dest].body)) : 0 }); St.countFlight(x.pl, x.dest); if (x.pl === 'transport') note(`transport sent to ${x.dest}: ${fmtN(x.bill.metal)} metal (${(x.bill.metal / Math.max(1e-6, (G.R.metal || 0) * 60)).toFixed(1)} min of income)`); return true;
+        flights.push({ at: now + FLY_S[x.dest] * 1000, pl: x.pl, dest: x.dest, seats: x.pl === 'transport' ? (x.dest === 'ark' ? Math.min(St.stationSeats(), Math.max(1, St.stationSleeperRoom())) : x.dest === 'station' ? Math.min(St.stationCrewSeats(), Math.max(1, St.stationCrewRoom())) : St.transportSeats(D.DESTS[x.dest].body)) : 0 }); St.countFlight(x.pl, x.dest); if (x.pl === 'transport') note(`transport sent to ${x.dest}: ${fmtN(x.bill.metal)} metal (${(x.bill.metal / Math.max(1e-6, (G.R.metal || 0) * 60)).toFixed(1)} min of income)`); return true;
       }
       return false;
     }

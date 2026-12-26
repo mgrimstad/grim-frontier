@@ -756,6 +756,36 @@
    "status": "fixed",
    "v": "0.29.6",
    "what": "Sleepers from Terra by transport to Alpha"
+  },
+  {
+   "id": "r1798296443671",
+   "status": "fixed",
+   "v": "0.29.7",
+   "what": "Radiators between the solar wings removed"
+  },
+  {
+   "id": "r1798297352976",
+   "status": "fixed",
+   "v": "0.29.7",
+   "what": "More modules draw power; arrays 5 each, up to 8"
+  },
+  {
+   "id": "r1798299527785",
+   "status": "fixed",
+   "v": "0.29.7",
+   "what": "Fleet colony tiles show crew posts"
+  },
+  {
+   "id": "r1798299807892",
+   "status": "fixed",
+   "v": "0.29.7",
+   "what": "Transports: sleepers to the Ark, crew to Station Alpha"
+  },
+  {
+   "id": "r1798300074034",
+   "status": "fixed",
+   "v": "0.29.7",
+   "what": "Depot tenders docked on a rack"
   }
  ]
 }

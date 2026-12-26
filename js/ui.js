@@ -578,7 +578,7 @@ const DOCK_NOTE = ' <b>Not storing yet:</b> the shipyard hold opens once a Const
 const MOD_INFO = new Proxy({
   core: ['Station Core', `Command and docking ports, crew for 2, and body-mounted panels that power ${STATION_POWER.core} modules. Everything else docks to it. Feeds: the labs (crew), the shipyard hold (${fmt(SHIPYARD.hold.metal)} metal, ${fmt(SHIPYARD.hold.he3)} He-3, ${fmt(SHIPYARD.hold.exo)} of each exotic, ${SHIPYARD.hold.sleepers} sleepers).`],
   lab: ['Lab Module', 'Runs experiments around the clock with a crew of 3, on power from the Solar Arrays. Each extra lab adds a little less, and an understaffed or underpowered lab only does part of its work. Feeds: science.'],
-  array: ['Solar Array', `A wing pair of solar panels and a radiator. Feeds: power for ${STATION_POWER.array} more labs, biospheres or observatories (up to 6 arrays: the first on the core's mast, the rest along a boom off the aft end).`],
+  array: ['Solar Array', `A wing pair of solar panels and a radiator. Feeds: power for ${STATION_POWER.array} more modules: labs, habitats, biospheres, airlocks, docks, the observatory and the ring's motors (up to 8 arrays: the first on the core's mast, the rest along a boom off the aft end).`],
   ring: ['Gravity Ring', `A habitat ring spun for gravity, on its own hub in the spine. Without one the station has room for ${STATION_RING.room} crew; each ring (up to two) makes room for ${STATION_RING.per} more. Feeds: crew room, and +${Math.round(STATION_RING.sci * 100)}% station science (a crew that can live up there).`],
   hab: ['Habitat Module', `Crew quarters for 4 (1 until Life Support), and cryo berths for ${SHIPYARD.per.hab} sleepers. Feeds: crew for the labs and the Construction Docks; room for sleepers in the hold.`],
   bio: ['Biosphere', `A hydroponic greenhouse under grow-lights. Feeds 4 more crew, +10% station science (fresher air for the experiments, up to two), and room for ${SHIPYARD.per.bio} sleepers.`],
@@ -588,7 +588,7 @@ const MOD_INFO = new Proxy({
   silo: ['Metal Silo', `A big pressurised bulk store. Feeds: +${fmt(SHIPYARD.per.silo)} metal in the shipyard hold, and the station takes ${fmt(FREIGHT.store.silo)} more metal from every freighter that docks.`],
   he3t: ['He-3 Tank Module', `Cryogenic helium-3 tanks. Feeds: +${fmt(SHIPYARD.per.he3t)} He-3 in the shipyard hold (the Ark's drive burns it), and ${fmt(FREIGHT.store.he3t)} more He-3 taken from every freighter.`],
   vault: ['Exotics Vault', `A shielded hold for exotic materials. Feeds: +${fmt(SHIPYARD.per.vault)} of each exotic in the hold (late research and the Ark use them), and ${fmt(FREIGHT.store.vault)} more of each taken from every freighter.`],
-  dock: ['Construction Dock', `A berth and work platform for the Ark, staffed by up to ${SHIPYARD.dockCrew} station crew. Feeds: the Ark's sections, built from the hold. With a dock aboard, freighters unload metal and He-3 into the hold and colonists ride up as sleepers.`],
+  dock: ['Construction Dock', `A berth and work platform for the Ark, staffed by up to ${SHIPYARD.dockCrew} station crew. Feeds: the Ark's sections, built from the hold. With a dock aboard, freighters unload metal and He-3 into the hold, and Colonist Transports sent to the Ark bring its sleepers.`],
 }, { get: (o, m) => (m === 'silo' || m === 'he3t') && o[m] && !St.shipyardOpen() ? [o[m][0], o[m][1] + DOCK_NOTE] : o[m] });
 const baseInfo = w => new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, (MOD_TEXT[m] || '') + exoLine(WORLDS[w] && WORLDS[w].mods[m])] });
 const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
@@ -724,6 +724,12 @@ function assetPanel(v) {
     row.appendChild(btn('Launch more', '', () => setTab('launch')));
     p.appendChild(row);
     // settlers from Terra, once Lunar Habitation is researched and the colony has spare room
+    // Station Alpha's people come up by Colonist Transport too (a few a day ride the crew rotation on their own)
+    if (v.kind === 'station' && St.homeStation() === v && St.payloadUnlocked('transport')) {
+      const cb = btn('Send crew', 'ghost', () => { G.S.pick = { dest: 'station', payload: 'transport' }; setTab('launch'); });
+      p.appendChild(cb);
+      updaters.push(() => { const room = St.stationCrewRoom(); cb.disabled = room < 1; cb.innerHTML = room < 1 ? 'Send crew<small>Every berth is taken: dock a Habitat for more</small>' : `Send crew<small>Colonist Transport · ${Math.min(St.stationCrewSeats(), room)} crew to work aboard</small>`; });
+    }
     if (isBase && St.payloadUnlocked('transport') && WORLDS[v.body]) {
       const tb = btn('Send settlers', 'ghost', () => { G.S.pick = { dest: WORLDS[v.body].dest, payload: 'transport' }; setTab('launch'); });
       tb.style.cssText = 'width:100%;margin-top:8px'; p.appendChild(tb);
@@ -756,7 +762,7 @@ function assetPanel(v) {
       const sm = 1 + (fx.space || 0);
       if (v.kind === 'sat' && PARTS[v.sat.part].comm) h += stat('Base bonus', `+${Math.round(COMM_BONUS * 100)}%`) + stat('Network', `${G.R.comms} / 10`);
       else if (v.kind === 'sat') h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Coverage', v.share != null && v.share < 0.999 ? `${Math.round(v.share * 100)}% (overlap)` : '100%');
-      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); const dk = St.homeStation() === v ? St.dockCrew() : 0, lab = Math.max(0, c.have - dk); return c.need ? stat('Crew', `${Math.min(lab, c.need)} of ${c.need} lab posts${dk ? ` · ${dk} at the docks` : ''}`) : stat('Crew', `${c.have} aboard${dk ? ` · ${dk} at the docks` : ''}`); })()
+      else h += stat('Science', perHour(St.vesselScience(v) * sm)) + stat('Modules', v.station.modules.length) + (() => { const c = St.stationCrew(v.station.modules); const dk = St.homeStation() === v ? St.dockCrew() : 0, lab = Math.max(0, c.have - dk); return stat('Aboard', `${c.have} of ${c.cap} berths${c.have < c.cap ? ' · more coming up' : ''}`) + (c.need ? stat('Crew', `${Math.min(lab, c.need)} of ${c.need} lab posts${dk ? ` · ${dk} at the docks` : ''}`) : stat('Crew', `${c.have} aboard${dk ? ` · ${dk} at the docks` : ''}`)); })()
         // power, and the crew's room: what holds the labs back, with what to launch for it
         + (() => { const pw = St.stationPower(v.station.modules), c = St.stationCrew(v.station.modules);
           return stat('Power', pw.need > pw.have ? `<span class="c-wait">${pw.have} of ${pw.need}</span> · launch a Solar Array` : `${pw.need} of ${pw.have} in use`)
@@ -911,6 +917,7 @@ function colonyTile(v) {
   // its growth: tier, and how far to the next one
   const ti = St.colonyTier(v), tiers = COLONY.tiers, next = tiers[ti + 1], tierFill = next ? Math.min(1, (pop - tiers[ti][0]) / (next[0] - tiers[ti][0])) : 1;
   const dk = Object.keys(DESTS).find(k => DESTS[k].body === v.body && /_(surface|base)$/.test(k)), coming = dk ? enrouteText(dk) : '';
+  const posts = (v.base.modules || []).reduce((n, m) => n + ((COLONY.crew || {})[m] || 0), 0), filled = Math.min(posts, Math.floor(pop));
   const growTxt = `<div class="cyard"><span>${tiers[ti][1]}</span><div class="progress"><i style="width:${Math.round(tierFill * 100)}%"></i></div><small>${next ? `${Math.floor(pop)} of ${next[0]} for ${next[1]}${cap < next[0] ? ' · needs habitat room' : ''}` : 'Fully grown'}</small></div>`;
   // what it makes and what its yard holds, one short line a resource (the module list was a wall of text here: the
   // colony's own card has the buildings). A player cares about growth and storage at a glance
@@ -925,7 +932,7 @@ function colonyTile(v) {
   const fr = S.freighters.find(f => f.world === v.body), rt = S.complex.routes.find(r => r.kind === 'fetch' && r.world === v.body);
   const who = !yd ? '' : fr ? `${fr.name} · ${phText(fr, fr.world).toLowerCase()}` : rt ? `${rt.name} · ${rt.t1 ? 'on a run' : 'on the pad'}` : 'No freighter assigned';
   tile.innerHTML = `<div class="ch"><span class="vi outpost"></span><b>${v.name}</b><small>${BODIES[v.body].name}${W && W.where === 'orbit' ? ' orbit' : ''}</small><em>${pop ? `${Math.floor(pop)} / ${cap} people` : 'automated'}</em></div>
-    ${growTxt}<div class="cress">${rows.join('') || '<small>Nothing yet</small>'}</div>${who || coming ? `<div class="cmods">${who}${coming ? `${who ? '<br>' : ''}<b class="c-go">${coming}</b>` : ''}</div>` : ''}`;
+    ${growTxt}${posts ? `<div class="cposts${filled < posts ? ' short' : ''}">Crew posts <b>${filled} of ${posts}</b>${filled < posts ? ' · send settlers' : ' filled'}</div>` : ''}<div class="cress">${rows.join('') || '<small>Nothing yet</small>'}</div>${who || coming ? `<div class="cmods">${who}${coming ? `${who ? '<br>' : ''}<b class="c-go">${coming}</b>` : ''}</div>` : ''}`;
   tile.addEventListener('click', () => jumpTo(v));
   return tile;
 }
@@ -957,7 +964,7 @@ export function openVessels() {
       const m = v.station.modules, c = k => m.filter(x => x === k).length, cr = St.stationCrew(m), R = G.R;
       const sci = St.vesselScience(v) * (1 + (fx.space || 0)) * (1 + (R.track || 0) * (R.eff ?? 1));
       const staffed = cr.need ? Math.min(1, cr.have / cr.need) : 1, t = el('button', 'ctile' + (v.id === S.active ? ' on' : ''));
-      t.innerHTML = `<div class="ch"><span class="vi station"></span><b>${v.name}</b><small>${BODIES[v.body].name} orbit</small><em>${cr.have} crew</em></div>
+      t.innerHTML = `<div class="ch"><span class="vi station"></span><b>${v.name}</b><small>${BODIES[v.body].name} orbit</small><em>${cr.have} / ${cr.cap} aboard</em></div>
         <div class="cout"><span><i style="background:#8fa8d0"></i>${perHour(sci)}</span></div>
         <div class="cyard"><span>Labs staffed</span><div class="progress"><i style="width:${Math.round(staffed * 100)}%"></i></div><small>${c('lab')} lab${c('lab') === 1 ? '' : 's'} · ${c('hab')} habitat${c('hab') === 1 ? '' : 's'}${c('bio') ? ` · ${c('bio')} biosphere${c('bio') > 1 ? 's' : ''}` : ''} · ${m.length} modules${cr.need > cr.have ? ` · needs ${cr.need - cr.have} more crew: ${cr.berths > cr.room ? 'launch a Gravity Ring' : 'add a habitat'}` : ''}${(() => { const pw = St.stationPower(m); return pw.need > pw.have ? ` · power for ${pw.have} of ${pw.need}: launch a Solar Array` : ''; })()}</small></div>${enrouteText('station') ? `<div class="cmods"><b class="c-go">${enrouteText('station')}</b></div>` : ''}`;
       t.addEventListener('click', () => jumpTo(v));
@@ -1081,11 +1088,12 @@ function enrouteText(dk) {
   const k = Object.keys(n), part = k.slice(0, 2).map(m => (n[m] > 1 ? n[m] + '× ' : '') + m).join(', ');
   return part + (k.length > 2 ? ` +${L.length - k.slice(0, 2).reduce((a, m) => a + n[m], 0)}` : '') + ' on the way';
 }
-const needsColony = (id, dk) => !!(PAYLOADS[id].freighter || PAYLOADS[id].colony) && dk !== 'station';
+const needsColony = (id, dk) => !!(PAYLOADS[id].freighter || PAYLOADS[id].colony) && dk !== 'station' && dk !== 'ark';
 const payFits = (id, dk) => PAYLOADS[id].dests.includes(dk) && St.payloadUnlocked(id) && !(needsColony(id, dk) && !St.worldBase(DESTS[dk].body));
 // what a Colonist Transport would do at this colony: how many it seats, and how many there is room for
 function transportText(dk) {
-  if (dk === 'station') { const n = St.stationSeats(), room = St.stationSleeperRoom(); return `${Math.min(n, room) || n} sleepers from Terra for the Ark's cryo hold · ${fmt(St.holdGet('sleepers'))} in the hold`; }
+  if (dk === 'ark') { const n = St.stationSeats(), room = St.stationSleeperRoom(); return `${Math.min(n, room) || n} sleepers from Terra for the Ark's cryo hold · ${fmt(St.holdGet('sleepers'))} in the hold`; }
+  if (dk === 'station') { const st = St.homeStation(), c = st && St.stationCrew(st.station.modules), n = Math.min(St.stationCrewSeats(), Math.max(1, St.stationCrewRoom())); return c ? `${n} crew move aboard to work · ${c.have} of ${c.cap} berths now` : payText('transport'); }
   const w = DESTS[dk] && DESTS[dk].body, b = w && St.worldBase(w); if (!b) return payText('transport');
   const seats = St.transportSeats(w), room = St.colonyRoom(w);
   return room >= seats ? `${seats} settlers move in · ${Math.floor(b.base.pop)} of ${St.colonyCap(b)} now` : `Room for ${room} of its ${seats} settlers · ${Math.floor(b.base.pop)} of ${St.colonyCap(b)} now`;
@@ -1108,7 +1116,8 @@ function payloadBlock(id) {
 function destBlock(pay, dk) {
   if (!PAYLOADS[pay].dests.includes(dk)) return 'Not for this payload';
   if (!St.destUnlocked(dk)) return 'Research ' + TECH.find(t => t.id === DESTS[dk].tech).name;
-  if (pay === 'transport' && dk === 'station') { if (!St.homeStation()) return 'Build Station Alpha first'; if (!St.shipyardOpen()) return 'Dock a Construction Dock first: its cryo hold takes the sleepers'; if (St.arkStillNeeds('sleepers') - St.holdGet('sleepers') < 1) return 'The Ark has all the sleepers it needs in the hold'; if (St.stationSleeperRoom() < 1) return 'No cryo berths free: dock a Habitat or Biosphere, or wait for the Ark to take them'; return null; }
+  if (pay === 'transport' && dk === 'ark') { if (!St.arkVessel()) return 'No Ark in orbit yet'; if (!St.shipyardOpen()) return 'Dock a Construction Dock first: its cryo hold takes the sleepers'; if (St.arkStillNeeds('sleepers') - St.holdGet('sleepers') < 1) return 'The Ark has all the sleepers it needs in the hold'; if (St.stationSleeperRoom() < 1) return 'No cryo berths free: dock a Habitat or Biosphere, or wait for the Ark to take them'; return null; }
+  if (pay === 'transport' && dk === 'station') { if (!St.homeStation()) return 'Build Station Alpha first'; if (St.stationCrewRoom() < 1) return enroute(dk).some(x => x.cargo === 'transport') ? 'Full once the transport on its way docks: dock a Habitat for more berths' : 'Every berth is taken: dock a Habitat for more'; return null; }
   if (needsColony(pay, dk) && !St.worldBase(DESTS[dk].body)) return `Found the ${WORLDS[DESTS[dk].body].name} first`;
   if (pay === 'transport' && St.colonyRoom(DESTS[dk].body) < 1) return enroute(dk).some(x => x.cargo === 'transport') ? 'Full once the transport on its way lands: launch a Habitat for more room' : 'No spare room: launch a Habitat first';
   return null;
@@ -1211,7 +1220,7 @@ function doLaunch(rk, pay, dest) {
   const v = V.launchVessel(St.rocketStack(rk, pay), `${ROCKETS[rk].name} ${++S.count.rocket}`, S.ut);
   v.rocket = rk;
   v.payload = pay; v.cargo = pay; v.ascentAlt = ROCKETS[rk].ascentAlt; V.startMission(v, dest);
-  if (pay === 'transport') v.seats = dest === 'station' ? Math.min(St.stationSeats(), Math.max(1, St.stationSleeperRoom())) : St.transportSeats(DESTS[dest].body);
+  if (pay === 'transport') v.seats = dest === 'ark' ? Math.min(St.stationSeats(), Math.max(1, St.stationSleeperRoom())) : dest === 'station' ? Math.min(St.stationCrewSeats(), Math.max(1, St.stationCrewRoom())) : St.transportSeats(DESTS[dest].body);
   v.autostage = St.hasTech('autostage'); v.manual = !v.autostage; v.fairing = !!pay;
   // each payload type has its own band of altitudes, so Terra's satellites spread out instead of sharing one orbit
   const BAND = { sat1: [90e3, 190e3], sat2: [130e3, 260e3], comm1: [220e3, 360e3], stcore: [160e3, 160e3] };
@@ -1246,14 +1255,17 @@ export function finishMission(v, how) {
   if (how === 'deploy') {
     asset = V.deployPayload(v, UT, { stationName: St.names.station, satName: St.names.sat });
     if (asset) { S.vessels.push(asset); asset._born = performance.now(); }
+  } else if (how === 'dock' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'transport') {
+    // a Colonist Transport docking: at the Ark its sleepers go into the cryo hold; at Station Alpha its people move aboard
+    // to work (any it has no room for fly home)
+    const n = v.seats || (v.mission.dest === 'ark' ? St.stationSeats() : St.stationCrewSeats());
+    if (v.mission.dest === 'ark') { const st = St.homeStation(), left = st ? St.holdAdd('sleepers', n) : n; asset = St.arkVessel() || st;
+      toast(left > 0 ? `${fmt(n - left)} sleepers into the cryo hold · ${fmt(left)} had no berth and fly home` : `${fmt(n)} sleepers into the Ark's cryo hold`, 'good'); }
+    else { const got = St.boardStation(n); asset = St.homeStation(); S.stats.settlers = (S.stats.settlers || 0) + got;
+      toast(got < n ? `${got} crew moved aboard Station Alpha · ${n - got} had no berth and fly home` : `${got} crew moved aboard Station Alpha`, 'good'); }
   } else if (how === 'dock' && v.mission.dest === 'ark') {
     const pi = V.payloadIndex(v), ark = St.arkVessel();
     if (ark && pi >= 0) { const id = v.parts[pi].id, amt = St.podCargo(id), left = St.holdAdd('metal', amt), fu = St.podFuel(id), fl = St.holdAdd('fuel', fu); if (left > 0) St.gain('metal', left); if (fl > 0) St.gain('fuel', fl); asset = ark; S.stats.docks++; toast(`Supply Pod unloaded into the shipyard hold · ${fmt(amt - left)} metal, ${fmt(fu - fl)} t fuel${left + fl > 0 ? ' (what had no room went home)' : ''}`, 'good'); }
-  } else if (how === 'dock' && V.payloadIndex(v) >= 0 && v.parts[V.payloadIndex(v)].id === 'transport') {
-    // a Colonist Transport at Station Alpha: its sleepers go into the cryo hold for the Ark (any it can't berth ride home)
-    const st = St.homeStation(), n = v.seats || St.stationSeats(), left = st ? St.holdAdd('sleepers', n) : n;
-    asset = st; S.stats.settlers = (S.stats.settlers || 0) + (n - left);
-    toast(left > 0 ? `${fmt(n - left)} sleepers into the cryo hold · ${fmt(left)} had no berth and fly home` : `${fmt(n)} sleepers into Station Alpha's cryo hold`, 'good');
   } else if (how === 'dock') {
     const st = St.stations(HOME)[0] || St.stations()[0];
     const pi = V.payloadIndex(v), d = pi >= 0 ? PARTS[v.parts[pi].id] : null;
@@ -1554,7 +1566,7 @@ function exodusBuild(box) {
 // they wait in (how full), and what goes into the Ark at the docks (how fast, at this pace). A player found the build's
 // resource flow from station to Ark confusing: this lays the chain out left to right, with what is holding it up
 const SRC = { metal: 'Shipyard runs · Supply Pods · freighters', he3: 'Supply Pods · Selene and Jovus freighters', fuel: 'Supply Pods · freighters, to the depot',
-  sleepers: 'Colonist Transports from Terra to Station Alpha' };
+  sleepers: 'Colonist Transports from Terra to the Ark' };
 function supplyChain(box, N) {
   const live = N.rows.filter(r => r.k !== 'science' && r.got < r.need);
   if (!live.length) return;
@@ -1567,7 +1579,7 @@ function supplyChain(box, N) {
     wrap.appendChild(ln); return { r, ln };
   });
   // sleepers come up from Terra on Colonist Transports: a button straight to that launch
-  if (live.some(r => r.k === 'sleepers')) { const sb = btn('Send sleepers from Terra', 'ghost', () => { G.S.pick = { payload: 'transport', dest: 'station' }; setTab('launch'); }); const why = destBlock('transport', 'station'); if (why) { sb.disabled = true; sb.innerHTML = `Send sleepers from Terra<small>${why}</small>`; } else sb.innerHTML = `Send sleepers from Terra<small>Colonist Transport to Station Alpha · ${St.stationSeats()} sleepers</small>`; box.appendChild(sb); }
+  if (live.some(r => r.k === 'sleepers')) { const sb = btn('Send sleepers from Terra', 'ghost', () => { G.S.pick = { payload: 'transport', dest: 'ark' }; setTab('launch'); }); const why = destBlock('transport', 'ark'); if (why) { sb.disabled = true; sb.innerHTML = `Send sleepers from Terra<small>${why}</small>`; } else sb.innerHTML = `Send sleepers from Terra<small>Colonist Transport to the Ark · ${St.stationSeats()} sleepers</small>`; box.appendChild(sb); }
   const tip = el('p', 'tip'); box.appendChild(tip);
   const fill = () => {
     const N2 = St.arkNeeds(); if (!N2) return;
@@ -1636,7 +1648,7 @@ function holdCard(box, live) {
   fill(); if (live) { let at = 0; updaters.push(() => { const n = performance.now(); if (n - at > 1000) { at = n; fill(); } }); }
   if (live) return;
   const tips = [];
-  if (!St.docks()) tips.push('Dock a Construction Dock at the station: freighters then unload metal and He-3 into the hold, and Colonist Transports from Terra bring sleepers up to its cryo berths.');
+  if (!St.docks()) tips.push('Dock a Construction Dock at the station: freighters then unload metal and He-3 into the hold, and Colonist Transports from Terra bring sleepers for the Ark.');
   if (tips.length) box.appendChild(el('p', 'tip', tips.join(' ')));      // (the standing 'what lifts what' paragraph went: the chain above says where each comes from)
 }
 // departure is run by main (camera, the burn, the ending)

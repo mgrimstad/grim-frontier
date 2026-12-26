@@ -4323,6 +4323,13 @@ function depotTenders(ctx, Xp, k, t, A, nc) {          // (Xp: the depot's centr
   const slot = i => [X - 2 + (i % 2) * 6, R + 5.5 + i * 8], away = [X + 150, 110];
   const nc2 = c => nc(c), list = (A.haul || []).map((h, i) => ({ h, i }));
   const total = list.length + (A.parked || 0);
+  // the tender rack: a truss down from the depot sphere with a docking arm out to each tender's nose clamp (they used
+  // to hang under the sphere attached to nothing, and a player couldn't tell what they were)
+  const nRack = Math.max(total, (A.haul || []).length); if (nRack > 0) {
+    const rx = X + 10.5, top = Math.sqrt(Math.max(0, R * R - (rx - X) * (rx - X))) * 0.98, bot = slot(nRack - 1)[1];
+    girder(ctx, rx * k, top * k, rx * k, (bot + 1) * k, Math.max(1, 1.4 * k), '#8d929a', '#6a6f77');
+    for (let i = 0; i < nRack; i++) { const [x, y] = slot(i); ctx.fillStyle = '#7d828a'; ctx.fillRect((x + 5.4) * k, (y - 0.35) * k, (rx - x - 5.4) * k, 0.7 * k); ctx.fillStyle = '#5c6067'; ctx.fillRect((x + 5.1) * k, (y - 1.2) * k, 0.6 * k, 2.4 * k); }
+  }
   for (let i = list.length; i < total; i++) { const [x, y] = slot(i); ctx.save(); ctx.translate(x * k, y * k); drawTender(ctx, cr * k, null, t + i, { nc: nc2 }); ctx.restore(); }
   for (const { h, i } of list) {
     const u = h.u, [dx, dy] = slot(i); let p, burn = 0, cas = 0, a = 1, flip = false, ang = 0;
@@ -4451,7 +4458,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     for (let j = 1; j < nA; j++) {
       const bx = boomPair(gl, j), u = uWi(j);
       // a radiator standing up between this pair and the boom's root or the pair before
-      if (uR > 0.02 && !legacyArt) A2.radiator(ctx, bx + 1.3, -0.6 - 6 * uR * u, 2, 6 * uR * u, k, { root: 'bottom' }, t, vesselNight);
+      // (no radiator between the wing pairs any more: it overlapped the wings, and a player couldn't tell what it was)
       if (u > 0.02) { solarWing(ctx, bx * k, -0.9 * k, 13 * u, 2.1, k, -1); solarWing(ctx, bx * k, 0.9 * k, 13 * u, 2.1, k, 1); }
       if (selIdx === arrI[j]) selBox(bx - 1.3, -14.2, 2.6, 28.4);
       if (hits) { const c = Math.cos(ang), s = Math.sin(ang), lx = bx * k, ly = 0; hits.push({ type: 'module', id: v.id, idx: arrI[j], sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 4 * k) }); }

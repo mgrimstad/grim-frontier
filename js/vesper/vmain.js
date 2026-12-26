@@ -109,7 +109,7 @@ function frame(now) {
   else if (v === 'city') { const r = R.drawCity(ctx, W, Hh, U.dpr, V, { sel: U.sel, time: t }); U.hits = r.hits; }
   else if (v === 'map') U.mapHits = R.drawMap(ctx, W, Hh, U.dpr, V, t, U.sel);
   else if (v === 'world') R.drawWorld(ctx, W, Hh, U.dpr, V, U.sel);
-  else if (v === 'skydock') R.drawSkydock(ctx, W, Hh, U.dpr, V);
+  else if (v === 'skydock') R.drawSkydock(ctx, W, Hh, U.dpr, V, t);
   else if (v === 'perpetua') R.drawPerpetua(ctx, W, Hh, U.dpr, V, t);
   else if (v === 'aboard') R.drawAboard(ctx, W, Hh, U.dpr, V);
 }

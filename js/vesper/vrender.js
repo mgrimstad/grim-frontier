@@ -8,7 +8,7 @@ import { world } from './art/ranks.js';
 import { skydock, dockLevel, hauler, scout, tug } from './art/space.js';
 import { perpSide, inner, plume } from './art/perp.js';
 import { put, rings, bg, stars, drawArk3, H, TAU, lin, rad } from './art/lib.js';
-import { rocket, flame, veh, K } from './art/core.js';
+import { rocket, flame, veh, K, night } from './art/core.js';
 import { sun } from './art/geo.js';
 
 // ---------------------------------------------------------------- the picture cache
@@ -70,14 +70,14 @@ export function drawCity(ctx, W, Hh, dpr, V, o = {}) {
     const x = q.x * k; if (x + q.hw * k < sx - 20 || x - q.hw * k > sx + W + 20) { hits.push({ b: q.b, x0: x - q.hw * k - sx, x1: x + q.hw * k - sx }); continue; }
     const B = BLD[q.b], ht = B.h(q.lv) * 1.45 + 30, wd = q.hw * 2 + 60, opn = open && ['home', 'grow', 'park'].includes(q.b), gs = down && ['home', 'grow', 'park'].includes(q.b) ? Math.round(down * 6) : 0;
     const key = `b|${q.b}|${q.lv}|${q.real ? 1 : 0}|${opn ? 1 : 0}|${gs}|${q.b === 'home' ? V.town : 0}|${k.toFixed(2)}`;
-    const draw = n => (c) => { c.scale(k, k); if (!q.real && q.b !== 'field') { plot(c, wd / 2, ht, q.hw); return; } B.draw(c, wd / 2, ht, q.lv, n, { open: opn, town: V.town, gone: gs ? (nn, h) => nn[1] > 1 - gs / 3 + (h - .5) * .2 : null }); };
+    const draw = n => (c) => { c.scale(k, k); if (!q.real && q.b !== 'field') { plot(c, wd / 2, ht, q.hw); return; } night(n, () => B.draw(c, wd / 2, ht, q.lv, n, { open: opn, town: V.town, gone: gs ? (nn, h) => nn[1] > 1 - gs / 3 + (h - .5) * .2 : null })); };
     const day = pic(key + '|0', wd * k, (ht + 14) * k, dpr, draw(0), q.b + '0');
     blit(ctx, day, x - wd / 2 * k, g - ht * k, 1);
     if (N > 0.01) blit(ctx, pic(key + '|1', wd * k, (ht + 14) * k, dpr, draw(1), q.b + '1'), x - wd / 2 * k, g - ht * k, N);
     if (o.sel === q.b) { ctx.strokeStyle = 'rgba(240,106,44,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - q.hw * k, g + 14); ctx.lineTo(x + q.hw * k, g + 14); ctx.stroke(); }
     hits.push({ b: q.b, x0: x - q.hw * k - sx, x1: x + q.hw * k - sx, top: g - B.h(q.lv) * k * 1.2 });
-    if (q.b === 'field') padTraffic(ctx, V, x, g, k, q.lv);
-    if (q.b === 'home' && down) crane(ctx, x + q.hw * k * 0.7, g, k, down, o.time || 0);
+    if (q.b === 'field') padTraffic(ctx, V, x, g, k, q.lv, N, dpr);
+    if (q.b === 'home' && down) crane(ctx, x + q.hw * k * 0.7, g, k, down, o.time || 0, N);
   }
   ctx.restore();
   // trucks on the road
@@ -86,20 +86,29 @@ export function drawCity(ctx, W, Hh, dpr, V, o = {}) {
   return { hits, g, k };
 }
 function plot(c, x, ht, hw) { c.strokeStyle = 'rgba(236,231,220,.35)'; c.setLineDash([6, 6]); c.lineWidth = 1.5; c.strokeRect(x - hw * .8, ht - 30, hw * 1.6, 30); c.setLineDash([]); c.fillStyle = 'rgba(240,106,44,.8)'; c.fillRect(x - hw * .8, ht - 2, hw * 1.6, 2); }
-function padTraffic(ctx, V, x, g, k, n) {
+// rockets on the pads and climbing go dark at night like everything round them (each a small cached picture, shaded
+// on its own pixels only)
+function padRocket(ctx, dpr, x, y, k, fire, N) {
+  const Nb = Math.round(N * 8) / 8, w = 14 * k, h = 52 * k;
+  const c = pic(`rk|${k.toFixed(2)}|${fire ? 1 : 0}|${Nb}`, w, h, dpr, g => { rocket(g, w / 2, 50 * k, k, 'voyager', { fire }); if (Nb > 0) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(8,12,22,${.72 * Nb})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; } }, null, true);
+  blit(ctx, c, x - w / 2, y - 50 * k, 1);
+}
+function padTraffic(ctx, V, x, g, k, n, N = 0, dpr = 1) {
   const busy = V.flights.filter(f => f.pad).sort((a, b) => a.t0 - b.t0), x0 = x - (n - 1) * 29 * k;
   for (let i = 0; i < n; i++) {
     const f = busy[i], px = x0 + i * 58 * k;
-    if (!f) { rocket(ctx, px, g - 5.5 * k, 2.1 * k, 'voyager', {}); continue; }
+    if (!f) { padRocket(ctx, dpr, px, g - 5.5 * k, 2.1 * k, 0, N); continue; }
     const u = (V.clk - f.t0) / Math.max(1, f.t1 - f.t0), up = Math.max(0, u - 0.12), y = g - 5.5 * k - up * up * 2600 * k;
-    if (y > -60) { rocket(ctx, px, y, 2.1 * k, 'voyager', { fire: up > 0 }); if (up > 0) flame(ctx, px, y, 30 * k + up * 30, 4 * k); }
+    if (y > -60) { padRocket(ctx, dpr, px, y, 2.1 * k, up > 0, N * Math.max(0, 1 - up * 3)); if (up > 0) flame(ctx, px, y, 30 * k + up * 30, 4 * k); }
   }
 }
-function crane(ctx, x, g, k, u, t) {
-  ctx.strokeStyle = '#c89a34'; ctx.lineWidth = 2.2 * k; ctx.beginPath(); ctx.moveTo(x, g - 30 * k); ctx.lineTo(x - 70 * k, g - 280 * k); ctx.stroke();
-  ctx.fillStyle = '#3a3f46'; ctx.fillRect(x - 24 * k, g - 17 * k, 48 * k, 11 * k); ctx.fillStyle = '#c89a34'; ctx.fillRect(x - 14 * k, g - 34 * k, 30 * k, 18 * k);
-  const py = g - 280 * k + (Math.sin(t * 0.6) * .5 + .5) * 120 * k; ctx.strokeStyle = '#2a2d32'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 70 * k, g - 280 * k); ctx.lineTo(x - 70 * k, py); ctx.stroke();
-  ctx.fillStyle = 'rgba(196,216,222,.75)'; ctx.beginPath(); ctx.moveTo(x - 85 * k, py); ctx.lineTo(x - 55 * k, py); ctx.lineTo(x - 70 * k, py + 25 * k); ctx.fill();
+const dim = (hex, N) => { const n = parseInt(hex.slice(1), 16), f = 1 - .72 * N, m = (v, t) => Math.round(v * f + t * (1 - f)); return `rgb(${m(n >> 16, 10)},${m((n >> 8) & 255, 14)},${m(n & 255, 24)})`; };
+function crane(ctx, x, g, k, u, t, N = 0) {
+  ctx.strokeStyle = dim('#c89a34', N); ctx.lineWidth = 2.2 * k; ctx.beginPath(); ctx.moveTo(x, g - 30 * k); ctx.lineTo(x - 70 * k, g - 280 * k); ctx.stroke();
+  ctx.fillStyle = dim('#3a3f46', N); ctx.fillRect(x - 24 * k, g - 17 * k, 48 * k, 11 * k); ctx.fillStyle = dim('#c89a34', N); ctx.fillRect(x - 14 * k, g - 34 * k, 30 * k, 18 * k);
+  const py = g - 280 * k + (Math.sin(t * 0.6) * .5 + .5) * 120 * k; ctx.strokeStyle = dim('#2a2d32', N); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 70 * k, g - 280 * k); ctx.lineTo(x - 70 * k, py); ctx.stroke();
+  ctx.fillStyle = `rgba(196,216,222,${.75 - .45 * N})`; ctx.beginPath(); ctx.moveTo(x - 85 * k, py); ctx.lineTo(x - 55 * k, py); ctx.lineTo(x - 70 * k, py + 25 * k); ctx.fill();
+  if (N > .3 && (t % 1.4) < .15) { ctx.fillStyle = 'rgba(255,70,50,.9)'; ctx.beginPath(); ctx.arc(x - 70 * k, g - 282 * k, 2.2 * k, 0, TAU); ctx.fill(); }
 }
 function weatherFx(ctx, W, Hh, g, V, t, N) {
   const c = V.wx.cur, now = V.clk;
@@ -113,13 +122,40 @@ function weatherFx(ctx, W, Hh, g, V, t, N) {
 // ---------------------------------------------------------------- a colony at its rank
 export function drawWorld(ctx, W, Hh, dpr, V, w) {
   const Wd = V.worlds[w], rank = Wd ? S.rankOf(Wd) : 0, v = rank >= 18 ? 4 : rank >= 13 ? 3 : rank >= 7 ? 2 : 1;
-  const pw = Math.max(W, Hh * 1.45), ph = Hh;
-  const p = pic(`w|${w}|${v}|${pw | 0}|${ph | 0}|${Wd ? 1 : 0}`, pw, ph, dpr, (c, ww, hh) => { if (Wd) world(c, w, ww, hh, v); else { bg(c, ww, hh, 7); put(c, w, ww / 2, hh / 2, hh * 0.3, 0.6); } }, 'world', true);
+  const pw = Math.max(W, Hh * 1.45), ph = Hh, key = `w|${w}|${v}|${pw | 0}|${ph | 0}|${Wd ? 1 : 0}`;
+  const p = pic(key, pw, ph, dpr, (c, ww, hh) => { if (Wd) world(c, w, ww, hh, v); else { bg(c, ww, hh, 7); put(c, w, ww / 2, hh / 2, hh * 0.3, 0.6); } }, 'world', true);
   blit(ctx, p, (W - pw) / 2, 0, 1);
+  // Halcyon and Nerea keep Solace's clock: at night everything goes dark but the lit windows (Fornax glows all day and
+  // night; Umbra is drawn dim already)
+  const N = Wd && (w === 'halcyon' || w === 'nerea') ? nightOf(V) : 0;
+  if (N > 0.01) blit(ctx, pic(key + '|n', pw, ph, dpr, c => nightPic(c, p), 'worldN', true), (W - pw) / 2, 0, N);
 }
-export function drawSkydock(ctx, W, Hh, dpr, V) {
-  const p = pic(`sd|${V.dock}|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 80 + V.dock); put(c, 'solace', -w * .1, h + w * .55, w * .8, .45, .55, -.75, .4); dockLevel(c, w / 2, h * .47, Math.min(w / 1000, h / (V.dock > 3 ? 560 : 330)), V.dock); }, 'sd', true);
+// the night version of a day picture, made once: shade every pixel toward a deep blue night, but keep warm lit windows
+// (and the lamps' glow) bright, with a little spill round them
+function nightPic(c, day) {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(day, 0, 0); const cw = c.canvas.width, ch = c.canvas.height;
+  const im = c.getImageData(0, 0, cw, ch), d = im.data, lit = new Uint8Array(cw * ch);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], warm = r > 200 && g > 150 && b < 175 && r - b > 55;
+    if (warm) { lit[j] = 1; continue; }
+    const l = (r * .3 + g * .55 + b * .15) / 255, k = .19 + .16 * l;
+    d[i] = r * k * .62 + 6; d[i + 1] = g * k * .74 + 9; d[i + 2] = b * k * 1.05 + 18;
+  }
+  c.putImageData(im, 0, 0);
+  // spill: a soft warm glow round each run of lit pixels (sampled, so it stays cheap)
+  c.globalCompositeOperation = 'lighter'; const st = Math.max(2, Math.round(cw / 260));
+  for (let y = 0; y < ch; y += st) for (let x = 0; x < cw; x += st) if (lit[y * cw + x]) { c.fillStyle = 'rgba(255,190,120,.035)'; c.fillRect(x - st * 2, y - st * 2, st * 5, st * 5); }
+  c.globalCompositeOperation = 'source-over';
+}
+export function drawSkydock(ctx, W, Hh, dpr, V, t = 0) {
+  const sc = Math.min(W / 1000, Hh / (V.dock > 3 ? 560 : 330));
+  const p = pic(`sd|${V.dock}|${W | 0}|${Hh | 0}`, W, Hh, dpr, (c, w, h) => { bg(c, w, h, 80 + V.dock); put(c, 'solace', -w * .1, h + w * .55, w * .8, .8, .55, -.75, .4); dockLevel(c, w / 2, h * .47, sc, V.dock); }, 'sd', true);
   blit(ctx, p, 0, 0, 1);
+  // life round the dock: a Tug working its way past, and the berth strobes
+  const cx = W / 2, cy = Hh * .47, u = ((t / 70) % 1), x = -0.15 * W + u * 1.3 * W, y = cy - 150 * sc + Math.sin(t * .35) * 10 * sc;
+  ctx.save(); ctx.translate(x, y); tug(ctx, 0, 0, 2.4 * sc); ctx.restore();
+  const on = (t % 1.6) < .12, on2 = ((t + .8) % 1.6) < .12, sr = Math.max(1.2, 3 * sc * 2);
+  for (const [dx, dy, o, col] of [[-352, -26, on, '255,80,60'], [352, -26, on2, '120,255,140'], [0, -60, on, '255,250,240']]) if (o) { const X = cx + dx * sc, Y = cy + dy * sc; ctx.fillStyle = `rgba(${col},.95)`; ctx.beginPath(); ctx.arc(X, Y, sr, 0, TAU); ctx.fill(); ctx.fillStyle = `rgba(${col},.18)`; ctx.beginPath(); ctx.arc(X, Y, sr * 4, 0, TAU); ctx.fill(); }
 }
 // ---------------------------------------------------------------- Perpetua from the side, with Skydock or the Ark beside her for scale
 export function drawPerpetua(ctx, W, Hh, dpr, V, t = 0) {

@@ -9,7 +9,7 @@ export const box=(c,x,y,w,h,f,r=0)=>{c.fillStyle=f;c.beginPath();r?c.roundRect(x
 export const ln=(c,p,col,w=1)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();p.forEach((q,i)=>c[i?'lineTo':'moveTo'](q[0],q[1]));c.stroke()};
 export const poly=(c,p,f)=>{c.fillStyle=f;c.beginPath();p.forEach((q,i)=>c[i?'lineTo':'moveTo'](q[0],q[1]));c.closePath();c.fill()};
 const Nn=N=>v=>rg(v.map(q=>q*(1-N*.66)));
-export const night=(N,f)=>{K.setNight(N);f();K.setNight(0)};
+export const night=(N,f)=>{const p=K.night();K.setNight(N);try{f()}finally{K.setNight(p)}};   // (restores the outer setting, so a whole building can be drawn inside one)
 export function ridge(c,w,y,amp,seed,col,base,f=1,rough=1,o={}){const Y=[];for(let x=0;x<=w+4;x+=2){const u=x*.0042*f+seed*7,a=1-Math.abs(2*fbm(u,seed,0,seed,5)-1);Y.push(y-(Math.pow(a,1.7)-.42)*amp*1.9*rough-(fbm(u*7,seed,0,seed+3,3)-.5)*amp*.16)}
  c.fillStyle=col;c.beginPath();c.moveTo(0,base);Y.forEach((q,i)=>c.lineTo(i*2,q));c.lineTo(w,base);c.fill();if(amp<14)return;c.save();c.beginPath();c.moveTo(0,base);Y.forEach((q,i)=>c.lineTo(i*2,q));c.lineTo(w,base);c.clip();const A=o.shade??1;
  for(let i=2;i<Y.length-2;i++){const x=i*2,sl=(Y[i+2]-Y[i-2])/8,g=(fbm(x*.035*f+seed,3,0,seed+5,4)-.5)*2.2,l=-sl*1.1+g*.55,dep=amp*(.55+Math.abs(g)*1.3);const a=Math.min(.34,Math.abs(l)*.30)*A;c.fillStyle=lin(c,0,Y[i],0,Y[i]+dep,[[0,l>0?`rgba(255,238,214,${a})`:`rgba(16,14,20,${a*1.15})`],[1,l>0?'rgba(255,238,214,0)':'rgba(16,14,20,0)']]);c.fillRect(x,Y[i],2.2,dep)}
@@ -79,3 +79,5 @@ export function pad(c,x,g,k,o={}){const N=o.N||0,G=Nn(N*.9),W=34*k;poly(c,[[x-W/
 export const horton=(c,x,g,r,k=4)=>at(c,x,g,()=>BD.horton(c,0,r,k,3));
 export const mast=(c,x,g,h,N=0)=>{lattice(c,x,g,h,Math.max(4,h*.045),N,[96,100,106]);c.fillStyle='#e0523a';c.beginPath();c.arc(x,g-h-2,2,0,TAU);c.fill()};
 export const lvl=(c,x,g,m,l,k,N=0,w='rubra')=>night(N,()=>at(c,x,g,()=>LV.drawLevel(c,m,l,k,3,w)));
+// a soft plume (smoke, steam, ash): overlapping soft-edged puffs that grow and thin as they rise, never hard-edged blobs
+export const puff=(c,x,y,n,r0,dr,dx,dy,rgb,a0)=>{for(let i=0;i<n;i++){const u=i/n,X1=x+i*dx+(H(i*7+x*.13)-.5)*dr*1.2,Y1=y-i*dy+(H(i*3+y*.11)-.5)*dr*.6,R=(r0+i*dr)*1.35,a=a0*(1-u)*(1-u*.3);c.fillStyle=rad(c,X1-R*.15,Y1-R*.2,0,R,[[0,`rgba(${rgb},${a})`],[.5,`rgba(${rgb},${a*.6})`],[1,`rgba(${rgb},0)`]]);c.beginPath();c.arc(X1,Y1,R,0,TAU);c.fill()}};

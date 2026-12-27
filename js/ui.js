@@ -1079,6 +1079,8 @@ const DEST_SUB = {
   ark: () => St.arkVessel() ? `${St.arkBuilt()} of ${ARK.sections.length} sections · ${Math.round(St.arkProgress() * 100)}%` : 'Research the Exodus Initiative',
   aurelia: () => 'Cloudy inner planet', rubra: () => 'The red planet', ignis: () => 'Scorched, close to the sun', jovus: () => 'The gas giant',
 };
+// (Vesper's worlds are not Sol's: Nerea an ocean, Umbra frozen, Fornax molten, Halcyon ringed)
+if (SYS === 'vesper') Object.assign(DEST_SUB, { selene: () => 'Satellites around Lantern', aurelia: () => 'Ocean world under a wet sky', rubra: () => 'Frozen world, far out', ignis: () => 'Molten world, close to Vesper', jovus: () => 'The ringed giant' });
 // a cargo freighter only goes to a colony you have actually founded
 // rockets flying to a destination right now, and a short line naming what they carry
 const enroute = dk => G.S.vessels.filter(x => x.kind === 'ship' && !x.gone && x.mission && x.mission.dest === dk && !['done', 'failed'].includes(x.mission.step));

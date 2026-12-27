@@ -1361,6 +1361,7 @@ function frame(now) {
       zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (v && v.body === HOME && App.cam.scale > 0 ? App.cam.scale / (Rn.baseK / 0.55) : App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
       site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
+    if (D.SYS === 'vesper' && App.cam.mode === 'close') Rn.vesperBelow(ctx, App.W, App.H, App.dpr, v);      // (the city below Nerea's harbour and Halcyon's skimmer)
     if (Rn.takeVisSnap() && !(App.cam.fadeAt && performance.now() - App.cam.fadeAt < 400)) App.cam.fadeAt = performance.now();      // (a planet's turn put right at once: behind a fade)
     // the fade-in after a camera cut (see updateCamera)
     const fa = App.cam.fadeAt ? (performance.now() - App.cam.fadeAt) / 420 : 1;

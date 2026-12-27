@@ -4985,6 +4985,33 @@ function depotTenders(ctx, Xp, k, t, A, nc, docks) {     // (Xp: the depot's cen
 }
 // Skydock: a wheel round its glass hub, turning slowly, the modules on its spokes (Mike's pick, 27 Dec 2026). The rim is a
 // bare frame until a Gravity Ring is built; then it is a pressurised tube with lit windows (it is the station's ring)
+// Skydock's frame from the original Vesper art (Mike's pick, 27 Dec 2026): the lattice spine running past both ends, the
+// tank clusters on struts above and below the core, and the gold building hoops of the yard at the far ends, more of them
+// as the station grows. Drawn behind the modules and the wheel.
+function skyFrame(ctx, L, k, t, nf) {
+  const NA = [20, 28, 46], nc = (c, a = 1) => `rgba(${c.map((x, j) => Math.round(x + (NA[j] - x) * nf)).join(',')},${a})`;
+  const x0 = (L.left - 10) * k, x1 = (L.right + 10) * k, hh = 1.6 * k, span = L.right - L.left;
+  // the spine: two chords and a zigzag web
+  ctx.strokeStyle = nc([150, 154, 162]); ctx.lineWidth = lwk(k, 0.35); ctx.beginPath();
+  ctx.moveTo(x0, -hh); ctx.lineTo(x1, -hh); ctx.moveTo(x0, hh); ctx.lineTo(x1, hh);
+  for (let x = x0, i = 0; x < x1; x += 3.2 * k, i++) { ctx.moveTo(x, i % 2 ? -hh : hh); ctx.lineTo(x + 3.2 * k, i % 2 ? hh : -hh); }
+  ctx.stroke();
+  for (const xe of [x0, x1]) { ctx.fillStyle = nc([200, 198, 190]); ctx.fillRect(xe - 0.5 * k, -hh * 1.6, 1 * k, hh * 3.2); ctx.fillStyle = '#f06a2c'; ctx.fillRect(xe - 0.5 * k, -hh * 1.6, 1 * k, 0.4 * k); }
+  // tank clusters above and below the core, on struts (once the station has grown past its first modules)
+  if (span > 30) for (const sgn of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const tx = (-9 + i * 9) * k, ty = sgn * 13 * k, r = 2.6 * k;
+    ctx.strokeStyle = nc([120, 124, 132]); ctx.lineWidth = lwk(k, 0.4); ctx.beginPath(); ctx.moveTo(tx, sgn * 2 * k); ctx.lineTo(tx, ty - sgn * r); ctx.stroke();
+    const g = ctx.createRadialGradient(tx - r * 0.35, ty - r * 0.35, r * 0.1, tx, ty, r); g.addColorStop(0, nc([250, 248, 242])); g.addColorStop(1, nc([150, 148, 142]));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tx, ty, r, 0, O.TAU); ctx.fill(); ctx.fillStyle = '#f06a2c'; ctx.fillRect(tx - r, ty - 0.15 * k, 2 * r, 0.3 * k);
+  }
+  // the yard's building hoops: gold rings seen nearly edge-on, at the ends of the spine
+  const hoops = span > 90 ? [L.left - 6, L.left + span * 0.22, L.right - span * 0.22, L.right + 6] : span > 45 ? [L.left - 6, L.right + 6] : [];
+  for (const hx of hoops) { const ry = Math.min(40, Math.max(20, span * 0.22)) * k;
+    ctx.strokeStyle = nc([214, 168, 70]); ctx.lineWidth = lwk(k, 0.7); ctx.beginPath(); ctx.ellipse(hx * k, 0, Math.max(1, 2.4 * k), ry, 0, 0, O.TAU); ctx.stroke();
+    ctx.strokeStyle = nc([150, 112, 40], 0.8); ctx.lineWidth = lwk(k, 0.3); ctx.beginPath(); ctx.ellipse(hx * k - 0.6 * k, 0, Math.max(1, 2.4 * k), ry * 0.97, 0, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+    ctx.strokeStyle = nc([170, 150, 110], 0.7); ctx.lineWidth = lwk(k, 0.25); ctx.beginPath(); ctx.moveTo(hx * k, -ry); ctx.lineTo(hx * k, -hh); ctx.moveTo(hx * k, ry); ctx.lineTo(hx * k, hh); ctx.stroke();
+  }
+}
 function skyWheel(ctx, L, k, t, nf) {
   const R = Math.min(44, Math.max(-L.left, L.depot ? L.depot.x0 : L.right, 16) + 3), Ry = R * 0.9,      // (round the spine, not out to the depot sphere)
     spin = t * 0.03, press = L.ring > 0, NA = [20, 28, 46];
@@ -5085,7 +5112,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     { const g = ctx.createLinearGradient(rX - 2.4 * k, 0, rX + 2.4 * k, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(rX - 2.4 * k, -D / 2, 4.8 * k, D); }
   };
-  if (VES) skyWheel(ctx, L, k, t, nf); else ring(false);       // (Skydock is a wheel: see skyWheel)
+  if (VES) { skyFrame(ctx, L, k, t, nf); skyWheel(ctx, L, k, t, nf); } else ring(false);       // (Skydock is a wheel on its spine: see skyFrame, skyWheel)
   dimmed(hub);
   // no truss: the station is its modules. Solar Array modules: the first on a lattice mast standing up from the core,
   // its wing pair turned flat across the top; the rest a wing pair each along a boom off the spine's aft end, with a
@@ -5641,6 +5668,10 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
 // Vesper's colonies have their own buildings (vesper/art/colony.js): Lantern under mounds, Umbra in an ice cliff, Fornax on stilts
 let VCOL = null;
 if (VES) import('./vesper/art/colony.js').then(m => { VCOL = m; }).catch(e => console.warn('vesper colony art', e));
+// the original Vesper scenes painted onto the surface colonies (Lantern, Fornax, Umbra), growing with the colony's rank
+let VCOL2 = null;
+export function vesperBelow(ctx, W, H, dpr, v) { if (!VCOL2 || !v || v.kind !== 'outpost' || !VCOL2.hasBelow(v.body)) return null; return VCOL2.card(ctx, v.body, (v.base && v.base.pop) || 0, W, H, dpr); }
+if (VES) import('./vesper/art/colony2.js').then(m => { VCOL2 = m; }).catch(e => console.warn('vesper colony scenes', e));
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods, opt.pop || 0), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
   const VC = VCOL && VCOL.hasColony(world) ? VCOL : null, N0 = opt.night || 0;
@@ -5756,10 +5787,11 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
       hits.push({ type: 'module', id: hits.baseId, idx: p.i, sx: sx + lx * c - ly * sn, sy: sy + lx * sn + ly * c, r: Math.max(12, p.w * k * 0.5) });
     }
   });
-  colonyNightLights(ctx, L, k, opt.night || 0);
+  const scene = VCOL2 && VCOL2.draw(ctx, world, opt.pop || 0, L, k, N0);
+  if (!scene) colonyNightLights(ctx, L, k, opt.night || 0);
   if (k > 1.5 && !VES) moonwalks(ctx, L, k, t, world, opt.pop || 0, opt.night || 0, opt.arrive);      // (none on Vesper: no visible humanoids)
-  if (VC) VC.vFront(ctx, L, k, t, world, N0);
-  if (!legacyArt) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
+  if (VC && !scene) VC.vFront(ctx, L, k, t, world, N0);
+  if (!legacyArt && !scene) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
 }
 // after dark the colony keeps its floodlights on: warm pools of light on the ground in front of each module
 function colonyNightLights(ctx, L, k, night) {

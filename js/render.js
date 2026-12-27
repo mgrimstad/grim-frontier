@@ -4942,6 +4942,7 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
   const pb = O.bodyAbs(id, UT), [ax, ay] = w2s(pb.x, pb.y), [bx, by] = w2s(0, 0);
   let vx = bx - ax, vy = by - ay; const m = ctx.getTransform(), det = m.a * m.d - m.b * m.c || 1;
   let ux = (m.d * vx - m.c * vy) / det, uy = (-m.b * vx + m.a * vy) / det; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  if (!Number.isFinite(ux) || !Number.isFinite(uy)) { ux = 1; uy = 0; }      // (no view to take the sun's way from yet: drawn on its own)
   ctx.save();
   // the atmosphere's glow just past the limb, on the day side
   if (b.atm) { const g = ctx.createRadialGradient(cx, cy, r * 0.98, cx, cy, r * 1.22); g.addColorStop(0, 'rgba(150,195,255,0.45)'); g.addColorStop(1, 'rgba(120,170,255,0)');
@@ -4998,8 +4999,9 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
       ctx.fillStyle = hash(i * 7) > 0.5 ? dk : lt; ctx.beginPath(); ctx.ellipse(x * k, (0.2 + hash(i * 5) * 1.6) * k, r * 1.6 * k, r * 0.5 * k, 0, 0, O.TAU); ctx.fill();
     } }
   // graded apron and a pressurised walkway linking the modules
-  ctx.fillStyle = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.08), 0.9); ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
-  A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(AW.metal, [0, 0, 0], 0.2), 0.05);
+  ctx.fillStyle = A.rgba(A.mixC(A.mixC(AW.soil, [255, 255, 255], 0.08), [12, 14, 20], 0.6 * (opt.night || 0)), 0.9); ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
+  // (it goes dark at night with the modules it links: it stood out pale along the whole colony)
+  A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(A.mixC(AW.metal, [0, 0, 0], 0.2), [20, 24, 34], 0.72 * (opt.night || 0)), 0.05);
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L.left + 3; x < L.right; x += 3) ctx.fillRect(x * k, -2 * k, Math.max(0.4, 0.06 * k), 1.4 * k);
   // the cargo yard and the landing pads, beyond the right end: one pad per freighter based here
   const fl = sc_freight.filter(x => x.world === world), claimed = (sc_vessels || []).reduce((m, x) => x.kind === 'ship' && x.mission && x.mission.padIdx != null && x.body === world ? Math.max(m, x.mission.padIdx + 1) : m, 0);

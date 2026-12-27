@@ -512,6 +512,7 @@ export function colonyHorizon(ctx, L, k, w) {
   ctx.lineTo(x1 * k, 0); ctx.closePath(); ctx.fill();
 }
 // the town that grows around a colony: one building at a time as colonists arrive, each first a frame under construction
+const NIGHT_HULL = [20, 24, 34];      // (what a plain hull goes to in the dark)
 export function colonyTown(ctx, L, k, t, pop, w, night) {
   if (pop < 0.5) return;
   const A = W_(w), span = L.right - L.left;
@@ -525,7 +526,7 @@ export function colonyTown(ctx, L, k, t, pop, w, night) {
     const kind = pop >= 120 && hash(i * 17) > 0.7 ? 'tower' : pop >= 40 && hash(i * 5) > 0.45 ? 'block' : pop >= 10 && hash(i * 9) > 0.4 ? 'hall' : 'dome';
     const sz0 = kind === 'dome' || kind === 'hall' ? 1.6 : 1;
     const sz = (0.8 + hash(i * 43) * 0.5) * sz0;
-    const base = mixC(mixC(A.metal, A.soilD, 0.35 + hash(i * 59) * 0.25), A.sky || [20, 22, 26], 0.25);      // a little haze: it sits behind the base
+    const base = mixC(mixC(mixC(A.metal, A.soilD, 0.35 + hash(i * 59) * 0.25), A.sky || [20, 22, 26], 0.25), NIGHT_HULL, 0.72 * night);      // a little haze: it sits behind the base (and goes dark at night, as the base does; only its windows stay lit)
     ctx.save(); ctx.translate(x * k, 0);
     if (grow < 1) {
       // scaffold: a frame the height of what it will be, filling in
@@ -538,7 +539,7 @@ export function colonyTown(ctx, L, k, t, pop, w, night) {
     }
     if (kind === 'dome') {
       const r = 2.2 * sz; const g = ctx.createRadialGradient(-r * 0.4 * k, -r * 0.6 * k, 0.1 * k, 0, 0, r * k);
-      g.addColorStop(0, rgba(mixC(base, [255, 255, 255], 0.35))); g.addColorStop(1, rgba(mixC(base, [0, 0, 0], 0.5)));
+      g.addColorStop(0, rgba(mixC(base, [255, 255, 255], 0.35 * (1 - night)))); g.addColorStop(1, rgba(mixC(base, [0, 0, 0], 0.5)));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * k, Math.PI, 0); ctx.fill();
       berm(ctx, -r - 0.6, r + 0.6, r * 0.45, k, w);
       if (k > 2.5) { ctx.fillStyle = `rgba(242,194,122,${0.7 * lit})`; ctx.fillRect(-0.3 * k, -r * 0.55 * k, 0.6 * k, 0.4 * k); }
@@ -559,11 +560,11 @@ export function colonyTown(ctx, L, k, t, pop, w, night) {
     ctx.restore();
   }
   // tube walkways tie the town to the base, rovers on the road
-  ctx.fillStyle = rgba(mixC(A.metal, [0, 0, 0], 0.35)); ctx.fillRect((L.left - Math.min(150, n * 1.4)) * k, -1 * k, (span + Math.min(300, n * 2.8)) * k, 0.7 * k);
+  ctx.fillStyle = rgba(mixC(mixC(A.metal, [0, 0, 0], 0.35), NIGHT_HULL, 0.72 * night)); ctx.fillRect((L.left - Math.min(150, n * 1.4)) * k, -1 * k, (span + Math.min(300, n * 2.8)) * k, 0.7 * k);
   const cars = Math.min(6, Math.floor(pop / 18));
   for (let j = 0; j < cars; j++) {
     const u = (t * (0.008 + hash(j) * 0.01) + hash(j * 3)) % 1, x = (L.left - 60 + u * (span + 120)) * (j % 2 ? 1 : -1);
-    ctx.fillStyle = '#c9c7c0'; ctx.fillRect((x - 1) * k, -1.2 * k, 2 * k, 0.8 * k); ctx.fillStyle = '#ffd9a0'; ctx.fillRect((x + 0.9) * k, -1 * k, 0.25 * k, 0.25 * k);
+    ctx.fillStyle = rgba(mixC([201, 199, 192], NIGHT_HULL, 0.72 * night)); ctx.fillRect((x - 1) * k, -1.2 * k, 2 * k, 0.8 * k); ctx.fillStyle = '#ffd9a0'; ctx.fillRect((x + 0.9) * k, -1 * k, 0.25 * k, 0.25 * k);
   }
 }
 

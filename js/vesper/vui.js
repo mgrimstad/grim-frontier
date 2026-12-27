@@ -458,7 +458,9 @@ function tripPanel() {
 }
 export function shellForTrip(on) {
   for (const id of ['tabs', 'goalbar', 'top2', 'fleetbtn']) $(id).style.display = on ? 'none' : '';
-  for (const id of ['v-glass', 'v-sci', 'v-ppl', 'v-pw']) { const e = $(id); if (e) e.hidden = on; }
+  // (the resource cells keep their room on the crossing, only unseen: hidden, they let the flag and menu buttons slide
+  // over to the left and jump back on arrival; the buttons stay where they always are)
+  for (const id of ['v-glass', 'v-sci', 'v-ppl', 'v-pw']) { const e = $(id); if (e) { e.hidden = false; e.style.visibility = on ? 'hidden' : ''; } }
 }
 // ---------------------------------------------------------------- leaving (screens 1 and 27)
 export function leaveSheet() {

@@ -58,12 +58,30 @@ function resize() {
 window.addEventListener('resize', () => setTimeout(resize, 50));
 if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv);
 // ---------------------------------------------------------------- input: tap a building, a world; drag the city sideways
-let drag = null;
-cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, s: R.city.scroll || 0, moved: false, t: performance.now() }; U.touchAt = performance.now(); });
-window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 6) drag.moved = true; if (drag.moved && view() === 'city') R.city.scroll = drag.s - dx; U.touchAt = performance.now(); });
-window.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); tap(e.clientX - r.left, e.clientY - r.top); });
+let drag = null; const ptrs = new Map(); let pinch = null;
+cv.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2 && view() === 'trip') { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: R.trip.zoom, p: R.trip.pan, mx: (a.x + b.x) / 2 - cv.getBoundingClientRect().left }; drag = null; return; }
+  drag = { x: e.clientX, y: e.clientY, s: R.city.scroll || 0, p: R.trip.pan, moved: false, t: performance.now() }; U.touchAt = performance.now(); });
+window.addEventListener('pointermove', e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, z = Math.max(1, Math.min(4, pinch.z * d / pinch.d)), cx = pinch.mx - U.W / 2;
+    R.trip.pan = cx - (cx - pinch.p) * z / pinch.z; R.trip.zoom = z; R.tripClamp(U.W, U.H); U.touchAt = performance.now(); return; }
+  if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 6) drag.moved = true;
+  if (drag.moved && view() === 'city') R.city.scroll = drag.s - dx;
+  if (drag.moved && view() === 'trip' && !R.trip.map) { R.trip.pan = drag.p + dx; R.tripClamp(U.W, U.H); }
+  U.touchAt = performance.now(); });
+const ptrUp = e => { ptrs.delete(e.pointerId); if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return true; } return false; };
+window.addEventListener('pointercancel', e => { ptrUp(e); drag = null; });
+window.addEventListener('pointerup', e => { if (ptrUp(e)) return; const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(); tap(e.clientX - r.left, e.clientY - r.top); });
+// (on the crossing a mouse wheel or trackpad zooms the Ark, about the pointer)
+cv.addEventListener('wheel', e => { if (view() !== 'trip' || R.trip.map) return; e.preventDefault(); const r = cv.getBoundingClientRect(), cx = e.clientX - r.left - U.W / 2, z0 = R.trip.zoom, z = Math.max(1, Math.min(4, z0 * Math.exp(-e.deltaY * 0.0015)));
+  R.trip.pan = cx - (cx - R.trip.pan) * z / z0; R.trip.zoom = z; R.tripClamp(U.W, U.H); U.touchAt = performance.now(); }, { passive: false });
 function tap(x, y) {
   const v = view();
+  if (v === 'trip') { const h = R.trip.hits.find(q => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1);
+    if (h && h.id === 'map') { R.trip.map = !R.trip.map; sfx.click && sfx.click(); }
+    else if (h && h.id === 'fit') { R.trip.zoom = 1; R.trip.pan = 0; sfx.click && sfx.click(); }
+    U.touchAt = performance.now(); return; }
   if (v === 'city' && U.hits) { const h = U.hits.find(q => x >= q.x0 && x <= q.x1 && (q.top == null || y >= q.top - 20)); U.sel = h ? (U.sel === h.b ? null : h.b) : null; sfx.click && sfx.click(); refresh(true); return; }
   if (v === 'map' && U.mapHits) { const h = U.mapHits.find(q => Math.hypot(x - q.x, y - q.y) < q.r); if (h) { U.sel = h.key; sfx.click && sfx.click(); refresh(true); } }
 }
@@ -78,7 +96,7 @@ let last = performance.now(), lastFrame = 0, saveT = 0, lastWall = Date.now(), s
 function frame(now) {
   requestAnimationFrame(frame);
   const fast = now - (U.touchAt || 0) < 1500 || V.flights.length > 0;
-  const gap = V.settings.saver ? (fast ? 33 : 66) : (fast ? 16 : 33);
+  const gap = V.settings.saver ? (fast ? 33 : 66) : (fast ? 16 : V.arrived ? 33 : 50);      // (the crossing idles at 20 a second: little moves on it)
   if (!globalThis.__DET && now - lastFrame < gap - 2) return; lastFrame = now;
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
   if (Date.now() - lastWall > 4000) catchUp(); lastWall = Date.now();

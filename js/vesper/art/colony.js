@@ -1,7 +1,7 @@
 // Vesper's colonies, each built for its own world (Mike's picks, 27 Dec 2026). Same modules, levels and widths as Sol's
 // colonies, so the layout, taps and gameplay are unchanged; only the buildings differ:
 //   selene → Lantern: buried under regolith mounds, seen by their skylights, airlocks and masts
-//   rubra  → Umbra:   cut into an ice cliff, the rooms behind lit windows in the ice
+//   rubra  → Umbra:   snow-covered glass domes on the frozen plain, joined by drifted-over tunnels
 //   ignis  → Fornax:  long halls on stilts above the lava, heat-shield roofs and cooling fins
 // Units: metres, ground at y = 0 (up is negative y), x = 0 the module's middle; k = px per metre. N = night 0..1.
 const TAU = Math.PI * 2;
@@ -137,104 +137,80 @@ const LANTERN = {
 };
 LANTERN.habx = LANTERN.hab; LANTERN.farm = LANTERN.hab; LANTERN.solar = LANTERN.he3; LANTERN.skimmer = LANTERN.he3; LANTERN.depot = LANTERN.ice;
 
-// ---------------------------------------------------------------- Umbra: cut into an ice cliff
-const ICE = [222, 232, 240], ICE_D = [168, 190, 208], FRAME = [74, 88, 100], WALLU = [104, 120, 134];
-// a front set into the cliff: a ragged cut in the ice with its jambs in shadow, a panelled face with a storey band and
-// pilasters, a cornice of lights and a snow lip with icicles; returns the face's left, top and width (px)
-function facade(c, w, h, k, N, seed, t = 0) {
-  const W = w * k / 2, Hh = h * k, d = 0.8 * k;
-  c.fillStyle = rgb(dim([150, 172, 190], N)); c.beginPath(); c.moveTo(-W - d * 1.2, 0);           // the cut: ragged edge, jambs in the ice's shadow
-  for (let y = 0; y <= h + 0.6; y += 0.8) c.lineTo(-W - d * (1 + H(seed + y) * 0.6), -y * k); c.lineTo(W + d * 1.4, -(h + 0.6) * k);
-  for (let y = h + 0.6; y >= 0; y -= 0.8) c.lineTo(W + d * (1 + H(seed * 2 + y) * 0.6), -y * k); c.closePath(); c.fill();
-  poly(c, [[-W - d * 0.9, 0], [-W, -0.2 * k], [-W, -Hh], [-W - d * 0.9, -Hh - d * 0.5]], rgb(dim([120, 142, 160], N)));
-  poly(c, [[-W - d * 0.9, -Hh - d * 0.5], [W + d * 0.9, -Hh - d * 0.5], [W, -Hh], [-W, -Hh]], rgb(dim([110, 132, 150], N)));
-  box(c, -W, -Hh, W * 2, Hh, lin(c, 0, -Hh, 0, 0, [[0, rgb(dim(mix(WALLU, [200, 210, 220], 0.15), N))], [1, rgb(dim(WALLU, N))]]));
-  const st = Math.max(1, Math.round(h / 3.2));
-  for (let s = 1; s < st; s++) box(c, -W, -Hh * s / st - 0.18 * k, W * 2, 0.22 * k, rgb(dim(FRAME, N)));
-  for (let x = -W; x <= W + 0.1; x += 3.2 * k) box(c, x - 0.16 * k, -Hh, 0.32 * k, Hh, rgb(dim(mix(FRAME, WALLU, 0.4), N)));
-  box(c, -W, -0.7 * k, W * 2, 0.7 * k, rgb(dim([70, 82, 94], N)));
-  box(c, -W, -Hh, W * 2, 0.4 * k, rgb(dim([90, 104, 116], N)));
-  for (let x = -W + 1 * k; x < W; x += 2.4 * k) { c.fillStyle = N > 0.15 ? 'rgba(255,214,150,0.95)' : rgb(dim([230, 236, 240], N)); c.fillRect(x - 0.12 * k, -Hh + 0.12 * k, 0.24 * k, 0.16 * k); if (N > 0.15) glow(c, x, -Hh + 0.6 * k, 1.6 * k, WARM, 0.18 * N); }
-  c.fillStyle = rgb(dim([246, 250, 252], N)); c.beginPath(); c.moveTo(-W - d * 1.6, -Hh - d * 0.4); for (let x = -1.1; x <= 1.1; x += 0.1) c.lineTo(x * W, -Hh - d * 0.5 - (0.3 + H(seed + x * 9) * 0.6) * k); c.lineTo(W + d * 1.6, -Hh - d * 0.2); c.lineTo(-W - d * 1.6, -Hh - d * 0.2); c.fill();
-  for (let i = 0; i < w / 1.4; i++) { const x = -W + (i + 0.5) * (W * 2) / (w / 1.4), l = (0.4 + H(seed * 7 + i) * 1.1) * k; poly(c, [[x - 0.12 * k, -Hh - d * 0.25], [x + 0.12 * k, -Hh - d * 0.25], [x, -Hh - d * 0.25 + l]], rgb(dim([236, 244, 250], N), 0.9)); }
-  return st;
+// ---------------------------------------------------------------- Umbra: snow-covered domes on the frozen plain
+// (Mike, 24 Dec and again 27 Dec: a frigid snowy surface with normal domes, no cave)
+const SNOW = [240, 245, 250], SNOW_D = [196, 210, 224], FRAME = [74, 88, 100], GLASSU = [150, 186, 206];
+// a geodesic glass dome of radius r (metres) at x, a white ring wall, a snow cap and a drift banked round its foot;
+// inside: warm rooms (or the moss garden's green)
+function sdome(c, xm, r, k, N, seed, o = {}) {
+  const X = xm * k, R = r * k, wall = Math.max(0.6, r * 0.12) * k, cy = -wall, inside = o.inside || WARM;
+  c.fillStyle = lin(c, 0, cy - wall, 0, 0, [[0, rgb(dim([226, 230, 232], N))], [1, rgb(dim([150, 160, 170], N))]]); c.fillRect(X - R * 1.02, -wall, R * 2.04, wall);       // ring wall
+  for (let i = 0; i < Math.max(3, Math.round(r / 1.6)); i++) { const wx = X - R * 0.85 + i * (R * 1.7) / Math.max(2, Math.round(r / 1.6) - 1); lit(c, wx - 0.3 * k, -wall * 0.75, 0.6 * k, wall * 0.45, N, WARM, seed + i); }
+  c.fillStyle = lin(c, X - R, cy - R, X + R, cy, [[0, rgb(dim(mix(GLASSU, [255, 255, 255], 0.3), N))], [1, rgb(dim(mix(GLASSU, [50, 70, 90], 0.45), N))]]);
+  c.beginPath(); c.arc(X, cy, R, Math.PI, 0); c.closePath(); c.fill();
+  c.fillStyle = rgb(inside, 0.22 + 0.5 * N); c.beginPath(); c.ellipse(X, cy, R * 0.82, R * 0.55, 0, Math.PI, 0); c.fill();
+  if (N > 0.15) glow(c, X, cy - R * 0.3, R * 1.6, inside, 0.16 * N);
+  if (o.rows) for (let q = 0; q < o.rows; q++) { const y = cy - R * (0.12 + q * 0.18); box(c, X - R * 0.6 * Math.sqrt(1 - (0.12 + q * 0.18) ** 2), y, R * 1.2 * Math.sqrt(1 - (0.12 + q * 0.18) ** 2), Math.max(0.4, 0.1 * k), rgb(dim([90, 80, 70], N), 0.5)); }
+  c.strokeStyle = `rgba(255,255,255,${0.4 * (1 - N * 0.8)})`; c.lineWidth = Math.max(0.4, 0.06 * k);          // the geodesic frame
+  for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; c.beginPath(); c.moveTo(X, cy - R); c.quadraticCurveTo(X + Math.cos(a) * R * 0.6, cy + Math.sin(a) * R * 0.8, X + Math.cos(a) * R, cy + Math.sin(a) * R); c.stroke(); }
+  for (const f of [0.3, 0.55, 0.78]) { c.beginPath(); c.ellipse(X, cy, R * Math.sqrt(1 - f * f), R * f, 0, Math.PI, 0); c.stroke(); c.beginPath(); c.moveTo(X - R * Math.sqrt(1 - f * f), cy - R * f); c.lineTo(X + R * Math.sqrt(1 - f * f), cy - R * f); c.stroke(); }
+  c.strokeStyle = rgb(dim([214, 218, 222], N)); c.lineWidth = Math.max(0.6, 0.14 * k); c.beginPath(); c.arc(X, cy, R, Math.PI, 0); c.stroke();
+  // the snow cap: thick on the crown, ragged where it thins down the sides, a little cornice on the lee
+  c.fillStyle = rgb(dim(SNOW, N)); c.beginPath();
+  const capA = 0.42 + H(seed) * 0.1; c.arc(X, cy, R * 1.015, Math.PI * (1 + capA * 0.55), Math.PI * (2 - capA * 0.45));
+  for (let i = 10; i >= 0; i--) { const a = Math.PI * (1 + capA * 0.55) + (Math.PI * (1 - capA)) * i / 10, rr = R * (0.8 - H(seed * 3 + i) * 0.08); c.lineTo(X + Math.cos(a) * rr, cy + Math.sin(a) * rr + (H(seed + i) * 0.4) * k); }
+  c.closePath(); c.fill();
+  c.fillStyle = rgb(dim(SNOW_D, N), 0.7); c.beginPath(); c.arc(X, cy, R * 1.015, Math.PI * 1.62, Math.PI * (2 - capA * 0.45)); c.lineTo(X + R * 0.5, cy - R * 0.66); c.closePath(); c.fill();
+  // the drift round its foot
+  c.fillStyle = rgb(dim(SNOW, N)); c.beginPath(); c.moveTo(X - R * 1.3, 0.05 * k); c.quadraticCurveTo(X - R * 1.05, -wall * 1.5, X - R * 0.85, -wall * 0.5); c.lineTo(X + R * 0.9, -wall * 0.3); c.quadraticCurveTo(X + R * 1.15, -wall * 1.1, X + R * 1.4, 0.05 * k); c.closePath(); c.fill();
+  return cy - R;
 }
-// windows by storey: frosted glass with a sill, warm and uneven at night
-function windowRows(c, x0, w, h, st, cols, k, N, seed, from = 0) {
-  const gh = h / st, gw = w / cols;
-  for (let r = from; r < st; r++) for (let q = 0; q < cols; q++) {
-    const x = x0 + q * gw + gw * 0.2, y = -h + r * gh + gh * 0.28, ww = gw * 0.6, wh = gh * 0.42;
-    lit(c, x, y, ww, wh, N, WARM, seed + r * 13 + q);
-    if (!(N > 0.15)) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x, y, ww * 0.25, wh); }
-    box(c, x - 0.08 * k, y + wh, ww + 0.16 * k, 0.14 * k, rgb(dim([180, 192, 204], N)));
-  }
-}
-function arch(c, aw, ah, k, N, lit2 = true) {
-  c.fillStyle = rgb(dim(FRAME, N)); c.beginPath(); c.moveTo(-aw / 2 - 0.5 * k, 0); c.lineTo(-aw / 2 - 0.5 * k, -ah + aw / 2); c.arc(0, -ah + aw / 2, aw / 2 + 0.5 * k, Math.PI, 0); c.lineTo(aw / 2 + 0.5 * k, 0); c.fill();
-  c.fillStyle = lit2 && N > 0.15 ? rgb(WARM, 0.7 + 0.3 * N) : rgb(dim([58, 72, 84], N)); c.beginPath(); c.moveTo(-aw / 2, 0); c.lineTo(-aw / 2, -ah + aw / 2); c.arc(0, -ah + aw / 2, aw / 2, Math.PI, 0); c.lineTo(aw / 2, 0); c.fill();
-  for (let i = 1; i < 4; i++) line(c, [[-aw / 2 + aw * i / 4, -ah + aw * 0.25], [-aw / 2 + aw * i / 4, 0]], 'rgba(0,0,0,0.2)', Math.max(0.3, 0.06 * k));
-  if (lit2 && N > 0.15) glow(c, 0, -ah * 0.4, aw * 1.4, WARM, 0.25 * N);
+// a short pressurised tunnel between domes, drifted over
+function stube(c, x0, x1, k, N) { box(c, x0 * k, -1.6 * k, (x1 - x0) * k, 1.4 * k, rgb(dim([170, 180, 190], N))); box(c, x0 * k, -1.75 * k, (x1 - x0) * k, 0.45 * k, rgb(dim(SNOW, N))); for (let x = x0 + 0.8; x < x1 - 0.4; x += 1.6) lit(c, x * k, -1.1 * k, 0.5 * k, 0.4 * k, N, WARM, x * 7); }
+function sairlock(c, xm, k, N) { const x = xm * k; box(c, x - 1.3 * k, -2.6 * k, 2.6 * k, 2.6 * k, rgb(dim([190, 196, 204], N))); box(c, x - 1.4 * k, -2.8 * k, 2.8 * k, 0.4 * k, rgb(dim(SNOW, N))); lit(c, x - 0.8 * k, -2.2 * k, 1.6 * k, 2.2 * k, N, WARM, xm); box(c, x - 1.3 * k, -0.25 * k, 2.6 * k, 0.25 * k, '#f06a2c'); }
+// a cluster of n domes across width w, the biggest in the middle, joined by tunnels
+function cluster(c, w, n, rMax, k, N, seed, o = {}) {
+  const xs = [], rs = [];
+  for (let i = 0; i < n; i++) { const f = n === 1 ? 0 : (i / (n - 1) - 0.5), r = rMax * (1 - Math.abs(f) * 0.55); xs.push(f * (w - 2 * r * 0.8) ); rs.push(Math.min(r, w / 2)); }
+  const order = [...Array(n).keys()].sort((a, b) => rs[a] - rs[b]);
+  for (let i = 1; i < n; i++) { const a = Math.min(xs[i - 1], xs[i]), b = Math.max(xs[i - 1], xs[i]); stube(c, a, b, k, N); }
+  let top = 0; for (const i of order) top = Math.min(top, sdome(c, xs[i], rs[i], k, N, seed + i, o));
+  return top;
 }
 const UMBRA = {
   hub(c, w, lvl, k, t, N) {
-    const h = 7 + lvl * 2.2, st = facade(c, w, h, k, N, 3, t), Hh = h * k;
-    windowRows(c, -w * 0.48 * k, w * 0.3 * k, Hh, st, 3, k, N, 1); windowRows(c, w * 0.18 * k, w * 0.3 * k, Hh, st, 3, k, N, 2);
-    arch(c, Math.min(w * 0.3, 9) * k, Math.min(h * 0.55, 8) * k, k, N);
-    if (lvl >= 2) { box(c, -Math.min(w * 0.22, 6.5) * k, -Math.min(h * 0.55, 8) * k - 1.2 * k, Math.min(w * 0.44, 13) * k, 0.5 * k, rgb(dim([150, 160, 170], N))); }     // the gate's canopy
-    if (lvl >= 3) { box(c, -w * 0.5 * k, -Hh * 0.62, w * k, 0.5 * k, rgb(dim([150, 160, 170], N))); for (let x = -w * 0.48; x < w * 0.5; x += 1.4) box(c, x * k, -Hh * 0.62 - 1 * k, Math.max(0.4, 0.08 * k), 1 * k, rgb(dim([150, 160, 170], N))); }
-    mast(c, w * 0.4 * k, -Hh - 0.8 * k, (4 + lvl * 1.4) * k, k, t, N);
-    if (lvl >= 4) dish(c, -w * 0.38 * k, -Hh - 0.8 * k, 1.6, k, t, N);
+    const r = w * 0.3, top = cluster(c, w, lvl >= 3 ? 3 : 1, r, k, N, 3, { rows: lvl });
+    sairlock(c, -w * 0.44, k, N); if (lvl >= 2) sairlock(c, w * 0.44, k, N);
+    mast(c, 0, top - 0.3 * k, (4 + lvl * 1.4) * k, k, t, N);
+    if (lvl >= 4) dish(c, w * 0.3 * k, -(r * 0.6) * k, 1.6, k, t, N);
+    if (lvl >= 5) for (let i = 0; i < 9; i++) { const x = (-0.42 + i * 0.105) * w; c.fillStyle = N > 0.15 ? '#ffb070' : rgb(dim([200, 190, 170], N)); c.fillRect(x * k - 0.15 * k, -0.6 * k, 0.3 * k, 0.25 * k); }
   },
-  hab(c, w, lvl, k, t, N) {
-    const h = 5 + lvl * 1.8, st = facade(c, w, h, k, N, 7, t), Hh = h * k;
-    windowRows(c, -w * 0.46 * k, w * 0.92 * k, Hh, st, Math.max(3, Math.round(w / 2.6)), k, N, 5);
-    box(c, -1.4 * k, -2.8 * k, 2.8 * k, 2.8 * k, rgb(dim(FRAME, N))); lit(c, -1.1 * k, -2.6 * k, 2.2 * k, 2.6 * k, N, WARM, 9);
-    if (lvl >= 4) for (let r = 1; r < st; r++) box(c, -w * 0.3 * k, -Hh * r / st, w * 0.6 * k, 0.3 * k, rgb(dim([150, 160, 170], N)));
-  },
-  farm(c, w, lvl, k, t, N) {
-    const h = 5 + lvl * 1.6; facade(c, w, h, k, N, 9, t);
-    const x0 = -w * 0.44 * k, y0 = -h * k * 0.9, gw = w * 0.88 * k, gh = h * k * 0.78;
-    box(c, x0, y0, gw, gh, rgb(mix(dim([60, 90, 70], N, 0.4), MOSS, 0.25 + 0.4 * N)));
-    for (let r = 1; r < lvl + 2; r++) { const y = y0 + gh * r / (lvl + 2); box(c, x0, y, gw, Math.max(0.6, 0.18 * k), rgb(dim([40, 70, 50], N * 0.4)));
-      for (let x = x0 + 0.4 * k; x < x0 + gw; x += 0.7 * k) { c.fillStyle = rgb(mix([70, 120, 70], MOSS, 0.3 + H(x + r) * 0.4), 0.9); c.beginPath(); c.arc(x, y - 0.1 * k, (0.25 + H(x * 3 + r) * 0.15) * k, Math.PI, 0); c.fill(); } }
-    for (let q = 1; q < 6; q++) box(c, x0 + gw * q / 6, y0, Math.max(0.5, 0.12 * k), gh, rgb(dim(FRAME, N)));
-    c.fillStyle = `rgba(255,255,255,${0.12 * (1 - N)})`; c.beginPath(); c.moveTo(x0 + gw * 0.1, y0); c.lineTo(x0 + gw * 0.25, y0); c.lineTo(x0 + gw * 0.12, y0 + gh); c.lineTo(x0 - gw * 0.03, y0 + gh); c.fill();
-    glow(c, 0, y0 + gh / 2, gw * 0.7, MOSS, 0.1 + 0.18 * N);
-  },
+  hab(c, w, lvl, k, t, N) { cluster(c, w, Math.min(4, 1 + Math.floor((lvl + 1) / 2)), Math.min(w * 0.32, 3 + lvl * 0.9), k, N, 7, { rows: Math.min(3, lvl) }); sairlock(c, w * 0.42, k, N); },
+  farm(c, w, lvl, k, t, N) { cluster(c, w, Math.min(3, 1 + Math.floor(lvl / 2)), Math.min(w * 0.36, 3.4 + lvl * 0.9), k, N, 9, { inside: MOSS, rows: 1 + Math.floor(lvl / 2) }); },
   mine(c, w, lvl, k, t, N) {
-    const h = 4 + lvl * 1.2, Hh = h * k; facade(c, w, h, k, N, 13, t);
-    const aw = Math.min(w * 0.42, 8) * k, ah = Math.min(h * 0.75, 6) * k;
-    c.save(); c.translate(-w * 0.12 * k, 0);
-    c.fillStyle = rgb([20, 24, 30]); c.beginPath(); c.moveTo(-aw / 2, 0); c.lineTo(-aw / 2, -ah + aw / 2); c.arc(0, -ah + aw / 2, aw / 2, Math.PI, 0); c.lineTo(aw / 2, 0); c.fill();
-    for (let i = 1; i < 4; i++) { c.fillStyle = 'rgba(255,200,130,0.8)'; c.fillRect(-0.1 * k, -ah + aw / 2 - aw * 0.35 + i * 0.05 * k, 0.2 * k, 0.15 * k); }
-    if (N > 0.15) glow(c, 0, -ah * 0.4, aw, WARM, 0.12 * N);
-    c.strokeStyle = rgb(dim(FRAME, N)); c.lineWidth = Math.max(0.6, 0.35 * k); c.beginPath(); c.moveTo(-aw / 2, 0); c.lineTo(-aw / 2, -ah + aw / 2); c.arc(0, -ah + aw / 2, aw / 2, Math.PI, 0); c.lineTo(aw / 2, 0); c.stroke();
-    c.restore();
-    for (const dy of [-0.15, -0.45]) line(c, [[-w * 0.5 * k, dy * k], [w * 0.5 * k, dy * k]], rgb(dim([120, 124, 130], N)), Math.max(0.4, 0.1 * k));
-    const cx = ((t * 0.12) % 1 - 0.5) * w * k; box(c, cx - 1.4 * k, -1.6 * k, 2.8 * k, 1.1 * k, rgb(dim([170, 120, 70], N))); c.fillStyle = rgb(dim([90, 96, 104], N)); c.beginPath(); c.ellipse(cx, -1.6 * k, 1.3 * k, 0.5 * k, 0, Math.PI, 0); c.fill();
-    if (lvl >= 3) { const hx = w * 0.3 * k; for (const s of [-1, 1]) line(c, [[hx + s * 1.4 * k, 0], [hx + s * 0.4 * k, -(Hh + 3 * k)]], rgb(dim([90, 104, 116], N)), Math.max(0.6, 0.2 * k)); c.fillStyle = rgb(dim([160, 166, 172], N)); c.beginPath(); c.arc(hx, -(Hh + 3 * k), 0.9 * k, 0, TAU); c.fill(); }     // a headframe over the shaft
-    for (let i = 0; i < lvl; i++) { c.fillStyle = rgb(dim([120, 128, 138], N)); c.beginPath(); c.ellipse((w * 0.4 - i * 1.6) * k, 0, 1.2 * k, (0.6 + i * 0.1) * k, 0, Math.PI, 0); c.fill(); }
+    sdome(c, -w * 0.28, Math.min(w * 0.22, 2.4 + lvl * 0.4), k, N, 13);
+    const hx = w * 0.12 * k, hh = (6 + lvl * 1.6) * k;                 // the headframe over the shaft, snow on its beams
+    for (const s of [-1, 1]) line(c, [[hx + s * 1.5 * k, 0], [hx + s * 0.4 * k, -hh]], rgb(dim([90, 104, 116], N)), Math.max(0.6, 0.22 * k));
+    for (let y = 1; y < 5; y++) { line(c, [[hx - 1.5 * k * (1 - y * 0.17), -hh * y / 5], [hx + 1.5 * k * (1 - y * 0.17), -hh * (y - 0.6) / 5]], rgb(dim([90, 104, 116], N)), Math.max(0.3, 0.08 * k)); box(c, hx - 1.5 * k * (1 - y * 0.17), -hh * y / 5 - 0.12 * k, 3 * k * (1 - y * 0.17), 0.12 * k, rgb(dim(SNOW, N))); }
+    c.fillStyle = rgb(dim([160, 166, 172], N)); c.beginPath(); c.arc(hx, -hh, 0.9 * k, 0, TAU); c.fill(); blink(c, hx, -hh - 1.1 * k, k, t, N, 0.4);
+    line(c, [[hx + 1 * k, -hh * 0.4], [w * 0.36 * k, -(3 + lvl * 0.4) * k]], rgb(dim([110, 116, 122], N)), Math.max(0.6, 0.25 * k));
+    for (let i = 0; i < lvl; i++) { c.fillStyle = rgb(dim([100, 108, 118], N)); c.beginPath(); c.ellipse((w * 0.38 + (i - lvl / 2) * 1.4) * k, 0, 1.3 * k, (0.7 + i * 0.12) * k, 0, Math.PI, 0); c.fill(); c.fillStyle = rgb(dim(SNOW, N)); c.beginPath(); c.ellipse((w * 0.38 + (i - lvl / 2) * 1.4) * k, -(0.5 + i * 0.1) * k, 0.8 * k, 0.25 * k, 0, Math.PI, 0); c.fill(); }
   },
   ice(c, w, lvl, k, t, N) {
-    const h = 4 + lvl; facade(c, w, h, k, N, 17, t);
-    windowRows(c, -w * 0.46 * k, w * 0.32 * k, h * k, Math.max(1, Math.round(h / 3.2)), 2, k, N, 19);
-    const th = (7 + lvl * 2) * k;
-    for (const s of [-1, 1]) line(c, [[s * 2 * k, 0], [s * 2 * k, -th]], rgb(dim([90, 104, 116], N)), Math.max(0.7, 0.25 * k));
-    for (let y = 1; y < 5; y++) line(c, [[-2 * k, -th * y / 5], [2 * k, -th * (y - 0.6) / 5]], rgb(dim([90, 104, 116], N)), Math.max(0.3, 0.08 * k));
-    box(c, -2.6 * k, -th, 5.2 * k, 0.6 * k, rgb(dim([90, 104, 116], N)));
-    const sy = -th * (0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t * 0.5))); box(c, -1.8 * k, sy, 3.6 * k, 0.8 * k, rgb(dim([214, 170, 70], N))); line(c, [[0, -th], [0, sy]], rgb(dim([60, 64, 70], N)), Math.max(0.3, 0.06 * k));
-    blink(c, 0, -th - 0.3 * k, k, t, N, 0.7);
-    for (let i = 0; i < lvl + 2; i++) { const bx = (w * 0.2 + (i % 3) * 1.6) * k, by = -(Math.floor(i / 3) + 1) * 1.3 * k; box(c, bx, by, 1.5 * k, 1.25 * k, rgb(dim([200, 226, 244], N))); box(c, bx, by, 1.5 * k, 0.2 * k, rgb(dim([236, 246, 252], N))); }
-    if (N < 0.9) for (let i = 0; i < 3; i++) { const ph = (t * 0.4 + i / 3) % 1; c.fillStyle = `rgba(240,246,250,${0.3 * (1 - ph)})`; c.beginPath(); c.arc((-0.5 + ph * 1.5) * k, (-th * 0.4 - ph * 4 * k), (0.6 + ph * 1.4) * k, 0, TAU); c.fill(); }
+    sdome(c, -w * 0.25, Math.min(w * 0.24, 2.4 + lvl * 0.5), k, N, 17);
+    const dh = (6 + lvl * 2) * k, dx = w * 0.15 * k;                    // the drill derrick into the ice, a steam plume, melt tanks
+    for (const s of [-1, 1]) line(c, [[dx + s * 1.6 * k, 0], [dx + s * 0.4 * k, -dh]], rgb(dim([170, 172, 176], N)), Math.max(0.6, 0.16 * k));
+    for (let y = 1; y < 6; y++) line(c, [[dx - 1.6 * k * (1 - y / 6 * 0.75), -dh * y / 6], [dx + 1.6 * k * (1 - y / 6 * 0.75), -dh * (y - 0.7) / 6]], rgb(dim([170, 172, 176], N)), Math.max(0.4, 0.07 * k));
+    blink(c, dx, -dh - 0.4 * k, k, t, N, 0.3);
+    if (N < 0.95) for (let i = 0; i < 3; i++) { const ph = (t * 0.4 + i / 3) % 1; c.fillStyle = `rgba(240,246,250,${0.35 * (1 - ph)})`; c.beginPath(); c.arc(dx + ph * 2 * k, -2 * k - ph * 5 * k, (0.6 + ph * 1.4) * k, 0, TAU); c.fill(); }
+    for (let i = 0; i < Math.min(4, lvl + 1); i++) { const x = (w * 0.34 + (i % 2) * 2.4) * k, y = 0; c.fillStyle = lin(c, x - 1 * k, 0, x + 1 * k, 0, [[0, rgb(dim([236, 244, 250], N))], [1, rgb(dim([160, 186, 204], N))]]); c.fillRect(x - 1 * k, y - (2.6 + Math.floor(i / 2) * 0.4) * k, 2 * k, (2.6 + Math.floor(i / 2) * 0.4) * k); c.fillStyle = rgb(dim(SNOW, N)); c.beginPath(); c.ellipse(x, y - (2.6 + Math.floor(i / 2) * 0.4) * k, 1 * k, 0.35 * k, 0, 0, TAU); c.fill(); }
   },
   lab(c, w, lvl, k, t, N) {
-    const h = 5 + lvl * 1.4, st = facade(c, w, h, k, N, 19, t), Hh = h * k;
-    const bw = w * 0.5 * k, by = -Hh * 0.75;
-    poly(c, [[-bw / 2, by], [bw / 2, by], [bw / 2 + 1.2 * k, by + 2.2 * k], [-bw / 2 - 1.2 * k, by + 2.2 * k]], rgb(dim(FRAME, N)));
-    poly(c, [[-bw / 2 + 0.3 * k, by + 0.3 * k], [bw / 2 - 0.3 * k, by + 0.3 * k], [bw / 2 + 0.7 * k, by + 1.9 * k], [-bw / 2 - 0.7 * k, by + 1.9 * k]], N > 0.15 ? rgb(COOL, 0.6 + 0.3 * N) : rgb([110, 150, 176]));
-    for (let q = 1; q < 5; q++) { const f = q / 5; line(c, [[-bw / 2 + bw * f, by + 0.3 * k], [-bw / 2 - 0.4 * k + (bw + 0.8 * k) * f, by + 1.9 * k]], rgb(dim(FRAME, N)), Math.max(0.3, 0.08 * k)); }
-    windowRows(c, -w * 0.44 * k, w * 0.88 * k, Hh * 0.45, Math.max(1, st - 1), Math.max(3, Math.round(w / 3)), k, N, 21);
-    dish(c, w * 0.3 * k, -Hh - 0.6 * k, 2, k, t, N, -0.5); if (lvl >= 4) dish(c, -w * 0.3 * k, -Hh - 0.6 * k, 1.3, k, t, N, -0.7);
+    const r = Math.min(w * 0.3, 2.8 + lvl * 0.6), top = sdome(c, -w * 0.12, r, k, N, 19, { rows: 1 });
+    if (lvl >= 3) sdome(c, w * 0.3, r * 0.55, k, N, 23, { inside: COOL });
+    dish(c, -w * 0.12 * k, top + 0.3 * k, 1.8, k, t, N, -0.5);
+    if (lvl >= 4) dish(c, w * 0.4 * k, 0, 1.4, k, t, N, -0.7);
+    sairlock(c, -w * 0.42, k, N);
   },
 };
 UMBRA.habx = UMBRA.hab; UMBRA.he3 = UMBRA.mine; UMBRA.solar = UMBRA.lab; UMBRA.skimmer = UMBRA.ice; UMBRA.depot = UMBRA.ice;
@@ -337,11 +313,9 @@ const stepOf = (x0, x1, s) => Math.max(s, (x1 - x0) / 500);
 export function vBack(c, L, k, t, world, N) {
   const [x0, x1] = span(L, k);
   if (world === 'rubra') {
-    const top = -(30 + Math.min(20, (L.right - L.left) * 0.06)) * k;
-    c.fillStyle = lin(c, 0, top, 0, 0, [[0, rgb(dim([236, 244, 250], N))], [0.5, rgb(dim(ICE, N))], [1, rgb(dim(ICE_D, N))]]);
-    c.beginPath(); c.moveTo(x0, 0); for (let x = x0, st = stepOf(x0, x1, 6 * k); x <= x1 + st; x += st) c.lineTo(x, top - (H(Math.round(x / k / 6) * 0.078) * 8 + H(Math.round(x / k / 6) * 0.42) * 3) * k); c.lineTo(x1, 0); c.closePath(); c.fill();
-    c.strokeStyle = rgb(dim([180, 200, 216], N), 0.6); c.lineWidth = Math.max(0.5, 0.15 * k);
-    for (let i = 0; i < 40; i++) { const x = (L.left - 280 + H(i * 3) * (L.right - L.left + 560)) * k, y = top * (0.2 + H(i * 7) * 0.6); c.beginPath(); c.moveTo(x, y); c.lineTo(x + (H(i) - 0.5) * 4 * k, y + (3 + H(i * 9) * 6) * k); c.stroke(); }
+    // low snowfields and wind-carved ridges far off across the plain (no cliff: the colony stands out in the open)
+    c.fillStyle = rgb(dim([214, 226, 236], N)); c.beginPath(); c.moveTo(x0, 0);
+    for (let x = x0, st = stepOf(x0, x1, 8 * k); x <= x1 + st; x += st) c.lineTo(x, -(4 + Math.sin(x / k * 0.006) * 2.5 + H(Math.round(x / k / 8) * 0.31) * 1.5) * k); c.lineTo(x1, 0); c.closePath(); c.fill();
   } else if (world === 'selene') {
     c.fillStyle = rgb(dim([110, 106, 100], N)); c.beginPath(); c.moveTo(x0, 0);
     for (let x = x0, st = stepOf(x0, x1, 8 * k); x <= x1 + st; x += st) c.lineTo(x, -(5 + Math.sin(x / k * 0.004) * 3 + H(Math.round(x / k / 8) * 0.16) * 2) * k); c.lineTo(x1, 0); c.closePath(); c.fill();
@@ -357,7 +331,7 @@ export function vTown(c, L, k, t, pop, world, N) {
   for (let i = 0; i < n; i++) {
     const side = i % 2 ? 1 : -1, slot = Math.floor(i / 2), x = side * (span / 2 * 0.3 + 6 + slot * 5.2 + H(i * 31) * 3) * k;
     if (world === 'selene') { const mw = 4 + H(i) * 3, mh = 1.4 + H(i * 3) * 1.2; c.save(); c.translate(x, 0); mound(c, mw, mh, k, N, i); skylight(c, 0, mw, mh, 0.5, k, N); c.restore(); }
-    else if (world === 'rubra') { const y = -(8 + H(i * 5) * 16 + slot * 0.4) * k; lit(c, x, y, 1.3 * k, 0.9 * k, N, WARM, i * 7); if (H(i * 11) > 0.6) lit(c, x + 1.8 * k, y, 1.3 * k, 0.9 * k, N, WARM, i * 9); }
+    else if (world === 'rubra') { c.save(); c.translate(x, 0); sdome(c, 0, 1.2 + H(i * 3) * 1.4, k, N, i * 5); c.restore(); }
     else { c.save(); c.translate(x, -1 * k); c.scale(0.55, 0.55); hall(c, 5 + H(i) * 3, 2.4, k, N, { seed: i, lift: 2 }); c.restore(); }
   }
 }
@@ -366,7 +340,7 @@ export function vTown(c, L, k, t, pop, world, N) {
 export function vWalk(c, L, k, world, N) {
   const x0 = L.left * k, x1 = L.right * k;
   if (world === 'selene') { c.fillStyle = rgb(dim(REG_D, N)); c.beginPath(); c.moveTo(x0, 0); c.quadraticCurveTo((x0 + x1) / 2, -1.6 * k, x1, 0); c.lineTo(x1, 0.3 * k); c.lineTo(x0, 0.3 * k); c.fill(); return true; }
-  if (world === 'rubra') { box(c, x0, -1.4 * k, x1 - x0, 1.4 * k, rgb(dim(FRAME, N))); for (let x = x0 + 1.5 * k; x < x1; x += 3 * k) lit(c, x, -1.1 * k, 1.6 * k, 0.6 * k, N, WARM, x / k); return true; }
+  if (world === 'rubra') { stube(c, L.left, L.right, k, N); return true; }
   if (world === 'ignis') { box(c, x0, -2.8 * k, x1 - x0, 0.5 * k, rgb(dim([150, 140, 130], N))); line(c, [[x0, -3.8 * k], [x1, -3.8 * k]], rgb(dim([150, 140, 130], N)), Math.max(0.4, 0.1 * k));
     for (let x = x0; x < x1; x += 5 * k) { line(c, [[x, 0], [x, -2.8 * k]], rgb(dim(STILT, N)), Math.max(0.5, 0.2 * k)); line(c, [[x, -2.8 * k], [x, -3.8 * k]], rgb(dim([150, 140, 130], N)), Math.max(0.3, 0.08 * k)); } return true; }
   return false;

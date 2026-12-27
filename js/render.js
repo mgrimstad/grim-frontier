@@ -32,6 +32,7 @@ export function s2w(sx, sy) {
   return [T.cx + rx * T.c + ry * T.s, T.cy - rx * T.s + ry * T.c];
 }
 // canvas rotation that turns "up the screen" into world angle a
+export const viewScale = () => T.scale;          // (for tests: the view's zoom)
 export function screenAngle(a) {
   const rx = Math.cos(a + T.rot), ry = Math.sin(a + T.rot);
   return Math.atan2(-rx, ry);
@@ -978,29 +979,36 @@ function padTowerRocketH(pad) {
 // swings upright and lights its engines a moment later. The physics still stands it on the launch point and holds it
 // there while the engines run up, so this is how the drawing places the rocket: an offset from where it physically is,
 // eased away over the first few hundred metres of the climb.
-const RAIL_A = 0.44, RAIL_RUN = 3, RAIL_TAU = 0.8;
+const RAIL_A = 0.44, RAIL_RUN = 3, RAIL_TAU = 1.3;
 function railGeom() {
   const L = Math.max(40, Math.min(120, padTowerRocketH(siteBase ? siteBase.pad : 1) * 0.75)), V0 = 2 * L / RAIL_RUN;
   const cx = -V0 * Math.cos(RAIL_A) * RAIL_TAU * (1 - Math.exp(-2.8 / RAIL_TAU)), cy = L * Math.sin(RAIL_A);
   return { L, V0, cx, cy, fx: cx - L * Math.cos(RAIL_A) };
 }
+// after the throw (t seconds past the crest): how far on along the ground and up from the crest it has gone, how much of
+// the rail's tilt is left (1 → 0) and whether it has lit yet. It sails up, slowing, and is at the top of the throw just
+// as the clamps would let go, so the climb that follows starts from rest with no hitch.
+function railThrow(t, hold, G) {
+  const vy = G.V0 * Math.sin(RAIL_A);
+  return { a: G.V0 * Math.cos(RAIL_A) * RAIL_TAU * (1 - Math.exp(-t / RAIL_TAU)), u: vy * t - 0.5 * (vy / hold) * t * t,
+           r: Math.exp(-t / 0.6), dark: t < hold - Math.min(0.7, hold * 0.35), lit: smooth(hold - Math.min(0.7, hold * 0.35), hold - Math.min(0.7, hold * 0.35) + 0.45, t) };
+}
 export function railPose(v, UT) {
   if (!VES || v.body !== HOME || !v.mission || v.kind !== 'ship') return null;
   const m = v.mission, G = railGeom(), tilt = Math.PI / 2 - RAIL_A;
-  const hold = v.holdUntil && m.t0 != null ? Math.max(0.5, v.holdUntil - m.t0) : 2.8, ig = Math.min(0.9, hold * 0.4);
-  const thrown = t => { const e = 1 - Math.exp(-t / RAIL_TAU), tt = Math.max(0, t - ig);
-    return { x: G.cx + G.V0 * Math.cos(RAIL_A) * RAIL_TAU * e, y: G.cy + G.V0 * Math.sin(RAIL_A) * RAIL_TAU * e + 3 * tt * tt, r: tilt * Math.exp(-t / 0.55), dark: t < ig }; };
+  const hold = v.holdUntil && m.t0 != null ? Math.max(0.5, v.holdUntil - m.t0) : 2.8;
+  const thrown = t => { const q = railThrow(t, hold, G); return { x: G.cx + q.a, y: G.cy + q.u, r: tilt * q.r, dark: q.dark, lit: q.lit }; };
   if (v.mode === 'landed') {
     if (!v.onPad) return null;
-    if (m.t0 == null) return { x: G.fx, y: 0, r: tilt, dark: true };
+    if (m.t0 == null) return { x: G.fx, y: 0, r: tilt, dark: true, lit: 0 };
     const t = UT - m.t0;
-    if (t < 0) { const f = Math.max(0, 1 + t / RAIL_RUN), d = G.L * f * f; return { x: G.fx + d * Math.cos(RAIL_A), y: d * Math.sin(RAIL_A), r: tilt, dark: true }; }
+    if (t < 0) { const f = Math.max(0, 1 + t / RAIL_RUN), d = G.L * f * f; return { x: G.fx + d * Math.cos(RAIL_A), y: d * Math.sin(RAIL_A), r: tilt, dark: true, lit: 0 }; }
     return thrown(Math.min(t, hold));
   }
   if (v.mode !== 'flight' || m.t0 == null || UT - m.t0 > 300 || !(m.step === 'ascent' || m.step === 'up')) return null;
   const alt = V.altitude(v, UT); if (alt > 400) return null;
   const E = thrown(hold), k = 1 - smooth(0, 350, alt);
-  return { x: E.x * k, y: E.y * k, r: E.r * k, dark: false };
+  return { x: E.x * k, y: E.y * k, r: E.r * k, dark: false, lit: 1 };
 }
 // the ridge, the track up it, the sled and the gate it starts from (drawn in place of Sol's tower and water tower)
 function railSite(ctx, UT, C) {
@@ -1026,9 +1034,18 @@ function railSite(ctx, UT, C) {
   for (let d = 0; d <= G.L; d += 6) { const [x, y] = along(d); ctx.fillStyle = steel; ctx.fillRect(x - 0.3, y, 0.6, 2.4);
     const w = 0.4 + 0.6 * Math.max(0, Math.sin((d / G.L * 3 - UT * 1.6) * O.TAU));
     ctx.fillStyle = night > 0.25 ? `rgba(130,215,255,${0.35 + 0.6 * w * night})` : dk([60, 90, 110], [96, 150, 178]); ctx.fillRect(x - 0.5, y - 1.8, 1, 1.8); }
-  // the crest deck: the lip that throws, two red lights and the braking run for the empty sled
-  ctx.fillStyle = dk([40, 40, 44], [206, 202, 194]); ctx.fillRect(G.cx - 6, -G.cy - 2.4, 12, 1.4);
-  for (const s of [-1, 1]) { ctx.fillStyle = (Math.floor(UT * 0.9 + (s > 0 ? 0.5 : 0)) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(G.cx + s * 5.5 - 0.4, -G.cy - 4.2, 0.8, 0.8); }
+  // the crest: the throwing lip on two short towers with red lights, and the braking run beyond it that stops the empty sled
+  { const bx = G.cx + 9, by = -G.cy + 3;
+    ctx.strokeStyle = steel; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(G.cx, -G.cy - 1.6); ctx.lineTo(bx, by - 1.6); ctx.stroke();
+    ctx.fillStyle = dk([40, 40, 44], [206, 202, 194]); ctx.fillRect(G.cx - 6, -G.cy - 2.6, 12, 1.2);
+    for (const s2 of [-1, 1]) { const tx = G.cx + s2 * 5.5; ctx.fillStyle = steel; ctx.fillRect(tx - 0.35, -G.cy - 9, 0.7, 7);
+      const on = Math.floor(UT * 0.9 + (s2 > 0 ? 0.5 : 0)) % 2 === 0; ctx.fillStyle = on ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(tx - 0.5, -G.cy - 10, 1, 1);
+      if (on && night > 0.25) { const lg = ctx.createRadialGradient(tx, -G.cy - 9.5, 0, tx, -G.cy - 9.5, 6); lg.addColorStop(0, `rgba(255,90,60,${0.35 * night})`); lg.addColorStop(1, 'rgba(255,90,60,0)'); ctx.fillStyle = lg; ctx.fillRect(tx - 6, -G.cy - 15.5, 12, 12); } }
+    // floodlights on the crest light the run at night
+    if (night > 0.3) { const lg = ctx.createRadialGradient(G.cx - 4, -G.cy - 6, 0, G.cx - 4, -G.cy - 6, 40); lg.addColorStop(0, `rgba(255,230,190,${0.14 * night})`); lg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = lg; ctx.fillRect(G.cx - 44, -G.cy - 46, 80, 80); }
+  }
+  // a few stones on the flank and at the foot
+  for (let i = 0; i < 7; i++) { const x = G.fx + (G.cx - G.fx) * hash(i * 3 + 1) * 0.95, y = -top(x) * (0.15 + hash(i * 7) * 0.5); ctx.fillStyle = sand(0.62); ctx.beginPath(); ctx.ellipse(x, y, 1.2 + hash(i) * 1.4, 0.7, 0, Math.PI, 0); ctx.fill(); }
   // the sled itself: on the track under the rocket, and after the throw braking to a stop at the crest
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null, pose = pv && railPose(pv, UT);
   const sd = !pose ? 0 : pose.dark && pose.r > Math.PI / 2 - RAIL_A - 1e-3 ? Math.max(0, (pose.x - G.fx) / ca) : G.L;
@@ -1042,6 +1059,11 @@ function railSite(ctx, UT, C) {
     ctx.fillStyle = night > 0.3 ? `rgba(255,214,150,${0.5 + 0.4 * night})` : dk([60, 70, 80], [150, 182, 196]); ctx.fillRect(x0 + 4, -h + 0.4, w - 8, 1);
     ctx.fillStyle = '#f06a2c'; ctx.fillRect(x0, -1.6, w, 0.5);
     for (let i = 0; i < 3; i++) { const x = x0 - 6 - i * 4.5; ctx.fillStyle = dk([40, 40, 44], [214, 210, 202]); ctx.fillRect(x - 1.6, -6, 3.2, 6 + PAD_DROP); ctx.fillStyle = night > 0.25 ? 'rgba(120,210,255,0.8)' : dk([60, 100, 120], [90, 150, 180]); ctx.fillRect(x - 1.6, -4, 3.2, 0.6); }
+    // the control cab on legs at the shed's end, looking up the track, with its mast
+    const cx = x0 + w + 3; ctx.fillStyle = steel; ctx.fillRect(cx - 2.2, -14, 0.5, 14); ctx.fillRect(cx + 1.7, -14, 0.5, 14);
+    ctx.fillStyle = dk([40, 36, 34], [228, 222, 210]); ctx.fillRect(cx - 3.5, -18, 7, 4);
+    ctx.fillStyle = night > 0.3 ? `rgba(255,214,150,${0.6 + 0.3 * night})` : dk([50, 60, 70], [90, 120, 136]); ctx.fillRect(cx - 3, -17.2, 6, 1.6);
+    ctx.fillStyle = steel; ctx.fillRect(cx + 2, -26, 0.4, 8);
   }
 }
 function drawLaunchSite(ctx, UT, sky) {
@@ -1832,7 +1854,7 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
       if (v.scrap) { ctx.save(); ctx.beginPath(); ctx.rect(-hEst, -hEst * (1 - scrapP * 0.93), hEst * 2, hEst * 2); ctx.clip(); }
       // (the flame dies away over a few tenths of a second when the engine cuts, at touchdown say, instead of vanishing
       // between one frame and the next)
-      const thr0 = burning && !(rl && rl.dark) ? Math.max(0.3, v.throttle) * ramp : 0, thrDt = Math.max(0, Math.min(0.1, (nowMs - (v._thrAt || nowMs)) / 1000)); v._thrAt = nowMs;
+      const thr0 = burning && !(rl && rl.dark) ? Math.max(0.3, v.throttle) * ramp * (rl && rl.lit != null ? Math.max(0.15, rl.lit) : 1) : 0, thrDt = Math.max(0, Math.min(0.1, (nowMs - (v._thrAt || nowMs)) / 1000)); v._thrAt = nowMs;
       // (a stamp from an earlier page clock, in an old save, gave a negative step that grew the flame without end: two
       // solid white bars thousands of metres long behind a coasting lander. The flame never exceeds full throttle.)
       const thrOld = Math.min(1.2, v._thrV || 0);
@@ -2973,6 +2995,8 @@ export function baseSlotPos(i) {
 export const RING_N = 16;
 const RING_STEP = O.TAU / RING_N;
 const ring = { cx: 0, cy: 0, sx: 300, sy: 100, hz: 0, W: 400, last: 0 };
+// the scroll that puts the nearest ring place at the front (a turned ring comes to rest facing a building)
+export function ringSnap(sc) { const st = RING_STEP * ring.sx; return Math.round(sc / st) * st; }
 const ringPos = i => baseSlots[i] && baseSlots[i].b === 'complex' ? RING_N - 1 : i;
 export function baseLeftX() { return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
 export function baseRightX() { let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
@@ -3601,7 +3625,10 @@ function drawRingBase(ctx, W, H, o) {
   // the plain, from the horizon down to your feet
   { const g = ctx.createLinearGradient(0, hz, 0, H);
     g.addColorStop(0, dc([40, 32, 30], [204, 172, 132])); g.addColorStop(0.3, dc([30, 25, 24], [188, 154, 114])); g.addColorStop(1, dc([16, 13, 13], [146, 114, 82]));
-    ctx.fillStyle = g; ctx.fillRect(0, hz, W, H - hz); }
+    ctx.fillStyle = g; ctx.fillRect(0, hz, W, H - hz);
+    const hb = ctx.createLinearGradient(0, hz - 16, 0, hz + 12);             // (a haze where the plain meets the far dunes, not a ruled line)
+    hb.addColorStop(0, dc([40, 32, 30], [204, 172, 132], 0)); hb.addColorStop(0.6, dc([40, 32, 30], [204, 172, 132], 0.45)); hb.addColorStop(1, dc([40, 32, 30], [204, 172, 132], 0));
+    ctx.fillStyle = hb; ctx.fillRect(0, hz - 16, W, 28); }
   // wind ripples and stones lying about the plain; they turn with the ring, so the turning reads even on bare sand
   for (let k = 0; k < 140; k++) {
     const r = 0.15 + hash(k * 7 + 1) * 1.9, a = hash(k * 13 + 3) * O.TAU + spin, X = Math.cos(a) * r, Z = Math.sin(a) * r;
@@ -3687,7 +3714,8 @@ function drawRingBase(ctx, W, H, o) {
       ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(0, 0, 46, 9, 0, 0, O.TAU); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '200 22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, -24);
-    } else { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, null, true, survey); shadeOn = false; }
+    } else if (o.noCache) { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, null, true, survey); shadeOn = false; }
+    else ringSprite(ctx, p, pt, time, eff, survey, sun, pt.d > 0.62 ? 10 : 2, i);
     ctx.restore();
     if (i == null) continue;
     hits.push({ i, x0: pt.x - 64 * pt.s, x1: pt.x + 64 * pt.s, y0: pt.y - 150 * pt.s, y1: pt.y + 30 * pt.s, d: pt.d });
@@ -3721,49 +3749,100 @@ function drawRingBase(ctx, W, H, o) {
   hits.sort((p, q) => q.d - p.d);
   return { hits, gy: ring.cy + ring.sy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
+// the ring shows many buildings at once: each is painted into a bitmap at a size rounded to a few percent and redrawn
+// a few times a second for its slow movements (ten times for the near ones, twice for the far), not drawn in full every frame
+const ringCache = new Map();
+function ringSprite(ctx, p, pt, time, eff, survey, sun, hz, i) {
+  const m = ctx.getTransform(), k = m.a, q = Math.pow(1.04, Math.round(Math.log(k) / Math.log(1.04)));
+  const key = p.b + '|' + p.l + '|' + q.toFixed(4) + '|' + Math.round(sun.day * 12) + '|' + Math.floor(time * hz) + '|' + (baseWx ? Math.round((baseWx.cloud || 0) * 4) : 0);
+  const slot = i;                                  // (one bitmap per plot: two plots alike would otherwise fight over one)
+  let e = ringCache.get(slot);
+  if (!e || e.key !== key) {
+    const X = 150, TOP = 340, W = Math.ceil(2 * X * q), H = Math.ceil((TOP + 40) * q);
+    if (!e) { e = { cv: document.createElement('canvas') }; ringCache.set(slot, e); if (ringCache.size > 40) ringCache.delete(ringCache.keys().next().value); }
+    if (e.cv.width < W || e.cv.height < H) { e.cv.width = Math.max(e.cv.width, W); e.cv.height = Math.max(e.cv.height, H); }
+    const g = e.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, e.cv.width, e.cv.height);
+    g.setTransform(q, 0, 0, q, X * q, TOP * q);
+    const pi = bPoolI; shadeOn = true; drawBuilding(g, p.b, p.l, time, eff, null, true, survey); shadeOn = false; bPoolI = pi;
+    Object.assign(e, { key, q, X, TOP, W, H });
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, m.e, m.f); const r = k / e.q;
+  ctx.drawImage(e.cv, 0, 0, e.W, e.H, -e.X * e.q * r, -e.TOP * e.q * r, e.W * r, e.H * r); ctx.restore();
+}
 // the launch ridge: a long dune running in from the Rail Gate to a crest in the middle of the field, with the track up
 // its spine and the rocket on its sled at the bottom (and, while it counts down, running up to the crest)
 const RIDGE_H = 64;
 function ringRidge(ctx, o, time, night, dc) {
   const a = Math.PI / 2 + ring.last / ring.sx, ux = Math.cos(a), uz = Math.sin(a), nx = -uz, nz = ux;
-  const S = [];
-  for (let k = 0; k <= 14; k++) { const u = k / 14, r = 0.78 * (1 - u); S.push({ X: ux * r, Z: uz * r, h: RIDGE_H * u * u * (3 - 2 * u), w: 0.07 + 0.13 * u }); }
-  for (let k = 1; k <= 4; k++) { const v = k / 4, r = -0.2 * v; S.push({ X: ux * r, Z: uz * r, h: RIDGE_H * (1 - v * v), w: 0.2 - 0.04 * v }); }
-  const sand = (b, a2 = 1) => dc([46 * b, 38 * b, 33 * b], [236 * b, 204 * b, 158 * b].map(v => Math.min(255, v)), a2);
-  // a rounded cross-section: three strips down each flank (the crest line is the spine the track lies on)
-  const F = [0, 0.4, 0.75, 1], pt = (s, sd, f) => ringPt(s.X + nx * s.w * f * sd, s.Z + nz * s.w * f * sd, s.h * (1 - f * f));
-  const faces = [];
-  for (let k = 0; k < S.length - 1; k++) for (const sd of [1, -1]) for (let m = 0; m < 3; m++) {
-    const A = S[k], B = S[k + 1], f0 = F[m], f1 = F[m + 1];
-    const pts = [pt(A, sd, f0), pt(B, sd, f0), pt(B, sd, f1), pt(A, sd, f1)];
-    const slope = (f0 + f1) / 2, lit = 1.02 + 0.2 * nx * sd * slope - 0.12 * slope - (k >= 14 ? 0.08 : 0);
-    faces.push({ Z: (A.Z + B.Z) / 2 + nz * sd * A.w * (f0 + f1) / 2, pts, lit });
-  }
-  faces.sort((p, q) => p.Z - q.Z);
-  for (const f of faces) { ctx.fillStyle = sand(f.lit); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.8; ctx.beginPath(); f.pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y)); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  // the track up the spine, its coils glowing in a wave toward the crest
-  const T = S.slice(0, 15).map(s => ringPt(s.X, s.Z, s.h + 2));
-  ctx.strokeStyle = dc([40, 44, 50], [92, 96, 104]); ctx.lineWidth = 3.2 * T[7].s; ctx.beginPath(); T.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y)); ctx.stroke();
-  ctx.strokeStyle = dc([120, 124, 130], [226, 228, 232]); ctx.lineWidth = 1; ctx.stroke();
-  for (let k = 1; k < 15; k++) { const p = T[k], g = 0.4 + 0.6 * Math.max(0, Math.sin((k / 14 * 3 - time * 1.6) * O.TAU)); ctx.fillStyle = night > 0.25 ? `rgba(130,215,255,${0.3 + 0.6 * g * night})` : dc([60, 90, 110], [90, 150, 180]); ctx.fillRect(p.x - 1.6 * p.s, p.y - 1.6 * p.s, 3.2 * p.s, 3.2 * p.s); }
-  // the crest: a short deck with a lip and two red lights
-  const C = T[14];
-  ctx.fillStyle = dc([40, 40, 44], [208, 204, 196]); ctx.fillRect(C.x - 9 * C.s, C.y - 2 * C.s, 18 * C.s, 3 * C.s);
-  for (const s of [-1, 1]) { ctx.fillStyle = (Math.floor(time * 0.9) % 2) ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(C.x + s * 9 * C.s - 1, C.y - 5 * C.s, 2, 2); }
+  // the spine: from the foot by the Rail Gate up to the crest in the middle, then down the steep far side
+  const S = [], NU = 22;
+  for (let k = 0; k <= NU; k++) { const u = k / NU, r = 0.78 * (1 - u); S.push({ X: ux * r, Z: uz * r, h: RIDGE_H * u * u * (3 - 2 * u), w: 0.11 + 0.17 * u }); }
+  for (let k = 1; k <= 7; k++) { const v = k / 7, r = -0.3 * v; S.push({ X: ux * r, Z: uz * r, h: RIDGE_H * Math.pow(1 - v, 1.6) * (1 + 0.6 * v), w: 0.28 - 0.06 * v }); }
+  const sand = (b, a2 = 1) => dc([46 * b, 38 * b, 33 * b].map(v => Math.min(255, v)), [236 * b, 204 * b, 158 * b].map(v => Math.min(255, v)), a2);
+  // its soft shadow on the plain, toward the side away from the sun
+  { const sd = (baseSunS && baseSunS.h || 0.3) >= 0 ? -1 : 1, base = [];
+    for (const s of S) base.push(ringPt(s.X + nx * s.w * 1.25, s.Z + nz * s.w * 1.25));
+    for (let k = S.length - 1; k >= 0; k--) { const s = S[k], off = 0.05 + 0.25 * s.h / RIDGE_H; base.push(ringPt(s.X - nx * s.w * 1.25 + sd * off, s.Z - nz * s.w * 1.25)); }
+    ctx.fillStyle = `rgba(30,20,14,${0.16 * baseDay + 0.05})`; ctx.beginPath(); base.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y)); ctx.closePath(); ctx.fill(); }
+  // a rounded cross-section in strips down each flank. Each strip is one long band (ramp and far side apart), drawn so
+  // nearer surfaces cover farther ones: the far flank from its foot up, then the near flank from its spine down
+  const F = [0, 0.2, 0.4, 0.58, 0.74, 0.87, 0.96, 1], pt = (s, sd, f) => ringPt(s.X + nx * s.w * f * sd, s.Z + nz * s.w * f * sd, s.h * Math.pow(Math.cos(f * Math.PI / 2), 1.3));
+  const sunX = (baseSunS && baseSunS.h || 0.3) >= 0 ? 1 : -1, near = nz >= 0 ? 1 : -1;
+  const band = (k0, k1, sd, m, tail) => {
+    const f0 = F[m], f1 = F[m + 1], slope = Math.sin((f0 + f1) / 2 * Math.PI / 2), lit = 1.03 + 0.1 * nx * sd * sunX * slope - 0.07 * slope * slope - (tail ? 0.05 : 0);
+    ctx.fillStyle = sand(lit); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.8; ctx.beginPath();
+    for (let k = k0; k <= k1; k++) { const p = pt(S[k], sd, f0); ctx[k === k0 ? 'moveTo' : 'lineTo'](p.x, p.y); }
+    for (let k = k1; k >= k0; k--) { const p = pt(S[k], sd, f1); ctx.lineTo(p.x, p.y); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  };
+  const part = (k0, k1, tail) => {
+    for (let m = F.length - 2; m >= 0; m--) band(k0, k1, -near, m, tail);
+    for (let m = 0; m < F.length - 1; m++) band(k0, k1, near, m, tail);
+  };
+  if (S[S.length - 1].Z < S[0].Z) { part(NU, S.length - 1, true); part(0, NU, false); } else { part(0, NU, false); part(NU, S.length - 1, true); }
+  // wind ripples across the flank that faces you
+  { const sd = nz >= 0 ? 1 : -1; ctx.strokeStyle = sand(0.84, 0.55); ctx.lineWidth = 0.7;
+    for (let k = 3; k < NU; k += 2) { const s = S[k]; ctx.beginPath(); for (let m = 1; m <= 8; m++) { const f = 0.12 + m * 0.1, p = pt(s, sd, Math.min(1, f)); ctx[m > 1 ? 'lineTo' : 'moveTo'](p.x, p.y + Math.sin(m * 1.7 + k) * 0.8); } ctx.stroke(); } }
+  // the track up the spine on its bed, coils lighting in a wave toward the crest; it starts at the Rail Gate's door
+  const T = S.slice(0, NU + 1).map(s => ringPt(s.X, s.Z, s.h + 2));
+  { const g0 = ringPt(ux * 0.97, uz * 0.97); ctx.strokeStyle = dc([40, 44, 50], [92, 96, 104]); ctx.lineWidth = 3 * g0.s; ctx.beginPath(); ctx.moveTo(g0.x, g0.y); ctx.lineTo(T[0].x, T[0].y); ctx.stroke(); }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = dc([40, 40, 44], [150, 138, 120]); ctx.lineWidth = 5 * T[NU >> 1].s; ctx.beginPath(); T.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y)); ctx.stroke();
+  ctx.strokeStyle = dc([40, 44, 50], [92, 96, 104]); ctx.lineWidth = 3 * T[NU >> 1].s; ctx.stroke();
+  ctx.strokeStyle = dc([120, 124, 130], [226, 228, 232]); ctx.lineWidth = 1; ctx.stroke(); ctx.lineCap = 'butt';
+  for (let k = 1; k <= NU; k++) { const p = T[k], g = 0.4 + 0.6 * Math.max(0, Math.sin((k / NU * 3 - time * 1.6) * O.TAU)); ctx.fillStyle = night > 0.25 ? `rgba(130,215,255,${0.3 + 0.6 * g * night})` : dc([60, 90, 110], [90, 150, 180]); ctx.fillRect(p.x - 1.4 * p.s, p.y - 1.4 * p.s, 2.8 * p.s, 2.8 * p.s); }
+  // the crest: the throwing lip on two short towers with red lights, and the braking run that stops the empty sled
+  const C = T[NU], Cn = ringPt(S[NU + 2].X, S[NU + 2].Z, S[NU + 2].h + 2);
+  ctx.strokeStyle = dc([40, 44, 50], [92, 96, 104]); ctx.lineWidth = 2.4 * C.s; ctx.beginPath(); ctx.moveTo(C.x, C.y); ctx.lineTo(Cn.x, Cn.y); ctx.stroke();
+  for (const s of [-1, 1]) { const q = ringPt(S[NU].X + nx * 0.05 * s, S[NU].Z + nz * 0.05 * s, S[NU].h); ctx.fillStyle = dc([30, 32, 36], [176, 172, 164]); ctx.fillRect(q.x - 1, q.y - 12 * q.s, 2, 12 * q.s);
+    const on = Math.floor(time * 0.9 + (s > 0 ? 0.5 : 0)) % 2 === 0; ctx.fillStyle = on ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(q.x - 1.2, q.y - 14 * q.s, 2.4, 2.4);
+    if (on && night > 0.25) { const lg = ctx.createRadialGradient(q.x, q.y - 13 * q.s, 0, q.x, q.y - 13 * q.s, 12); lg.addColorStop(0, `rgba(255,90,60,${0.35 * night})`); lg.addColorStop(1, 'rgba(255,90,60,0)'); ctx.fillStyle = lg; ctx.fillRect(q.x - 12, q.y - 13 * q.s - 12, 24, 24); } }
+  // the rocket's place: on its sled, running up in the last seconds of the count, thrown off the crest, then the climb
+  const G = railGeom(), mpx = s2 => s2 / 0.55;                          // (screen px per metre at a ring size)
+  const along = f => { const q = Math.max(0, Math.min(NU, f * NU)), k = Math.min(NU - 1, Math.floor(q)), e = q - k; return { x: T[k].x + (T[k + 1].x - T[k].x) * e, y: T[k].y + (T[k + 1].y - T[k].y) * e, s: T[k].s }; };
+  const dirC = (() => { const p = along(0.85), dx = C.x - p.x, dy = C.y - p.y, l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; })();
+  const railAng = Math.atan2(dirC.x, -dirC.y);
+  // (where a throw t seconds old has carried it, in screen terms from the crest; the climb picks up from its end)
+  const throwAt = t => { const q = railThrow(t, 2.8, G), k = mpx(C.s), hz2 = Math.hypot(dirC.x, 0.5 * dirC.y) || 1;
+    return { x: C.x + dirC.x / hz2 * q.a * k * 0.5, y: C.y - q.u * k, r: railAng * q.r, lit: q.lit }; };
   if (o.climb) {
-    const sc = C.s; ctx.save(); ctx.translate(C.x, C.y + 5.2 * A2.BK * sc); ctx.scale(sc, sc); baseClimb(ctx, o.climb); ctx.restore();
+    const E = throwAt(2.8), f = 1 - smooth(0, 350, o.climb.alt);
+    const sc = C.s; ctx.save(); ctx.translate(C.x + (E.x - C.x) * f, C.y + (E.y - C.y) * f + 5.2 * A2.BK * sc); ctx.scale(sc, sc); baseClimb(ctx, o.climb, true); ctx.restore();
     return;
   }
-  // the rocket lies on its sled at the foot; in the last seconds of the count the sled runs it up to the crest
   const parts = o.padParts || o.ghostParts; if (!parts || !parts.length) return;
-  const run = o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / 3)) : 0, u = 0.3 + 0.7 * run * run;
-  const along = f => { const q = Math.max(0, Math.min(14, f * 14)), k = Math.min(13, Math.floor(q)), e = q - k; return { x: T[k].x + (T[k + 1].x - T[k].x) * e, y: T[k].y + (T[k + 1].y - T[k].y) * e, s: T[k].s }; };
-  const b = along(u), nxt = along(Math.min(1, u + 0.2)), ang = Math.atan2(nxt.x - b.x, -(nxt.y - b.y));
-  const len = Math.hypot(T[14].x - T[1].x, T[14].y - T[1].y), hM = partsHeight(parts);
-  const k = Math.min(VIS * b.s / 0.55, len * 0.9 / Math.max(1e-6, hM));
-  ctx.save(); ctx.globalAlpha = o.padParts ? 1 : 0.55; ctx.translate(b.x, b.y); ctx.rotate(ang);
-  ctx.fillStyle = dc([30, 32, 36], [200, 196, 186]); ctx.fillRect(-6 * b.s, -2 * b.s, 12 * b.s, 4 * b.s);
-  ctx.translate(0, -2 * b.s); drawRocket(ctx, parts, k, { fairing: parts.some(p => PARTS[p.id || p].payload) });
+  const hM = partsHeight(parts), len = Math.hypot(C.x - T[1].x, C.y - T[1].y);
+  let bx, by, ang, sc = C.s, thr = 0;
+  if (o.padParts && o.padLeft != null && o.padLeft < 0) {                // thrown: sailing up off the crest
+    const q = throwAt(Math.min(2.8, -o.padLeft)); bx = q.x; by = q.y; ang = q.r; thr = q.lit;
+  } else {
+    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / 3)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
+    bx = b.x; by = b.y; sc = b.s; ang = Math.atan2(nxt.x - b.x, -(nxt.y - b.y));
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(ang); ctx.fillStyle = dc([30, 32, 36], [200, 196, 186]); ctx.fillRect(-6 * sc, -2 * sc, 12 * sc, 4 * sc); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-6 * sc, -2.4 * sc, 12 * sc, 0.6 * sc); ctx.restore();
+  }
+  const k = Math.min(VIS * mpx(sc), len * 0.9 / Math.max(1e-6, hM));
+  ctx.save(); ctx.globalAlpha = o.padParts ? 1 : 0.55; ctx.translate(bx, by); ctx.rotate(ang);
+  ctx.translate(0, -2 * sc); drawRocket(ctx, parts, k, { fairing: parts.some(p => PARTS[p.id || p].payload), throttle: thr });
   ctx.restore();
 }
 let baseSunS = null;
@@ -4024,7 +4103,7 @@ let shadeOn = false;
 // at 0.55; 1 m of flight is 1/0.55 base units), rising and pitching over as it really does, with the column of
 // exhaust it leaves; the view stays on the base, so in a few seconds it is gone off the top of the screen
 const climbTrail = [], climbGround = [];
-function baseClimb(ctx, c) {
+function baseClimb(ctx, c, thrown) {          // (thrown: off Solace's rail, high above the ground, so no billow off a deck)
   const U = 1 / 0.55, deck = 5.2 * A2.BK, now = performance.now(), wind = ((baseWx && baseWx.wind) || 5) * 0.35;
   const ab = Math.max(0, c.alt - c.comH - 0.3), x = c.down * U, y = -deck - ab * U;
   if (!climbTrail.length || climbTrail[climbTrail.length - 1].id !== c.id) { climbTrail.length = 0; climbGround.length = 0; }
@@ -4033,7 +4112,7 @@ function baseClimb(ctx, c) {
   // single puff stands out as a bead, and it never reads as a solid tube)
   if (c.throttle > 0 && (!L || Math.hypot(L.x - x, L.y - y) > 2.2)) climbTrail.push({ id: c.id, x, y, t: now, i: climbTrail.length });
   // at liftoff the exhaust hits the deck and billows out sideways both ways, low and wide, then drifts and thins
-  if (c.throttle > 0 && ab < 60 && (!climbGround.length || now - climbGround[climbGround.length - 1].t > 90))
+  if (!thrown && c.throttle > 0 && ab < 60 && (!climbGround.length || now - climbGround[climbGround.length - 1].t > 90))
     for (const sd of [-1, 1]) climbGround.push({ x: x + sd * 4, y: -deck + 2, vx: sd * (18 + Math.random() * 16), t: now, i: climbGround.length });
   while (climbTrail.length > 600 || (climbTrail.length && now - climbTrail[0].t > 32000)) climbTrail.shift();
   while (climbGround.length > 120 || (climbGround.length && now - climbGround[0].t > 14000)) climbGround.shift();

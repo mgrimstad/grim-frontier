@@ -241,7 +241,13 @@ cv.addEventListener('pointermove', e => {
   if (!down) return;
   if (Math.hypot(cur.x - down.x, cur.y - down.y) > 8) down.moved = true;
   if (!down.moved) return;
-  if (App.tab === 'base') { App.baseScrollTo = null; App.baseScroll = clampScroll(down.scroll - (cur.x - down.x)); }
+  if (App.tab === 'base') {
+    App.baseScrollTo = null; App.baseFling = 0;
+    const ns = clampScroll(down.scroll - (cur.x - down.x)), nt = performance.now();
+    // (how fast the finger is moving, so letting go can leave Solace's ring turning on)
+    if (down.vt != null && nt > down.vt) down.vel = 0.6 * (down.vel || 0) + 0.4 * (ns - App.baseScroll) / ((nt - down.vt) / 1000);
+    down.vt = nt; App.baseScroll = ns;
+  }
   else if (App.tab === 'flight' && App.cam.mode === 'close' && St.active() && St.active().kind !== 'ship') {
     // stations, bases and the Ark: drag sideways to look along them
     const r = cv.getBoundingClientRect(), v = St.active();
@@ -263,6 +269,11 @@ const endPtr = e => {
   if (ptrs.size === 0 && down && !down.moved) {
     const r = cv.getBoundingClientRect();
     tap(e.clientX - r.left, e.clientY - r.top);
+  }
+  // let go of Solace's ring: it keeps turning with the swipe's speed and settles with a building at the front
+  if (ptrs.size === 0 && down && down.moved && App.tab === 'base' && D.SYS === 'vesper') {
+    const v = performance.now() - (down.vt || 0) < 120 ? down.vel || 0 : 0;
+    if (Math.abs(v) > 120) App.baseFling = Math.max(-4000, Math.min(4000, v)); else App.baseScrollTo = Rn.ringSnap(App.baseScroll);
   }
   if (ptrs.size === 0) down = null;
 };
@@ -558,7 +569,9 @@ function updateCamera(dt) {
     scale = App.H * 0.42 / hv * c.closeMul;
     // on the pad at home the view uses the Base tab's own scale (the launch site's buildings are drawn at 0.55 of their
     // base size), so the pad, tower and rocket look the same size in both views; the tracking zoom takes over in the climb
-    if (v.kind === 'ship' && v.body === HOME && (v.mode === 'landed' || v.mode === 'flight') && v.onPad !== false && padAlt < 400 && v.mission && CLIMB_STEPS.has(v.mission.step)) {
+    // (not only while it stands on the pad: the clamps letting go clears onPad, and the blend below then never ran, so
+    // the view jumped in to the tracking zoom in the instant of liftoff)
+    if (v.kind === 'ship' && v.body === HOME && (v.mode === 'landed' || v.mode === 'flight') && (v.onPad !== false || v.mode === 'flight') && padAlt < 400 && v.mission && CLIMB_STEPS.has(v.mission.step)) {
       const padScale = Math.max(Rn.baseK / 0.55, 56 / Math.max(1, size)) * c.closeMul, f = smooth01(padAlt / 400);
       scale = Math.exp(Math.log(padScale) + (Math.log(scale) - Math.log(padScale)) * f);
     }
@@ -1257,7 +1270,7 @@ function frameGap(now) {
   const v = St.active(), c = App.cam;
   // (a ship in flight is smooth near the ground, where the scenery races past; out in space, on a long burn with the
   // stars still behind it, 30 frames look the same and cost half: long Colossus burns ran at 60 for minutes)
-  const fast = now - App.touchAt < 1500 || App.baseScrollTo != null || (App.tab === 'flight' && c.fadeAt) ||
+  const fast = now - App.touchAt < 1500 || App.baseScrollTo != null || !!App.baseFling || (App.tab === 'flight' && c.fadeAt) ||
     (App.tab === 'flight' && c.mode === 'close' && v && v.kind === 'ship' && ((v.mode === 'flight' && V.altitude(v, G.S.ut) < 70e3) || (v.mode === 'landed' && (v.thrusting || (v.mission && v.mission.t0 != null))))) ||
     (App.tab === 'base' && G.S.vessels.some(x => x.kind === 'ship' && x.body === HOME && (x.mode === 'flight' || x.thrusting) && x.mission && CLIMB_STEPS.has(x.mission.step)));
   return fast ? (saver ? 1000 / 30 : 1000 / 60) : (saver ? 1000 / 15 : 1000 / 24);
@@ -1303,6 +1316,10 @@ function frame(now) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
   if (App.tab === 'base') {
+    if (App.baseFling) {
+      App.baseScroll += App.baseFling * realDt; App.baseFling *= Math.exp(-realDt * 2.4);
+      if (Math.abs(App.baseFling) < 90) { App.baseFling = 0; App.baseScrollTo = Rn.ringSnap(App.baseScroll + 0.0); }
+    }
     if (App.baseScrollTo != null) { App.baseScrollTo = clampScroll(App.baseScrollTo); const d = App.baseScrollTo - App.baseScroll; App.baseScroll += d * Math.min(1, realDt * 7); if (Math.abs(d) < 0.5) App.baseScrollTo = null; }
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');
     // a rocket that has just left the pad keeps climbing away on the Base tab (the view stays on the base)

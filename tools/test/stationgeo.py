@@ -8,7 +8,7 @@ import asyncio, os, sys, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 POOL = ['lab'] * 6 + ['hab'] * 5 + ['bio', 'air', 'obs', 'depot', 'array', 'array', 'array', 'ring', 'silo', 'he3t', 'vault', 'dock']
-CAPS = {'array': 6, 'ring': 2, 'air': 2, 'obs': 2, 'silo': 3, 'he3t': 3, 'vault': 3, 'dock': 2, 'bio': 3}
+CAPS = {'array': 8, 'ring': 2, 'air': 2, 'obs': 2, 'silo': 3, 'he3t': 3, 'vault': 3, 'dock': 2, 'bio': 3}
 def orders(n, seed):
   R = random.Random(seed); out = []
   for _ in range(n):

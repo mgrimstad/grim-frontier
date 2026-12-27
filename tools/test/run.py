@@ -75,9 +75,19 @@ TESTS = {
   'vlook':      (['vlook.py'], 1200, lambda o: re.search(r'VLOOK: 0 problems', o) is not None, True),
   'vplay':      (['vplay.py', 'regular', '--quick'], 1800, lambda o: re.search(r'VPLAY: 0 problems', o) is not None, False),
   'stationgeo': (['stationgeo.py'], 600, lambda o: re.search(r'STATIONGEO: \d+ layouts, 0 with overlaps, 0 kinds of module moving, 0 errors', o) is not None, True),
+  # the second wave (botkit.py): what a phone, a long session, a new player and an update see
+  'sizes':      (['sizes.py'], 1500, lambda o: re.search(r'SIZES: \d+ problems \(0 serious\)', o) is not None and 'self test' not in o, False),
+  'attach':     (['attach.py'], 900, lambda o: re.search(r'ATTACH: 0 floating', o) is not None and re.search(r'== attach: 0 findings', o) is not None, False),
+  'motion':     (['motion.py'], 1200, lambda o: re.search(r'MOTION: 0 pops', o) is not None and re.search(r'== motion: 0 findings', o) is not None, False),
+  'clutter':    (['clutter.py'], 1500, lambda o: re.search(r'CLUTTER: \d+ problems \(0 wordy or spammy\)', o) is not None, False),
+  'nightall':   (['nightall.py'], 900, lambda o: re.search(r'NIGHTALL: 0 problems', o) is not None, False),
+  'badnums':    (['badnums.py'], 1200, lambda o: re.search(r'BADNUMS: 0 bad numbers', o) is not None and re.search(r'== badnums: 0 findings', o) is not None, False),
+  'upgrade':    (['upgrade.py'], 900, lambda o: re.search(r'UPGRADE: 0 losses', o) is not None and re.search(r'== upgrade: 0 findings', o) is not None, False),
+  'memory':     (['memory.py'], 900, lambda o: re.search(r'== memory: 0 findings', o) is not None, False),
+  'newplayer':  (['newplayer.py', '--turns', '700'], 3600, lambda o: re.search(r'NEWPLAYER: ', o) is not None and 'page errors' not in o, False),
 }
 SOLO = {'perf', 'film', 'film-all', 'explore'}                              # run alone, after the rest
-HEAVY = {'longsession', 'film-all'}                     # only in `full`, or when named
+HEAVY = {'longsession', 'film-all', 'newplayer'}                     # only in `full`, or when named
 
 # what changed -> which tests. First matching rule per file; a file matching nothing falls back to the quick set.
 RULES = [
@@ -85,15 +95,15 @@ RULES = [
   (r'^tools/test/(\w+)\.py$',                         'test',   []),     # an edited bot runs itself (see below)
   (r'^(dev/gallery|dev/tests/(?!playtime))',            'dev',    []),
   (r'^(sw\.js|manifest|icons?/)',                       'shell',  ['load']),
-  (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', 'explore', 'night', '*golden']),
-  (r'^js/render\.js$',                                  'render', ['load', 'stationgeo', 'perf', 'names', 'film', 'explore', 'steady', 'flicker', 'night', '*golden']),
-  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'transport', 'playlog', 'chaos', 'film', 'explore', 'layout', '*golden']),
+  (r'^(dev/designs/|dev/kit\.js|js/art|assets/|img/)',   'art',    ['load', 'perf', 'explore', 'night', 'attach', 'nightall', '*golden']),
+  (r'^js/render\.js$',                                  'render', ['load', 'stationgeo', 'perf', 'names', 'film', 'explore', 'steady', 'flicker', 'night', 'attach', 'nightall', 'motion', '*golden']),
+  (r'^(js/ui\.js|style\.css|index\.html)$',             'ui',     ['load', 'robust', 'buttons', 'transport', 'playlog', 'chaos', 'film', 'explore', 'layout', 'sizes', 'clutter', 'badnums', 'memory', '*golden']),
   (r'^js/(main|vessel|orbit|physics|mission|runs)\w*\.js$',  'flight', ['load', 'missions', 'multi-1', 'warp-leo', 'offline', 'names', 'film', 'explore', 'steady', 'flicker']),
-  (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline', 'transport']),
-  (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough', 'transport']),
+  (r'^js/state\.js$',                                   'save',   ['load', 'oldsaves', 'saves', 'offline', 'transport', 'upgrade', 'badnums']),
+  (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough', 'transport', 'upgrade', 'badnums']),
   (r'^js/(playlog|report)\.js$',                       'log',    ['load', 'robust', 'playlog']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
-  (r'^js/vesper/',                                      'vesper', ['load', 'vbot', 'vlook', 'vplay', 'playlog']),
+  (r'^js/vesper/',                                      'vesper', ['load', 'vbot', 'vlook', 'vplay', 'playlog', 'sizes']),
   (r'^js/keys\.js$',                             'shell',  ['load', 'saves', 'vlook']),
 ]
 

@@ -70,6 +70,20 @@ async def main():
           # the craft's area: around its tap targets (plus a margin for parts reaching past them)
           xs = [hx - x0 for hx, hy, rr in r['hits']]; ys = [hy - y0 for hx, hy, rr in r['hits']]; m = max(rr for _, _, rr in r['hits']) + 30
           box = (max(0, int(min(xs) - m)), max(0, int(min(ys) - m)), min(int(w), int(max(xs) + m)), min(int(hh), int(max(ys) + m)))
+          # (the buttons over the picture are white too: blanked)
+          rects = await pg.evaluate("() => [...document.querySelectorAll('#hud button, #hud-tel, #hud .hw')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
+          a = np.asarray(img).copy()
+          for l, t, rr_, bb in rects: a[max(0, int(t - y0) - 3):max(0, int(bb - y0) + 3), max(0, int(l - x0) - 3):max(0, int(rr_ - x0) + 3)] = 0
+          img = Image.fromarray(a)
+          # (a planet in the frame isn't the craft: the skyhook's tether reaches down to Aurelia, whose pale limb counted.
+          # The backdrop planet is drawn larger than life, so it's found in the picture: the run of rows up from the
+          # bottom where most of the row is lit; the box stops above it)
+          g = np.asarray(img.convert('L').crop(box)); fr = (g > 40).mean(1); cut = len(fr) if c['kind'] == 'outpost' else 0      # (only the orbital colonies: a station's own rows over a sunlit planet would be cut too)
+          while cut > 0 and fr[cut - 1] > 0.3: cut -= 1
+          if cut < len(fr) and cut > 0:
+            j = cut
+            while j > 0 and fr[j - 1] > 0.12: j -= 1      # (and its glow above the limb)
+            box = (box[0], box[1], box[2], box[1] + max(1, j - 4))
           shots[want] = (img, box)
         if len(shots) < 2: continue
         (dimg, dbox), (nimg, nbox) = shots[0], shots[1]

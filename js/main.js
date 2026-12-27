@@ -235,7 +235,7 @@ cv.addEventListener('pointermove', e => {
   ptrs.set(e.pointerId, cur);
   if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchD > 0) zoomBy(d / pinchD);
+    if (pinchD > 0) { if (App.tab === 'base' && D.SYS === 'vesper') { const r = cv.getBoundingClientRect(); baseZoomAt(d / pinchD, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); } else zoomBy(d / pinchD); }
     pinchD = d; return;
   }
   if (!down) return;
@@ -247,6 +247,7 @@ cv.addEventListener('pointermove', e => {
     // (how fast the finger is moving, so letting go can leave Solace's ring turning on)
     if (down.vt != null && nt > down.vt) down.vel = 0.6 * (down.vel || 0) + 0.4 * (ns - App.baseScroll) / ((nt - down.vt) / 1000);
     down.vt = nt; App.baseScroll = ns;
+    if (D.SYS === 'vesper') { App.basePanY = Rn.hallClampY((App.basePanY || 0) + (cur.y - prev.y)); }
   }
   else if (App.tab === 'flight' && App.cam.mode === 'close' && St.active() && St.active().kind !== 'ship') {
     // stations, bases and the Ark: drag sideways to look along them
@@ -279,7 +280,16 @@ const endPtr = e => {
 };
 cv.addEventListener('pointerup', endPtr);
 cv.addEventListener('pointercancel', endPtr);
-cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (App.tab === 'base' && D.SYS === 'vesper') { const r = cv.getBoundingClientRect(); baseZoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); } else zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+// Solace's base: zoom in and out about a point on the screen (the whole great dome at 1, up to 4 times closer)
+function baseZoomAt(f, px, py) {
+  const z0 = App.baseZoom || 1, z1 = Math.max(1, Math.min(4, z0 * f)), k = z1 / z0; if (k === 1) return;
+  const v = Rn.hallInfo(), W = App.W;
+  App.baseZoom = z1; App.baseScrollTo = null; App.baseFling = 0;
+  App.baseScroll = (px - W / 2 + App.baseScroll) * k - px + W / 2;
+  const p0 = App.basePanY || 0; App.basePanY = py - v.gy - (py - v.gy - p0) * k;      // (keeps the point under the fingers still)
+  Rn.hallInfoSet(v.S * k); App.baseScroll = clampScroll(App.baseScroll); App.basePanY = Rn.hallClampY(App.basePanY);
+}
 function zoomBy(f) {
   if (App.tab !== 'flight') return;
   const c = App.cam;
@@ -1329,7 +1339,7 @@ function frame(now) {
         const down = O.wrapPi(up - O.rotAngle(HOME, UT) - LAUNCH_SITE) * BODIES[HOME].R;
         if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading + V.laneTurn(cv2, UT)) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }
     const r = Rn.drawBase(ctx, App.W, App.H, {
-      scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
+      scroll: App.baseScroll, zoom: App.baseZoom || 1, panY: App.basePanY || 0, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
       survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
       climb, padParts: pv ? pv.parts : null, padLeft: pv && pv.mission && pv.mission.t0 != null ? pv.mission.t0 - G.S.ut : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,

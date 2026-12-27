@@ -2985,7 +2985,7 @@ export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
 // of the main pad, down the coast, rather than after every other building (baseSlots: the last drawn layout)
 let baseSlots = [];
 export function baseSlotPos(i) {
-  if (VES) { const L = hallLay(baseSlots)[i]; return L ? (HALL_L + L.cx) * baseK : 0; }   // (Solace: along the colony hall)
+  if (VES) { const L = hallLay(baseSlots)[i]; return L ? L.u * hallView.S + hallView.W / 2 : 0; }   // (Solace: along the colony hall)
   return baseSlots[i] && baseSlots[i].b === 'complex' ? baseSlotX(-1) : baseSlotX(i);
 }
 // ---- Solace's base is a ring of plots round a field, with the launch ridge in the middle (swipe to turn it)
@@ -2995,9 +2995,9 @@ const ring = { cx: 0, cy: 0, sx: 300, sy: 100, hz: 0, W: 400, last: 0 };
 // the scroll that puts the nearest ring place at the front (a turned ring comes to rest facing a building)
 export function ringSnap(sc) { const st = RING_STEP * ring.sx; return Math.round(sc / st) * st; }
 const ringPos = i => baseSlots[i] && baseSlots[i].b === 'complex' ? RING_N - 1 : i;
-export function baseLeftX() { if (VES) return HALL_L * baseK;
+export function baseLeftX() { if (VES) return CITY.U0 * hallView.S + hallView.W / 2;
   return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
-export function baseRightX() { if (VES) return (HALL_L + hallEnd(hallLay(baseSlots))) * baseK;
+export function baseRightX() { if (VES) return CITY.U1 * hallView.S + hallView.W / 2;
   let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
 const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', wind: 'Wind Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 if (VES) Object.assign(BASE_NAMES, { pad: 'Rail Gate', hangar: 'Sled Yard', obs: 'Mirror Array', complex: 'Roundhouse', mine: 'Glassworks', fuel: 'Cisterns', solar: 'Hearth', wind: 'Grow Dome', track: 'Beacon', store: 'First Dome', salvage: 'Workshop' });
@@ -3748,123 +3748,123 @@ function drawRingBase(ctx, W, H, o) {
   hits.sort((p, q) => q.d - p.d);
   return { hits, gy: ring.cy + ring.sy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
-// ---------------------------------------------------------------- Solace: the dome cluster under the great dome
-// Mike's pick (27 Dec 2026): one connected colony. The First Dome (the store, plot 4) is the big dome in the middle;
-// every other building's dome is fused onto it, a little smaller at each step out to the ends, all on one plinth; and
-// one tall glass canopy stands over the whole cluster. The Rail Gate stays outside, at the left end, at the foot of the
-// ridge its track climbs. Swipe along it like Sol's base.
+// ---------------------------------------------------------------- Solace: the tiered city under the great dome
+// Mike's pick (27 Dec 2026): one great geodesic dome over an organic tiered city climbing to the colony hall on the
+// summit (the First Dome's place). Every building is a district of the city on one of the terraces, and grows with its
+// level. The Rail Gate stands outside at the left, at the foot of the ridge its track climbs. The whole dome fits the
+// view; pinch to zoom in and drag to look round (main.js keeps the zoom and the pans; the art is in vesper/art/hall.js).
 let VHALL = null;
 if (VES) import('./vesper/art/hall.js').then(m => { VHALL = m; }).catch(e => console.warn('vesper hall art', e));
-const HALL_L = 240, HALL_RH = 74, HALL_DOME = 7, HALL_PW = 130, HALL_GAP = 46;  // (room for the ridge; ridge height; the dome's slot; a plot's width; gate to canopy)
-// each dome's radius: the First Dome big in the middle, the others by their own size, a little smaller at each step out
-const HALL_R0 = { store: 118, hangar: 60, obs: 52, mine: 60, fuel: 52, solar: 58, wind: 62, track: 44, salvage: 58, complex: 64 };
-const hallR = (p, i, rank) => i === HALL_DOME ? (p ? 104 + Math.min(12, p.l) * 2.4 : 100) : !p ? 40 : (HALL_R0[p.b] || 56) * (0.86 + 0.028 * Math.min(10, p.l)) * Math.max(0.72, 1.12 - 0.055 * rank);
-// where each slot stands, in scene units: the Rail Gate first, then (under the canopy) the Sled Yard, Mirror Array, four
-// plots, the First Dome, seven plots and the Roundhouse; neighbours overlap by a fifth of their width, so they read as fused
+const HALL_L = 0, HALL_RH = 74;                                         // (hallRidge's height)
+const CITY = { W: 520, H: 500, TH: 46, FLOOR: -4, U0: -880, U1: 800, GATE: -620 };
+const cityTop = t => CITY.FLOOR - (t + 1) * CITY.TH + 11;
+// each slot's district: where on which terrace (0 is the lowest; 5 is the summit), and how wide
+const CITY_AT = { 1: [-380, 0, 150], 3: [-190, 0, 150], 15: [0, 0, 150], 8: [190, 0, 150], 9: [380, 0, 150],
+  2: [-285, 1, 140], 4: [-95, 1, 140], 10: [95, 1, 140], 11: [285, 1, 140],
+  5: [-190, 2, 130], 12: [0, 2, 130], 13: [190, 2, 130],
+  6: [-100, 3, 120], 14: [100, 3, 120], 7: [0, 5, 150] };
+const hallView = { S: 1, W: 412, gy: 300, H: 600 };
 function hallLay(slots) {
-  const cxi = slots.findIndex(p => p && p.b === 'complex');
-  const order = []; for (let i = 0; i < Math.min(15, slots.length); i++) order.push(i); if (cxi >= 0) order.push(cxi);
-  const out = []; let prev = null;
-  for (const i of order) {
-    const rank = i === cxi ? 8 : Math.abs(i - HALL_DOME), R = i === 0 ? 0 : hallR(slots[i], i, rank), w = i === 0 ? HALL_PW : 2 * R;
-    let cx;
-    if (!prev) cx = w / 2; else cx = prev.cx + (prev.i === 0 ? prev.w / 2 + HALL_GAP + w / 2 : 0.86 * (prev.w + w) / 2);
-    prev = out[i] = { i, cx, w, R, rank, x0: cx - w / 2, x1: cx + w / 2, dome: i === HALL_DOME };
-  }
-  // tap ranges: split at the midpoints between neighbours
-  for (let k = 0; k < order.length; k++) { const q = out[order[k]], a = out[order[k - 1]], b = out[order[k + 1]];
-    q.t0 = a && a.i !== 0 ? (a.cx + a.w / 2 + q.cx - q.w / 2) / 2 : q.x0; q.t1 = b && q.i !== 0 ? (q.cx + q.w / 2 + b.cx - b.w / 2) / 2 : q.x1; }
+  const out = [];
+  slots.forEach((p, i) => {
+    if (i === 0) { out[i] = { i, u: CITY.GATE, t: -1, w: 130 }; return; }
+    const a = CITY_AT[i]; if (!a) return;
+    out[i] = { i, u: a[0], t: a[1], w: a[2] };
+  });
   return out;
 }
-const hallEnd = L => L.reduce((m, q) => q ? Math.max(m, q.x1) : m, 0);
-export function hallClamp(s, W) { return Math.max(0, Math.min((HALL_L + hallEnd(hallLay(baseSlots)) + 80) * baseK - W, s)); }
-// a dome painted once into a bitmap at the size it is shown (rounded to 4% steps) and repainted a few times a second
-const hallCache = new Map();
-function hallSprite(ctx, slot, key, R, fn, off) {
-  if (off) { fn(ctx); return; }
-  const m = ctx.getTransform(), k = m.a, q = Math.pow(1.04, Math.round(Math.log(k) / Math.log(1.04))), kk = key + '|' + q.toFixed(4);
-  let e = hallCache.get(slot);
-  if (!e || e.key !== kk) {
-    const X = R * 1.25 + 30, TOP = R * 1.5 + 80, W = Math.ceil(2 * X * q), H = Math.ceil((TOP + 16) * q);
-    if (!e) { e = { cv: document.createElement('canvas') }; hallCache.set(slot, e); }
-    if (e.cv.width < W || e.cv.height < H) { e.cv.width = Math.max(e.cv.width, W); e.cv.height = Math.max(e.cv.height, H); }
-    const g = e.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, e.cv.width, e.cv.height);
-    g.setTransform(q, 0, 0, q, X * q, TOP * q); fn(g);
-    Object.assign(e, { key: kk, q, X, TOP, W, H });
-  }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, m.e, m.f); const r = k / e.q;
-  ctx.drawImage(e.cv, 0, 0, e.W, e.H, -e.X * e.q * r, -e.TOP * e.q * r, e.W * r, e.H * r); ctx.restore();
+const hallS = (W, z) => W / (2 * CITY.W + 120) * (z || 1);
+export function hallClamp(s, W) {
+  const S = hallView.S, lo = W / 2 + (CITY.U0 - 40) * S, hi = (CITY.U1 + 40) * S - W / 2;
+  return lo > hi ? 0 : Math.max(lo, Math.min(hi, s));
 }
+export function hallClampY(p) { const v = hallView; return Math.max(0, Math.min(Math.max(0, (CITY.H + 60) * v.S - (v.gy - 80)), p)); }
+export const hallInfo = () => ({ ...hallView });
+export const hallInfoSet = S => { hallView.S = S; };
+const hallCache = { cv: null, key: '' };
 function drawHallBase(ctx, W, H, o) {
   bPoolI = 0; shimmerBudget = 3;
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, flash, dpr, eff, survey } = o;
   baseScrap = o.scrap || 0; baseCx = o.complex || null;
   baseK = Math.max(1, Math.min(1.7, H / 330));
-  const K = baseK, gy = Math.round(H * 0.74), sun = o.sun || { day: 0, dusk: 1 }, N = 1 - sun.day;
+  const S = hallS(W, o.zoom), gy0 = Math.round(H * 0.74);
+  Object.assign(hallView, { S, W, H, gy: gy0 });
+  const panY = hallClampY(o.panY || 0), gy = gy0 + panY, sun = o.sun || { day: 0, dusk: 1 }, N = 1 - sun.day;
   baseDay = sun.day; baseSunS = sun;
   const wx = baseWx = o.weather || weatherNow();
   const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
   if (baseCx) slots.push({ b: 'complex', l: baseCx.level });
   baseSlots = slots;
-  siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx);
-  baseClouds(ctx, W, gy, time, sun, wx, scroll, true);           // (the weather is outside the glass: drawn behind it all)
+  const X = u => W / 2 + u * S - scroll, Y = v => gy + v * S;
+  siteScenery(ctx, W, H, gy, scroll * 0.35, time, sun, o, dpr, wx);
+  baseClouds(ctx, W, gy, time, sun, wx, scroll * 0.35, true);
   baseRain(ctx, W, H, gy, time, wx, sun);
   const dc = (n, d2, a = 1) => rgba(mixC(n, d2, sun.day), a);
   { const g = ctx.createLinearGradient(0, gy, 0, H); g.addColorStop(0, dc([34, 28, 26], [204, 174, 134])); g.addColorStop(1, dc([16, 13, 13], [150, 118, 86]));
-    ctx.fillStyle = g; ctx.fillRect(0, gy, W, H - gy);
-    for (let x = -((scroll * 1.15) % 19); x < W + 19; x += 19) { const k = Math.floor((x + scroll * 1.15) / 19), y = gy + 30 * K + hash(k * 7) * (H - gy - 34 * K), l = (5 + hash(k) * 12) * K * 0.6;
-      if (hash(k * 3) < 0.7) { ctx.strokeStyle = dc([10, 8, 8], [130, 98, 66], 0.35); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x, y - l * 0.2, x + l, y); ctx.stroke(); }
-      else { ctx.fillStyle = dc([14, 12, 12], [100, 80, 62], 0.85); ctx.beginPath(); ctx.ellipse(x, y, l * 0.3, l * 0.15, 0, Math.PI, 0); ctx.fill(); } } }
-  const L = hallLay(slots), end = hallEnd(L), X = u => (HALL_L + u) * K - scroll, PL = 12;
-  const c0 = L[1] ? L[1].x0 - 26 : 0, c1 = end + 26;                // the canopy's feet
-  hallRidge(ctx, o, time, N, dc, X(0), gy, K, W);
-  const H2 = VHALL;
-  if (H2) { ctx.save(); ctx.translate(X(0), gy); ctx.scale(K, K); H2.plinth(ctx, c0 - 6, c1 + 6, N, PL); H2.plinth(ctx, L[0].x0 - 4, L[0].x1 + 4, N, 6); ctx.restore(); }
-  // the domes, from the ends in (each nearer, bigger one overlaps the one beyond it), the First Dome last
-  const order = L.map((q, i) => q ? i : -1).filter(i => i >= 0).sort((a, b) => L[b].rank - L[a].rank || (a === 0 ? -1 : 1));
-  for (const i of order) {
-    const q = L[i], p = slots[i]; if (X(q.x1) < -40 * K || X(q.x0) > W + 40 * K) continue;
-    const base = i === 0 ? 6 : PL;
-    ctx.save(); ctx.translate(X(q.cx), gy - base * K); ctx.scale(K, K);
-    if (i === 0) { if (o.noCache) { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, null, true, survey); shadeOn = false; } else ringSprite(ctx, p, null, time, eff, survey, sun, 4, i); }
-    else if (H2) {
-      if (!p || p.l <= 0) { if (q.dome) H2.greatDome(ctx, q.R * 0.92, 0, N, time); else H2.footing(ctx, -q.R, q.R, N); }
-      else hallSprite(ctx, i, p.b + '|' + p.l + '|' + q.R.toFixed(1) + '|' + Math.round(N * 12) + '|' + (p.b === 'mine' || p.b === 'salvage' || p.b === 'obs' ? Math.floor(time * 3) : 0), q.R, c2 => H2.cdome(c2, p.b, p.l, q.R, N, time, i * 3 + 1), o.noCache);
+    ctx.fillStyle = g; ctx.fillRect(0, gy, W, Math.max(0, H - gy));
+    ctx.fillStyle = dc([30, 26, 24], [180, 142, 102]); ctx.fillRect(0, gy + 2 * Math.max(1, S * 3), W, Math.max(2, 6 * S));
+    for (let x = -((scroll * 1.15) % 19); x < W + 19; x += 19) { const k = Math.floor((x + scroll * 1.15) / 19), y = gy + 14 + hash(k * 7) * Math.max(4, H - gy - 18), l = (5 + hash(k) * 12) * 0.6;
+      if (y > H) continue; ctx.strokeStyle = dc([10, 8, 8], [130, 98, 66], 0.35); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x, y - l * 0.2, x + l, y); ctx.stroke(); } }
+  const L = hallLay(slots);
+  // the ridge and the Rail Gate outside the dome
+  hallRidge(ctx, o, time, N, dc, X(CITY.GATE - 65), gy, S, W);
+  { const q = L[0], p = slots[0]; ctx.save(); ctx.translate(X(q.u), gy); ctx.scale(S, S);
+    if (o.noCache) { shadeOn = true; drawBuilding(ctx, p.b, p.l, time, eff, null, true, survey); shadeOn = false; } else ringSprite(ctx, p, null, time, eff, survey, sun, 4, 0);
+    ctx.restore(); }
+  // the city and the great dome: painted into one bitmap, repainted only when something changes
+  const S2 = VHALL ? { districts: [], summit: { l: slots[7] ? slots[7].l : 0 }, grow: 0 } : null;
+  if (S2) {
+    let lv = 0; slots.forEach((p, i) => { if (p) lv += p.l || 0; const q = L[i]; if (!q || i === 0 || i === 7) return; S2.districts.push({ i, b: p ? p.b : null, l: p ? p.l : 0, u: q.u, w: q.w, t: q.t }); });
+    S2.grow = Math.min(1, lv / 90);
+    const m = ctx.getTransform(), k = m.a * S, q = Math.pow(1.25, Math.round(Math.log(k) / Math.log(1.25)));
+    const key = S2.districts.map(d => d.b + d.l).join(',') + '|' + S2.summit.l + '|' + Math.round(N * 12) + '|' + Math.round(S2.grow * 10);
+    const U0 = -600, U1 = 800, V0 = -580, V1 = 30;
+    if (!hallCache.cv) hallCache.cv = document.createElement('canvas');
+    const e = hallCache;
+    if (e.key !== key || e.q !== q) {
+      const cw = Math.ceil((U1 - U0) * q), ch = Math.ceil((V1 - V0) * q);
+      if (e.cv.width !== cw || e.cv.height !== ch) { e.cv.width = cw; e.cv.height = ch; }
+      const g = e.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(q, 0, 0, q, -U0 * q, -V0 * q);
+      try { VHALL.scene(g, S2, N, time); } catch (err) { console.warn('hall scene', err); }
+      Object.assign(e, { key, q, U0, V0, cw, ch });
     }
-    ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, m.e, m.f); const r = m.a * S / e.q;
+    ctx.drawImage(e.cv, 0, 0, e.cw, e.ch, (X(e.U0)) * m.a, (Y(e.V0)) * m.a, e.cw * r, e.ch * r); ctx.restore();
+    ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(S, S); VHALL.live(ctx, S2, N, time); ctx.restore();
   }
-  // the great dome over it all: its glass, its lattice and its rim (tall: the crown is off the top of the view)
-  if (H2) H2.canopy(ctx, X(c0), X(c1), gy - PL * K, (c1 - c0) / 2 * 0.84 * K, K, N, W, time);
-  // selection, labels, yields and the "+" on open plots
-  const hits = [];
+  // taps, selection, labels and yields
+  const hits = [], showAll = (o.zoom || 1) >= 1.8;
   slots.forEach((p, i) => {
     const q = L[i]; if (!q) return;
-    const x0 = X(q.t0), x1 = X(q.t1), x = X(q.cx), top = q.R ? q.R * 1.0 : 60;
-    hits.push({ i, x0, x1 });
+    if (i === 15 && !p) return;
+    const ys = q.t < 0 ? 0 : cityTop(q.t), top = q.t < 0 ? 90 : q.t === 5 ? 140 : 80, bot = q.t < 0 ? 4 : q.t === 5 ? 6 : CITY.TH - 12;
+    const x0 = X(q.u - q.w / 2), x1 = X(q.u + q.w / 2), y0 = Y(ys - top), y1 = Y(ys + bot);
+    hits.push({ i, x0, x1, y0, y1, t: q.t });
     if (x1 < -20 || x0 > W + 20) return;
-    if (sel === i) {
-      const sg = ctx.createLinearGradient(0, gy - (top + 30) * K, 0, gy); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(1, 'rgba(255,255,255,0.08)');
-      ctx.fillStyle = sg; ctx.fillRect(x0 + 2, gy - (top + 30) * K, x1 - x0 - 4, (top + 30) * K);
-      ctx.fillStyle = '#f06a2c'; ctx.fillRect(x0 + 8, gy + 39, x1 - x0 - 16, 2);
-    }
-    if (flash && flash.i === i) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { const e = 1 - Math.pow(1 - Math.min(1, f * 2), 3); ctx.fillStyle = `rgba(240,106,44,${1 - f})`; ctx.fillRect(x - (x1 - x0) / 2 * e, gy + 10, (x1 - x0) * e, 2); } }
-    if (!p) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '200 22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', x, gy - 34 * K); ctx.textBaseline = 'alphabetic'; }
+    if (sel === i) { ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0, 6); ctx.stroke(); ctx.fillStyle = 'rgba(240,106,44,0.08)'; ctx.fill(); }
+    if (flash && flash.i === i) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { ctx.strokeStyle = `rgba(240,106,44,${1 - f})`; ctx.lineWidth = 2; ctx.strokeRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0); } }
+    if (!p || (p.l <= 0 && i !== 0)) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `200 ${Math.round(14 + 8 * Math.min(1, S))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', (x0 + x1) / 2, Y(ys - 40)); ctx.textBaseline = 'alphabetic'; }
     const y = o.yields && o.yields[i];
     if (y && y.v > 0) { const ph = ((time + i * 1.37) % 5) / 5;
-      if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.55 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, x + 14 * K, gy - (top * 0.8 + 10 + e * 22) * K); ctx.restore(); } }
-    if (p) {
-      ctx.save(); ctx.font = "600 11.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.8px';
-      ctx.fillStyle = sel === i ? '#ece7dc' : 'rgba(236,231,220,0.6)'; ctx.fillText(BASE_NAMES[p.b].toUpperCase(), x, gy + 21);
-      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.35)'; ctx.font = "500 9.5px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      ctx.fillText(p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', x, gy + 33); ctx.restore();
+      if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.6 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, (x0 + x1) / 2, y0 - e * 16); ctx.restore(); } }
+    if (p && (sel === i || showAll)) {
+      const lx = (x0 + x1) / 2, ly = y1 + 12;
+      ctx.save(); ctx.font = "600 10.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
+      const t1 = BASE_NAMES[p.b].toUpperCase(), t2 = p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', tw = Math.max(ctx.measureText(t1).width, 50) + 12;
+      ctx.fillStyle = 'rgba(12,14,18,0.72)'; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 11, tw, 26, 4); ctx.fill();
+      ctx.fillStyle = sel === i ? '#ece7dc' : 'rgba(236,231,220,0.8)'; ctx.fillText(t1, lx, ly);
+      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.45)'; ctx.font = "500 9px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(t2, lx, ly + 11);
+      ctx.restore();
     }
   });
+  hits.sort((a, b) => a.t - b.t);                    // (the lower terraces stand in front)
   // the overview along the top: where everything is, and the stretch you can see
-  const rx0 = 16, rx1 = W - 16, ry = 14, tot = (end + HALL_L + 80) * K, rail = [];
+  const rx0 = 16, rx1 = W - 16, ry = 14, rail = [], span = CITY.U1 - CITY.U0;
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(rx0, ry, rx1 - rx0, 1);
-  slots.forEach((p2, i) => { const q = L[i]; if (!q) return; const fx = rx0 + (rx1 - rx0) * ((HALL_L + q.cx) * K / tot); rail.push({ i, x: fx });
-    ctx.fillStyle = sel === i ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)'; ctx.fillRect(fx - 1, ry - (q.dome ? 4 : 2), 2, q.dome ? 9 : 5); });
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(rx0 + (rx1 - rx0) * scroll / tot, ry - 5, (rx1 - rx0) * Math.min(1, W / tot), 11);
+  slots.forEach((p2, i) => { const q = L[i]; if (!q || (i === 15 && !p2)) return; const fx = rx0 + (rx1 - rx0) * (q.u - CITY.U0) / span; rail.push({ i, x: fx });
+    ctx.fillStyle = sel === i ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)'; ctx.fillRect(fx - 1, ry - 2 - (q.t > 0 ? q.t : 0), 2, 5); });
+  const v0 = (scroll - W / 2) / S, v1 = v0 + W / S;
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(rx0 + (rx1 - rx0) * Math.max(0, (v0 - CITY.U0) / span), ry - 5, (rx1 - rx0) * Math.min(1, (v1 - v0) / span), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
 }
 // the ridge beyond the Rail Gate: a long dune rising to the left to a crest, the track up its spine from the gate's door

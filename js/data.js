@@ -1,7 +1,7 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
 import { openSystem } from './keys.js';
-export const VERSION = '0.31.6';
+export const VERSION = '0.31.7';
 // which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
 // keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
 export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';

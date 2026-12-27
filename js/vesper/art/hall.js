@@ -19,11 +19,17 @@ function line(c, p, s, w) { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); p
 // cut into lots of their own widths and heights, so the hillside steps irregularly instead of in even layers
 export const DOME_W = 520, DOME_H = 500, FLOOR = -4;
 const ROWF = [0.36, 0.66, 1], ROWX = [480, 440, 400];
-const mound = u => 250 * Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(u) / 500) * Math.PI / 2)), 1.35);
+// the ground isn't one centred hill: a high hill left of centre (the colony hall on top), a lower hill to the right where
+// the towers stand, a dip between them, and shoulders out toward the glass
+const bump = (u, c, w) => Math.exp(-(((u - c) / w) ** 2));
+export const HALL_U = -190;
+const mound = u => Math.max(0, 238 * bump(u, HALL_U, 210) + 132 * bump(u, 245, 150) + 46 * bump(u, 40, 90) + 40 * bump(u, -420, 80) + 28 * bump(u, 430, 70))
+  * Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(u) / 505) * Math.PI / 2)), 0.45);
+const downtown = u => bump(u, 250, 120);
 const LOTS = [0, 1, 2].map(r => { const out = []; let x = -ROWX[r];
   while (x < ROWX[r]) { const w = 46 + H(x * 0.13 + r * 7) * 64, m = x + w / 2; out.push({ x0: x, x1: Math.min(ROWX[r], x + w), y: FLOOR - Math.round(mound(m) * ROWF[r] * (0.86 + H(m + r) * 0.28) / 12) * 12 }); x += w; }
   return out; });
-export function groundAt(u, r) { if (r === 5) return groundAt(0, 2) - 10; const L = LOTS[Math.min(2, r)]; for (const l of L) if (u < l.x1) return l.y; return FLOOR; }
+export function groundAt(u, r) { if (r === 5) return groundAt(HALL_U, 2) - 10; const L = LOTS[Math.min(2, r)]; for (const l of L) if (u < l.x1) return l.y; return FLOOR; }
 const dGap = d => { const r = d.t === 5 ? 2 : d.t; return r < 2 ? Math.max(0, groundAt(d.u, r) - groundAt(d.u, r + 1)) * 0.85 : 0; };
 const roof = u => -DOME_H * Math.sqrt(Math.max(0, 1 - (u / DOME_W) ** 2)) + 34;      // keep clear of the glass
 
@@ -48,10 +54,10 @@ export function scene(c, S, N, t) {
       let x = l.x0 + 2;
       while (x < l.x1 - 10) {
         const w = Math.min(l.x1 - 2 - x, 16 + H(x * 0.37 + r * 11) * 30); if (w < 10) break;
-        const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m) < 80)) { x += w + 2; continue; }
+        const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m - HALL_U) < 82)) { x += w + 2; continue; }
         // tall enough to stand above the next row's lot line (so the walls behind stay hidden), plus some of its own
-        const tall = H(x * 1.7 + r) > 0.86 - 0.08 * r, gap = r < 2 ? Math.max(0, l.y - groundAt(m, r + 1)) : 0;
-        let h = (gap + (12 + H(x * 0.9 + r * 5) * 34) * (0.55 + 0.45 * S.grow) + (r === 2 ? 18 : 0)) * (tall ? 1.6 + H(x) * 0.8 : 1);
+        const tall = H(x * 1.7 + r) > 0.88 - 0.06 * r - 0.42 * downtown(m), gap = r < 2 ? Math.max(0, l.y - groundAt(m, r + 1)) : 0;
+        let h = (gap + (12 + H(x * 0.9 + r * 5) * 34) * (0.55 + 0.45 * S.grow) * (1 - 0.45 * bump(m, 40, 110)) + (r === 2 ? 18 : 0)) * (tall ? 1.6 + H(x) * 0.8 + downtown(m) * 1.6 : 1);
         h = Math.min(h, l.y - roof(m)); if (h < 8) { x += w + 2; continue; }
         if (H(x * 2.3 + r * 3) < 0.06 + (1 - S.grow) * 0.45) { if (H(x) > 0.5) broad(c, m, l.y, 18 + H(x) * 10, Math.round(x + r), N); }
         else bld(c, D, N, x, w, l.y, h, Math.round(x * 3 + r * 101), tall, lit);
@@ -59,7 +65,13 @@ export function scene(c, S, N, t) {
       }
     }
     for (const d of here) { if (d.t === 5) continue; district(c, D, N, d, groundAt(d.u, r), t, lit); }
-    if (r === 2) hall(c, D, N, S.summit, groundAt(0, 5));
+    if (r === 2) { c.save(); c.translate(HALL_U, 0); hall(c, D, N, S.summit, groundAt(0, 5)); c.restore(); }
+    // downtown: a cluster of towers on the right-hand hill, the tallest things under the glass (they rise as the colony grows)
+    if (r === 2 || r === 1) for (const [u, hh, w, sd] of (r === 2 ? [[208, 250, 26, 1], [262, 330, 30, 2], [318, 270, 24, 3], [372, 190, 22, 4]] : [[232, 190, 24, 5], [292, 230, 26, 6]])) {
+      if (here.some(d => Math.abs(u - d.u) < d.w / 2)) continue;
+      const yb = groundAt(u, r), h = Math.min(yb - roof(u), hh * (0.45 + 0.55 * S.grow));
+      if (h > 30) { bld(c, D, N, u - w / 2, w, yb, h, 900 + sd * 17, true, lit); }
+    }
     // skywalks between some neighbours in the middle row
     if (r === 1) for (let k = 0; k < 6; k++) { const u = -300 + k * 120 + H(k) * 40, y = groundAt(u, 1) - 22 - H(k * 3) * 16; box(c, u - 18, y, 36, 5, D([214, 210, 202])); box(c, u - 16, y + 1.4, 32, 2, N ? rgb(WARM, 0.8) : rgb([80, 104, 120], 0.9)); }
   }

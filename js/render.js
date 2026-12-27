@@ -3761,7 +3761,7 @@ const cityTop = t => CITY.FLOOR - (t + 1) * CITY.TH + 11;
 // each slot's district: where on which terrace (0 is the lowest; 5 is the summit), and how wide
 const CITY_AT = { 1: [-380, 0, 150], 3: [-190, 0, 150], 15: [0, 0, 150], 8: [190, 0, 150], 9: [380, 0, 150],
   2: [-320, 1, 130], 4: [-160, 1, 130], 14: [0, 1, 120], 10: [160, 1, 130], 11: [320, 1, 130],
-  5: [-300, 2, 120], 6: [-165, 2, 120], 12: [165, 2, 120], 13: [300, 2, 120], 7: [0, 5, 150] };   // (rows 0 front, 1, 2 back; 5 the summit)
+  5: [-380, 2, 110], 6: [-30, 2, 120], 12: [130, 2, 120], 13: [300, 2, 120], 7: [-190, 5, 150] };   // (rows 0 front, 1, 2 back; 5 the summit)
 const hallView = { S: 1, W: 412, gy: 300, H: 600 };
 function hallLay(slots) {
   const out = [];

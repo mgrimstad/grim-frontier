@@ -8,6 +8,7 @@
 //                          whole save, so the moment can be loaded and replayed
 // Reports are kept on the phone (IndexedDB) until sent, and can be sent again or deleted from Menu > Reports.
 // Nothing here holds a key or sends anything by itself: the repo is public, so the phone's own apps do the sending.
+import { SYS } from './data.js';
 import { App } from './app.js';
 import { G } from './state.js';
 import { VERSION } from './data.js';
@@ -83,7 +84,7 @@ async function screenshot() {
 }
 
 // ---------------------------------------------------------------- what was going on
-// the open system can describe itself (Vesper has no craft or camera)
+// the crossing describes itself (it has no craft or camera); Sol and Vesper are the same game: system says which
 export const hooks = { situation: null, save: null };
 function situation() {
   if (hooks.situation) return hooks.situation();
@@ -94,7 +95,7 @@ function situation() {
     surf: v.surf, scrap: v.scrap || null,
   };
   return {
-    tab: App.tab, ut: S.ut, rate: App.rate, warp: S.warp, autoWarp: S.autoWarp,
+    system: SYS, tab: App.tab, ut: S.ut, rate: App.rate, warp: S.warp, autoWarp: S.autoWarp,
     gov: App.gov ? { ...App.gov, flying: (App.gov.flying || []).map(x => x && (x.name || x.id)) } : null,
     camera: { mode: c.mode, focus: c.focus, scale: c.scale, zoom: c.zoom, rot: c.rot, closeMul: c.closeMul, warpMap: c.warpMap },
     watching: craft,

@@ -16,7 +16,11 @@ persist();
 import { sfx, engine, audio, initAudio, music, rain } from './audio.js';
 
 // Vesper open: that game runs instead, and none of Sol's code below ever starts (its imports are only definitions)
-if (openSystem() === 'vesper') { import('./vesper/vmain.js'); await new Promise(() => {}); }
+// on the Ark's crossing from Sol to Vesper, that screen runs instead and none of the game below starts (its imports are
+// only definitions). Vesper itself is this same game on Vesper's worlds (data.js picks the system; systems.js renames)
+if (openSystem() === 'crossing') { import('./crossing.js'); await new Promise(() => {}); }
+import { installRenames } from './systems.js';
+installRenames();
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 
@@ -62,7 +66,7 @@ V.hooks.sound = (n, v) => { if (!v || (App.tab === 'flight' && v.id === G.S.acti
 // (what a delivery closes in on: the Ark, the station, or a planet's orbital base for a module going to it)
 V.hooks.station = (body, v) => v && v.mission && v.mission.dest === 'ark' ? St.arkVessel() : v && v.mission && /_base$/.test(v.mission.dest) ? St.worldBase(body) : St.stations(body)[0];
 // what the play log records about Sol every few minutes of play (see playlog.js)
-PL.hooks.system = 'sol';
+PL.hooks.system = D.SYS;
 PL.hooks.snapshot = () => {
   const S = G.S, R = G.R || {}, r0 = n => Math.round(n || 0), ark = St.arkVessel();
   return { ut: r0(S.ut), tab: App.tab, goal: S.goal, warp: S.warp, autoWarp: S.autoWarp, dev: !!S.dev,
@@ -1358,7 +1362,7 @@ function departFx(now) {
     depart.done = true;
     const ark = St.arkVessel(); G.S.ark.departed = true; G.S.ark.fuel = 0;
     if (ark) St.removeVessel(ark);
-    G.S.active = null; St.save(); UI.setCamMode('map'); UI.invalidatePanel(); depart = null; UI.goVesper();
+    G.S.active = null; St.save(); UI.setCamMode('map'); UI.invalidatePanel(); depart = null; if (D.SYS === 'vesper') UI.showEnding(); else UI.goVesper();
     return { burn: 0, slide: 0 };
   }
   // the camera pulls back as it goes, so the Ark shrinks away on its torch with Terra turning below

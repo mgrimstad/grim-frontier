@@ -1,6 +1,10 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
-export const VERSION = '0.29.9';
+import { openSystem } from './keys.js';
+export const VERSION = '0.30.0';
+// which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
+// keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
+export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';
 export const G0 = 9.80665;
 
 // a = orbit radius around parent (m), phase = starting angle (rad), R = radius (m), mu = GM (m^3/s^2),
@@ -411,3 +415,58 @@ export const FREIGHT = {
 export const COMM_BONUS = 0.04, COMM_MAX = 10;
 export const SAT_FALLOFF = 0.65;                  // each extra satellite at the same world earns 65% of the previous
 export const LAB_FALLOFF = 0.85;                   // same for station labs
+
+// ================================================================ Vesper
+// Vesper is the same game as Sol: every rule, number, screen and mission, on a new star's worlds. Each world plays
+// the part of one of Sol's (the game's ids stay the same: 'terra' is the home world in either system), with its own
+// name, orbit, look and story; the materials keep their jobs under new names. What a player reads is renamed as it
+// is shown (T, below, installed over the page by systems.js), so no text in the game needs a copy for each system.
+//   Solace (home: cold dunes, deep ice, the domes)  · Lantern (its moon)  · Fornax (molten, nearest the star)
+//   Nerea (an ocean world under a wet sky)          · Umbra (frozen)      · Halcyon (a ringed giant)
+//   Glass does metal's job, star fuel He-3's; obsidian, ice moss, ring metal and kelp silk are the four exotics;
+//   Skydock is the station, and Perpetua is built at it the way the Ark is built at Station Alpha.
+export const VESPER_NAMES = { sol: 'Vesper', terra: 'Solace', selene: 'Lantern', ignis: 'Fornax', aurelia: 'Nerea', rubra: 'Umbra', jovus: 'Halcyon' };
+const RENAME = SYS !== 'vesper' ? null : [
+  ['Station Alpha', 'Skydock'], ['STATION ALPHA', 'SKYDOCK'], ['the Ark', 'Perpetua'], ['The Ark', 'Perpetua'], ['THE ARK', 'PERPETUA'], ['Ark', 'Perpetua'], ['ARK', 'PERPETUA'],
+  ['Metal Mine', 'Glassworks'], ['Regolith Mine', 'Glass Furnace'], ['Metal Silo', 'Glass Silo'], ['Metallic hydrogen', 'Ring metal'], ['metallic hydrogen', 'ring metal'],
+  ['Helium-3', 'Star fuel'], ['helium-3', 'star fuel'], ['He-3', 'Star fuel'], ['HE-3', 'STAR FUEL'], ['He3', 'Star fuel'],
+  ['Iridium', 'Obsidian'], ['iridium', 'obsidian'], ['IRIDIUM', 'OBSIDIAN'], ['Biomass', 'Ice moss'], ['biomass', 'ice moss'], ['BIOMASS', 'ICE MOSS'], ['Aerogel', 'Kelp silk'], ['aerogel', 'kelp silk'], ['AEROGEL', 'KELP SILK'],
+  ['Metal', 'Glass'], ['metal', 'glass'], ['METAL', 'GLASS'], ['solar system', 'Vesper system'],
+  ['Terran', 'Solacian'], ['Lunar', 'Lantern'], ['lunar', 'Lantern'], ['LUNAR', 'LANTERN'],
+  ...Object.entries(VESPER_NAMES).flatMap(([id, n]) => { const s = BODIES[id].name; return [[s, n], [s.toUpperCase(), n.toUpperCase()]]; }),
+];
+// renames a piece of text for the open system (Sol's text is left as it is)
+const RENAME_RX = RENAME && new RegExp('\\b(' + RENAME.map(([a]) => a.replace(/[-.]/g, m => '\\' + m)).join('|') + ')\\b', 'g');
+const RENAME_MAP = RENAME && new Map(RENAME);
+export const T = !RENAME ? (s => s) : (s => typeof s === 'string' && s ? s.replace(RENAME_RX, m => RENAME_MAP.get(m) || m) : s);
+if (SYS === 'vesper') {
+  // the worlds: the same sizes, gravity, air and days as the Sol worlds whose parts they play (so every rocket, burn and
+  // transfer works the same), on their own orbits and in their own colours
+  const W = {
+    sol:     { color: '#f5c88e', desc: 'Vesper, an orange-white star: the Ark crossed 24 hours of dark to reach it.' },
+    terra:   { a: 14.9e9, phase: 0.4, color: '#a7896a', desc: 'Home now. Cold dunes over deep ice, under a thin amber sky. The domes and the landing field.' },
+    selene:  { a: 13.2e6, phase: 2.6, color: '#7d8a92', desc: "Solace's dark moon, frost in its craters. No air." },
+    ignis:   { a: 5.9e9, phase: 1.3, color: '#3b2a26', desc: 'A molten world close to Vesper: black crust over glowing seams.' },
+    aurelia: { a: 10.4e9, phase: 3.1, color: '#2f6f7a', desc: 'An ocean world under a heavy, wet sky. Nowhere to land: a skyhook fishes its seas.' },
+    rubra:   { a: 22.4e9, phase: 4.6, color: '#c9d7de', desc: 'Frozen white plains and blue ice cliffs. Thin, cold air.' },
+    jovus:   { a: 64.0e9, phase: 5.8, color: '#d8c49a', rings: true, desc: 'A ringed giant in cream and gold. Bring a lot of delta-v.' },
+  };
+  for (const id in W) Object.assign(BODIES[id], W[id], { name: VESPER_NAMES[id] });
+  Object.assign(EXO.iridium, { color: '#8b7f9e' }); Object.assign(EXO.biomass, { color: '#9fc4a6' }); Object.assign(EXO.mhyd, { color: '#d9c48e' }); Object.assign(EXO.aerogel, { color: '#7fb7b0' });
+  // the home base's buildings: the domed city's (same jobs and numbers)
+  Object.assign(BUILDINGS.mine, { name: 'Glassworks', desc: 'Melts Solace sand into glass. Glass pays for rockets and buildings.' });
+  Object.assign(BUILDINGS.fuel, { name: 'Cisterns', desc: 'Draws water from the deep ice and splits it into rocket fuel. Uses power.' });
+  Object.assign(BUILDINGS.solar, { name: 'Hearth', desc: "The Ark's small reactor, now the city's power plant. Generates power for the base." });
+  Object.assign(BUILDINGS.wind, { name: 'Grow Dome', desc: 'Crop racks and a wind mast under glass: power from the dune winds. Generates power for the base.' });
+  Object.assign(BUILDINGS.track, { name: 'Beacon', desc: 'Flight control dishes that download data from your satellites and stations: more science from everything you fly. Makes none by itself. Uses power.' });
+  Object.assign(BUILDINGS.store, { name: 'First Dome', desc: 'Homes, halls and stores under glass. Raises how much glass and fuel you can hold.' });
+  Object.assign(BUILDINGS.salvage, { name: 'Workshop', desc: 'Crews haul back the stages that come down on the dunes (every Voyager and Colossus first stage does) and melt them down for glass.' });
+  // Perpetua: built at Skydock section by section, from the same materials as the Ark (its look is the hull's stages)
+  const P = { keel: ['The Yard', 'The dock belt itself, with a gold yard ring each side: everything else is built out from it.'],
+    rings: ['Land and City', 'Green land on the inside of the hull, and the first blocks of homes. The first sleepers move in as it goes up.'],
+    drive: ['Heart and Engine', 'The stern and its seven engines, fed with star fuel behind an obsidian shield.'],
+    tanks: ['The Frame', 'Ribs and beams run out both ways from the belt, with the tanks of reaction mass between them.'],
+    shield: ['The Glass', 'Thick hull, windows and the glass bow, lined with kelp silk against the dust.'],
+    bridge: ['Sea and Sky', 'The light line comes on over the first water: the ship steers by its own sky.'] };
+  for (const sec of ARK.sections) if (P[sec.id]) { sec.name = P[sec.id][0]; sec.text = P[sec.id][1]; }
+}

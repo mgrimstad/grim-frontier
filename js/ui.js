@@ -1,5 +1,5 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
-import { BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
+import { SYS, BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
          PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, BOOSTER_SCRAP, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, exoLine, ARK, SHIPYARD, COMPLEX, STATION_POWER, STATION_RING, milestone } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
@@ -1047,7 +1047,7 @@ const PAYLOAD_TEXT = {
   stcore: () => 'Founds your space station',
   mlab: () => 'The station\'s science · needs 3 crew',
   mhab: () => 'Crew quarters for 4 · staffs the labs',
-  marray: () => { const st = St.homeStation(), pw = st && St.stationPower(st.station.modules); return `Powers ${STATION_POWER.array} more labs, biospheres or observatories${pw ? ` · ${Math.min(pw.need, pw.have)} of ${pw.need} powered now` : ''}`; },
+  marray: () => { const st = St.homeStation(), pw = st && St.stationPower(st.station.modules); return `Powers ${STATION_POWER.array} more modules (labs, habitats, docks and the like)${pw ? ` · ${Math.min(pw.need, pw.have)} of ${pw.need} powered now` : ''}`; },
   mring: () => { const st = St.homeStation(), c = st && St.stationCrew(st.station.modules); return `Room for ${STATION_RING.per} more crew · +${Math.round(STATION_RING.sci * 100)}% station science${c ? ` · berths for ${c.berths}, room for ${c.room} now` : ''}`; },
   mbio: () => 'Greenhouse · 4 more crew, +10% station science, sleeper berths',
   mair: () => 'Spacewalks · +15% station science, faster Ark building',
@@ -1507,7 +1507,7 @@ function needRow(box, k, got, need, act) {
 function exodusCard(page) {
   const S = G.S, card = el('div', 'exodus'); page.appendChild(card);
   const pct = Math.round(St.arkProgress() * 100);
-  card.appendChild(el('div', 'xhead', `<span class="k">Exodus</span><b>${S.ark.departed ? 'The Ark has left' : St.arkOpen() ? `${pct}%` : 'The long goal'}</b><small>${S.ark.departed ? 'Your people are on their way to the stars' : 'Build an ark in Terra orbit and leave the solar system'}</small>`));
+  card.appendChild(el('div', 'xhead', `<span class="k">Exodus</span><b>${S.ark.departed ? 'The Ark has left' : St.arkOpen() ? `${pct}%` : 'The long goal'}</b><small>${S.ark.departed ? 'Your people are on their way to the stars' : (SYS === 'vesper' ? 'Build Perpetua at Skydock and leave for the next star' : 'Build an ark in Terra orbit and leave the solar system')}</small>`));
   blueprint(card, St.arkOpen() ? null : { cur: -1 });
   if (S.ark.departed) return;
   if (!St.arkOpen()) {
@@ -1657,21 +1657,37 @@ export function onDeparture(fn) { departHook = fn; }
 function startDeparture() { if (departHook) departHook(); }
 export function showEnding() {
   const S = G.S, pop = Math.floor(St.totalColonists());
+  if (SYS === 'vesper') {
+    // the end of both systems: Perpetua leaves Vesper. Sol's record comes along (carried over by the crossing)
+    let sol = {}; try { sol = JSON.parse(localStorage.getItem('grimFrontier.solcarry' + Keys.SUFFIX) || '{}') || {}; } catch (e) { sol = {}; }
+    modal('Perpetua', `${brand()}<p>Perpetua's engines burn blue past Halcyon's rings. Everyone you woke at Vesper rides inside her toward the next star, and behind her the worlds of Vesper keep their lights on.</p>
+      <div class="stats" style="margin-top:12px">${stat('Launches here', S.stats.launches)}${stat('Launches at Sol', sol.launches || 0)}${stat('Colonies', St.bases().length)}${stat('People in the colonies', pop)}${stat('Research', `${TECH.filter(t => S.tech[t.id]).length} / ${TECH.length}`)}${stat('Missions flown', (S.stats.missions || 0) + (sol.missions || 0))}</div>
+      <p class="tip">Thank you for playing Terminus.</p>`, [{ label: 'CLOSE', cls: 'ghost' }], { sticky: true });
+    return;
+  }
   modal('Exodus', `${brand()}<p>The Ark's fusion torch has burned out past the orbit of Jovus. Four hundred sleepers ride it toward another star, and the program that began with a sounding rocket on Terra goes with them.</p>
     <div class="stats" style="margin-top:12px">${stat('Launches', S.stats.launches)}${stat('Missions flown', S.stats.missions)}${stat('Colonies', St.bases().length)}${stat('People in the colonies', pop)}${stat('Research', `${TECH.filter(t => S.tech[t.id]).length} / ${TECH.length}`)}${stat('Cargo runs', (S.stats.runs || 0) + (S.stats.lifts || 0))}</div>
     <p class="tip">Your colonies carry on without you. The Ark is on its way to Vesper.</p>`, [{ label: 'FOLLOW THE ARK', fn: () => leaveSol(() => goVesper()) }], { sticky: true });
 }
 // screen 1: leaving Sol is one way. One clear warning, then the day-long crossing to Vesper
 export function leaveSol(go) {
+  if (SYS === 'vesper') { modal('Leaving Vesper', `<p>Perpetua lights her engines and leaves for the next star with everyone aboard her. Your colonies here keep their lights on.</p><p><b>There is no way back.</b></p>`,
+    [{ label: 'NOT YET', cls: 'ghost' }, { label: 'LEAVE VESPER', fn: go }], { sticky: true }); return; }
   modal('Leaving Sol', `<p>The Ark leaves for Vesper with 400 sleepers, its six pieces and your flight record. The crossing takes <b>24 hours</b>, by the clock, with a few things to do on the way.</p><p><b>There is no way back.</b> Once you leave, Sol can't be opened or visited again. Your bases, research and stores stay behind.</p>`,
     [{ label: 'NOT YET', cls: 'ghost' }, { label: 'LEAVE SOL', fn: go }], { sticky: true });
 }
-// what carries over, then Vesper opens (the trip starts now)
-export async function goVesper(point) {
+// what carries over, then the crossing starts (24 hours by the clock); at its end Vesper opens: this same game, from its
+// first launch, on Vesper's worlds. point 'arrival' skips the crossing (Developer)
+export function goVesper(point) {
   if (globalThis.__noVesper) return;          // (tests that go on playing Sol after the Exodus)
-  const S = G.S, carry = { launches: S.stats.launches, families: Object.assign({ lifters: 0, cargo: 0, scouts: 0, tugs: 0 }, S.stats.families || {}), sleepers: 400, arkPieces: 6, settings: S.settings };
-  try { const m = await import('./vesper/go.js'); St.save(); G.noSave = true; m.goVesper(point, carry, S.settings); location.reload(); }
-  catch (e) { G.noSave = false; toast('Could not open Vesper: ' + e.message, 'bad'); }
+  const S = G.S, carry = { launches: S.stats.launches, missions: S.stats.missions, colonies: St.bases().length, people: Math.floor(St.totalColonists()), research: TECH.filter(t => S.tech[t.id]).length };
+  try {
+    St.save(); G.noSave = true;
+    localStorage.setItem(Keys.CROSS_KEY, JSON.stringify({ t0: Date.now(), dur: 24 * 3.6e6, carry }));
+    if (point === 'arrival') { localStorage.setItem('grimFrontier.solcarry' + Keys.SUFFIX, JSON.stringify(carry)); localStorage.removeItem(Keys.CROSS_KEY); localStorage.removeItem(Keys.VES_KEY); Keys.setOpen('vesper'); }
+    else Keys.setOpen('crossing');
+    location.reload();
+  } catch (e) { G.noSave = false; toast('Could not leave for Vesper: ' + e.message, 'bad'); }
 }
 // the Ark in orbit, tapped in the flight view
 function arkPanel(v) {
@@ -1822,10 +1838,10 @@ export function openMenu() {
     r.appendChild(btn('Fill the station hold', 'ghost sm', () => { St.devFillHold(); St.save(); toast('Developer: station hold filled'); refreshPage(); invalidatePanel(); }));
     wrap.appendChild(r);
   }
-  if (S.dev) {
-    wrap.appendChild(el('h4', 'sub', 'Go to Vesper <span>normal costs, played to the point</span>'));
-    const r = el('div', 'row2'); r.style.gridTemplateColumns = '1fr 1fr 1fr';
-    for (const [id, label] of [['trip', 'The trip'], ['arrival', 'Arrival'], ['worlds', 'Four worlds'], ['sky', 'Open sky'], ['perpetua', 'Perpetua'], ['last', 'Last stage']]) r.appendChild(btn(label, 'ghost sm', () => modal('Go to Vesper?', 'Sol is left behind for good: there is no way back.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Go', fn: () => goVesper(id) }])));
+  if (S.dev && SYS === 'sol') {
+    wrap.appendChild(el('h4', 'sub', 'Go to Vesper <span>Sol is left behind</span>'));
+    const r = el('div', 'row2'); r.style.gridTemplateColumns = '1fr 1fr';
+    for (const [id, label] of [['trip', 'The crossing'], ['arrival', 'Arrive at Vesper']]) r.appendChild(btn(label, 'ghost sm', () => modal('Go to Vesper?', 'Sol is left behind for good: there is no way back.', [{ label: 'Cancel', cls: 'ghost' }, { label: 'GO', fn: () => goVesper(id) }])));
     wrap.appendChild(r);
   }
   wrap.appendChild(el('p', 'tip', `Terminus ${VERSION} · saved on this device, with three daily copies`));
@@ -1855,6 +1871,10 @@ export function showHelp() {
   </ol>`, [{ label: 'Got it' }]);
 }
 export function showWelcome() {
+  // (Vesper: the same start, on a new world, after the crossing)
+  if (SYS === 'vesper') { modal('Vesper', `${brand()}The Ark is home. Its sleepers wake under glass on <b>Solace</b>, a cold world of dunes and deep ice, with four more worlds and a ringed giant to fill.<br><br>
+    It starts again from the beginning: a launch pad, a few domes and a sounding rocket. Glass does what metal did at Sol; the rest you'll know. At the end waits <b>Perpetua</b>, the next ship.<br><br>
+    Start with a <b>sounding rocket</b> from the Launch tab.`, [{ label: 'Begin' }]); return; }
   modal('Welcome', `${brand()}A young space program on <b>Terra</b>, and a whole solar system to fill.<br><br>
     Build up the base, launch satellites and stations, settle the moon, and push out to the planets. Terra can only take you so far; the fuel of the future is out there. Every launch is automatic. Your job is to decide what flies next.<br><br>
     Start with a <b>sounding rocket</b> from the Launch tab.`, [{ label: 'Begin' }]);

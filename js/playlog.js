@@ -10,7 +10,7 @@ import { VERSION } from './data.js';
 
 const DB = 'gf-playlog', STORE = 'e', SENT_KEY = 'gf-playlog-sent', KEEP_MS = 30 * 86400e3, MAX = 60000;
 const SNAP_MS = 5 * 60e3;             // a snapshot every 5 minutes of play
-// what each system says about itself in a snapshot (Sol sets this in main.js, Vesper in vmain.js)
+// what each system says about itself in a snapshot (main.js sets it, for whichever system is open)
 export const hooks = { snapshot: null, system: 'sol' };
 
 let dbp = null;

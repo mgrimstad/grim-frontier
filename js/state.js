@@ -1,12 +1,12 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
-import { BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
+import { SYS, BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
          ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, STATION_POWER, STATION_RING, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
 import * as V from './vessel.js';
 import * as O from './orbit.js';
 
 // ?sandbox in the address keeps a separate save, for testing without touching the real game
 import * as Keys from './keys.js';
-export const SAVE_KEY = Keys.SOL_KEY;
+export const SAVE_KEY = SYS === 'vesper' ? Keys.VES_KEY : Keys.SOL_KEY;      // (each star system keeps its own game)
 export const OFFLINE_CAP = 12 * 3600;
 export const WARPS = [1, 2, 4, 10, 50, 100, 1000, 10000, 100000];
 export const PHYS_WARP_MAX = 3;          // index into WARPS (10x) while flying under physics

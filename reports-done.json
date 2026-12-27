@@ -786,6 +786,48 @@
    "status": "fixed",
    "v": "0.29.7",
    "what": "Depot tenders docked on a rack"
+  },
+  {
+   "id": "r1798300307784",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Exterior floodlights and beacons on the Ark while it is built"
+  },
+  {
+   "id": "r1798301101781",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Construction Docks are hangars: tenders live in their dock bays and fly in and out"
+  },
+  {
+   "id": "r1798301158897",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Tenders redrawn in detail (engine, tank frame, crew section, clamps)"
+  },
+  {
+   "id": "r1798342359924",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Crossing: the flag and menu buttons stay put at the top right"
+  },
+  {
+   "id": "r1798342434192",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Crossing: whole Ark fits the view, drag to pan"
+  },
+  {
+   "id": "r1798342466850",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Crossing: pinch or scroll zoom, streaming stars, a ROUTE chart of the crossing"
+  },
+  {
+   "id": "r1798342546080",
+   "status": "fixed",
+   "v": "0.29.9",
+   "what": "Crossing: the Ark picture is cached and the view idles at 20 fps"
   }
  ]
 }

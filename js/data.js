@@ -1,7 +1,7 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
 import { openSystem } from './keys.js';
-export const VERSION = '0.30.3';
+export const VERSION = '0.31.0';
 // which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
 // keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
 export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';
@@ -361,6 +361,8 @@ export const COMPLEX = {
   reserve: 0.5,                  // a supply run never takes your metal below this share of storage
   reserveMax: 200000,            // ...and never holds back more than this
 };
+// a colony module's name at a world (on Vesper, Nerea's skimmer is a sea pump: its harbour floats on the ocean)
+export const modName = (m, w) => SYS === 'vesper' && m === 'skimmer' && w === 'aurelia' ? 'Sea Pump' : MOD_NAMES[m];
 export const MOD_NAMES = { hub: 'Base Hub', mine: 'Mine', hab: 'Habitat', habx: 'Expandable Habitat', ice: 'Ice Extractor', lab: 'Lab', he3: 'He-3 Extractor', farm: 'Greenhouse', solar: 'Solar Field', skimmer: 'Gas Skimmer', depot: 'Fuel Depot' };
 export const MOD_TEXT = {
   hub: 'Command, airlock, power. Founds the base; every other module plugs into it.', mine: 'Digs ore and turns it into metal.', hab: 'Room for colonists, and +15% to everything the base makes.', habx: 'An inflatable habitat: twice the room of a standard one, and +15% to everything the base makes.',
@@ -434,6 +436,11 @@ const RENAME = SYS !== 'vesper' ? null : [
   ['Metal', 'Glass'], ['metal', 'glass'], ['METAL', 'GLASS'], ['solar system', 'Vesper system'],
   ['Launch Pad', 'Rail Gate'], ['launch pad', 'rail gate'], ['LAUNCH PAD', 'RAIL GATE'], ['Assembly Hall', 'Sled Yard'], ['Assembly', 'Sled Yard'], ['ASSEMBLY', 'SLED YARD'],
   ['Observatory', 'Mirror Array'], ['OBSERVATORY', 'MIRROR ARRAY'], ['Launch Complex', 'Roundhouse'], ['LAUNCH COMPLEX', 'ROUNDHOUSE'],      // (Solace's own four: see vesper/art/rail.js)
+  ['Sounding Rocket', 'Flare'], ['Sounding rocket', 'Flare rocket'], ['sounding rocket', 'flare rocket'], ['SOUNDING ROCKET', 'FLARE'],
+  ['Pathfinder', 'Glint'], ['PATHFINDER', 'GLINT'], ['Workhorse', 'Lumen'], ['WORKHORSE', 'LUMEN'], ['Voyager', 'Corona'], ['VOYAGER', 'CORONA'], ['Colossus', 'Zenith'], ['COLOSSUS', 'ZENITH'],
+  ['Kestrel', 'Zephyr'], ['Heron', 'Mistral'], ['Osprey', 'Sirocco'], ['Petrel', 'Chinook'], ['Tern', 'Bora'], ['Albatross', 'Levant'], ['Gannet', 'Foehn'], ['Shrike', 'Gale'], ['Swift', 'Tramontane'], ['Plover', 'Harmattan'], ['Curlew', 'Squall'], ['Skua', 'Monsoon'],      // (freighters: Sol's birds become Vesper's winds)
+  ['Aurelia Skyhook', 'Nerea Harbour'], ['AURELIA SKYHOOK', 'NEREA HARBOUR'], ['Jovus Refinery', 'Halcyon Skimmer'], ['JOVUS REFINERY', 'HALCYON SKIMMER'],
+  ['Base Hub', 'Anchor'], ['Expandable Habitat', 'Expandable Quarters'], ['Greenhouse', 'Moss Garden'], ['Ice Extractor', 'Ice Well'], ['Gas Skimmer', 'Ring Scoop'], ['Solar Field', 'Sun Mirrors'],
   ['Terran', 'Solacian'], ['Lunar', 'Lantern'], ['lunar', 'Lantern'], ['LUNAR', 'LANTERN'],
   ...Object.entries(VESPER_NAMES).flatMap(([id, n]) => { const s = BODIES[id].name; return [[s, n], [s.toUpperCase(), n.toUpperCase()]]; }),
 ];
@@ -471,4 +478,10 @@ if (SYS === 'vesper') {
     shield: ['The Glass', 'Thick hull, windows and the glass bow, lined with kelp silk against the dust.'],
     bridge: ['Sea and Sky', 'The light line comes on over the first water: the ship steers by its own sky.'] };
   for (const sec of ARK.sections) if (P[sec.id]) { sec.name = P[sec.id][0]; sec.text = P[sec.id][1]; }
+  // Vesper's own names for the rockets, the freighters and the colony modules (Mike's picks, 27 Dec 2026)
+  Object.assign(ROCKETS.sounding, { name: 'Flare' }); Object.assign(ROCKETS.pathfinder, { name: 'Glint' }); Object.assign(ROCKETS.workhorse, { name: 'Lumen' });
+  Object.assign(ROCKETS.voyager, { name: 'Corona' }); Object.assign(ROCKETS.colossus, { name: 'Zenith' });
+  FREIGHT.names = ['Zephyr', 'Mistral', 'Sirocco', 'Chinook', 'Bora', 'Levant', 'Foehn', 'Gale', 'Tramontane', 'Harmattan', 'Squall', 'Monsoon'];
+  Object.assign(MOD_NAMES, { hub: 'Anchor', hab: 'Quarters', habx: 'Expandable Quarters', mine: 'Quarry', farm: 'Moss Garden', ice: 'Ice Well', lab: 'Study', solar: 'Sun Mirrors', skimmer: 'Ring Scoop', depot: 'Tank Farm' });
+  for (const id in PARTS) { const p = PARTS[id]; if (p.world && p.mod) p.name = p.mod === 'hub' ? `${VESPER_NAMES[p.world]} Anchor` : modName(p.mod, p.world); }
 }

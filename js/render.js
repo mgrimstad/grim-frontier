@@ -4816,6 +4816,22 @@ function depotTenders(ctx, Xp, k, t, A, nc, docks) {     // (Xp: the depot's cen
     else draw(i, b, T_IN, null, {}, 0, false, true);
   }
 }
+// Skydock: a wheel round its glass hub, turning slowly, the modules on its spokes (Mike's pick, 27 Dec 2026). The rim is a
+// bare frame until a Gravity Ring is built; then it is a pressurised tube with lit windows (it is the station's ring)
+function skyWheel(ctx, L, k, t, nf) {
+  const R = Math.min(44, Math.max(-L.left, L.depot ? L.depot.x0 : L.right, 16) + 3), Ry = R * 0.9,      // (round the spine, not out to the depot sphere)
+    spin = t * 0.03, press = L.ring > 0, NA = [20, 28, 46];
+  const nc = (c, a = 1) => `rgba(${c.map((x, j) => Math.round(x + (NA[j] - x) * nf)).join(',')},${a})`;
+  for (let i = 0; i < 6; i++) { const a = spin + i * O.TAU / 6, x = Math.cos(a) * R * k, y = Math.sin(a) * Ry * k;
+    girder(ctx, Math.cos(a) * 2.4 * k, Math.sin(a) * 2.2 * k, x, y, lwk(k, 0.9), nc([170, 172, 178]), nc([120, 124, 132])); }
+  const tw = press ? 2.8 : 1.0;
+  ctx.strokeStyle = nc(press ? [226, 222, 210] : [170, 172, 178]); ctx.lineWidth = lwk(k, tw); ctx.beginPath(); ctx.ellipse(0, 0, R * k, Ry * k, 0, 0, O.TAU); ctx.stroke();
+  ctx.strokeStyle = nc([120, 116, 108], 0.5); ctx.lineWidth = lwk(k, tw * 0.3); ctx.beginPath(); ctx.ellipse(0, 0, (R - tw * 0.3) * k, (Ry - tw * 0.3) * k, 0, 0, O.TAU); ctx.stroke();
+  for (let i = 0; i < 48; i++) { const a = spin + i * O.TAU / 48, x = Math.cos(a) * R * k, y = Math.sin(a) * Ry * k;
+    if (press && i % 2) { ctx.fillStyle = `rgba(255,214,150,${0.55 + 0.4 * nf})`; ctx.fillRect(x - lwk(k, 0.3), y - lwk(k, 0.3), lwk(k, 0.6), lwk(k, 0.6)); }
+    else if (i % 4 === 0) { ctx.fillStyle = nc([90, 92, 98]); ctx.fillRect(x - lwk(k, 0.4), y - lwk(k, 0.4), lwk(k, 0.8), lwk(k, 0.8)); } }
+  if (press) { ctx.strokeStyle = 'rgba(201,162,78,0.7)'; ctx.lineWidth = lwk(k, 0.35); ctx.beginPath(); ctx.ellipse(0, 0, (R + tw * 0.45) * k, (Ry + tw * 0.45) * k, 0, 0, O.TAU); ctx.stroke(); }
+}
 function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   const L = stationLayout(v.station.modules), mods = v.station.modules;
   const ty = -MOD.core.D / 2 - 5.5;
@@ -4902,7 +4918,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     { const g = ctx.createLinearGradient(rX - 2.4 * k, 0, rX + 2.4 * k, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(rX - 2.4 * k, -D / 2, 4.8 * k, D); }
   };
-  ring(false);
+  if (VES) skyWheel(ctx, L, k, t, nf); else ring(false);       // (Skydock is a wheel: see skyWheel)
   dimmed(hub);
   // no truss: the station is its modules. Solar Array modules: the first on a lattice mast standing up from the core,
   // its wing pair turned flat across the top; the rest a wing pair each along a boom off the spine's aft end, with a
@@ -5068,7 +5084,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       hits.push({ type: 'module', id: v.id, idx: p.i, sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, (MOD[p.m] || MOD.lab).L * k * 0.45) });
     }
   });
-  ring(true);
+  if (!VES) ring(true);
   // a crew capsule docked at the forward port: docking adapter and ring, the capsule nose-in (windows, hatch,
   // RCS quads, the heat shield's dark rim), and its service trunk with body-mounted solar cells and radiator fins
   if (mods.length >= 2) {
@@ -5455,8 +5471,12 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
     const a0 = Math.atan2(uy, ux); ctx.arc(cx, cy, r * 0.99, a0 - 1.2, a0 + 1.2); ctx.stroke(); ctx.restore(); }
   void from;
 }
+// Vesper's colonies have their own buildings (vesper/art/colony.js): Lantern under mounds, Umbra in an ice cliff, Fornax on stilts
+let VCOL = null;
+if (VES) import('./vesper/art/colony.js').then(m => { VCOL = m; }).catch(e => console.warn('vesper colony art', e));
 export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0, sy = 0, ang = 0, opt = {}) {
   const L = baseLayout(mods, opt.pop || 0), world = opt.world || 'selene', AW = A.WORLD_ART[world] || A.WORLD_ART.selene;
+  const VC = VCOL && VCOL.hasColony(world) ? VCOL : null, N0 = opt.night || 0;
   // the sky over the colony: Rubra's dusty air glows ochre at the horizon; airless worlds get only a faint band of light
   // (it reaches well past the screen's edges at any zoom: a fixed 700 m either side showed as a pale box with hard
   // sides once you zoomed out)
@@ -5467,11 +5487,12 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     else if (world === 'ignis') { sg.addColorStop(0, 'rgba(255,214,170,0.10)'); sg.addColorStop(1, 'rgba(255,214,170,0)'); }
     else { sg.addColorStop(0, 'rgba(200,204,214,0.07)'); sg.addColorStop(1, 'rgba(200,204,214,0)'); }
     ctx.fillStyle = sg; ctx.fillRect(x0, -H, x1 - x0, H); }
-  if (!legacyArt) A2.colonyBack(ctx, L, k, t, world, opt.night || 0);
+  if (!legacyArt && !(VC && world === 'rubra')) A2.colonyBack(ctx, L, k, t, world, opt.night || 0);
   // the planet a moon's colony sees hanging in its sky (Terra over Selene): the real globe, as the map draws it
   if (!legacyArt && BODIES[world] && BODIES[world].parent && BODIES[world].parent !== 'sol') skyGlobe(ctx, BODIES[world].parent, (L.right + 40) * k, -70 * k, 7 * k, world);
   if (k > 1.2) A.colonyHorizon(ctx, L, k, world, opt.night || 0);
-  A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
+  if (VC) VC.vBack(ctx, L, k, t, world, N0);
+  if (VC) VC.vTown(ctx, L, k, t, opt.pop || 0, world, N0); else A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
   // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil
   { const dk = A.rgba(AW.soilD, 0.55), lt = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.15), 0.5);
     for (let q = 0; q < 2; q++) { ctx.fillStyle = dk; ctx.fillRect((L.left - 40) * k, (0.35 + q * 0.5) * k, (L.right - L.left + 110) * k, Math.max(0.6, 0.12 * k)); }
@@ -5482,8 +5503,10 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   // graded apron and a pressurised walkway linking the modules
   ctx.fillStyle = A.rgba(A.mixC(A.mixC(AW.soil, [255, 255, 255], 0.08), [12, 14, 20], 0.6 * (opt.night || 0)), 0.9); ctx.fillRect((L.left - 6) * k, -0.25 * k, (L.right - L.left + 12) * k, 0.5 * k);
   // (it goes dark at night with the modules it links: it stood out pale along the whole colony)
-  A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(A.mixC(AW.metal, [0, 0, 0], 0.2), [20, 24, 34], 0.72 * (opt.night || 0)), 0.05);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L.left + 3; x < L.right; x += 3) ctx.fillRect(x * k, -2 * k, Math.max(0.4, 0.06 * k), 1.4 * k);
+  if (!(VC && VC.vWalk(ctx, L, k, world, N0))) {
+    A.hcyl(ctx, L.left * k, -2 * k, (L.right - L.left) * k, 1.4 * k, A.mixC(A.mixC(AW.metal, [0, 0, 0], 0.2), [20, 24, 34], 0.72 * (opt.night || 0)), 0.05);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L.left + 3; x < L.right; x += 3) ctx.fillRect(x * k, -2 * k, Math.max(0.4, 0.06 * k), 1.4 * k);
+  }
   // the cargo yard and the landing pads, beyond the right end: one pad per freighter based here
   const fl = sc_freight.filter(x => x.world === world), claimed = (sc_vessels || []).reduce((m, x) => x.kind === 'ship' && x.mission && x.mission.padIdx != null && x.body === world ? Math.max(m, x.mission.padIdx + 1) : m, 0);
   const nPads = Math.max(1, fl.length, claimed);      // (a pad for every incoming lander too)
@@ -5551,7 +5574,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     const moving = ap && !upg;
     ctx.save(); ctx.translate((moving ? ap.x : p.x) * k, (moving ? ap.y - (ap.cart ? 1.15 * ap.cartA : 0) : 0) * k);
     if (moving) ctx.scale(ap.s, ap.s);
-    const drawn = !legacyArt && (p.m === 'hub' ? (A2.colonyLevel(ctx, 'hub', p.lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, 'hub', p.w, k, t, world, 0, opt.night || 0)) : (A2.colonyLevel(ctx, p.m, lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, p.m, p.w, k, t, world, p.i, opt.night || 0)));
+    const drawn = (VC && VC.vModule(ctx, p.m, p.m === 'hub' ? p.lvl : lvl, p.w, k, t, world, N0)) || !legacyArt && (p.m === 'hub' ? (A2.colonyLevel(ctx, 'hub', p.lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, 'hub', p.w, k, t, world, 0, opt.night || 0)) : (A2.colonyLevel(ctx, p.m, lvl, k, t, world, opt.night || 0) || A2.colonyModule(ctx, p.m, p.w, k, t, world, p.i, opt.night || 0)));
     if (!drawn) A.colonyModule(ctx, p.m, k, t, p.i, world);
     if (cSun && !moving) {       // its shadow along the ground, away from the sun (crisper on airless worlds, soft on Rubra)
       const w = p.w, len = Math.min(w * 2.2, w * 0.55 * Math.min(4, (0.25 + Math.abs(cSun.h)) / Math.max(0.1, cSun.e))), dir = cSun.h >= 0 ? -1 : 1;
@@ -5568,6 +5591,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   });
   colonyNightLights(ctx, L, k, opt.night || 0);
   if (k > 1.5) moonwalks(ctx, L, k, t, world, opt.pop || 0, opt.night || 0, opt.arrive);
+  if (VC) VC.vFront(ctx, L, k, t, world, N0);
   if (!legacyArt) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
 }
 // after dark the colony keeps its floodlights on: warm pools of light on the ground in front of each module
@@ -5742,10 +5766,10 @@ function skyhookDeck(ctx, v, sx, sy, sa, k, t) {
   const edge = a => top + (Math.sin(a * r0 / k * 0.35 + t * 0.6) * 0.5 + Math.sin(a * r0 / k * 0.9 - t) * 0.25) * k;
   ctx.save();
   const g = ctx.createRadialGradient(cx, cy, rIn, cx, cy, top);
-  g.addColorStop(0, `rgba(${VES ? '120,170,178' : '196,166,124'},0)`);      // (over Nerea: sea mist and storm cloud, not Aurelia's gold)
-  g.addColorStop(f(Math.min(span * 0.85, r0 - rS + 30 * k)), `rgba(${VES ? '130,176,184' : '200,170,128'},0.7)`);
-  g.addColorStop(f(Math.min(span * 0.4, 10 * k)), `rgba(${VES ? '196,220,222' : '216,192,152'},0.85)`);
-  g.addColorStop(f(2.5 * k), `rgba(${VES ? '226,238,240' : '228,208,172'},0.55)`);
+  g.addColorStop(0, `rgba(${VES ? '30,90,120' : '196,166,124'},0)`);      // (under Nerea's harbour: the open ocean, not Aurelia's gold cloud)
+  g.addColorStop(f(Math.min(span * 0.85, r0 - rS + 30 * k)), `rgba(${VES ? '36,104,136' : '200,170,128'},0.7)`);
+  g.addColorStop(f(Math.min(span * 0.4, 10 * k)), `rgba(${VES ? '70,140,168' : '216,192,152'},0.85)`);
+  g.addColorStop(f(2.5 * k), `rgba(${VES ? '150,200,214' : '228,208,172'},0.55)`);
   g.addColorStop(1, `rgba(${VES ? '226,238,240' : '228,208,172'},0)`);
   ctx.fillStyle = g; ctx.beginPath();
   for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, r = edge(a); i ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
@@ -5755,7 +5779,7 @@ function skyhookDeck(ctx, v, sx, sy, sa, k, t) {
   ctx.lineWidth = Math.max(1, 1.4 * k);
   for (let j = 1; j <= 7; j++) {
     const rr = r0 - j * j * 1.4 * k; if (rr < rIn + span * 0.2) break;
-    ctx.strokeStyle = `rgba(${j % 2 ? (VES ? '236,244,246' : '240,224,194') : (VES ? '60,112,124' : '168,136,98')},${0.18 / Math.sqrt(j)})`; ctx.beginPath();
+    ctx.strokeStyle = `rgba(${j % 2 ? (VES ? '236,244,246' : '240,224,194') : (VES ? '20,70,96' : '168,136,98')},${0.18 / Math.sqrt(j)})`; ctx.beginPath();
     for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, w = Math.sin(a * rr / k * 0.12 + j * 1.7 + t * 0.15 * (j % 2 ? 1 : -1)) * 0.6 * k, x = cx + Math.cos(a) * (rr + w), y = cy + Math.sin(a) * (rr + w);
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();

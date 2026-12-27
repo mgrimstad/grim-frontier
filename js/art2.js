@@ -16,10 +16,10 @@ import { drawJovus3, jovusLayout3, drawSkyhook3, skyLayout, scoopXs, orbHubLevel
 export { orbHubLevel, ORB_POP };
 import { SYS } from './data.js';
 // Vesper: the home base's buildings are the domed city's (Glassworks, Cisterns, Hearth...), loaded only there
-let BLD = null, perpArt = null;
+let BLD = null, perpArt = null, VORB = null;
 const DOME = { mine: 'glass', fuel: 'cist', solar: 'hearth', wind: 'grow', track: 'beacon', store: 'home', salvage: 'work',
   pad: 'gate', hangar: 'sled', obs: 'scope', complex: 'works' };      // (the last four: Vesper's own, rail.js)
-if (SYS === 'vesper') { Promise.all([import('./vesper/art/city.js'), import('./vesper/art/rail.js')]).then(([m, r]) => { BLD = { ...m.BLD, ...r.RAIL_BLD }; }).catch(e => console.warn('dome art', e)); import('./vesper/art/perp.js').then(m => { perpArt = m; }).catch(e => console.warn('perpetua art', e)); }
+if (SYS === 'vesper') { Promise.all([import('./vesper/art/city.js'), import('./vesper/art/rail.js')]).then(([m, r]) => { BLD = { ...m.BLD, ...r.RAIL_BLD }; }).catch(e => console.warn('dome art', e)); import('./vesper/art/perp.js').then(m => { perpArt = m; }).catch(e => console.warn('perpetua art', e)); import('./vesper/art/orbital.js').then(m => { VORB = m; }).catch(e => console.warn('vesper orbital art', e)); }
 
 export { ARK_BOX, LVL_W };
 let failed = new Set();                 // anything that threw once is not tried again this session
@@ -72,8 +72,8 @@ export const lights = K.lights;          // (lit windows collected while drawing
 const GAME_L = { core: 11.5, lab: 8.5, hab: 7, depot: 7.5, bio: 8, air: 5, obs: 7.5 };
 export function stationModule(ctx, m, k, t, sel, seed, night) {
   const s = (GAME_L[m] || 8.5) / (MOD2[m] || MOD2.lab).L;
-  return run('m:' + m, ctx, t, night, 1, () => {
-    drawModule2(ctx, m, k * s, t, seed);
+  return run((VORB ? 'vm:' : 'm:') + m, ctx, t, night, 1, () => {
+    if (VORB) VORB.vStationModule(ctx, m, MOD2[m] || MOD2.lab, k * s, t, seed, night || 0); else drawModule2(ctx, m, k * s, t, seed);      // (Skydock's glass bubbles on Vesper)
     if (sel) { const d = MOD2[m] || MOD2.lab; ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.strokeRect(-d.L / 2 * k * s - 3, -d.D / 2 * k * s - 3, d.L * k * s + 6, d.D * k * s + 6); }
   });
 }
@@ -83,6 +83,7 @@ export function berthAt(ctx, x, y, axis, gap, D, k, t, seed, night) {
 
 // ---------------------------------------------------------------- satellites (f = how far the wings have unfolded)
 export function satellite(ctx, id, k, t, f, night) {
+  if (VORB) return run('vs:' + id, ctx, t, night, 1, () => VORB.vSat(ctx, id, k, t, Math.max(0, Math.min(1, f)), night || 0));      // (Vesper's hex-and-sail satellites)
   return run('s:' + id, ctx, t, night, 1, () => drawSat2(ctx, id, k, t, Math.max(0, Math.min(1, f))));
 }
 
@@ -204,8 +205,11 @@ function skyPts(mods, pop) {
 }
 export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, night, noDeck = false, pop = 0) {
   const sky = body === 'aurelia';
-  const ok = run('ob:' + (sky ? 'sky' : 'jov'), ctx, t, night, 1, () => {
-    if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP, deck: !noDeck, pop }); else drawJovus3(ctx, mods, k, t, pop);
+  const ok = run('ob:' + (sky ? 'sky' : 'jov') + (VORB ? 'v' : ''), ctx, t, night, 1, () => {
+    // (on Vesper: Nerea's harbour and Halcyon's ring skimmer, at the same section positions: see vesper/art/orbital.js)
+    if (VORB && sky) { const L = skyLayout(mods, pop); VORB.vSkyhook(ctx, L, k, t, night || 0, { tip: SKY_TIP, scoops: L.scoop }); }
+    else if (VORB) VORB.vRefinery(ctx, jovusLayout3(mods, pop), k, t, night || 0);
+    else if (sky) drawSkyhook3(ctx, mods, k, t, { tether: SKY_TIP, deck: !noDeck, pop }); else drawJovus3(ctx, mods, k, t, pop);
   });
   if (!ok) return false;
   const pts = sky ? skyPts(mods, pop) : jovusPts(mods, pop);
@@ -223,16 +227,17 @@ export function orbitalBase(ctx, body, mods, k, t, selIdx, hits, sx, sy, ang, ni
 export function rocketSkin(ctx, s) {
   const { kind, wk, bottom, h, k } = s; if (wk < 5 || h < 12) return;
   ctx.save();
-  const ink = s.livery === 'carbon' ? 'rgba(236,231,220,0.8)' : 'rgba(46,48,54,0.82)';
+  const ink = s.livery === 'carbon' || (SYS === 'vesper' && (s.livery === 'carbon' || s.livery === 'steel')) ? 'rgba(236,231,220,0.8)' : 'rgba(46,48,54,0.82)';
   if (kind === 'booster') {
     const fs = Math.min(wk * 0.36, h * 0.05); if (fs >= 4) {
       ctx.translate(-wk * 0.12, bottom - h * 0.42); ctx.rotate(-Math.PI / 2);
       ctx.font = `600 ${fs}px 'GF Display', 'Barlow Condensed', sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = `${fs * 0.12}px`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText('TERMINUS', 0, 0);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText(SYS === 'vesper' ? 'VESPER' : 'TERMINUS', 0, 0);
     }
     ctx.restore(); ctx.save();
     const my = bottom - h * 0.1, mw = wk * 0.22; ctx.fillStyle = '#f06a2c';
-    ctx.beginPath(); ctx.moveTo(-mw, my); ctx.lineTo(0, my - mw * 0.85); ctx.lineTo(mw, my); ctx.lineTo(mw * 0.62, my); ctx.lineTo(0, my - mw * 0.48); ctx.lineTo(-mw * 0.62, my); ctx.closePath(); ctx.fill();
+    if (SYS === 'vesper') { ctx.strokeStyle = '#c9a24e'; ctx.lineWidth = Math.max(0.6, mw * 0.22); ctx.beginPath(); ctx.arc(0, my - mw * 0.5, mw * 0.5, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(0, my - mw * 0.5, mw * 0.18, 0, Math.PI * 2); ctx.fill(); }      // (Vesper's mark: a ring round a star)
+    else { ctx.beginPath(); ctx.moveTo(-mw, my); ctx.lineTo(0, my - mw * 0.85); ctx.lineTo(mw, my); ctx.lineTo(mw * 0.62, my); ctx.lineTo(0, my - mw * 0.48); ctx.lineTo(-mw * 0.62, my); ctx.closePath(); ctx.fill(); }
   } else {
     const my = bottom - h * 0.35, mw = wk * 0.15; ctx.fillStyle = '#f06a2c';
     ctx.beginPath(); ctx.moveTo(-mw, my); ctx.lineTo(0, my - mw * 0.85); ctx.lineTo(mw, my); ctx.lineTo(mw * 0.62, my); ctx.lineTo(0, my - mw * 0.48); ctx.lineTo(-mw * 0.62, my); ctx.closePath(); ctx.fill();

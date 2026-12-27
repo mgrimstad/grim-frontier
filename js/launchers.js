@@ -3,7 +3,9 @@
 // the upper-stage engines, grid fins and landing legs on reusable boosters, and a fairing the same width as the body.
 // The simulation still flies the part stacks; this only decides what you see.
 // Units are simulation metres (the renderer multiplies by its visual scale).
+import { SYS } from './data.js';
 const TAU = Math.PI * 2;
+const VES = SYS === 'vesper';       // (Vesper's rockets: pearl and dusk liveries, ring fins, a skirt in place of legs, a glass band)
 const mixC = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
 const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const LW = (k, v) => Math.max(0.35, v * k);
@@ -12,7 +14,10 @@ const LIVERY = {
   white:  { body: [234, 232, 226], band: [40, 42, 46], text: [40, 42, 46] },
   carbon: { body: [44, 46, 50], band: [226, 224, 218], text: [226, 224, 218] },
   steel:  { body: [176, 180, 184], band: [52, 54, 58], text: [52, 54, 58], steel: true },
+  pearl:  { body: [242, 238, 228], band: [196, 156, 76], text: [70, 60, 40] },
+  dusk:   { body: [78, 92, 110], band: [230, 222, 204], text: [230, 222, 204] },
 };
+const VES_LIVERY = { sounding: 'pearl', pathfinder: 'dusk', workhorse: 'pearl', voyager: 'pearl', colossus: 'dusk' };
 // stages bottom to top. eng: the simulated engine that marks this stage; n: engines in the cluster
 export const MODELS = {
   sounding:   { w: 0.6, stages: [{ eng: 'eng_hammer', h: 6.6, n: 3, kind: 'booster', fins: 'aero' }], nose: 1.6, livery: 'white' },
@@ -225,8 +230,23 @@ function fairingShape(ctx, w, h, y0, k, L, base = w) {
 // an optional skin drawn over each stage body (the program's markings), set by the renderer
 let SKIN = null;
 export function setSkin(fn) { SKIN = fn; }
+// a ring fin round the base of a Vesper booster, on four short struts (seen edge-on: a gold ellipse round the tank)
+function ringFin(ctx, wk, y, k) {
+  ctx.strokeStyle = '#8f7440'; ctx.lineWidth = Math.max(0.5, wk * 0.05);
+  for (const f of [-0.5, -0.17, 0.17, 0.5]) { ctx.beginPath(); ctx.moveTo(f * wk, y); ctx.lineTo(f * wk * 2.1, y + wk * 0.05); ctx.stroke(); }
+  ctx.strokeStyle = '#c9a24e'; ctx.lineWidth = Math.max(0.8, wk * 0.11); ctx.beginPath(); ctx.ellipse(0, y, wk * 1.05, wk * 0.2, 0, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,240,200,0.5)'; ctx.lineWidth = Math.max(0.3, wk * 0.03); ctx.beginPath(); ctx.ellipse(0, y - wk * 0.03, wk * 1.05, wk * 0.2, 0, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
+}
+// a Vesper lander's skirt: a flared shell round the engines that it sets down on (f: how far it has slid down)
+function skirt(ctx, wk, y0, ground, k, f) {
+  const yb = y0 + (ground - y0) * f, top = y0 - wk * 0.35;
+  const g = ctx.createLinearGradient(-wk, 0, wk, 0); g.addColorStop(0, '#6c6a64'); g.addColorStop(0.3, '#e8e4da'); g.addColorStop(1, '#5e5c57');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-wk / 2, top); ctx.lineTo(wk / 2, top); ctx.lineTo(wk * (0.5 + 0.35 * f), yb); ctx.lineTo(-wk * (0.5 + 0.35 * f), yb); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c9a24e'; ctx.fillRect(-wk * (0.5 + 0.35 * f), yb - Math.max(0.6, wk * 0.08), wk * (1 + 0.7 * f), Math.max(0.6, wk * 0.08));
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (const q of [-0.25, 0, 0.25]) ctx.fillRect(q * wk - Math.max(0.3, wk * 0.02), top + (yb - top) * 0.25, Math.max(0.6, wk * 0.04), (yb - top) * 0.5);
+}
 export function drawLauncher(ctx, info, k, opts, drawPayload) {
-  const { M, bottom, top } = info, L = LIVERY[M.livery], W = M.w, wk = W * k;
+  const { M, bottom, top } = info, L = LIVERY[VES ? (VES_LIVERY[info.key] || (M.livery === 'carbon' || M.livery === 'steel' ? 'dusk' : 'pearl')) : M.livery], W = M.w, wk = W * k;
   const fire = opts.throttle > 0, hang = engineHang(info, k);
   let y = -hang;                                    // a lone upper stage stands on its engine bells
   ctx.save(); legLift = 0; anchors = { stTop: null, bodyBot: null, lift: 0 };
@@ -255,7 +275,9 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
       // livery: a dark band near the top of the booster and the program stripe
       if (M.livery !== 'carbon') { ctx.fillStyle = rgba(L.band, 0.9); ctx.fillRect(-wk / 2, t0 + h * 0.06, wk, Math.max(1, h * 0.012)); }
       ctx.fillStyle = '#f06a2c'; ctx.fillRect(-wk / 2, t0 + h * 0.09, wk, Math.max(0.8, h * 0.006));
-      if (S.reuse) {
+      if (VES) ringFin(ctx, wk, bodyBottom - h * 0.06, k);
+      if (S.reuse && VES) { if (opts.legs != null) skirt(ctx, wk, bodyBottom, legLift, k, opts.legs); }
+      else if (S.reuse) {
         // landing legs: stowed flat along the base, or deployed
         if (opts.legs != null) legs(ctx, W, bodyBottom, k, opts.legs, W * 2.6);
         else {
@@ -265,18 +287,20 @@ export function drawLauncher(ctx, info, k, opts, drawPayload) {
         }
       }
       if (S.fins === 'aero') { ctx.fillStyle = '#2a2c30'; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * wk / 2, bodyBottom - h * 0.02); ctx.lineTo(sd * wk * 1.15, bodyBottom + h * 0.02); ctx.lineTo(sd * wk / 2, bodyBottom - h * 0.2); ctx.fill(); } }
-    } else if (opts.legs != null && isBottom) legs(ctx, W, bodyBottom, k, opts.legs, W * 2.4);
+    } else if (opts.legs != null && isBottom) { if (VES) skirt(ctx, wk, bodyBottom, legLift, k, opts.legs); else legs(ctx, W, bodyBottom, k, opts.legs, W * 2.4); }
     y = t0;
     // interstage above this stage (hides the next stage's engines); a spent booster keeps it, open at the top
     if (S.inter && (s < top || (s === top && top < M.stages.length - 1))) {
       interstage(ctx, wk, y, S.inter * k, k, M.livery === 'steel');
-      if (S.reuse) gridFins(ctx, W, y - S.inter * k * 0.6, k, !!opts.fins);
+      if (S.reuse && !VES) gridFins(ctx, W, y - S.inter * k * 0.6, k, !!opts.fins);
       y -= S.inter * k;
     }
   }
   anchors.stTop = y;
   if (top === M.stages.length - 1) {
-    if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L, wk); y -= M.fairing.h * k; }
+    if (opts.fairing && M.fairing) { fairingShape(ctx, M.fairing.w * k, M.fairing.h * k, y, k, L, wk);
+      if (VES) { const fw = M.fairing.w * k, fy = y - M.fairing.h * k * 0.42; ctx.fillStyle = 'rgba(150,196,216,0.9)'; ctx.fillRect(-fw / 2, fy, fw, Math.max(1, M.fairing.h * k * 0.08)); ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(-fw / 2 + fw * 0.15, fy, fw * 0.1, Math.max(1, M.fairing.h * k * 0.08)); }
+      y -= M.fairing.h * k; }
     else if (M.nose) {
       const h = M.nose * k, g = ctx.createLinearGradient(-wk / 2, 0, wk / 2, 0); g.addColorStop(0, '#77746e'); g.addColorStop(0.3, '#f2f0ea'); g.addColorStop(1, '#5f5d58');
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-wk / 2, y); ctx.bezierCurveTo(-wk / 2, y - h * 0.4, -wk * 0.12, y - h, 0, y - h); ctx.bezierCurveTo(wk * 0.12, y - h, wk / 2, y - h * 0.4, wk / 2, y); ctx.closePath(); ctx.fill();
@@ -315,7 +339,48 @@ export function engineHang(info, k) {
 // shoulders, and four wide-stance carbon legs (two in view). Drawn upward from y = 0 (the feet, or the bells).
 export const FREIGHTER = { w: 2.1, prop: 1.9, bay: 1.9, cap: 0.75, eng: 0.62, legL: 2.3 };
 export function freighterHeight() { const F = FREIGHTER; return F.eng + F.prop + F.bay + F.cap + 0.3; }
+// Vesper's freighter: the same size and stance, built as a glass tank of star fuel in a frame, a pearl cargo bay with a
+// gold band, a glass dome on top and a skirt it lands on instead of legs
+function vesFreighter(ctx, k, opts) {
+  const F = FREIGHTER, W = F.w * k, fire = opts.throttle > 0, lf = opts.legs == null ? 0 : opts.legs;
+  ctx.save();
+  const engH = F.eng * k, Lp = F.legL * k, psi = lf * (Math.PI - 0.62), footBelow = -engH - Math.cos(psi) * Lp;
+  if (footBelow > 0) ctx.translate(0, -footBelow);
+  let y = 0;
+  const bw = W * 0.3;
+  for (const x of [-0.31, 0.31]) bell(ctx, x * W, y - engH, bw * 0.42, bw * 0.95, engH * 0.95, true, fire, k);
+  bell(ctx, 0, y - engH, bw * 0.44, bw, engH, true, fire, k);
+  y -= engH;
+  // the glass tank: a frame of white ribs round blue glass, the fuel level showing inside
+  const ph = F.prop * k, x0 = -W / 2;
+  ctx.fillStyle = 'rgba(120,176,204,0.85)'; ctx.fillRect(x0, y - ph, W, ph);
+  const lev = 0.35 + 0.5 * (opts.full == null ? 0.7 : opts.full);
+  ctx.fillStyle = 'rgba(230,190,110,0.85)'; ctx.fillRect(x0 + W * 0.06, y - ph * lev, W * 0.88, ph * lev - W * 0.04);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x0 + W * 0.12, y - ph * 0.95, W * 0.1, ph * 0.9);
+  ctx.fillStyle = '#e8e4da'; for (const f of [0, 0.33, 0.66, 1]) ctx.fillRect(x0, y - ph * f - LW(k, 0.08), W, LW(k, 0.16));
+  for (const sd of [-1, 1]) ctx.fillRect(sd > 0 ? W / 2 - LW(k, 0.12) : x0, y - ph, LW(k, 0.12), ph);
+  skirt(ctx, W, y, footBelow > 0 ? footBelow : 0, k, lf);
+  y -= ph;
+  // the cargo bay: pearl, two door outlines, a gold band and the orange stripe, a lit hatch
+  const bh = F.bay * k, g1 = ctx.createLinearGradient(x0, 0, x0 + W, 0); g1.addColorStop(0, '#8a8780'); g1.addColorStop(0.25, '#f2eee4'); g1.addColorStop(1, '#77746d');
+  ctx.fillStyle = g1; ctx.fillRect(x0, y - bh, W, bh);
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = LW(k, 0.04); ctx.strokeRect(x0 + W * 0.1, y - bh * 0.9, W * 0.38, bh * 0.8); ctx.strokeRect(x0 + W * 0.52, y - bh * 0.9, W * 0.38, bh * 0.8);
+  ctx.fillStyle = '#c9a24e'; ctx.fillRect(x0, y - bh * 0.12, W, Math.max(1, bh * 0.08)); ctx.fillStyle = '#f06a2c'; ctx.fillRect(x0, y - bh * 0.2, W, Math.max(0.8, bh * 0.04));
+  ctx.fillStyle = opts.night ? 'rgba(242,194,122,0.9)' : 'rgba(120,150,176,0.7)'; ctx.fillRect(x0 + W * 0.18, y - bh * 0.6, W * 0.08, bh * 0.1);
+  y -= bh;
+  // the glass dome on top, a white collar under it and a beacon
+  const ch = F.cap * k;
+  ctx.fillStyle = '#e8e4da'; ctx.fillRect(-W / 2, y - LW(k, 0.18), W, LW(k, 0.18)); y -= LW(k, 0.18);
+  ctx.fillStyle = 'rgba(150,196,216,0.95)'; ctx.beginPath(); ctx.ellipse(0, y, W / 2, ch, 0, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = LW(k, 0.04); for (const f of [0.35, 0.7]) { ctx.beginPath(); ctx.ellipse(0, y, W / 2 * f, ch, 0, Math.PI, 0); ctx.stroke(); }
+  ctx.fillStyle = opts.night ? 'rgba(255,214,150,0.6)' : 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.ellipse(-W * 0.15, y - ch * 0.5, W * 0.1, ch * 0.2, 0, 0, TAU); ctx.fill();
+  y -= ch;
+  const t = (opts.time || 0); ctx.fillStyle = Math.sin(t * 2.6) > 0.55 ? '#ff5a3c' : '#40160e'; ctx.fillRect(-LW(k, 0.06), y - LW(k, 0.14), LW(k, 0.12), LW(k, 0.12));
+  ctx.restore();
+  return -y;
+}
 export function drawFreighter(ctx, k, opts = {}) {
+  if (VES) return vesFreighter(ctx, k, opts);
   const F = FREIGHTER, W = F.w * k, L = LIVERY.white, fire = opts.throttle > 0;
   const lf = opts.legs == null ? 0 : opts.legs;
   ctx.save();

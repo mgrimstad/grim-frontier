@@ -1,6 +1,6 @@
 // Grim Frontier — interface: top bar, mission bar, tabs, panels, launch catalog, research, missions, menus.
 import { SYS, BODIES, PARTS, BUILDINGS, BUILD_ORDER, bstats, PAD, HANGAR, TECH, HOME, VERSION, ROCKETS, PAYLOADS,
-         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, BOOSTER_SCRAP, WORLDS, MOD_NAMES, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, exoLine, ARK, SHIPYARD, COMPLEX, STATION_POWER, STATION_RING, milestone } from './data.js';
+         PAYLOAD_ORDER, DESTS, DEST_ORDER, SOUNDING_SCI, OUTPOST, COMM_BONUS, OBS, PROJECTS, SCRAP_SHARE, BOOSTER_SCRAP, WORLDS, MOD_NAMES, modName, MOD_TEXT, COLONY, FREIGHT, EXO, EXO_ORDER, exoLine, ARK, SHIPYARD, COMPLEX, STATION_POWER, STATION_RING, milestone } from './data.js';
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as St from './state.js';
@@ -94,7 +94,7 @@ export function openLedger(k) {
   else if (k === 'science') { add('Satellites', src.science.satellites); add('Stations', src.science.station); add('Colonies', src.science.outposts); }
   else if (k === 'he3') { add('Colonies', R.he3); need.push('Voyager (30) and Colossus (100) launches'); }
   else if (exo) { const W = WORLDS[exo.world], mod = W && Object.keys(W.mods).find(m => W.mods[m].exo && W.mods[m].exo[k]);
-    rows.push(stat('Made at', BODIES[exo.world] ? BODIES[exo.world].name : '—'), stat('Made by', mod ? `${MOD_NAMES[mod]} module` : '—'), stat('Comes home by', 'freighter or colony run')); }
+    rows.push(stat('Made at', BODIES[exo.world] ? BODIES[exo.world].name : '—'), stat('Made by', mod ? `${modName(mod, exo.world)} module` : '—'), stat('Comes home by', 'freighter or colony run')); }
   else if (k === 'colonists') rows.push(stat('Colonies', St.bases().length), stat('Comes from', `Growth in each colony's room${St.payloadUnlocked('transport') ? ' · Colonist Transports from Terra' : ''}`));
   // what it's needed for
   const open = TECH.filter(t => !S.tech[t.id] && St.techState(t) !== 'locked'), tc = t => St.techCost(t)[k] || 0;
@@ -590,7 +590,7 @@ const MOD_INFO = new Proxy({
   vault: ['Exotics Vault', `A shielded hold for exotic materials. Feeds: +${fmt(SHIPYARD.per.vault)} of each exotic in the hold (late research and the Ark use them), and ${fmt(FREIGHT.store.vault)} more of each taken from every freighter.`],
   dock: ['Construction Dock', `A berth and work platform for the Ark, staffed by up to ${SHIPYARD.dockCrew} station crew. Feeds: the Ark's sections, built from the hold. With a dock aboard, freighters unload metal and He-3 into the hold, and Colonist Transports sent to the Ark bring its sleepers.`],
 }, { get: (o, m) => (m === 'silo' || m === 'he3t') && o[m] && !St.shipyardOpen() ? [o[m][0], o[m][1] + DOCK_NOTE] : o[m] });
-const baseInfo = w => new Proxy({}, { get: (_, m) => [MOD_NAMES[m] || m, (MOD_TEXT[m] || '') + exoLine(WORLDS[w] && WORLDS[w].mods[m])] });
+const baseInfo = w => new Proxy({}, { get: (_, m) => [modName(m, w) || m, (MOD_TEXT[m] || '') + exoLine(WORLDS[w] && WORLDS[w].mods[m])] });
 const tierFill = v => { const p = St.colonyPop(v), T = COLONY.tiers, i = St.colonyTier(v); return i >= T.length - 1 ? 1 : (p - T[i][0]) / (T[i + 1][0] - T[i][0]); };
 // ---- the colony's cargo yard and the freighters based there
 const PH_TEXT = { liftoff: 'Lifting off', outbound: 'Climbing out to Terra', station: 'Unloading at the station', inbound: 'Flying back', landing: 'Landing', parked: 'On the pad' };
@@ -709,10 +709,10 @@ function assetPanel(v) {
       for (const o of St.localOptions(v)) {
         if (!o.ok) continue;
         const can = left > 0 && St.canAfford(o.cost);
-        const b = btn(`${MOD_NAMES[o.mod]}<small>${fmtCost(o.cost)}</small>`, 'chip' + (can ? '' : ' ghost'), () => {
+        const b = btn(`${modName(o.mod, v.body)}<small>${fmtCost(o.cost)}</small>`, 'chip' + (can ? '' : ' ghost'), () => {
           if (!St.buildLocal(v, o)) { sfx.no(); return; }
           Report.log('act', `local build ${o.mod} at ${v.body}`);
-          sfx.goal(); buzz(20); toast(`${MOD_NAMES[o.mod]} built at the ${WORLDS[v.body].name}`, 'good'); invalidatePanel();
+          sfx.goal(); buzz(20); toast(`${modName(o.mod, v.body)} built at the ${WORLDS[v.body].name}`, 'good'); invalidatePanel();
         });
         b.disabled = !can; grid.appendChild(b);
         updaters.push(() => { const ok = St.localLeft(v) > 0 && St.canAfford(o.cost); b.disabled = !ok; b.classList.toggle('ghost', !ok); });
@@ -1107,7 +1107,7 @@ function payloadBlock(id) {
   if (!hasTechOf(P)) return 'Research ' + TECH.find(t => t.id === P.tech).name;
   if (!St.payloadUnlocked(id)) return `Found the ${WORLDS[P.world || 'selene'].name} first`;
   if (id === 'mdock' && St.owned(id) >= St.payloadMax(id)) return G.S.tech.drydock ? 'Both berths are built' : 'Research Orbital Drydock for a second dock';
-  if (P.base && PARTS[id].mod && St.modFull(P.world || 'selene', PARTS[id].mod)) return `${MOD_NAMES[St.levelKind(PARTS[id].mod)]} is at level ${COLONY.maxLevel}${G.S.vessels.some(x => x.cargo && PARTS[x.cargo] && PARTS[x.cargo].mod && St.levelKind(PARTS[x.cargo].mod) === St.levelKind(PARTS[id].mod) && x.mission && !['done', 'failed'].includes(x.mission.step)) ? ' (counting ones on the way)' : ''}`;
+  if (P.base && PARTS[id].mod && St.modFull(P.world || 'selene', PARTS[id].mod)) return `${modName(St.levelKind(PARTS[id].mod), P.world)} is at level ${COLONY.maxLevel}${G.S.vessels.some(x => x.cargo && PARTS[x.cargo] && PARTS[x.cargo].mod && St.levelKind(PARTS[x.cargo].mod) === St.levelKind(PARTS[id].mod) && x.mission && !['done', 'failed'].includes(x.mission.step)) ? ' (counting ones on the way)' : ''}`;
   if (P.max && St.owned(id) >= P.max) return id === 'stcore' ? 'Your station is in orbit' : (id === 'outpost' || P.world) ? 'Your base is running' : 'Network complete';
   if (P.world && P.max && WORLDS[P.world].needSat && !G.S.vessels.some(x => x.kind === 'sat' && x.body === P.world)) return `Put a satellite around ${BODIES[P.world].name} first to scout a site`;
   if (PAYLOADS[id].dests.includes('station') && !St.stations().length) return 'Needs a Station Core in orbit';

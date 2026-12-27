@@ -1,6 +1,7 @@
 // Grim Frontier — canvas rendering: flight view (sky, clouds, smoke), orbit/system map, textured planets,
 // rockets with fairings and plumes, effects, and the base panorama.
-import { BODIES, PARTS, HOME, LAUNCH_SITE, ROCKETS } from './data.js';
+import { SYS, T as rename, BODIES, PARTS, HOME, LAUNCH_SITE, ROCKETS } from './data.js';
+const VES = SYS === 'vesper';          // (Vesper: the same game on Vesper's worlds, with its own looks: see data.js)
 import * as O from './orbit.js';
 import * as V from './vessel.js';
 import * as A from './art.js';
@@ -64,6 +65,17 @@ const SKYDEF = {
 };
 const GROUND = { terra: [[60, 72, 54], [26, 31, 25]], selene: [[96, 96, 96], [40, 40, 40]], rubra: [[120, 66, 46], [46, 24, 18]],
                  aurelia: [[120, 104, 70], [46, 40, 28]], ignis: [[82, 72, 62], [34, 30, 26]], jovus: [[110, 90, 60], [40, 34, 24]] };
+// Vesper's skies and grounds, for the same roles: Solace's thin amber air over cold dunes, Nerea's wet teal haze,
+// Umbra's pale frozen sky, Halcyon's cream (see the Vesper section of data.js)
+if (VES) {
+  Object.assign(SKY, { terra: [184, 146, 108], aurelia: [92, 156, 166], rubra: [176, 200, 218], jovus: [206, 186, 146] });
+  Object.assign(SKYDEF, { terra: [[64, 70, 96], [214, 176, 130], [240, 128, 78], [5, 6, 12], [24, 20, 30]],
+    aurelia: [[60, 110, 122], [176, 206, 206], [230, 160, 110], [4, 10, 14], [14, 30, 36]],
+    rubra: [[108, 138, 170], [214, 226, 232], [150, 180, 230], [6, 8, 12], [22, 28, 40]],
+    jovus: [[160, 140, 100], [230, 214, 180], [236, 170, 100], [8, 7, 6], [30, 26, 20]] });
+  Object.assign(GROUND, { terra: [[150, 118, 86], [62, 48, 38]], selene: [[84, 92, 100], [34, 38, 44]], rubra: [[200, 214, 222], [70, 86, 100]],
+    aurelia: [[40, 90, 100], [14, 34, 40]], ignis: [[48, 36, 32], [20, 16, 14]], jovus: [[200, 180, 140], [70, 62, 48]] });
+}
 
 // sun elevation at a world point above a body: +1 overhead, 0 horizon, -1 midnight
 function sunElev(bodyId, wx, wy, UT) {
@@ -104,7 +116,8 @@ function samplerFor(id) {
     const n = nz(u * 3 + 10, v * 3 + 10, 5), m = nz2(u * 7, v * 7, 4);
     const nf = fine ? nz(u * 3 + 10, v * 3 + 10, 5 + fine) - n : 0;
     let land = 0;
-    if (id === 'terra') {
+    if (VES) { c = vesperSurface(id, u, v, rr, n, m, nf, fine, nz, nz2, craters); land = c[3] || 0; }
+    else if (id === 'terra') {
       // the space center stands on a continent: the launch site maps to (0, -1) on this disc, so the ground rises
       // gently there (the noise still draws the coastline, it just never puts the site in the sea)
       const ds = Math.hypot(u, v + 0.95);
@@ -158,7 +171,43 @@ function samplerFor(id) {
   // (cloud shapes from fixed octaves too; a close-up only roughens their edges a little)
   const cloud = (u, v, fine = 0) => { const x = u * 4 + 50 + Math.sin(v * 3) * 0.6, y = v * 4 - 20, b = nz2(x, y, 5);
     return smooth(0.5, 0.75, fine ? b + (nz2(x, y, 5 + fine) - b) * 0.5 : b); };
-  return (SAMP[id] = { col, cloud });
+  // (Vesper's worlds: Solace's sky is thin and Halcyon's bands carry their own; Nerea's storms are the clouds over its sea)
+  const cloudV = VES ? (u, v, fine) => cloud(u, v, fine) * (id === 'terra' ? 0.35 : id === 'aurelia' ? 1 : 0) : cloud;
+  return (SAMP[id] = { col, cloud: cloudV });
+}
+// Vesper's worlds, painted for the globe: same roles as Sol's (the ids), their own surfaces
+function vesperSurface(id, u, v, rr, n, m, nf, fine, nz, nz2, craters) {
+  let c, land = 0;
+  if (id === 'terra') {            // Solace: amber dunes, dark rock shelves, white ice fields toward the poles, the domes' lights at the site
+    const dune = 0.5 + 0.5 * Math.sin((u * 18 + nz(u * 2, v * 2, 3) * 6) + v * 4);
+    c = mixC([168, 132, 96], [196, 162, 118], dune * 0.6 + (m - 0.5) * 0.5);
+    c = mixC(c, [92, 74, 62], smooth(0.56, 0.7, n + nf * 0.4) * 0.8);
+    const ice = smooth(0.62, 0.86, Math.abs(v) + (n - 0.5) * 0.35); c = mixC(c, [226, 232, 236], ice);
+    land = 0.5 + 0.3 * (1 - smooth(0.05, 0.25, Math.hypot(u, v + 0.95)));          // (lights only round the domes)
+  } else if (id === 'selene') {    // Lantern: dark blue-grey, frost in the craters
+    c = mixC([96, 104, 112], [58, 64, 72], smooth(0.5, 0.62, nz(u * 1.6 + 4, v * 1.6 - 2, 4)) * 0.8);
+    for (const [cx2, cy2, cr] of craters) { if (Math.abs(u - cx2) > cr * 1.15 || Math.abs(v - cy2) > cr * 1.15) continue; const dd = Math.hypot(u - cx2, v - cy2) / cr;
+      if (dd < 0.85) c = mixC(c, [210, 222, 230], 0.35 * smooth(0.85, 0.3, dd)); else if (dd < 1.15) c = mixC(c, [255, 255, 255], 0.14 * smooth(1.15, 0.95, dd)); }
+  } else if (id === 'ignis') {     // Fornax: black crust split by glowing seams
+    c = mixC([52, 40, 36], [30, 24, 22], smooth(0.4, 0.7, n));
+    const seam = Math.abs(nz2(u * 3 + 2, v * 3 - 1, 4) - 0.5), seam2 = Math.abs(nz(u * 6 - 3, v * 6 + 5, 3) - 0.5);
+    c = mixC(c, [255, 132, 48], smooth(0.035, 0.008, seam) * 0.95); c = mixC(c, [220, 90, 40], smooth(0.02, 0.005, seam2) * 0.6);
+    c = mixC(c, [120, 60, 40], smooth(0.62, 0.8, m) * 0.35);
+  } else if (id === 'aurelia') {   // Nerea: a deep teal ocean, shallows over drowned shelves, swirling storm bands
+    c = mixC([18, 70, 88], [8, 38, 56], smooth(0.45, 0.65, n));
+    c = mixC(c, [52, 132, 140], smooth(0.62, 0.72, n + (m - 0.5) * 0.3) * 0.6);
+    const sw = rr * 7 + nz(u * 2.2, v * 2.2, 4) * 3 + Math.atan2(v, u);
+    c = mixC(c, [228, 236, 238], smooth(0.55, 0.9, 0.5 + 0.5 * Math.sin(sw)) * 0.35);
+  } else if (id === 'rubra') {     // Umbra: white plains, blue ice cliffs, crevasse lines
+    c = mixC([214, 224, 230], [168, 190, 206], smooth(0.45, 0.68, n));
+    c = mixC(c, [110, 150, 186], smooth(0.62, 0.78, m) * 0.45);
+    const cr = Math.abs(nz2(u * 2.6 - 5, v * 2.6 + 1, 4) - 0.5); c = mixC(c, [70, 100, 140], smooth(0.016, 0.005, cr) * 0.7);
+  } else if (id === 'jovus') {     // Halcyon: cream and gold bands, soft and wide
+    const turb = nz(u * 3 + 2, v * 3 - 3, 5);
+    c = mixC([196, 168, 120], [242, 230, 204], 0.5 + 0.5 * Math.sin(v * 16 + turb * 2.2));
+    c = mixC(c, [168, 136, 92], smooth(0.58, 0.72, nz2(u * 8, v * 8, 3)) * 0.3);
+  } else c = [128, 128, 128];
+  return [c[0], c[1], c[2], land];
 }
 // build the planet textures in the background after start-up, one world at a time, so the first look at a planet
 // never stalls a frame
@@ -175,6 +224,7 @@ function texFor(id) {
   const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data, S = samplerFor(id);
   let lights = null, ld = null, clouds = null, cd = null;
   if (id === 'terra') { lights = g.createImageData(N, N); ld = lights.data; clouds = g.createImageData(N, N); cd = clouds.data; }
+  if (VES && id === 'aurelia') { clouds = g.createImageData(N, N); cd = clouds.data; }      // (Nerea's storms over its sea)
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = (x - c) / c, v = (y - c) / c, rr = Math.hypot(u, v), i = (y * N + x) * 4;
     if (rr > 1.06) { d[i + 3] = 0; continue; }
@@ -532,7 +582,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, R, 0, O.TAU); ctx.fill();
     }
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, core);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#fff4dc'); g.addColorStop(1, '#f6dcae');
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, VES ? '#ffe2b8' : '#fff4dc'); g.addColorStop(1, VES ? '#f4b878' : '#f6dcae');      // (Vesper burns a warmer orange-white)
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, core, 0, O.TAU); ctx.fill();
     if (showLabel && rpx < 30) bodyLabel(id, b.name, sx, sy + Math.max(rpx, 8) + 16);
     return;
@@ -566,6 +616,7 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
     ctx.fillStyle = ng; ring(); ctx.fill();
     ctx.restore(); }
   }
+  if (b.rings && rpx > 3) planetRings(ctx, sx, sy, rpx, false);
   if (rpx < 5) {
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(sx, sy, rpx, 0, O.TAU); ctx.fill();
   } else {
@@ -649,7 +700,23 @@ function drawBody(ctx, id, UT, hits, showLabel, sky) {
       ctx.restore();
     }
   }
+  if (b.rings && rpx > 3) planetRings(ctx, sx, sy, rpx, true);
   if (showLabel && rpx < 40) bodyLabel(id, b.name, sx, sy + rpx + 14);
+}
+// a ringed giant's rings (Halcyon's), seen a little from above: many thin bands with a gap, the half behind the planet
+// drawn before it and the near half after, so the planet sits inside them
+function planetRings(ctx, sx, sy, rpx, front) {
+  const tilt = 0.26, rot = -0.32;
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
+  ctx.beginPath(); if (front) ctx.rect(-rpx * 3, 0, rpx * 6, rpx * 3); else ctx.rect(-rpx * 3, -rpx * 3, rpx * 6, rpx * 3); ctx.clip();
+  const n = Math.max(8, Math.min(40, Math.round(rpx / 3)));
+  for (let i = 0; i < n; i++) {
+    const f = i / n, r = rpx * (1.3 + f * 1.0); if (f > 0.58 && f < 0.64) continue;      // (the gap)
+    const h = hash(i * 5 + 2), c = mixC([150, 138, 112], [236, 222, 190], h);
+    ctx.strokeStyle = rgba(c, 0.18 + 0.5 * h); ctx.lineWidth = Math.max(0.6, rpx * 1.0 / n * 1.05);
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * tilt, 0, 0, O.TAU); ctx.stroke();
+  }
+  ctx.restore();
 }
 let lightCv = null;
 function lightCanvas(n) {
@@ -847,6 +914,7 @@ function holdVis(key, want) {
   return st.on;
 }
 function label(ctx, text, x, y, color) {
+  text = rename(text);      // (craft names on the map in Vesper's words: 'Station Alpha' reads Skydock)
   const w = text.length * 8 + 14, h = 16, key = text.replace(/[\d.,]+/g, '#');
   const was = labelShown.get(key), m = was === true ? -4 : was === false ? 6 : 0;   // a label seen for the first time: the plain test
   const hit = placedLabels.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + m && Math.abs(r.y - y) < h + m);
@@ -2121,7 +2189,7 @@ export function drawPatches(ctx, patches, UT, o = {}) {
         labelSlot.set(key, side);
         if (side) {
           ctx.textAlign = side > 0 ? 'left' : 'right';
-          ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(text.toUpperCase(), x + 7 * side, y);
+          ctx.fillStyle = 'rgba(236,231,220,0.75)'; ctx.fillText(rename(text).toUpperCase(), x + 7 * side, y);
           placedLabels.push({ x: x + side * (7 + tw / 2), y, w: tw + 8 });       // vessel names keep clear of it
         }
       };
@@ -2815,6 +2883,7 @@ export function baseSlotPos(i) { return baseSlots[i] && baseSlots[i].b === 'comp
 export function baseLeftX() { return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
 export function baseRightX() { let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
 const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', wind: 'Wind Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
+if (VES) Object.assign(BASE_NAMES, { mine: 'Glassworks', fuel: 'Cisterns', solar: 'Hearth', wind: 'Grow Dome', track: 'Beacon', store: 'First Dome', salvage: 'Workshop' });
 let baseBg = null, baseBgKey = '';
 // the sun as seen from the launch site right now (the base and the flight view share one clock)
 // daylight at a surface vessel (0 night .. 1 day)
@@ -2832,6 +2901,7 @@ function surfDay(v, UT) { const st = V.vState(v, UT), p = O.bodyAbs(v.body, UT);
 // the sky over the launch site, shared by the Base tab and the flight view: the sun's height and which side it is on,
 // and where Selene stands and how much of it is lit (h: + toward the right of the screen, as the flight view sees it)
 export function siteSun(UT) {
+  if (globalThis.__siteSun) return globalThis.__siteSun;          // (a test can fix the time of day)
   const b = BODIES[HOME], p = O.bodyAbs(HOME, UT), u = LAUNCH_SITE + O.rotAngle(HOME, UT);
   const wx = p.x + b.R * Math.cos(u), wy = p.y + b.R * Math.sin(u);
   const e = sunElev(HOME, wx, wy, UT), sa = Math.atan2(-wy, -wx);
@@ -2890,6 +2960,7 @@ function baseBackdrop(W, gy, dpr, sun, H) {
 // visits): clear spells, building cloud, and now and then a passing shower. The wind drives clouds, rain and smoke.
 export function weatherNow(tSec = Date.now() / 1000) {
   if (globalThis.__wx) return globalThis.__wx;          // a test can fix the weather
+  if (VES) { const n = Math.sin(tSec / 419) + Math.sin(tSec / 173 + 1.3) * 0.55; return { cloud: Math.max(0, Math.min(0.45, 0.2 + n * 0.18)), rain: 0, wind: 4 + 3 * (0.5 + 0.5 * Math.sin(tSec / 251 + 2)) }; }      // (Solace: thin, dry air: high wisps, dust on the wind, no rain)
   const n = Math.sin(tSec / 419) + Math.sin(tSec / 173 + 1.3) * 0.55 + Math.sin(tSec / 61 + 4.1) * 0.2;
   const cloud = Math.max(0, Math.min(1, 0.42 + n * 0.42));
   const rain = Math.max(0, Math.min(1, (cloud - 0.8) / 0.14));
@@ -3223,8 +3294,9 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   }
   const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
   const ridgeY = (x, par, amp, base, seed) => { const wx = x + scroll * par; return gy - base - (Math.sin(wx * 0.006 + seed) * amp + Math.sin(wx * 0.017 + seed * 2) * amp * 0.45 + Math.sin(wx * 0.041 + seed * 3) * amp * 0.12); };
-  ridge(0.12, dc([28, 36, 49], [96, 116, 140]), dc([20, 26, 35], [74, 92, 112]), 34, 78, 1, true);
-  // wind turbines along the far ridge
+  if (VES) ridge(0.12, dc([40, 32, 36], [176, 136, 102]), dc([30, 24, 28], [146, 110, 82]), 34, 78, 1, true);      // (Solace: dune ridges)
+  else ridge(0.12, dc([28, 36, 49], [96, 116, 140]), dc([20, 26, 35], [74, 92, 112]), 34, 78, 1, true);
+  // wind turbines along the far ridge (on Solace, the domes' wind masts: the same, in the dune wind)
   { const tc = dc([34, 42, 56], [120, 138, 160]);
     if (turbT == null || time < turbT || time - turbT > 1) turbT = time; turbAng += (time - turbT) * wx.wind * 0.07; turbT = time;
     for (let i = 0; i < 9; i++) {
@@ -3237,10 +3309,15 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
       if (Math.sin(time * 1.3 + i) > 0.8 && sun.day < 0.6) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - 1, yb - hh - 1, 2, 2); }
     } }
   // the town sits on the plain behind the near hills, so the hills cut off its base and it stays in the distance
-  townSkyline(ctx, W, gy, scroll, time, sun, o.town || { levels: 0, pop: 0 });
-  ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
-  // on the near hills: stands of trees
-  { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]), gust = wx.wind / 12;
+  if (VES) domeSkyline(ctx, W, gy, scroll, time, sun, o.town || { levels: 0, pop: 0 });
+  else townSkyline(ctx, W, gy, scroll, time, sun, o.town || { levels: 0, pop: 0 });
+  if (VES) ridge(0.3, dc([30, 24, 24], [128, 96, 70]), dc([22, 18, 18], [104, 78, 58]), 20, 34, 3, false);
+  else ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
+  // on the near hills: stands of trees (on Solace, dark rock outcrops)
+  if (VES) { const tc = dc([16, 12, 12], [84, 62, 48]);
+    for (let x = -((scroll * 0.3) % 13); x < W + 13; x += 13) { const wx = Math.floor((x + scroll * 0.3) / 13), r = hash(wx * 3 + 11); if (r > 0.3) continue;
+      const yb = ridgeY(x, 0.3, 20, 34, 3), h = 3 + hash(wx * 7) * 5; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h, yb + 2); ctx.lineTo(x - h * 0.3, yb - h); ctx.lineTo(x + h * 0.5, yb - h * 0.7); ctx.lineTo(x + h, yb + 2); ctx.fill(); } }
+  else { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]), gust = wx.wind / 12;
     for (let x = -((scroll * 0.3) % 9); x < W + 9; x += 9) {
       const wx = Math.floor((x + scroll * 0.3) / 9), r = hash(wx * 3 + 11);
       if (r > 0.42) continue;
@@ -3251,7 +3328,8 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   inSky((W, gy) => baseFog(ctx, W, gy, time, sun, wx));
   // ground with a faint reflection of the sky glow
   const gg = ctx.createLinearGradient(0, gy, 0, H);
-  gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36]));
+  if (VES) { gg.addColorStop(0, dc([26, 20, 20], [150, 116, 86])); gg.addColorStop(0.2, dc([18, 14, 14], [120, 92, 68])); gg.addColorStop(1, dc([10, 8, 8], [80, 60, 46])); }      // (Solace's sand)
+  else { gg.addColorStop(0, dc([18, 21, 26], [70, 76, 70])); gg.addColorStop(0.2, dc([11, 13, 16], [52, 58, 52])); gg.addColorStop(1, dc([7, 8, 10], [36, 40, 36])); }
   ctx.fillStyle = gg; ctx.fillRect(0, gy, W, H - gy);
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
 }
@@ -3269,7 +3347,7 @@ export function drawBase(ctx, W, H, o) {
   siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx);
   const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
   // ground texture: mown verge, tyre tracks, a drainage ditch, scrub and rocks in the near foreground
-  { const near = dc([6, 8, 10], [30, 36, 30]), grass = dc([20, 26, 22], [84, 96, 78]);
+  { const near = VES ? dc([10, 8, 8], [70, 52, 40]) : dc([6, 8, 10], [30, 36, 30]), grass = VES ? dc([26, 20, 18], [160, 128, 96]) : dc([20, 26, 22], [84, 96, 78]);
     for (let x = -((scroll) % 3); x < W; x += 3) { const wx = Math.floor((x + scroll) / 3); if (hash(wx) < 0.6) { ctx.fillStyle = rgba(grass, 0.35); ctx.fillRect(x, gy + 1, 1, 1 + hash(wx * 3) * 2); } }
     ctx.fillStyle = rgba(near, 0.5); ctx.fillRect(0, gy + 36 * K, W, 2);
     for (let x = -((scroll * 1.3) % 23); x < W + 23; x += 23) {
@@ -3382,7 +3460,7 @@ export function drawBase(ctx, W, H, o) {
     ctx.fillStyle = hg; ctx.beginPath(); ctx.moveTo(7, -4); ctx.lineTo(30, -7); ctx.lineTo(30, 0); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  baseBirds(ctx, W, gy, time, sun, wx);
+  if (!VES) baseBirds(ctx, W, gy, time, sun, wx);      // (no birds on Solace)
   baseClouds(ctx, W, gy, time, sun, wx, scroll, true);
   baseRain(ctx, W, H, gy, time, wx, sun);
   // overview rail: where everything is, and where you are looking
@@ -3405,6 +3483,24 @@ let baseScrap = 0, baseDay = 0, baseCx = null, baseWx = { cloud: 0, rain: 0, win
 // (the developer gallery sets the light directly)
 export function setBaseLight(day) { baseDay = day; }
 // the town that grows up around the space center: more buildings, taller blocks and more lights as the program grows
+// Solace's city behind the space center: glass domes of every size on the plain, lit from inside at night, with halls
+// and masts between them; more of them as the base grows (the domed city the player keeps from the old Vesper)
+function domeSkyline(ctx, W, gy, scroll, time, sun, town) {
+  const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600), n = Math.ceil(8 + grow * 60), par = 0.45, night = 1 - sun.day, spanW = 2600;
+  const far = mixC([38, 32, 38], [170, 140, 112], sun.day), glass = mixC([30, 34, 44], [200, 210, 214], sun.day), rim = mixC([60, 60, 70], [236, 236, 230], sun.day);
+  for (let i = 0; i < n; i++) {
+    const s2 = i * 17 + 5; if (hash(s2) > 0.62) continue;
+    const wx = hash(s2 + 1) * spanW - 300, x = ((wx - scroll * par) % spanW + spanW) % spanW - 300; if (x < -80 || x > W + 80) continue;
+    const r = 6 + hash(s2 + 2) * 18 * (0.6 + grow * 0.6), y = gy - 26 - hash(s2 + 3) * 4;
+    ctx.fillStyle = rgba(far, 1); ctx.fillRect(x - r * 1.1, y - 1, r * 2.2, 3);
+    const g = ctx.createLinearGradient(x - r, y - r, x + r * 0.6, y); g.addColorStop(0, rgba(mixC(glass, [255, 255, 255], 0.25 * sun.day), 0.9)); g.addColorStop(1, rgba(mixC(glass, far, 0.5), 0.9));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = rgba(rim, 0.35); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(x, y, r * 0.98, Math.PI * 1.08, Math.PI * 1.55); ctx.stroke();
+    if (night > 0.2) { const lg = ctx.createRadialGradient(x, y - r * 0.2, 0, x, y - r * 0.2, r); lg.addColorStop(0, `rgba(255,206,140,${0.55 * night})`); lg.addColorStop(1, 'rgba(255,190,120,0)'); ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, y, r, Math.PI, 0); ctx.fill(); }
+    if (hash(s2 + 4) < 0.3) { ctx.fillStyle = rgba(far, 1); ctx.fillRect(x + r * 0.9, y - r * 0.5, r * 0.9, r * 0.5); if (night > 0.3) { ctx.fillStyle = `rgba(255,214,150,${0.7 * night})`; ctx.fillRect(x + r * 1.0, y - r * 0.3, r * 0.6, 1); } }
+    if (hash(s2 + 5) < 0.12) { ctx.fillStyle = rgba(far, 1); ctx.fillRect(x - 0.5, y - r - 10, 1, 10); if ((time + i) % 2 < 0.2) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x - 1, y - r - 11, 2, 2); } }
+  }
+}
 function townSkyline(ctx, W, gy, scroll, time, sun, town) {
   const grow = Math.min(1, (town.levels || 0) / 140 + (town.pop || 0) / 600);
   const nf = 6 + grow * 90, n = Math.ceil(nf);
@@ -4999,14 +5095,15 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
   // sides once you zoomed out)
   { const x0 = Math.min((L.left - 700) * k, -6000), x1 = Math.max((L.right + 700) * k, 6000), H = (world === 'rubra' ? 420 : 90) * k;
     const sg = ctx.createLinearGradient(0, 0, 0, -H);
-    if (world === 'rubra') { sg.addColorStop(0, 'rgba(206,140,98,0.62)'); sg.addColorStop(0.25, 'rgba(150,92,66,0.38)'); sg.addColorStop(0.7, 'rgba(70,40,34,0.12)'); sg.addColorStop(1, 'rgba(40,24,22,0)'); }
+    if (world === 'rubra' && VES) { const nn = 1 - 0.75 * (opt.night || 0); sg.addColorStop(0, `rgba(200,218,232,${0.6 * nn})`); sg.addColorStop(0.25, `rgba(150,180,206,${0.36 * nn})`); sg.addColorStop(0.7, `rgba(70,90,120,${0.12 * nn})`); sg.addColorStop(1, 'rgba(40,50,70,0)'); }      // (Umbra's cold, pale air)
+    else if (world === 'rubra') { sg.addColorStop(0, 'rgba(206,140,98,0.62)'); sg.addColorStop(0.25, 'rgba(150,92,66,0.38)'); sg.addColorStop(0.7, 'rgba(70,40,34,0.12)'); sg.addColorStop(1, 'rgba(40,24,22,0)'); }
     else if (world === 'ignis') { sg.addColorStop(0, 'rgba(255,214,170,0.10)'); sg.addColorStop(1, 'rgba(255,214,170,0)'); }
     else { sg.addColorStop(0, 'rgba(200,204,214,0.07)'); sg.addColorStop(1, 'rgba(200,204,214,0)'); }
     ctx.fillStyle = sg; ctx.fillRect(x0, -H, x1 - x0, H); }
   if (!legacyArt) A2.colonyBack(ctx, L, k, t, world, opt.night || 0);
   // the planet a moon's colony sees hanging in its sky (Terra over Selene): the real globe, as the map draws it
   if (!legacyArt && BODIES[world] && BODIES[world].parent && BODIES[world].parent !== 'sol') skyGlobe(ctx, BODIES[world].parent, (L.right + 40) * k, -70 * k, 7 * k, world);
-  if (k > 1.2) A.colonyHorizon(ctx, L, k, world);
+  if (k > 1.2) A.colonyHorizon(ctx, L, k, world, opt.night || 0);
   A.colonyTown(ctx, L, k, t, opt.pop || 0, world, opt.night || 0);
   // the ground the colony has worked: rover tracks out to the pad and the mine, scattered rocks, disturbed soil
   { const dk = A.rgba(AW.soilD, 0.55), lt = A.rgba(A.mixC(AW.soil, [255, 255, 255], 0.15), 0.5);
@@ -5278,11 +5375,11 @@ function skyhookDeck(ctx, v, sx, sy, sa, k, t) {
   const edge = a => top + (Math.sin(a * r0 / k * 0.35 + t * 0.6) * 0.5 + Math.sin(a * r0 / k * 0.9 - t) * 0.25) * k;
   ctx.save();
   const g = ctx.createRadialGradient(cx, cy, rIn, cx, cy, top);
-  g.addColorStop(0, 'rgba(196,166,124,0)');
-  g.addColorStop(f(Math.min(span * 0.85, r0 - rS + 30 * k)), 'rgba(200,170,128,0.7)');
-  g.addColorStop(f(Math.min(span * 0.4, 10 * k)), 'rgba(216,192,152,0.85)');
-  g.addColorStop(f(2.5 * k), 'rgba(228,208,172,0.55)');
-  g.addColorStop(1, 'rgba(228,208,172,0)');
+  g.addColorStop(0, `rgba(${VES ? '120,170,178' : '196,166,124'},0)`);      // (over Nerea: sea mist and storm cloud, not Aurelia's gold)
+  g.addColorStop(f(Math.min(span * 0.85, r0 - rS + 30 * k)), `rgba(${VES ? '130,176,184' : '200,170,128'},0.7)`);
+  g.addColorStop(f(Math.min(span * 0.4, 10 * k)), `rgba(${VES ? '196,220,222' : '216,192,152'},0.85)`);
+  g.addColorStop(f(2.5 * k), `rgba(${VES ? '226,238,240' : '228,208,172'},0.55)`);
+  g.addColorStop(1, `rgba(${VES ? '226,238,240' : '228,208,172'},0)`);
   ctx.fillStyle = g; ctx.beginPath();
   for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, r = edge(a); i ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
   for (let i = N; i >= 0; i--) { const a = a0 - hs + 2 * hs * i / N; ctx.lineTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn); }
@@ -5291,13 +5388,13 @@ function skyhookDeck(ctx, v, sx, sy, sa, k, t) {
   ctx.lineWidth = Math.max(1, 1.4 * k);
   for (let j = 1; j <= 7; j++) {
     const rr = r0 - j * j * 1.4 * k; if (rr < rIn + span * 0.2) break;
-    ctx.strokeStyle = `rgba(${j % 2 ? '240,224,194' : '168,136,98'},${0.18 / Math.sqrt(j)})`; ctx.beginPath();
+    ctx.strokeStyle = `rgba(${j % 2 ? (VES ? '236,244,246' : '240,224,194') : (VES ? '60,112,124' : '168,136,98')},${0.18 / Math.sqrt(j)})`; ctx.beginPath();
     for (let i = 0; i <= N; i++) { const a = a0 - hs + 2 * hs * i / N, w = Math.sin(a * rr / k * 0.12 + j * 1.7 + t * 0.15 * (j % 2 ? 1 : -1)) * 0.6 * k, x = cx + Math.cos(a) * (rr + w), y = cy + Math.sin(a) * (rr + w);
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();
   }
   // where the scoop bites in: a brighter churn of cloud round it
-  const cg = ctx.createRadialGradient(px, py, 0, px, py, 14 * k); cg.addColorStop(0, 'rgba(246,232,206,0.35)'); cg.addColorStop(1, 'rgba(246,232,206,0)');
+  const cg = ctx.createRadialGradient(px, py, 0, px, py, 14 * k); cg.addColorStop(0, `rgba(${VES ? '244,250,252' : '246,232,206'},0.35)`); cg.addColorStop(1, `rgba(${VES ? '244,250,252' : '246,232,206'},0)`);
   ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(px, py, 14 * k, 0, O.TAU); ctx.fill();
   ctx.restore();
 }

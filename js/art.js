@@ -1,6 +1,7 @@
 // Grim Frontier: detailed hardware art (station modules, satellites, the refinery, colony buildings).
 // Everything here follows BRAND.md: one sun up and to the left, muted materials, real details
 // (panels, seams, handrails, grapple fixtures, berthing rings), and a cool bounce of planet-light from below.
+import { SYS } from './data.js';
 const TAU = Math.PI * 2;
 export const hash = n => { let t = (n | 0) * 0x9E3779B1; t ^= t >>> 15; t = Math.imul(t, 0x85EBCA77); t ^= t >>> 13; t = Math.imul(t, 0xC2B2AE3D); t ^= t >>> 16; return (t >>> 0) / 4294967296; };
 export const mixC = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
@@ -337,6 +338,11 @@ export const WORLD_ART = {
   rubra:  { soil: [134, 76, 54], soilD: [70, 38, 28], metal: [206, 198, 184], accent: '#f06a2c', sky: [150, 96, 72] },
   ignis:  { soil: [74, 66, 60], soilD: [36, 32, 30], metal: [196, 196, 192], accent: '#f06a2c', sky: null },
 };
+// Vesper's worlds in the same roles: Lantern's dark frosted ground, Umbra's snow and blue ice, Fornax's black crust
+if (SYS === 'vesper') Object.assign(WORLD_ART, {
+  selene: { soil: [84, 92, 100], soilD: [40, 44, 52], metal: [214, 212, 206], accent: '#f06a2c', sky: null },
+  rubra:  { soil: [206, 218, 226], soilD: [120, 146, 170], metal: [206, 198, 184], accent: '#f06a2c', sky: [168, 192, 212] },
+  ignis:  { soil: [50, 40, 36], soilD: [24, 20, 18], metal: [196, 196, 192], accent: '#f06a2c', sky: null } });
 const W_ = w => WORLD_ART[w] || WORLD_ART.selene;
 // a regolith berm heaped over a building: a soft mound in the world's soil colour, lit from the left
 function berm(ctx, x0, x1, h, k, w) {
@@ -500,8 +506,9 @@ function foundry(ctx, k, t, i, A) {
   ctx.fillStyle = A.accent; ctx.fillRect(3 * k, -12 * k, 1.4 * k, LW(k, 0.2));
 }
 // distant horizon behind a colony: crater rims or mesas, low contrast, then the town grows in front of it
-export function colonyHorizon(ctx, L, k, w) {
-  const A = W_(w), c = A.sky ? mixC(A.soilD, A.sky, 0.45) : mixC(A.soilD, [10, 10, 12], 0.2);
+export function colonyHorizon(ctx, L, k, w, night = 0) {
+  // (it goes to the night with the colony: Umbra's pale ice cliffs stood bright white in the dark)
+  const A = W_(w), c = mixC(A.sky ? mixC(A.soilD, A.sky, 0.45) : mixC(A.soilD, [10, 10, 12], 0.2), NIGHT_HULL, 0.7 * night);
   const x0 = (L.left - 260), x1 = (L.right + 260);
   ctx.fillStyle = rgba(c, 0.85); ctx.beginPath(); ctx.moveTo(x0 * k, 0);
   for (let x = x0; x <= x1; x += 6) {

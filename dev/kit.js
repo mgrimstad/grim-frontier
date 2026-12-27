@@ -12,6 +12,7 @@
 //  · Lights: red port / green starboard / white strobe, warm windows. Nothing else glows except real heat.
 // Units: metres, k = pixels per metre, +y is down on screen (draw "up" as negative y).
 
+import { T as rename } from '../js/data.js';
 export const C = {
   bone: [226, 222, 212], boneD: [150, 148, 142], graphite: [52, 55, 61], carbon: [32, 34, 38], steel: [128, 134, 142],
   steelD: [78, 83, 90], gold: [190, 152, 78], silver: [184, 188, 192], cell: [24, 36, 66], radiator: [206, 204, 196],
@@ -322,6 +323,7 @@ export function windows(ctx, x, y, n, step, k, w = 0.45, h = 0.3, seed = 1) {
 }
 // small stencilled caps text (serials, names); only when it would be legible
 export function stencil(ctx, text, x, y, k, size, col = [40, 42, 46], a = 0.75, align = 'left', vertical = false) {
+  text = rename(text);      // (in Vesper, the hull markings read in Vesper's names: see systems.js)
   // (shown from a smaller size than before and faded in as it grows, rather than popping in at one zoom)
   const px = size * k; if (px < 2.6) return;
   const fade = Math.min(1, (px - 2.6) / 2.2); a *= fade * fade * (3 - 2 * fade);

@@ -14,6 +14,11 @@ import { colonyModule10 } from '../dev/designs/colony7.js';
 import { drawLevel, LVL_W } from '../dev/designs/colonylvl.js';
 import { drawJovus3, jovusLayout3, drawSkyhook3, skyLayout, scoopXs, orbHubLevel, ORB_POP } from '../dev/designs/orbital3.js';
 export { orbHubLevel, ORB_POP };
+import { SYS } from './data.js';
+// Vesper: the home base's buildings are the domed city's (Glassworks, Cisterns, Hearth...), loaded only there
+let BLD = null, perpArt = null;
+const DOME = { mine: 'glass', fuel: 'cist', solar: 'hearth', wind: 'grow', track: 'beacon', store: 'home', salvage: 'work' };
+if (SYS === 'vesper') { import('./vesper/art/city.js').then(m => { BLD = m.BLD; }).catch(e => console.warn('dome art', e)); import('./vesper/art/perp.js').then(m => { perpArt = m; }).catch(e => console.warn('perpetua art', e)); }
 
 export { ARK_BOX, LVL_W };
 let failed = new Set();                 // anything that threw once is not tried again this session
@@ -47,6 +52,11 @@ function run(key, ctx, t, night, bias, fn) {
 export const BK = 2.1;
 export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rocketH, towerH) {
   if (type === 'complex') return false;                 // the launch complex keeps its own art (its lifters fly)
+  if (BLD && DOME[type] && BLD[DOME[type]]) return run('d:' + type, ctx, t, night, 1, () => {
+    // (a dome building sized to its plot: the city drew them at its own scale; levels past the dome's top show its top)
+    const B = BLD[DOME[type]], lv = Math.max(1, Math.min(type === 'track' ? 10 : 20, L || 1)), w = B.w(lv), sc = Math.min(0.75, 62 * BK / Math.max(1, 2 * w) * 1.15);
+    ctx.save(); ctx.scale(sc, sc); B.draw(ctx, 0, 0, lv, night || 0, {}); ctx.restore();
+  });
   return run('b:' + type, ctx, t, night, 1.4, () => {
     if (type === 'solar') drawSolarTower(ctx, L, BK, t);
     else if (type === 'wind') drawWindFarm(ctx, L, BK, t);
@@ -78,6 +88,14 @@ export function satellite(ctx, id, k, t, f, night) {
 // ---------------------------------------------------------------- the Ark
 export function ark(ctx, k, st) {
   const t = st.t || 0;
+  // Vesper: Perpetua takes the Ark's place, in the Ark's footprint, its hull grown stage by stage as its sections are built
+  if (SYS === 'vesper' && perpArt) return run('perp', ctx, t, K.night(), 1, () => {
+    const kp = (ARK_BOX.right - ARK_BOX.left) * k / 12.6, built = Math.max(0, Math.min(6, st.built || 0));
+    ctx.save(); ctx.translate((ARK_BOX.left + 0.47 * (ARK_BOX.right - ARK_BOX.left)) * k, 0);
+    if (st.mode === 'blueprint' || built < 6) { ctx.save(); ctx.globalAlpha *= st.mode === 'blueprint' ? 0.3 : 0.12; perpArt.perpSide(ctx, kp, { st: 6 }); ctx.restore(); }      // (the whole ship's outline, faint, so its shape always reads)
+    if (built > 0) perpArt.perpSide(ctx, kp, { st: built });
+    ctx.restore();
+  });
   return run('ark', ctx, t, K.night(), 1, () => drawArk3(ctx, k, { order: st.order, built: st.built || 0, cur: st.cur ?? -1, prog: st.prog ?? 0, t, ghosts: st.mode === 'blueprint', engine: st.engine, rad: st.rad, stock: st.stock, haul: st.haul }));
 }
 
@@ -130,7 +148,7 @@ export function colonyBack(ctx, L, k, t, world, night) {
     } else if (world === 'rubra') {
       for (let i = 0; i < 2; i++) { const span = x1 - x0, dx = x0 + (((t * (1.2 + i * 0.5) + i * 90) % span) + span) % span, hgt = 18 + i * 8;
         for (let j = 0; j < 12; j++) { const f = j / 12, w2 = 0.8 + f * 2.8, wob = Math.sin(t * 3 + f * 6 + i) * 0.8 * f;
-          ctx.fillStyle = `rgba(200,140,100,${0.1 * (1 - f * 0.6)})`; ctx.beginPath(); ctx.ellipse((dx + wob) * k, -f * hgt * k, w2 * k, 1 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
+          ctx.fillStyle = `rgba(${SYS === 'vesper' ? '226,236,242' : '200,140,100'},${0.1 * (1 - f * 0.6)})`; ctx.beginPath(); ctx.ellipse((dx + wob) * k, -f * hgt * k, w2 * k, 1 * k, 0, 0, Math.PI * 2); ctx.fill(); } }
     }
   });
 }
@@ -145,9 +163,10 @@ export function colonyFront(ctx, L, k, t, world, night) {
       // the dust in the air: across the whole view and thinning upward (it was a box with ends and a hard top, which
       // showed as a pale rectangle over the colony when zoomed out)
       { const dg = ctx.createLinearGradient(0, 2 * k, 0, -160 * k);
-        dg.addColorStop(0, `rgba(150,92,60,${0.35 * st})`); dg.addColorStop(0.6, `rgba(150,92,60,${0.3 * st})`); dg.addColorStop(1, 'rgba(150,92,60,0)');
+        const dc = SYS === 'vesper' ? '196,210,224' : '150,92,60';      // (on Umbra the storms are snow squalls)
+        dg.addColorStop(0, `rgba(${dc},${0.35 * st})`); dg.addColorStop(0.6, `rgba(${dc},${0.3 * st})`); dg.addColorStop(1, `rgba(${dc},0)`);
         ctx.fillStyle = dg; { const a = Math.min(x0 * k, -6000), b = Math.max(x1 * k, 6000); ctx.fillRect(a, -160 * k, b - a, 162 * k); } }
-      ctx.strokeStyle = `rgba(210,150,105,${0.35 * st})`; ctx.lineWidth = Math.max(1, 0.12 * k);
+      ctx.strokeStyle = `rgba(${SYS === 'vesper' ? '238,244,250' : '210,150,105'},${0.35 * st})`; ctx.lineWidth = Math.max(1, 0.12 * k);
       ctx.beginPath(); for (let i = 0; i < 70; i++) { const y = -H(i) * 40, sp = 30 + H(i + 9) * 30, x = x0 + (((t * sp + H(i * 3) * 999) % (x1 - x0)) + (x1 - x0)) % (x1 - x0); ctx.moveTo(x * k, y * k); ctx.lineTo((x + 4 + H(i) * 6) * k, (y + 0.3) * k); } ctx.stroke();
     } else if (world === 'ignis') {
       ctx.fillStyle = 'rgba(60,56,54,0.8)';

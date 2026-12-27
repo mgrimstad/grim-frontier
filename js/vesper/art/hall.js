@@ -29,7 +29,7 @@ const downtown = u => bump(u, 250, 120);
 const LOTS = [0, 1, 2].map(r => { const out = []; let x = -ROWX[r];
   while (x < ROWX[r]) { const w = 46 + H(x * 0.13 + r * 7) * 64, m = x + w / 2; out.push({ x0: x, x1: Math.min(ROWX[r], x + w), y: FLOOR - Math.round(mound(m) * ROWF[r] * (0.86 + H(m + r) * 0.28) / 12) * 12 }); x += w; }
   return out; });
-export function groundAt(u, r) { if (r === 5) return groundAt(HALL_U, 2) - 10; const L = LOTS[Math.min(2, r)]; for (const l of L) if (u < l.x1) return l.y; return FLOOR; }
+export function groundAt(u, r) { if (r === 5) return groundAt(HALL_U, 2) - 14; const L = LOTS[Math.min(2, r)]; for (const l of L) if (u < l.x1) return l.y; return FLOOR; }
 const dGap = d => { const r = d.t === 5 ? 2 : d.t; return r < 2 ? Math.max(0, groundAt(d.u, r) - groundAt(d.u, r + 1)) * 0.85 : 0; };
 const roof = u => -DOME_H * Math.sqrt(Math.max(0, 1 - (u / DOME_W) ** 2)) + 34;      // keep clear of the glass
 
@@ -55,7 +55,7 @@ export function scene(c, S, N, t) {
       let x = l.x0 + 2;
       while (x < l.x1 - 10) {
         const w = Math.min(l.x1 - 2 - x, 16 + H(x * 0.37 + r * 11) * 30); if (w < 10) break;
-        const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m - HALL_U) < 82)) { x += w + 2; continue; }
+        const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m - HALL_U) < 112)) { x += w + 2; continue; }
         // tall enough to stand above the next row's lot line (so the walls behind stay hidden), plus some of its own
         const tall = H(x * 1.7 + r) > 0.88 - 0.06 * r - 0.42 * downtown(m), gap = r < 2 ? Math.max(0, l.y - groundAt(m, r + 1)) : 0;
         let h = (gap + (12 + H(x * 0.9 + r * 5) * 34) * (0.55 + 0.45 * S.grow) * (1 - 0.45 * bump(m, 40, 110)) + (r === 2 ? 18 : 0)) * (tall ? 1.6 + H(x) * 0.8 + downtown(m) * 1.6 : 1);
@@ -66,7 +66,17 @@ export function scene(c, S, N, t) {
       }
     }
     for (const d of here) { if (d.t === 5) continue; district(c, D, N, d, groundAt(d.u, r), t, lit); }
-    if (r === 2) { c.save(); c.translate(HALL_U, 0); hall(c, D, N, S.summit, groundAt(0, 5)); c.restore(); }
+    if (r === 2) {
+      // the colony hall's podium: solid down into the hill (no gap under it where the lots dip), two steps, a grand stair
+      const k = S.summit && S.summit.l > 0 ? Math.min(12, S.summit.l) : 0, hw = 50 + k * 3, ys = groundAt(0, 5), x0 = HALL_U - hw - 26, x1 = HALL_U + hw + 26;
+      for (const [a, b2, y, sh] of [[x0, x1, ys + 14, 0.9], [x0 + 12, x1 - 12, ys, 1]]) {
+        c.fillStyle = lin(c, 0, y, 0, FLOOR, [[0, D([196 * sh, 188 * sh, 174 * sh])], [0.25, D([160, 152, 140])], [1, D([120, 114, 104])]]); c.fillRect(a, y, b2 - a, FLOOR - y);
+        box(c, a - 2, y - 2, b2 - a + 4, 3, D([228, 222, 210])); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(b2 - 6, y, 6, FLOOR - y);
+        for (let x = a + 8; x < b2 - 10; x += 12) lit(x, y + 6, 6, 5, x * 3 + y); }
+      for (let q = 0; q < 7; q++) box(c, HALL_U - 16 - q * 2, ys + q * 2, 32 + q * 4, 2, D([234 - q * 6, 228 - q * 6, 216 - q * 6]));
+      for (const dx of [-hw - 18, hw + 18]) { line(c, [[HALL_U + dx, ys], [HALL_U + dx, ys - 12]], D([96, 98, 104]), 0.8); c.fillStyle = N > 0.3 ? 'rgba(255,220,170,.95)' : D([236, 234, 228]); c.beginPath(); c.arc(HALL_U + dx, ys - 12.5, 1.4, 0, TAU); c.fill(); }
+      c.save(); c.translate(HALL_U, 0); hall(c, D, N, S.summit, ys); c.restore();
+    }
     // downtown: a cluster of towers on the right-hand hill, the tallest things under the glass (they rise as the colony grows)
     if (r === 2 || r === 1) for (const [u, hh, w, sd] of (r === 2 ? [[208, 250, 26, 1], [262, 330, 30, 2], [318, 270, 24, 3], [372, 190, 22, 4]] : [[232, 190, 24, 5], [292, 230, 26, 6]])) {
       if (here.some(d => Math.abs(u - d.u) < d.w / 2)) continue;

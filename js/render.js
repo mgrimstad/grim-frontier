@@ -3815,7 +3815,7 @@ function drawHallBase(ctx, W, H, o) {
   if (S2) {
     let lv = 0; slots.forEach((p, i) => { if (p) lv += p.l || 0; const q = L[i]; if (!q || i === 0 || i === 7) return; S2.districts.push({ i, b: p ? p.b : null, l: p ? p.l : 0, u: q.u, w: q.w, t: q.t }); });
     S2.grow = Math.min(1, lv / 90);
-    const m = ctx.getTransform(), k = m.a * S, q = Math.pow(1.25, Math.round(Math.log(k) / Math.log(1.25)));
+    const m = ctx.getTransform(), k = m.a * S, q = Math.pow(1.12, Math.ceil(Math.log(k) / Math.log(1.12)));
     const key = S2.districts.map(d => d.b + d.l).join(',') + '|' + S2.summit.l + '|' + Math.round(N * 12) + '|' + Math.round(S2.grow * 10);
     const U0 = -600, U1 = 800, V0 = -580, V1 = 30;
     if (!hallCache.cv) hallCache.cv = document.createElement('canvas');

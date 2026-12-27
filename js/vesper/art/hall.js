@@ -40,9 +40,10 @@ export function scene(c, S, N, t) {
   backDome(c, N);
   c.fillStyle = N ? '#2a2622' : '#cdbfa8'; c.fillRect(-DOME_W + 30, FLOOR - 2, 2 * DOME_W - 60, 6);
   for (let r = 2; r >= 0; r--) {
+    if (r < 2) { c.fillStyle = lin(c, 0, -260, 0, FLOOR, [[0, 'rgba(0,0,0,0)'], [1, N ? 'rgba(255,190,120,.05)' : 'rgba(236,226,210,.12)']]); c.fillRect(-DOME_W, -260, 2 * DOME_W, 256); }
     const hz = [0.26, 0.12, 0][r], HZ = N ? [26, 30, 40] : [214, 208, 200];
     const D = v => rgb(mix(v, HZ, hz).map(q => q * (1 - N * 0.66)));
-    const lit = (x, y, w, h, seed) => { const on = N ? H(seed) > 0.32 : H(seed) > 0.88; box(c, x, y, w, h, on ? rgb(WARM, (N ? 0.9 : 0.6) * (1 - hz)) : rgb(mix([52, 68, 82], HZ, hz), 0.9)); };
+    const lit = (x, y, w, h, seed) => { const on = N > 0.3 ? H(seed) > 0.32 : H(seed) > 0.88; box(c, x, y, w, h, on ? rgb(WARM, (N ? 0.9 : 0.6) * (1 - hz)) : rgb(mix([52, 68, 82], HZ, hz), 0.9)); };
     // the lots' retaining walls: rough concrete down to the floor (the rows in front hide most of it), a few doors
     for (const l of LOTS[r]) { c.fillStyle = lin(c, 0, l.y, 0, FLOOR, [[0, D([150, 142, 130])], [1, D([110, 104, 94])]]); c.fillRect(l.x0, l.y, l.x1 - l.x0 + 0.5, FLOOR - l.y);
       box(c, l.x0, l.y, l.x1 - l.x0, 1.6, D([206, 198, 184]));
@@ -70,33 +71,67 @@ export function scene(c, S, N, t) {
     if (r === 2 || r === 1) for (const [u, hh, w, sd] of (r === 2 ? [[208, 250, 26, 1], [262, 330, 30, 2], [318, 270, 24, 3], [372, 190, 22, 4]] : [[232, 190, 24, 5], [292, 230, 26, 6]])) {
       if (here.some(d => Math.abs(u - d.u) < d.w / 2)) continue;
       const yb = groundAt(u, r), h = Math.min(yb - roof(u), hh * (0.45 + 0.55 * S.grow));
-      if (h > 30) { bld(c, D, N, u - w / 2, w, yb, h, 900 + sd * 17, true, lit); }
+      if (h > 30) { bld(c, D, N, u - w / 2, w, yb, h, 900 + sd * 17, true, lit, sd % 2 === 0); }
     }
+    // the monorail: a line on slender pylons threading the middle of the city, a train on it
+    if (r === 1) { const ty = u => groundAt(u, 1) - 30 - 18 * Math.sin(u * 0.006); c.strokeStyle = D([120, 124, 130]); c.lineWidth = 2.6; c.beginPath(); for (let u = -440; u <= 440; u += 8) c[u === -440 ? 'moveTo' : 'lineTo'](u, ty(u)); c.stroke();
+      c.strokeStyle = D([224, 222, 216]); c.lineWidth = 1; c.stroke();
+      for (let u = -420; u <= 420; u += 70) line(c, [[u, ty(u) + 1], [u, groundAt(u, 1)]], D([150, 152, 156]), 1.4);
+      const tx = 70; for (let k = 0; k < 3; k++) { const u = tx + k * 15, y = ty(u); c.save(); c.translate(u, y - 3); c.rotate(Math.atan2(ty(u + 2) - ty(u - 2), 4)); c.fillStyle = D([238, 236, 230]); c.beginPath(); c.roundRect(-7, -3.5, 14, 6, 3); c.fill(); box(c, -5, -2.4, 10, 1.8, N ? rgb(WARM, 0.9) : 'rgba(60,84,104,.9)'); box(c, -7, 1.6, 14, 0.8, '#f06a2c'); c.restore(); } }
+    if (r === 0) { for (let u = -460; u <= 460; u += 34) { const y = groundAt(u, 0); line(c, [[u, y], [u, y - 9]], D([96, 98, 104]), 0.7); c.fillStyle = N ? 'rgba(190,230,255,.95)' : D([236, 234, 228]); c.beginPath(); c.arc(u, y - 9.5, 1.1, 0, TAU); c.fill(); if (N) { c.fillStyle = rad(c, u, y - 9, 10, [[0, 'rgba(180,225,255,.35)'], [1, 'rgba(180,225,255,0)']]); c.fillRect(u - 10, y - 19, 20, 20); } } }
     // skywalks between some neighbours in the middle row
     if (r === 1) for (let k = 0; k < 6; k++) { const u = -300 + k * 120 + H(k) * 40, y = groundAt(u, 1) - 22 - H(k * 3) * 16; box(c, u - 18, y, 36, 5, D([214, 210, 202])); box(c, u - 16, y + 1.4, 32, 2, N ? rgb(WARM, 0.8) : rgb([80, 104, 120], 0.9)); }
   }
   frontDome(c, D0, N);
 }
 // a city building: walls with a little colour of its own, rows of windows, and a roof of its own kind
-function bld(c, D, N, x0, w, yb, h, seed, tall, lit) {
-  const col = [[222, 214, 200], [206, 196, 180], [232, 228, 220], [198, 202, 198], [214, 200, 186], [190, 194, 204]][Math.floor(H(seed) * 6)];
-  c.fillStyle = lin(c, x0, 0, x0 + w, 0, [[0, D(col.map(v => Math.min(255, v * 1.06)))], [0.7, D(col)], [1, D(col.map(v => v * 0.7))]]);
-  const kind = H(seed * 3);
-  if (tall && kind > 0.5) { const s1 = h * 0.62; c.fillRect(x0, yb - s1, w, s1); c.fillRect(x0 + w * 0.15, yb - h, w * 0.7, h - s1 + 0.5); box(c, x0 - 1, yb - s1 - 1.5, w + 2, 1.5, D([150, 148, 144])); }   // setback tower
-  else if (!tall && kind > 0.8) { c.beginPath(); c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.8); c.lineTo(x0 + w / 2, yb - h); c.lineTo(x0 + w, yb - h * 0.8); c.lineTo(x0 + w, yb); c.fill(); }          // pitched hall
-  else if (!tall && kind > 0.66) { c.beginPath(); c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.78); c.quadraticCurveTo(x0 + w / 2, yb - h * 1.08, x0 + w, yb - h * 0.78); c.lineTo(x0 + w, yb); c.fill(); }  // vaulted
-  else c.fillRect(x0, yb - h, w, h);
-  const n = Math.max(1, Math.floor(w / 7)), rows = Math.max(1, Math.floor((h * (kind > 0.66 && !tall ? 0.72 : 1) - 6) / 8));
-  const inset = tall && kind > 0.5 ? (r, x) => r * 8 + 6 < h - h * 0.62 ? (x < x0 + w * 0.15 || x > x0 + w * 0.82) : false : () => false;
-  for (let rr = 0; rr < rows; rr++) for (let q = 0; q < n; q++) { const x = x0 + 2 + q * (w - 4) / n; if (inset(rr, x)) continue; lit(x, yb - h + 5 + rr * 8, Math.max(1.6, (w - 4) / n - 2.4), 3.6, seed * 13 + rr * 5 + q); }
-  if (!(kind > 0.66 && !tall)) box(c, x0 - 0.5, yb - h - 1.6, w + 1, 1.6, D([156, 152, 146]));
-  const top = tall && kind > 0.5 ? yb - h : yb - h - 1.6, rk = H(seed * 7);
-  if (tall && rk > 0.4) { line(c, [[x0 + w / 2, top], [x0 + w / 2, top - 14 - rk * 10]], D([140, 140, 136]), 0.8); if (N) box(c, x0 + w / 2 - 1, top - 16 - rk * 10, 2, 2, '#ff5a3c'); }
-  else if (rk > 0.75) box(c, x0 + w * 0.25, top - 5, 7, 5, D([150, 152, 156]));
-  else if (rk > 0.55) for (let x = x0 + 2; x < x0 + w - 4; x += 6) box(c, x, top - 2.4, 4.5, 2, rgb(mix([40, 60, 84], [30, 34, 44], N * 0.6)));
+function bld(c, D, N, x0, w, yb, h, seed, tall, lit, fg) {
+  const col = [[222, 214, 200], [206, 196, 180], [232, 228, 220], [198, 202, 198], [214, 200, 186], [190, 194, 204], [226, 206, 184]][Math.floor(H(seed) * 7)];
+  const kind = H(seed * 3), dw = Math.min(7, w * 0.2);           // dw: the side wall seen in perspective
+  const glass = fg != null ? fg : tall && kind > 0.72, sb = !glass && tall && kind > 0.45;
+  const outline = () => { c.beginPath();
+    if (sb) { const s1 = h * 0.62; c.moveTo(x0, yb); c.lineTo(x0, yb - s1); c.lineTo(x0 + w * 0.15, yb - s1); c.lineTo(x0 + w * 0.15, yb - h); c.lineTo(x0 + w * 0.85, yb - h); c.lineTo(x0 + w * 0.85, yb - s1); c.lineTo(x0 + w, yb - s1); c.lineTo(x0 + w, yb); }
+    else if (!tall && kind > 0.8) { c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.8); c.lineTo(x0 + w / 2, yb - h); c.lineTo(x0 + w, yb - h * 0.8); c.lineTo(x0 + w, yb); }
+    else if (!tall && kind > 0.66) { c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.78); c.quadraticCurveTo(x0 + w / 2, yb - h * 1.08, x0 + w, yb - h * 0.78); c.lineTo(x0 + w, yb); }
+    else c.rect(x0, yb - h, w, h);
+    c.closePath(); };
+  // the side wall, in shadow, stepping back to the right
+  { const top = sb ? yb - h * 0.62 : !tall && kind > 0.66 ? yb - h * 0.78 : yb - h; poly(c, [[x0 + w, yb], [x0 + w, top], [x0 + w + dw, top - dw * 0.5], [x0 + w + dw, yb]], D(col.map(v => v * 0.56)));
+    if (sb) poly(c, [[x0 + w * 0.85, yb - h * 0.62], [x0 + w * 0.85, yb - h], [x0 + w * 0.85 + dw * 0.8, yb - h - dw * 0.4], [x0 + w * 0.85 + dw * 0.8, yb - h * 0.62 - dw * 0.4]], D(col.map(v => v * 0.56)));
+    for (let y = top + 6; y < yb - 4; y += 8) box(c, x0 + w + 1.5, y, dw - 3, 2.4, N && H(seed + y) > 0.4 ? rgb(WARM, 0.55) : 'rgba(30,40,50,.35)'); }
+  if (glass) {                    // a curtain-wall tower: blue glass with a sky reflection and a fine grid
+    c.fillStyle = lin(c, x0, yb - h, x0 + w, yb, [[0, N > 0.3 ? '#1c2a3c' : rgb([164, 196, 216])], [0.45, N > 0.3 ? '#16202e' : rgb([108, 146, 172])], [1, N > 0.3 ? '#0e1622' : rgb([70, 98, 122])]]); outline(); c.fill();
+    c.save(); outline(); c.clip();
+    c.fillStyle = `rgba(255,255,255,${N > 0.3 ? 0.05 : 0.22})`; c.beginPath(); c.moveTo(x0, yb - h * 0.75); c.lineTo(x0 + w, yb - h * 0.95); c.lineTo(x0 + w, yb - h * 0.85); c.lineTo(x0, yb - h * 0.62); c.fill();
+    c.strokeStyle = N > 0.3 ? 'rgba(120,150,180,.25)' : 'rgba(230,240,248,.4)'; c.lineWidth = 0.4; c.beginPath();
+    for (let y = yb - h + 4; y < yb; y += 4) { c.moveTo(x0, y); c.lineTo(x0 + w, y); } for (let x = x0 + 4; x < x0 + w; x += 5) { c.moveTo(x, yb - h); c.lineTo(x, yb); } c.stroke();
+    if (N > 0.3) for (let y = yb - h + 4, i = 0; y < yb - 2; y += 4, i++) for (let x = x0 + 1, j = 0; x < x0 + w - 2; x += 5, j++) if (H(seed + i * 9 + j) > 0.55) box(c, x, y + 0.6, 4, 2.8, rgb(WARM, 0.6));
+    c.restore();
+    box(c, x0 - 0.5, yb - h - 2, w + 1, 2, D([200, 204, 210]));
+  } else {
+    c.fillStyle = lin(c, x0, 0, x0 + w, 0, [[0, D(col.map(v => Math.min(255, v * 1.08)))], [0.6, D(col)], [1, D(col.map(v => v * 0.82))]]); outline(); c.fill();
+    c.save(); outline(); c.clip();
+    const strip = H(seed * 11) > 0.62, rows = Math.max(1, Math.floor((h - 6) / 8));
+    for (let rr = 0; rr < rows; rr++) { const y = yb - h + 5 + rr * 8;
+      box(c, x0, y + 5.4, w, 0.7, 'rgba(0,0,0,.08)');                                     // floor line
+      if (strip) { lit(x0 + 2, y, w - 4, 3.4, seed * 13 + rr); for (let x = x0 + 5; x < x0 + w - 3; x += 5) box(c, x, y, 0.6, 3.4, 'rgba(200,210,215,.35)'); }
+      else { const n = Math.max(1, Math.floor(w / 7)); for (let q = 0; q < n; q++) { const x = x0 + 2 + q * (w - 4) / n, ww = Math.max(1.6, (w - 4) / n - 2.4); lit(x, y, ww, 3.6, seed * 13 + rr * 5 + q); box(c, x, y + 3.6, ww, 0.6, 'rgba(255,255,255,.25)'); } }
+      if (!tall && rr % 2 === 1 && H(seed * 5 + rr) > 0.6) { box(c, x0 + w * 0.15, y + 4, w * 0.4, 1.2, D([236, 232, 224])); for (let x = x0 + w * 0.15 + 2; x < x0 + w * 0.55; x += 6) shrub(c, x, y + 4, 3.5, seed + x + rr, N); }   // balcony with plants
+    }
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x0, yb - h, 0.9, h);             // lit edge
+    c.fillStyle = lin(c, 0, yb - 10, 0, yb, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.22)']]); c.fillRect(x0, yb - 10, w, 10);    // grounded at the foot
+    c.restore();
+    if (!(kind > 0.66 && !tall)) box(c, x0 - 0.5, yb - h - 1.6, w + 1, 1.6, D([156, 152, 146]));
+    if (h > 18 && H(seed * 17) > 0.5) { box(c, x0 + w * 0.5 - 4, yb - 7, 8, 7, N ? rgb(WARM, 0.85) : D([78, 82, 88])); box(c, x0 + w * 0.5 - 5, yb - 8, 10, 1, D([236, 230, 220])); }   // an entrance
+  }
+  const top = sb || glass ? yb - h : yb - h - 1.6, rk = H(seed * 7);
+  if (tall && rk > 0.4) { line(c, [[x0 + w / 2, top], [x0 + w / 2, top - 14 - rk * 12]], D([140, 140, 136]), 0.8); box(c, x0 + w / 2 - 1, top - 16 - rk * 12, 2, 2, N ? '#ff5a3c' : '#c04030'); }
+  else if (rk > 0.78) { box(c, x0 + w * 0.2, top - 6, 8, 6, D([150, 152, 156])); for (let q = 0; q < 3; q++) box(c, x0 + w * 0.2 + 1 + q * 2.4, top - 5, 1.2, 4, 'rgba(0,0,0,.25)'); }
+  else if (rk > 0.6) for (let x = x0 + 2; x < x0 + w - 4; x += 6) poly(c, [[x, top], [x + 4.6, top], [x + 5.4, top - 2.6], [x + 0.8, top - 2.6]], rgb(mix([46, 70, 98], [26, 30, 40], N * 0.6)));
   else if (rk > 0.42 && w > 18) for (let x = x0 + 3; x < x0 + w - 3; x += 7) shrub(c, x, top, 6, seed + x, N);
+  else if (rk > 0.3) { const tx = x0 + w * 0.7; box(c, tx - 3, top - 7, 6, 7, D([170, 150, 120])); line(c, [[tx - 3, top - 7], [tx + 3, top - 7]], D([110, 100, 90]), 0.8); }
 }
-function house(c, D, N, x0, w, yb, h, seed, col) { bld(c, D, N, x0, w, yb, h, seed, false, (x, y, ww, hh, sd) => { const on = N ? H(sd) > 0.35 : H(sd) > 0.86; box(c, x, y, ww, hh, on ? rgb(WARM, N ? 0.9 : 0.6) : 'rgba(54,70,84,.88)'); }); }
+function house(c, D, N, x0, w, yb, h, seed, col) { bld(c, D, N, x0, w, yb, h, seed, false, (x, y, ww, hh, sd) => { const on = N > 0.3 ? H(sd) > 0.35 : H(sd) > 0.86; box(c, x, y, ww, hh, on ? rgb(WARM, N ? 0.9 : 0.6) : 'rgba(54,70,84,.88)'); }); }
 // ---- the districts: each building of the base, drawn as its patch of the city
 const glowAt = (c, x, y, r, col, a) => { if (a < 0.01) return; c.fillStyle = rad(c, x, y, r, [[0, rgb(col, a)], [1, rgb(col, 0)]]); c.fillRect(x - r, y - r, 2 * r, 2 * r); };
 // the parts that move (smoke, the crane, the beacon's light), drawn every frame over the painted scene
@@ -231,6 +266,7 @@ function frontDome(c, D, N) {
     for (let k = 0; k < n; k++) { const lon = -Math.PI / 2 + (k + 0.5 + (r % 2) * 0.5) * dl; if (lon > Math.PI / 2) continue;
       c.beginPath(); for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3 + Math.PI / 6, [x, y] = P(lon + Math.cos(a) * dl * 0.58, Math.max(0, Math.min(Math.PI / 2, lat + Math.sin(a) * dL * 0.66))); c[q ? 'lineTo' : 'moveTo'](x, y); } c.closePath();
       const sh = 0.5 + 0.5 * Math.sin(lon * 1.3 - 0.4) * Math.cos(lat); c.fillStyle = `rgba(${N ? '40,60,80' : '230,242,248'},${(N ? 0.03 : 0.04) + sh * (N ? 0.03 : 0.06)})`; c.fill(); c.stroke(); } }
+  if (!N) for (let k = 0; k < 4; k++) { const x = -w * 0.7 + k * w * 0.42 + H(k) * 40; c.fillStyle = lin(c, x, -h, x + 160, 0, [[0, 'rgba(255,246,226,.10)'], [1, 'rgba(255,246,226,0)']]); c.beginPath(); c.moveTo(x, -h); c.lineTo(x + 36, -h); c.lineTo(x + 230, 0); c.lineTo(x + 150, 0); c.fill(); }
   if (!N) { c.fillStyle = rad(c, -w * 0.55, -h * 0.62, w * 0.45, [[0, 'rgba(255,248,236,.2)'], [1, 'rgba(255,248,236,0)']]); c.fillRect(-w, -h, 2 * w, h); }
   else { c.fillStyle = rad(c, 0, -160, w, [[0, 'rgba(255,200,130,.14)'], [1, 'rgba(255,200,130,0)']]); c.fillRect(-w, -h, 2 * w, h); }
   c.restore();

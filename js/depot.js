@@ -97,10 +97,10 @@ export function drawGeoSphere(ctx, X, R, o) {
         hexPath(r, 0.72); ctx.fillStyle = shade([96, 98, 102], b); ctx.fill();
         ctx.fillStyle = shade([40, 42, 46], 1); ctx.fillRect(-r * 0.72, -r * 0.02, r * 1.44, r * 0.04);
         for (const y of [-0.36, 0.36]) ctx.fillRect(-r * 0.4, y * r - r * 0.015, r * 0.8, r * 0.03);
-      } else if (m === 'dock') {   // open hangar: interior frames, warm floodlight, a hull section inside
+      } else if (m === 'dock' || m === 'dock-') {   // open hangar: interior frames, warm floodlight, a hull section inside ('dock-': its tender's berth, the tender drawn after)
         hexPath(r, 0.72); const ig = ctx.createRadialGradient(0, -r * 0.2, 0, 0, 0, r * 0.8); ig.addColorStop(0, 'rgba(255,214,150,0.55)'); ig.addColorStop(1, nc([26, 28, 32])); ctx.fillStyle = ig; ctx.fill();
         ctx.strokeStyle = shade([150, 150, 146], 0.9); ctx.lineWidth = r * 0.04; for (const y of [-0.4, 0, 0.4]) { ctx.beginPath(); ctx.moveTo(-r * 0.6, y * r); ctx.lineTo(r * 0.6, y * r); ctx.stroke(); }
-        ctx.fillStyle = 'rgba(190,196,204,0.8)'; ctx.beginPath(); ctx.moveTo(-r * 0.42, -r * 0.14); ctx.lineTo(r * 0.3, -r * 0.14); ctx.lineTo(r * 0.46, 0); ctx.lineTo(r * 0.3, r * 0.14); ctx.lineTo(-r * 0.42, r * 0.14); ctx.fill();
+        if (m === 'dock') { ctx.fillStyle = 'rgba(190,196,204,0.8)'; ctx.beginPath(); ctx.moveTo(-r * 0.42, -r * 0.14); ctx.lineTo(r * 0.3, -r * 0.14); ctx.lineTo(r * 0.46, 0); ctx.lineTo(r * 0.3, r * 0.14); ctx.lineTo(-r * 0.42, r * 0.14); ctx.fill(); }
         for (const x of [-0.5, 0.5]) lampAt(x * r, r * 0.55, r * 0.05, [255, 220, 160], 0.6 + 0.4 * Math.sin(t * 3 + x * 5 + c.id));
         lampAt(0, -r * 0.2, r * 0.5, [255, 214, 150], 0.18);
       } else bayDoor(ctx, m, r, b, shade, t, c.id, lampAt);
@@ -232,28 +232,93 @@ export function depotLights(ctx, lamps) {
 // Drawn at the origin, nose to +x, sized by cr (the cassette's radius in pixels). kind: the cassette it carries (null:
 // empty clamps), burn: 0..1 main engine, cas: 0..1 how much of the cassette is still on the clamps (it goes into the bay)
 export function drawTender(ctx, cr, kind, t, o = {}) {
+  // The Ark's tender: a short-haul tug that carries one cargo cassette at a time between the station's Construction
+  // Docks and the Ark. From the back: a gimballed engine bell with its nozzle extension and heat skirt, a thrust bay with
+  // two radiator fins, an open truss frame carrying two propellant spheres in their straps, a pressurised crew section
+  // with a window row, hatch and markings, the faceted flight deck, and the cargo clamp frame at the nose. RCS quads at
+  // the corners, nav lights, an antenna. (It used to be a plain cylinder with a cab: the reports said it looked unfinished.)
+  // Its anchors stay where they were (the cab at cx, the clamps ahead of it), so the cassette lines up with the bays.
   const nc = o.nc || (c => `rgb(${c.map(v => Math.max(0, Math.min(255, Math.round(v))))})`), L = cr * 2.6, H = cr * 0.62;
-  const x0 = -L - cr * 0.7, burn = o.burn || 0, cas = o.cas == null ? 1 : o.cas;
-  // engine glow behind the bell
-  if (burn > 0.02) { const g = ctx.createRadialGradient(x0 - cr * 0.5, 0, 0, x0 - cr * 0.5, 0, cr * (1.2 + burn)); g.addColorStop(0, `rgba(255,236,200,${0.9 * burn})`); g.addColorStop(0.4, `rgba(255,170,90,${0.45 * burn})`); g.addColorStop(1, 'rgba(255,140,60,0)'); ctx.fillStyle = g; ctx.fillRect(x0 - cr * 3, -cr * 2, cr * 3.4, cr * 4); }
-  // the bell
-  ctx.fillStyle = nc([70, 72, 78]); ctx.beginPath(); ctx.moveTo(x0 + cr * 0.35, -H * 0.38); ctx.lineTo(x0 - cr * 0.15, -H * 0.62); ctx.lineTo(x0 - cr * 0.15, H * 0.62); ctx.lineTo(x0 + cr * 0.35, H * 0.38); ctx.fill();
-  // the hull: a short pressurised cylinder, then the propellant section, then a cab with windows
-  cylG(ctx, x0 + cr * 0.3, -H, L * 0.5, H * 2, [196, 192, 182], nc);
-  cylG(ctx, x0 + cr * 0.3 + L * 0.5, -H * 0.86, L * 0.38, H * 1.72, [222, 220, 212], nc);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 1; i < 4; i++) ctx.fillRect(x0 + cr * 0.3 + L * 0.125 * i, -H, Math.max(0.6, cr * 0.04), H * 2);
-  ctx.fillStyle = nc([214, 112, 58]); ctx.fillRect(x0 + cr * 0.3, H * 0.28, L * 0.88, H * 0.16);                                   // the orange line
-  const cx = x0 + cr * 0.3 + L * 0.88;                                                                                      // the cab
-  const g = ctx.createLinearGradient(0, -H, 0, H); g.addColorStop(0, nc([238, 236, 230])); g.addColorStop(0.6, nc([200, 198, 190])); g.addColorStop(1, nc([120, 118, 112]));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, -H * 0.9); ctx.lineTo(cx + cr * 0.55, -H * 0.7); ctx.lineTo(cx + cr * 0.75, -H * 0.2); ctx.lineTo(cx + cr * 0.75, H * 0.5); ctx.lineTo(cx, H * 0.9); ctx.fill();
-  ctx.fillStyle = 'rgba(30,36,44,0.95)'; ctx.beginPath(); ctx.moveTo(cx + cr * 0.12, -H * 0.62); ctx.lineTo(cx + cr * 0.5, -H * 0.5); ctx.lineTo(cx + cr * 0.64, -H * 0.12); ctx.lineTo(cx + cr * 0.12, -H * 0.12); ctx.fill();
-  ctx.fillStyle = 'rgba(160,210,255,0.35)'; ctx.fillRect(cx + cr * 0.16, -H * 0.55, cr * 0.1, H * 0.35);
-  // RCS quads and a nav light
-  ctx.fillStyle = nc([92, 96, 104]); for (const x of [x0 + cr * 0.5, cx - cr * 0.2]) for (const s of [-1, 1]) ctx.fillRect(x - cr * 0.1, s * H - (s < 0 ? cr * 0.14 : 0), cr * 0.2, cr * 0.14);
-  if ((t * 1.3) % 1 < 0.12) { ctx.fillStyle = 'rgba(255,90,70,1)'; ctx.beginPath(); ctx.arc(x0 + cr * 0.4, -H * 1.1, Math.max(0.8, cr * 0.06), 0, 7); ctx.fill(); }
-  // the clamps ahead of the cab, and the cassette in them
-  ctx.fillStyle = nc([80, 84, 92]); for (const s of [-1, 1]) ctx.fillRect(cx + cr * 0.75, s * cr * 0.6 - cr * 0.06, cr * 0.5, cr * 0.12);
+  const x0 = -L - cr * 0.7, burn = o.burn || 0, cas = o.cas == null ? 1 : o.cas, fine = cr > 5;
+  const sh = (c, f) => nc(c.map(v => v * f)), px = Math.max(0.5, cr * 0.03);
+  const cylY = (x, y, w, h, c) => { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, sh(c, 1.14)); g.addColorStop(0.28, nc(c)); g.addColorStop(0.7, sh(c, 0.72)); g.addColorStop(1, sh(c, 0.45)); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); };
+  // the burn: a soft round glow behind the bell and a short exhaust (a disc, so it has no hard edge)
+  if (burn > 0.02) {
+    const ex = x0 - cr * 0.55, R = cr * (1.3 + burn * 0.9), g = ctx.createRadialGradient(ex, 0, 0, ex, 0, R);
+    g.addColorStop(0, `rgba(255,240,214,${0.85 * burn})`); g.addColorStop(0.35, `rgba(255,176,96,${0.42 * burn})`); g.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, 0, R, 0, 7); ctx.fill();
+    const pg = ctx.createLinearGradient(x0 - cr * 0.15, 0, x0 - cr * (0.9 + burn * 1.4), 0); pg.addColorStop(0, `rgba(255,250,236,${0.95 * burn})`); pg.addColorStop(1, 'rgba(255,190,120,0)');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.moveTo(x0 - cr * 0.15, -H * 0.5); ctx.lineTo(x0 - cr * (0.9 + burn * 1.4), -H * 0.16); ctx.lineTo(x0 - cr * (0.9 + burn * 1.4), H * 0.16); ctx.lineTo(x0 - cr * 0.15, H * 0.5); ctx.fill();
+  }
+  // the engine: nozzle extension (dark, with cooling bands), the bell's throat, a gimbal ring, the heat skirt
+  { const bx = x0 + cr * 0.36, g = ctx.createLinearGradient(0, -H * 0.66, 0, H * 0.66); g.addColorStop(0, sh([96, 98, 104], 1.25)); g.addColorStop(0.45, nc([72, 74, 80])); g.addColorStop(1, sh([40, 42, 46], 1));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx, -H * 0.3); ctx.quadraticCurveTo(bx - cr * 0.22, -H * 0.36, x0 - cr * 0.16, -H * 0.66); ctx.lineTo(x0 - cr * 0.16, H * 0.66); ctx.quadraticCurveTo(bx - cr * 0.22, H * 0.36, bx, H * 0.3); ctx.fill();
+    if (fine) { ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = px; for (const f of [0.35, 0.65]) { const x = bx + (x0 - cr * 0.16 - bx) * f, yy = H * (0.3 + 0.36 * f * f); ctx.beginPath(); ctx.moveTo(x, -yy); ctx.lineTo(x, yy); ctx.stroke(); } }
+    ctx.fillStyle = burn > 0.02 ? `rgba(255,${200 - burn * 60},${120 - burn * 60},${0.5 + 0.5 * burn})` : nc([28, 28, 30]); ctx.fillRect(x0 - cr * 0.18, -H * 0.62, cr * 0.05, H * 1.24);      // the nozzle's mouth
+    ctx.fillStyle = nc([150, 152, 158]); ctx.fillRect(bx - cr * 0.04, -H * 0.36, cr * 0.1, H * 0.72);                           // the gimbal ring
+  }
+  // the thrust bay: a dark ring frame, the skirt, two radiator fins standing off top and bottom
+  cylY(x0 + cr * 0.44, -H * 0.82, cr * 0.42, H * 1.64, [88, 92, 100]);
+  ctx.fillStyle = nc([214, 112, 58]); ctx.fillRect(x0 + cr * 0.44, -H * 0.82, cr * 0.05, H * 1.64);
+  for (const sg of [-1, 1]) {
+    const fx = x0 + cr * 0.5, fy = sg * H * 0.82, tip = sg * (H + cr * 0.34);
+    ctx.fillStyle = nc([206, 210, 214]); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + cr * 0.32, fy); ctx.lineTo(fx + cr * 0.12, tip); ctx.lineTo(fx - cr * 0.12, tip); ctx.fill();
+    if (fine) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 1; i < 4; i++) { const yy = fy + (tip - fy) * i / 4; ctx.fillRect(fx - cr * 0.1, yy - px / 2, cr * 0.36 - (cr * 0.2) * i / 4, px); } }
+  }
+  // the propellant frame: an open truss box with two spheres in their straps, gold foil on the straps
+  const fx0 = x0 + cr * 0.86, fx1 = x0 + cr * 2.05;
+  { const fh = H * 0.86;
+    ctx.fillStyle = nc([40, 42, 46]); ctx.fillRect(fx0, -fh * 0.6, fx1 - fx0, fh * 1.2);                                        // the dark core behind
+    const r = Math.min(fh * 0.66, (fx1 - fx0) * 0.24);
+    for (const f of [0.27, 0.73]) {
+      const cx2 = fx0 + (fx1 - fx0) * f, g = ctx.createRadialGradient(cx2 - r * 0.35, -r * 0.4, r * 0.05, cx2, 0, r);
+      g.addColorStop(0, sh([236, 234, 226], 1.04)); g.addColorStop(0.55, nc([196, 192, 182])); g.addColorStop(1, sh([110, 108, 102], 1));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx2, 0, r, 0, 7); ctx.fill();
+      ctx.fillStyle = nc([210, 170, 84]); ctx.fillRect(cx2 - r * 0.08, -r, r * 0.16, r * 2);                                    // the strap, in foil
+      if (fine) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(cx2 - r * 0.38, -r * 0.42, r * 0.14, 0, 7); ctx.fill(); }
+    }
+    // the truss over them: top and bottom chords and diagonals
+    ctx.strokeStyle = nc([150, 154, 160]); ctx.lineWidth = Math.max(0.7, cr * 0.06); ctx.beginPath();
+    ctx.moveTo(fx0, -fh); ctx.lineTo(fx1, -fh); ctx.moveTo(fx0, fh); ctx.lineTo(fx1, fh);
+    const nb = 4, bw = (fx1 - fx0) / nb; for (let i = 0; i <= nb; i++) { const x = fx0 + i * bw; ctx.moveTo(x, -fh); ctx.lineTo(x, fh); if (i < nb) { ctx.moveTo(x, -fh); ctx.lineTo(x + bw, -fh * 0.55); ctx.moveTo(x, fh); ctx.lineTo(x + bw, fh * 0.55); } }
+    ctx.stroke();
+    ctx.fillStyle = nc([110, 114, 120]); for (const x of [fx0, fx1]) ctx.fillRect(x - cr * 0.05, -fh - cr * 0.05, cr * 0.1, fh * 2 + cr * 0.1);
+  }
+  // the crew section: a pressurised cylinder with panel seams, a row of windows, the hatch, the orange line and a number
+  const cx = x0 + cr * 0.3 + L * 0.88;                                                                                      // (the cab's root)
+  { const hx = fx1, hw = cx - fx1, hh = H * 0.9;
+    cylY(hx, -hh, hw, hh * 2, [222, 220, 212]);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = 1; i < 3; i++) ctx.fillRect(hx + hw * i / 3, -hh, px, hh * 2);
+    ctx.fillStyle = nc([214, 112, 58]); ctx.fillRect(hx, hh * 0.3, hw, hh * 0.16);
+    if (fine) {
+      const nw = 3; for (let i = 0; i < nw; i++) { const wx = hx + hw * (0.12 + i * 0.27); ctx.fillStyle = 'rgba(24,30,38,0.95)'; ctx.fillRect(wx, -hh * 0.42, hw * 0.1, hh * 0.24); ctx.fillStyle = 'rgba(255,214,150,0.55)'; ctx.fillRect(wx + hw * 0.015, -hh * 0.38, hw * 0.035, hh * 0.1); }
+      ctx.strokeStyle = 'rgba(60,60,64,0.6)'; ctx.lineWidth = px; ctx.strokeRect(hx + hw * 0.3, -hh * 0.04, hw * 0.3, hh * 0.3);          // the hatch
+    }
+  }
+  // the flight deck: faceted, with a wrap-round window band and its frames
+  { const g = ctx.createLinearGradient(0, -H, 0, H); g.addColorStop(0, sh([238, 236, 230], 1)); g.addColorStop(0.6, nc([200, 198, 190])); g.addColorStop(1, nc([120, 118, 112]));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, -H * 0.9); ctx.lineTo(cx + cr * 0.55, -H * 0.72); ctx.lineTo(cx + cr * 0.75, -H * 0.22); ctx.lineTo(cx + cr * 0.75, H * 0.52); ctx.lineTo(cx + cr * 0.4, H * 0.86); ctx.lineTo(cx, H * 0.9); ctx.fill();
+    ctx.fillStyle = 'rgba(24,30,40,0.96)'; ctx.beginPath(); ctx.moveTo(cx + cr * 0.1, -H * 0.62); ctx.lineTo(cx + cr * 0.5, -H * 0.5); ctx.lineTo(cx + cr * 0.66, -H * 0.12); ctx.lineTo(cx + cr * 0.1, -H * 0.12); ctx.fill();
+    if (fine) { ctx.strokeStyle = sh([200, 198, 190], 0.9); ctx.lineWidth = px * 1.4; ctx.beginPath(); ctx.moveTo(cx + cr * 0.3, -H * 0.58); ctx.lineTo(cx + cr * 0.3, -H * 0.12); ctx.moveTo(cx + cr * 0.48, -H * 0.5); ctx.lineTo(cx + cr * 0.5, -H * 0.12); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(160,210,255,0.38)'; ctx.fillRect(cx + cr * 0.14, -H * 0.55, cr * 0.08, H * 0.36);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(cx, H * 0.2, cr * 0.75, px);
+  }
+  // RCS quads at the four corners, each with its nozzles; an antenna mast with a small dish on the crew section
+  ctx.fillStyle = nc([92, 96, 104]);
+  for (const x of [x0 + cr * 0.62, cx - cr * 0.22]) for (const sg of [-1, 1]) {
+    const yy = sg * H * 0.9; ctx.fillRect(x - cr * 0.1, yy - (sg < 0 ? cr * 0.15 : 0), cr * 0.2, cr * 0.15);
+    if (fine) { ctx.fillStyle = nc([60, 62, 68]); ctx.fillRect(x - cr * 0.16, yy + sg * cr * 0.04 - cr * 0.03, cr * 0.06, cr * 0.06); ctx.fillRect(x + cr * 0.1, yy + sg * cr * 0.04 - cr * 0.03, cr * 0.06, cr * 0.06); ctx.fillStyle = nc([92, 96, 104]); }
+  }
+  if (fine) { const ax = fx1 + (cx - fx1) * 0.5; ctx.strokeStyle = nc([170, 172, 176]); ctx.lineWidth = px; ctx.beginPath(); ctx.moveTo(ax, -H * 0.9); ctx.lineTo(ax + cr * 0.12, -H * 0.9 - cr * 0.34); ctx.stroke();
+    ctx.fillStyle = nc([226, 228, 230]); ctx.beginPath(); ctx.ellipse(ax + cr * 0.12, -H * 0.9 - cr * 0.38, cr * 0.14, cr * 0.05, -0.5, 0, 7); ctx.fill(); }
+  // nav lights: red on top, green below (blinking), a white strobe on the engine bay
+  const blink = (t * 1.3) % 1 < 0.12;
+  if (blink) { ctx.fillStyle = 'rgba(255,90,70,1)'; ctx.beginPath(); ctx.arc(x0 + cr * 0.62, -H * 1.12, Math.max(0.8, cr * 0.06), 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(110,255,150,1)'; ctx.beginPath(); ctx.arc(x0 + cr * 0.62, H * 1.12, Math.max(0.8, cr * 0.06), 0, 7); ctx.fill(); }
+  if ((t * 0.9 + 0.5) % 1 < 0.06) { ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.arc(cx + cr * 0.6, -H * 0.8, Math.max(0.8, cr * 0.07), 0, 7); ctx.fill(); }
+  // the clamp frame at the nose: a cross-member and two grapple arms with jaws, hazard-striped, and the cassette in them
+  ctx.fillStyle = nc([80, 84, 92]); for (const sg of [-1, 1]) { ctx.fillRect(cx + cr * 0.75, sg * cr * 0.6 - cr * 0.06, cr * 0.5, cr * 0.12); ctx.fillRect(cx + cr * 1.17, sg * cr * 0.6 - (sg < 0 ? 0 : cr * 0.18), cr * 0.08, cr * 0.18); }
   ctx.fillRect(cx + cr * 0.72, -cr * 0.7, cr * 0.1, cr * 1.4);
+  if (fine) { ctx.fillStyle = nc([226, 190, 70]); for (let i = 0; i < 4; i++) ctx.fillRect(cx + cr * 0.72, -cr * 0.7 + i * cr * 0.37, cr * 0.1, cr * 0.16); }
   if (kind && cas > 0.01) { ctx.save(); ctx.translate(cx + cr * 0.75 + cr * 0.62, 0); ctx.globalAlpha *= Math.min(1, cas * 1.5); const s = 0.55 + 0.45 * cas; ctx.scale(s, s); bayCassette(ctx, kind, cr, t); ctx.restore(); }
 }
 // where the cassette sits relative to the tender's origin (to line it up over a bay), in units of cr

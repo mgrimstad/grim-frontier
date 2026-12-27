@@ -5,7 +5,7 @@
 // leaves with (He-3, propellant, the last sleepers), and a stand-off Whipple dust shield on the bow for the crossing.
 // Stern (drive) at the left, bow (shield) at the right. Units: metres, x from -440 to +386, y centred on the spine.
 import { drawGeoSphere, depotLights, drawTender, bayAt, TENDER_CAS } from '../../js/depot.js';
-import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9 } from '../kit.js';
+import { bell, solarArray, mark, C, rgba, mix, shade, lw, detail, cylH, sphere, truss, radiator, solarWing, dish, port, rcs, navLight, windows, stencil, stripe, foil, ring, cable, block, pipe, hash, night, style, time, tug, vapor, dockRun, pod, navLight as nl9, glow } from '../kit.js';
 import { ENGINES } from './arkengines.js';
 
 export const ARK_SECTIONS = ['keel', 'drive', 'tanks', 'rings', 'shield', 'bridge'];
@@ -28,7 +28,45 @@ function drawArk3_(ctx, k, st) {
     if (s === 'done') DRAW[id](ctx, k, t, 1);
     else if (s === 'build') { DRAW[id](ctx, k, t, st.prog ?? 0.5); scaffold(ctx, id, k, t, st.prog ?? 0.5); }
   }
+  if (!st.blueprint) exterior(ctx, k, t, ARK_SECTIONS.map((id, i) => show(i) === 'done' ? id : null).filter(Boolean), ARK_SECTIONS.find((id, i) => show(i) === 'build'));
   if (built >= 6 && !st.blueprint) lights(ctx, k, t);
+}
+
+// ---------------------------------------------------------------- exterior lighting
+// Floodlights on the finished sections wash the hull with warm pools (soft cones from lamp heads on the spine and the
+// section frames), beacons blink at the ends of what is built, and the build front has its work lights and a strobe.
+// Soft by day, the main light at night. (A report asked for exterior lighting on the Ark: under construction it went
+// dark at night apart from its windows.)
+const FLOODS = {        // [lamp x, lamp y, aim x, aim y, reach] in Ark units
+  keel: [[-250, -4.5, -236, -40, 40], [-250, 4.5, -236, 40, 40], [0, -4.5, 16, -36, 36], [100, 4.5, 112, 36, 36], [200, -4.5, 214, -30, 32]],
+  drive: [[-300, -10, -350, -70, 70], [-300, 10, -350, 70, 70], [-430, 0, -470, 0, 34]],
+  tanks: [[-200, -4.5, -160, -46, 52], [-70, 4.5, -110, 46, 52]],
+  rings: [[-44, -4.5, -20, -60, 64], [134, 4.5, 110, 60, 64]],
+  bridge: [[154, -6, 190, -26, 40], [292, 6, 260, 24, 36]],
+  shield: [[318, -6, 350, -40, 44], [318, 6, 350, 40, 44]] };
+function exterior(ctx, k, t, done, building) {
+  const nf = Math.max(0, Math.min(1, night())), a = 0.2 + 0.7 * nf;
+  if (!done.length && !building) return;
+  // (pools, not beams: in vacuum a floodlight shows only on what it lights. Drawn with 'overlay', so the hull it falls
+  // on brightens and warms while the black of space behind stays black)
+  ctx.save(); ctx.globalCompositeOperation = 'overlay';
+  for (const id of done) for (const [lx, ly, ax, ay, reach] of FLOODS[id] || []) {
+    const mx = (lx + ax * 2) / 3, my = (ly + ay * 2) / 3, g = ctx.createRadialGradient(mx * k, my * k, 0, mx * k, my * k, reach * k);
+    g.addColorStop(0, `rgba(255,226,172,${Math.min(1, a * 1.3)})`); g.addColorStop(0.6, `rgba(255,214,160,${a * 0.7})`); g.addColorStop(1, 'rgba(255,200,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx * k, my * k, reach * k, 0, 7); ctx.fill();
+  }
+  // the build front: work lights flickering over the scaffold
+  if (building && SPAN[building]) { const [x0, x1] = SPAN[building], cx = (x0 + x1) / 2, R = (x1 - x0) * 0.6;
+    const f = 0.85 + 0.15 * Math.sin(t * 7.3) * Math.sin(t * 3.1), g = ctx.createRadialGradient(cx * k, 0, 0, cx * k, 0, R * k);
+    g.addColorStop(0, `rgba(255,236,200,${(0.1 + 0.3 * nf) * f})`); g.addColorStop(1, 'rgba(255,220,170,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx * k, 0, R * k, 0, 7); ctx.fill(); }
+  ctx.restore();
+  // the lamp heads, and beacons at the ends of what is built (the finished ship has its own set: see lights)
+  for (const id of done) for (const [lx, ly, ax, ay] of FLOODS[id] || []) { const s = Math.max(1.6, 1.3 * k); ctx.fillStyle = 'rgba(70,72,78,0.9)'; ctx.fillRect(lx * k - s / 2, ly * k - s / 2, s, s); ctx.fillStyle = glow([255, 238, 200]); const s2 = s * 0.55; ctx.fillRect(lx * k + (ax - lx) / Math.hypot(ax - lx, ay - ly) * s * 0.4 - s2 / 2, ly * k + (ay - ly) / Math.hypot(ax - lx, ay - ly) * s * 0.4 - s2 / 2, s2, s2); }
+  if (done.length < ARK_SECTIONS.length) {
+    const xs = [...done, building].filter(Boolean).flatMap(id => SPAN[id]), lo = Math.min(...xs), hi = Math.max(...xs);
+    navLight(ctx, lo, -6, k, 'red', t, 0.4); navLight(ctx, lo, 6, k, 'green', t, 1.3); navLight(ctx, hi, 0, k, 'strobe', t, 0.2);
+    if (building && SPAN[building]) navLight(ctx, (SPAN[building][0] + SPAN[building][1]) / 2, -8, k, 'strobe', t, 0.9);
+  }
 }
 
 // ---------------------------------------------------------------- the keel: a triangular tensioned spine

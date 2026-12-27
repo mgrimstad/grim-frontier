@@ -4131,7 +4131,7 @@ export function stationLayout(mods) {
   const upXs = towers.filter(w => w.dir > 0).map(w => w.x);
   // Solar Arrays: the first on a mast standing up from the core, its wing pair turned flat; the rest along a boom off the
   // aft end of the spine, a wing pair each
-  arrays = Math.min(6, arrays);
+  arrays = Math.min(8, arrays);      // (up to 8 Solar Arrays since v0.29.7: all of them drawn)
   // (the first pair on the boom clear of the core mast's flat wings: the boom runs bare that far when the aft side is short)
   const b0 = Math.min(left - 0.8 - 3.4, -BOOM_X0), boom = arrays > 1 ? (left - 0.8) - (b0 - (arrays - 2) * 4.6) + 1 : 0;
   return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, tunnel, upXs, depot, yard0: depot ? depot.x0 : right };
@@ -4314,31 +4314,43 @@ function stationGrowth(v, T) {
     ringFrom: s.ringFrom, ringDrum: s.ringFrom === 0 && T.ring ? ez(rb / 0.18) : 1, ringPart: Math.max(0, Math.min(1, (rb - 0.18) / 0.82)), building: rb < 1,
     wingFrom: s.arrFrom, wingU: ez((now - s.arrT0 - 3000) / 6000), cap, capMove };
 }
-// the Ark's tenders at the station depot: parked under it (one per Construction Dock, once the departure load can go
-// out), loading a cassette, climbing away toward the Ark, and coming home empty. h.u: 0..1 through the round trip
+// the Ark's tenders at the station depot: each lives in its own Construction Dock, an open hangar bay in the depot
+// sphere (one tender per dock). It sits deep in the floodlit bay while a cassette is loaded, backs out of it (growing as
+// it comes toward us), turns and burns away toward the Ark; coming home it flies up to the bay's mouth and sinks back in.
+// (They used to hang on a truss rack under the sphere; the report asked for the docks to be hangars they fly in and out
+// of.) h.u: 0..1 through the round trip. docks: the dock bays' centres in px, with their sphere coordinates
 const TKIND = { he3: 'he3t', fuel: 'fuel', sleepers: 'cryo' };
-function depotTenders(ctx, Xp, k, t, A, nc) {          // (Xp: the depot's centre in px; k: px per depot unit)
+const T_IN = 0.27;                                        // (a tender's size inside its bay: deep in the hangar)
+function depotTenders(ctx, Xp, k, t, A, nc, docks) {     // (Xp: the depot's centre in px; k: px per depot unit)
   const X = Xp / k;
   const R = DEPOT_R, cr = 4, ease = f => f * f * (3 - 2 * f), seg = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
-  const slot = i => [X - 2 + (i % 2) * 6, R + 5.5 + i * 8], away = [X + 150, 110];
-  const nc2 = c => nc(c), list = (A.haul || []).map((h, i) => ({ h, i }));
+  // a tender's berth: its dock bay's centre (a spare tender with no dock of its own waits off the sphere's lower edge)
+  const bay = i => docks[i] ? [docks[i].x / k, docks[i].y / k] : [X - 6 + i * 7, R + 7];
+  const mouth = i => { const [x, y] = bay(i), dx = x - X, dy = y, l = Math.hypot(dx, dy) || 1; return [x + dx / l * 5, y + dy / l * 5]; };       // (just out in front of the bay)
+  const away = [X + 150, 110];
+  const list = (A.haul || []).map((h, i) => ({ h, i }));
   const total = list.length + (A.parked || 0);
-  // the tender rack: a truss down from the depot sphere with a docking arm out to each tender's nose clamp (they used
-  // to hang under the sphere attached to nothing, and a player couldn't tell what they were)
-  const nRack = Math.max(total, (A.haul || []).length); if (nRack > 0) {
-    const rx = X + 10.5, top = Math.sqrt(Math.max(0, R * R - (rx - X) * (rx - X))) * 0.98, bot = slot(nRack - 1)[1];
-    girder(ctx, rx * k, top * k, rx * k, (bot + 1) * k, Math.max(1, 1.4 * k), '#8d929a', '#6a6f77');
-    for (let i = 0; i < nRack; i++) { const [x, y] = slot(i); ctx.fillStyle = '#7d828a'; ctx.fillRect((x + 5.4) * k, (y - 0.35) * k, (rx - x - 5.4) * k, 0.7 * k); ctx.fillStyle = '#5c6067'; ctx.fillRect((x + 5.1) * k, (y - 1.2) * k, 0.6 * k, 2.4 * k); }
-  }
-  for (let i = list.length; i < total; i++) { const [x, y] = slot(i); ctx.save(); ctx.translate(x * k, y * k); drawTender(ctx, cr * k, null, t + i, { nc: nc2 }); ctx.restore(); }
+  const draw = (i, p, s, kind, o, ang = 0, flip = false, inBay = false) => {
+    ctx.save();
+    if (inBay && docks[i]) {      // (inside the bay: clipped to its mouth, foreshortened as the sphere turns it, in the bay's warm light)
+      const d = docks[i], rot = Math.atan2(d.y, d.x - Xp), z = Math.max(0.35, d.z || 1), rr = R * 0.16 * k;
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, rr * z, rr, rot, 0, 7); ctx.clip();
+    }
+    ctx.globalAlpha *= o.a == null ? 1 : o.a; ctx.translate(p[0] * k, p[1] * k); if (flip) ctx.scale(-1, 1); ctx.rotate(ang); ctx.scale(s, s);
+    drawTender(ctx, cr * k, kind, t + i, { burn: o.burn || 0, cas: o.cas == null ? 1 : o.cas, nc });
+    ctx.restore();
+    if (inBay && docks[i]) { const d = docks[i], g = ctx.createRadialGradient(d.x, d.y - R * 0.05 * k, 0, d.x, d.y, R * 0.17 * k); g.addColorStop(0, 'rgba(255,206,140,0.16)'); g.addColorStop(1, 'rgba(20,22,28,0.35)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x, d.y, R * 0.17 * k, 0, 7); ctx.fill(); }
+  };
+  for (let i = list.length; i < total; i++) draw(i, bay(i), T_IN, null, {}, 0, false, true);
   for (const { h, i } of list) {
-    const u = h.u, [dx, dy] = slot(i); let p, burn = 0, cas = 0, a = 1, flip = false, ang = 0;
-    if (u < 0.08) { p = [dx, dy]; cas = ease(seg(u, 0.01, 0.07)); }
-    else if (u < 0.22) { const e = ease(seg(u, 0.08, 0.22)); p = [dx + (away[0] - dx) * e * e, dy + (away[1] - dy) * e * e]; ang = Math.atan2(away[1] - dy, away[0] - dx) * Math.min(1, e * 2); burn = e; cas = 1; a = 1 - seg(u, 0.18, 0.22); }
+    const u = h.u, b = bay(i), m = mouth(i), kind = TKIND[h.k];
+    if (u < 0.08) draw(i, b, T_IN, kind, { cas: ease(seg(u, 0.01, 0.07)) }, 0, false, true);                    // loading in the bay
+    else if (u < 0.12) { const e = ease(seg(u, 0.08, 0.12)); draw(i, [b[0] + (m[0] - b[0]) * e, b[1] + (m[1] - b[1]) * e], T_IN + (0.62 - T_IN) * e, kind, {}, 0, false, e < 0.35); }      // backing out of it
+    else if (u < 0.22) { const e = ease(seg(u, 0.12, 0.22)); draw(i, [m[0] + (away[0] - m[0]) * e * e, m[1] + (away[1] - m[1]) * e * e], 0.62 + 0.38 * e, kind, { burn: e, a: 1 - seg(u, 0.18, 0.22) }, Math.atan2(away[1] - m[1], away[0] - m[0]) * Math.min(1, e * 2)); }
     else if (u < 0.78) continue;
-    else if (u < 0.94) { const e = ease(seg(u, 0.78, 0.94)); p = [away[0] + (dx - away[0]) * e, away[1] + (dy - away[1]) * e]; flip = e < 0.85; ang = flip ? Math.atan2(dy - away[1], away[0] - dx) * (1 - e) : 0; burn = 1 - e; a = seg(u, 0.78, 0.81); }
-    else p = [dx, dy];
-    ctx.save(); ctx.globalAlpha *= a; ctx.translate(p[0] * k, p[1] * k); if (flip) ctx.scale(-1, 1); ctx.rotate(ang); drawTender(ctx, cr * k, TKIND[h.k], t + i, { burn, cas, nc: nc2 }); ctx.restore();
+    else if (u < 0.92) { const e = ease(seg(u, 0.78, 0.92)), flip = e < 0.85; draw(i, [away[0] + (m[0] - away[0]) * e, away[1] + (m[1] - away[1]) * e], 1 - 0.38 * e, null, { burn: 1 - e, a: seg(u, 0.78, 0.81) }, flip ? Math.atan2(m[1] - away[1], away[0] - m[0]) * (1 - e) : 0, flip); }
+    else if (u < 0.97) { const e = ease(seg(u, 0.92, 0.97)); draw(i, [m[0] + (b[0] - m[0]) * e, m[1] + (b[1] - m[1]) * e], 0.62 + (T_IN - 0.62) * e, null, {}, 0, false, e > 0.65); }   // sinking back into the bay
+    else draw(i, b, T_IN, null, {}, 0, false, true);
   }
 }
 function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
@@ -4485,7 +4497,8 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
   // night darkening. With the first store it is built out from the station's end as that store comes in
   if (L.depot && !legacyArt) {
     const D = L.depot, X = (D.x + yardOff) * k, arrD = arrMod && arrMod.depot ? arrMod : null, bays = [];
-    for (const p of L.mods) if (p.depot) bays[p.bay] = arrD === p && arrU < 0.97 ? null : p.m;
+    const tend = !!(sc_ark && (sc_ark.haul || sc_ark.parked));
+    for (const p of L.mods) if (p.depot) bays[p.bay] = arrD === p && arrU < 0.97 ? null : p.m === 'dock' && tend ? 'dock-' : p.m;
     bays.push(null, null);
     const sel = L.mods.find(p => p.depot && p.i === selIdx), reveal = arrD && D.n === 1 ? smooth(0, 0.6, arrU) : 1;
     let lamps = [];
@@ -4494,7 +4507,11 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     lamps = drawGeoSphere(ctx, X, DEPOT_R * k * uT, { t, nc, bays, sel: sel ? sel.bay : -1, reveal, neckAft: D.aft });
     if (reveal > 0.15) A2.berthAt(ctx, D.x0 + yardOff + 0.4, 0, 'h', 0.8, MOD.core.D * 0.8, k, t, 7, vesselNight);
     depotLights(ctx, lamps);
-    if (sc_ark && (sc_ark.haul || sc_ark.parked) && reveal >= 1) depotTenders(ctx, X, k * uT, t, sc_ark, nc);
+    if (tend && reveal >= 1) {
+      // (the dock bays' centres, in this drawing's px: a bay is a cell on the sphere, x along the spine, y up)
+      const docks = L.mods.filter(p => p.depot && p.m === 'dock').sort((a, b) => a.bay - b.bay).map(p => { const c = bayAt(p.bay); return { x: X + c.x * DEPOT_R * k * uT, y: -c.y * DEPOT_R * k * uT, z: Math.sqrt(Math.max(0, 1 - c.x * c.x - c.y * c.y)) }; });
+      depotTenders(ctx, X, k * uT, t, sc_ark, nc, docks);
+    }
     if (hits) for (const p of L.mods) if (p.depot) { const c = Math.cos(ang), s = Math.sin(ang), lx = p.x * k, ly = -p.y * k; hits.push({ type: 'module', id: v.id, idx: p.i, sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 3.6 * k) }); }
   }
   const arrPath = u => {

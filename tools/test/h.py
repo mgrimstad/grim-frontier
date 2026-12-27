@@ -2,7 +2,12 @@
 # Grim Frontier test harness: deterministic clock, frame stepping, presets
 import asyncio, json, re, os, time
 from playwright.async_api import async_playwright
+import os
 URL = 'http://localhost:8765/'
+# GF_SYS=vesper runs a bot on Vesper: the same game on Vesper's worlds, with its own save key (run.py's v: tests)
+GF_SYS = os.environ.get('GF_SYS') or ''
+SYSQ = '&sys=vesper' if GF_SYS == 'vesper' else ''
+SAVE_KEY = 'grimFrontier.vesper.v2-sandbox' if GF_SYS == 'vesper' else 'grimFrontier.save.v3-sandbox'
 INIT = r"""(() => {
   const P = performance.now.bind(performance), RD = Date.now.bind(Date);
   const vt = window.__vt = { on: !!window.__DET, t: 0, d0: 1.8e12, skew: 0 };
@@ -38,7 +43,7 @@ async def page(browser, run, w=412, h=860, dpr=1, url_extra='', skew=0, det=Fals
   pg = await ctx.new_page()
   pg.on('pageerror', lambda e: run.errs.append('PE '+str(e)+' '+(e.stack or '')[:300]))
   pg.on('console', lambda m: run.errs.append(m.type+': '+m.text) if m.type in ('error','warning') else None)
-  await pg.goto(URL + '?sandbox&t=' + run.name + url_extra); await pg.wait_for_timeout(800 if det else 1200)
+  await pg.goto(URL + '?sandbox' + SYSQ + '&t=' + run.name + url_extra); await pg.wait_for_timeout(800 if det else 1200)
   if det:
     await pg.add_style_tag(content='*,*::before,*::after{transition:none!important;animation:none!important}')
     await pg.evaluate("window.__step(5)")

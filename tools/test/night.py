@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = '/tmp/gf-test/night'
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 if '--url' in sys.argv: URL = sys.argv[sys.argv.index('--url') + 1]
 W, H = 412, 860
 
@@ -50,7 +50,7 @@ async def main():
       ctx = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=1)
       await ctx.add_init_script('window.__DET=true;' + INIT + f"\nwindow.__vt.d0 = {t_save} + 60000;" + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(data)))
       pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
-      await pg.goto(URL + '?sandbox&t=night'); await pg.wait_for_timeout(800); await pg.evaluate("window.__step(5)"); await dismiss(pg)
+      await pg.goto(URL + '?sandbox' + SYSQ + '&t=night'); await pg.wait_for_timeout(800); await pg.evaluate("window.__step(5)"); await dismiss(pg)
       crafts = await pg.evaluate(CRAFT)
       # (one of each kind of satellite is enough; every station, base and the Ark)
       seen, todo = set(), []

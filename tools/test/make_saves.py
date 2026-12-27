@@ -13,7 +13,7 @@ import h
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); SAVES = os.path.join(HERE, 'saves')
 PORT = 8790
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 os.makedirs(SAVES, exist_ok=True)
 
 def commit_of(ver):

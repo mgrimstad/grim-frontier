@@ -9,7 +9,7 @@ import asyncio, os, sys, json, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 
 SNAP = r"""(() => { const S = __gf.G.S; return {
   vessels: S.vessels.map(v => v.id + ':' + v.kind).sort(), tech: Object.keys(S.tech).filter(k => S.tech[k]).length,
@@ -35,7 +35,7 @@ async def check(b, path):
   pg = await ctx.new_page()
   pg.on('pageerror', lambda e: run.errs.append('PE ' + str(e) + ' ' + (e.stack or '')[:300]))
   pg.on('console', lambda m: run.errs.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
-  await pg.goto(URL + '?sandbox&t=' + run.name); await pg.wait_for_timeout(800)
+  await pg.goto(URL + '?sandbox' + SYSQ + '&t=' + run.name); await pg.wait_for_timeout(800)
   await pg.add_style_tag(content='*,*::before,*::after{transition:none!important;animation:none!important}')
   await pg.evaluate("window.__step(5)")
   unread = await pg.evaluate("Object.keys(localStorage).filter(k => /unread|damaged|newer/i.test(k))")

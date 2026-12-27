@@ -3,7 +3,7 @@
 #   python3 heat.py <report.txt or save.json> [secs]
 import os, asyncio, sys, json, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from h import *
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 src = sys.argv[1]; secs = float(sys.argv[2]) if len(sys.argv) > 2 else 8
 d = json.load(open(src)); save = d['save'] if 'save' in d else json.dumps(d)
 S0 = json.loads(save); S0['t'] = int(time.time() * 1000) - 60000; save = json.dumps(S0)
@@ -23,7 +23,7 @@ async def main():
     ctx = await b.new_context(viewport={'width': 412, 'height': 860}, device_scale_factor=2.2, is_mobile=True, has_touch=True)
     await ctx.add_init_script(INIT + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded','1'); }" % (json.dumps(KEY), json.dumps(save)))
     pg = await ctx.new_page(); pg.on('pageerror', lambda e: run.errs.append(str(e)))
-    await pg.goto(URL + '?sandbox&t=heat'); await pg.wait_for_timeout(6000); await dismiss(pg)
+    await pg.goto(URL + '?sandbox' + SYSQ + '&t=heat'); await pg.wait_for_timeout(6000); await dismiss(pg)
     cdp = await ctx.new_cdp_session(pg); await cdp.send('Performance.enable')
     sv = await ev(pg, "()=>{const t=performance.now(); for(let i=0;i<5;i++) __gf.St.save(); return [(performance.now()-t)/5, (localStorage.getItem('%s')||'').length]}" % KEY)
     print('loaded', await ev(pg, "()=>[__gf.St.bases().length, __gf.G.S.vessels.length, __gf.St.stations()[0] && __gf.St.stations()[0].station.modules.length]"))

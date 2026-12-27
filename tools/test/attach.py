@@ -23,7 +23,6 @@ JS = r"""async ({ subj, t, W, H, adv }) => {
     else if (subj.kind === 'base') A2.orbitalBase(g, subj.body, subj.mods, subj.k, t, -1, [], W / 2, H / 2, 0, 0, false, 40);
     else if (subj.kind === 'ark') A2.ark(g, subj.k, { built: subj.built, cur: subj.built < 6 ? subj.built : -1, t });
     else if (subj.kind === 'selftest') { g.fillStyle = '#ccc'; g.fillRect(-200, -20, 400, 40); g.fillRect(260, -10, 30, 20); }      // (a part 60 px off the end: must be found)
-    else if (subj.kind === 'skydock') { const S = await import('/js/vesper/art/space.js'); S.dockLevel(g, 0, 0, subj.k, subj.lv); }
   } catch (e) { g.restore(); return { err: String(e).slice(0, 200) }; }
   g.restore();
   // the mask, thickened by 2 px so hairline joins (a thin boom or cable drawn at a small scale) still join
@@ -53,7 +52,6 @@ def subjects(save_mods):
                      (5, ['hub', 'skimmer', 'hab', 'depot', 'skimmer', 'lab', 'skimmer', 'hab', 'skimmer', 'hab', 'lab', 'hab', 'skimmer', 'lab', 'lab', 'hab', 'lab', 'depot'])]:
       S.append(dict(name=f'{body} base {lv}', kind='base', body=body, mods=mods, k=5))
   for b in (1, 3, 6): S.append(dict(name=f'ark {b} sections', kind='ark', built=b, k=1.1))
-  for lv in (1, 3, 5): S.append(dict(name=f'skydock level {lv}', kind='skydock', lv=lv, k=1.2))
   return S
 
 def floats(a, b):

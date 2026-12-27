@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import h
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = '/tmp/gf-test/explore'
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 W, H = 412, 860
 
 STATE = """(() => { const {G, App, St} = __gf, S = G.S, v = S.vessels.find(x => x.id === S.active);
@@ -75,7 +75,7 @@ async def load(b, save):
   pg = await ctx.new_page(); errs = []
   pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
   pg.on('console', lambda m: errs.append(m.type + ': ' + m.text) if m.type == 'error' else None)
-  await pg.goto(h.URL + '?sandbox&t=explore'); await pg.wait_for_timeout(900)
+  await pg.goto(h.URL + '?sandbox' + SYSQ + '&t=explore'); await pg.wait_for_timeout(900)
   await pg.evaluate("window.__step(5)"); await dismiss(pg)
   return ctx, pg, errs
 

@@ -71,9 +71,6 @@ TESTS = {
   'layout':     (['layout.py'], 900, lambda o: re.search(r'LAYOUT: 0 problems', o) is not None, False),
   'arkbot':     (['arkbot.py'], 900, lambda o: re.search(r'ARKBOT: 0 problems', o) is not None, False),
   # Vesper: the playtime bot (Node), every screen at each jump point (layout, night, frame time), a whole game in the page
-  'vbot':       (['vbot_run.py'], 300, lambda o: re.search(r'VBOT: 0 problems', o) is not None, True),
-  'vlook':      (['vlook.py'], 1200, lambda o: re.search(r'VLOOK: 0 problems', o) is not None, True),
-  'vplay':      (['vplay.py', 'regular', '--quick'], 1800, lambda o: re.search(r'VPLAY: 0 problems', o) is not None, False),
   'stationgeo': (['stationgeo.py'], 600, lambda o: re.search(r'STATIONGEO: \d+ layouts, 0 with overlaps, 0 kinds of module moving, 0 errors', o) is not None, True),
   # the second wave (botkit.py): what a phone, a long session, a new player and an update see
   'sizes':      (['sizes.py'], 1500, lambda o: re.search(r'SIZES: \d+ problems \(0 serious\)', o) is not None and 'self test' not in o, False),
@@ -84,6 +81,7 @@ TESTS = {
   'badnums':    (['badnums.py'], 1200, lambda o: re.search(r'BADNUMS: 0 bad numbers', o) is not None and re.search(r'== badnums: 0 findings', o) is not None, False),
   'upgrade':    (['upgrade.py'], 900, lambda o: re.search(r'UPGRADE: 0 losses', o) is not None and re.search(r'== upgrade: 0 findings', o) is not None, False),
   'memory':     (['memory.py'], 900, lambda o: re.search(r'== memory: 0 findings', o) is not None, False),
+  'crossing':   (['crossing.py'], 300, lambda o: re.search(r'== crossing: 0 findings', o) is not None, True),
   'newplayer':  (['newplayer.py', '--turns', '700'], 3600, lambda o: re.search(r'NEWPLAYER: ', o) is not None and 'page errors' not in o, False),
 }
 SOLO = {'perf', 'film', 'film-all', 'explore'}                              # run alone, after the rest
@@ -103,8 +101,8 @@ RULES = [
   (r'^(js/data\.js|dev/tests/playtime\.js)$',           'balance', ['load', 'missions', 'oldsaves', 'playthrough', 'transport', 'upgrade', 'badnums']),
   (r'^js/(playlog|report)\.js$',                       'log',    ['load', 'robust', 'playlog']),
   (r'^js/audio\.js$',                                   'audio',  ['load', 'robust']),
-  (r'^js/vesper/',                                      'vesper', ['load', 'vbot', 'vlook', 'vplay', 'playlog', 'sizes']),
-  (r'^js/keys\.js$',                             'shell',  ['load', 'saves', 'vlook']),
+  (r'^js/(vesper/|crossing\.js$|systems\.js$)',          'vesper', ['load', 'v:load', 'v:layout', 'crossing', 'playlog', 'sizes']),
+  (r'^js/keys\.js$',                             'shell',  ['load', 'saves', 'v:load']),
 ]
 
 def changed_tests(ref):
@@ -139,14 +137,16 @@ def serve():
   time.sleep(1); return p
 
 def run(name):
-  args, to, check, _ = TESTS[name]; t0 = time.time()
+  # 'v:name' runs that test on Vesper (the same game on Vesper's worlds: GF_SYS=vesper, see h.py)
+  ves = name.startswith('v:'); base = name[2:] if ves else name
+  args, to, check, _ = TESTS[base]; t0 = time.time()
   try:
-    r = subprocess.run([PY, os.path.join(HERE, args[0])] + args[1:], cwd=HERE, capture_output=True, text=True, timeout=to)
+    r = subprocess.run([PY, os.path.join(HERE, args[0])] + args[1:], cwd=HERE, capture_output=True, text=True, timeout=to, env=dict(os.environ, GF_SYS='vesper') if ves else None)
     out = r.stdout + ('\n' + r.stderr[-3000:] if r.returncode else '')
     ok = r.returncode == 0 and check(r.stdout)
   except subprocess.TimeoutExpired as e:
     out, ok = (e.stdout or b'').decode(errors='replace') if isinstance(e.stdout, bytes) else (e.stdout or ''), False; out += f'\nTIMED OUT after {to}s'
-  open(os.path.join(OUT, f'suite_{name}.log'), 'w').write(out)
+  open(os.path.join(OUT, f"suite_{name.replace(':', '_')}.log"), 'w').write(out)
   return name, ok, time.time() - t0, out
 
 def golden(accept):
@@ -179,7 +179,7 @@ def main():
     for w in why: f, g = w.rsplit(' -> ', 1); groups.setdefault(g, []).append(f)
     for g, fs in groups.items(): print(f"    {g:<20} {', '.join(fs[:4])}" + (f' +{len(fs) - 4} more' if len(fs) > 4 else ''))
     if not why: print('    nothing')
-  bad = [n for n in names if n not in TESTS]
+  bad = [n for n in names if (n[2:] if n.startswith('v:') else n) not in TESTS]
   if bad: print('unknown tests:', bad, '· known:', ', '.join(TESTS)); return 2
   gold = gold or accept or '--golden' in argv
   if accept_perf and 'perf' not in names: names.append('perf')

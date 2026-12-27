@@ -16,7 +16,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = '/tmp/gf-test/flicker'
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 if '--url' in sys.argv: URL = sys.argv[sys.argv.index('--url') + 1]          # (another copy of the game, e.g. an older release)
 W, H = 412, 860
 N, DT = 14, 1000 / 30
@@ -103,7 +103,7 @@ async def main():
       await ctx.add_init_script('window.__DET=true;' + INIT + f"\nwindow.__vt.d0 = {t_save} + 60000;" + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(data)))
       pg = await ctx.new_page(); errs = []
       pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
-      await pg.goto(URL + '?sandbox&t=flicker'); await pg.wait_for_timeout(800); await pg.evaluate("window.__step(5)"); await dismiss(pg)
+      await pg.goto(URL + '?sandbox' + SYSQ + '&t=flicker'); await pg.wait_for_timeout(800); await pg.evaluate("window.__step(5)"); await dismiss(pg)
       await pg.evaluate(HOOK)
       # (only the names of craft and freighters are tracked: other text repeats on purpose, like each building's level)
       await pg.evaluate("(() => { const S = __gf.G.S; window.__names = [...S.vessels.map(v => v.name), ...S.freighters.map(f => f.name), ...S.complex.routes.map(r => r.name)].filter(Boolean).map(n => n.toUpperCase()); })()")

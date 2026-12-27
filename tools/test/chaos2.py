@@ -107,8 +107,8 @@ async def attack_C(b):
   p1 = await ctx.new_page(); p2 = await ctx.new_page()
   for p in (p1, p2):
     p.on('pageerror', lambda e: run.errs.append('PE '+str(e))); p.on('console', lambda m: run.errs.append(m.type+': '+m.text) if m.type in ('error','warning') else None)
-  await p1.goto(URL + '?sandbox&t=c2C'); await p1.wait_for_timeout(1200); await late(p1); await p1.evaluate("__gf.St.save()")
-  await p2.goto(URL + '?sandbox&t=c2C'); await p2.wait_for_timeout(1500); await dismiss(p2)
+  await p1.goto(URL + '?sandbox' + SYSQ + '&t=c2C'); await p1.wait_for_timeout(1200); await late(p1); await p1.evaluate("__gf.St.save()")
+  await p2.goto(URL + '?sandbox' + SYSQ + '&t=c2C'); await p2.wait_for_timeout(1500); await dismiss(p2)
   # play in both: build, research, switch tabs, then compare what each thinks and what is saved
   for i in range(6):
     for p in (p1, p2):
@@ -118,7 +118,7 @@ async def attack_C(b):
   r1 = await check(run, p1, 'C:tab1'); r2 = await check(run, p2, 'C:tab2')
   # what does a third, fresh load see?  It must be one of the two games, intact
   p3 = await ctx.new_page(); p3.on('pageerror', lambda e: run.errs.append('PE '+str(e)))
-  await p3.goto(URL + '?sandbox&t=c2C3'); await p3.wait_for_timeout(1500); await dismiss(p3)
+  await p3.goto(URL + '?sandbox' + SYSQ + '&t=c2C3'); await p3.wait_for_timeout(1500); await dismiss(p3)
   r3 = await check(run, p3, 'C:fresh_load')
   if r3 and r1 and r3['n'] < r1['n'] - 2: run.find('high', 'C: progress lost between tabs', n1=r1['n'], n2=r2 and r2['n'], n3=r3['n'])
   run.note(f"vessels tab1={r1 and r1['n']} tab2={r2 and r2['n']} fresh={r3 and r3['n']}")
@@ -206,7 +206,7 @@ async def attack_F(b):
     url = pg.url
     if 'localhost:8765' not in url:
       if not may_leave: run.find('high', 'F: the back button left the game from inside it', url=url, before=pre, act=act)
-      await pg.goto(URL + '?sandbox&t=c2F'); await pg.wait_for_timeout(1200)
+      await pg.goto(URL + '?sandbox' + SYSQ + '&t=c2F'); await pg.wait_for_timeout(1200)
   await check(run, pg, 'F:after')
   await ctx.close(); save_report(run); return run
 
@@ -231,7 +231,7 @@ async def attack_H(b):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr, is_mobile=w < 900, has_touch=True, reduced_motion='reduce' if extra else 'no-preference')
     await ctx.add_init_script(INIT); pg = await ctx.new_page()
     pg.on('pageerror', lambda e: run.errs.append('PE '+str(e))); pg.on('console', lambda m: run.errs.append(m.type+': '+m.text) if m.type == 'error' else None)
-    await pg.goto(URL + '?sandbox&t=c2H'); await pg.wait_for_timeout(1500); await late(pg)
+    await pg.goto(URL + '?sandbox' + SYSQ + '&t=c2H'); await pg.wait_for_timeout(1500); await late(pg)
     for t in TABS:
       await pg.evaluate(f"__gf.UI.setTab('{t}')"); await pg.wait_for_timeout(350)
       over = await pg.evaluate("(()=>{const W=innerWidth; return [...document.querySelectorAll('button,.btn')].filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect()).filter(r=>r.right>W+2||r.left<-2).length})()")

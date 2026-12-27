@@ -36,18 +36,16 @@ async def main():
     n2 = len(open(await (await dl.value).path()).read().splitlines()) - 1
     run.note(f'second send: {n2} entries'); 
     if n2 >= len(es): run.find('med', 'second send repeated the whole log')
-    # Vesper: jump there and send from its menu (entries carry sys: vesper)
-    await ev(pg, "async () => { const m = await import('/js/vesper/go.js'); m.goVesper('worlds', {launches: 120}); }")
-    await pg.reload(); await pg.wait_for_function('window.__vf', timeout=60000); await pg.wait_for_timeout(1500)
+    # Vesper: the same game on Vesper's worlds; its entries carry sys: vesper
+    await pg.goto(URL + '?sandbox&t=playlog&sys=vesper'); await pg.wait_for_timeout(1500)
     await ev(pg, "() => { const m = document.getElementById('modal'); if (!m.hidden && !m.dataset.sticky) m.hidden = true; }")
-    for t in ['tech', 'base', 'fleet']:
-      await ev(pg, f"async () => {{ const u = await import('/js/vesper/vui.js'); try {{ u.setTab('{t}'); }} catch (e) {{}} }}"); await pg.wait_for_timeout(300)
-    await ev(pg, "()=>document.querySelector('[data-tab]') && document.querySelector('[data-tab]').click()")
+    for t in ['tech', 'base', 'launch']:
+      await ev(pg, f"() => __gf.UI.setTab('{t}')"); await pg.wait_for_timeout(300)
     await pg.wait_for_timeout(4500)
     es2 = await sendlog(pg, run, 'vesper')
     vs = [e for e in es2 if e.get('sys') == 'vesper']
     if not vs: run.find('high', 'vesper: no entries marked vesper')
-    if not any(e['kind'] == 'snap' and e.get('d') and 'stage' in e['d'] for e in vs): run.find('high', 'vesper: no Vesper snapshot')
+    if not any(e['kind'] == 'snap' for e in vs): run.find('high', 'vesper: no snapshot')
     await b.close()
   save_report(run); print(f"== playlog: {len(run.findings)} findings, {len(run.errs)} errs", run.errs[:3])
 asyncio.run(main())

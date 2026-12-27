@@ -51,14 +51,11 @@ async def main():
       for f in await pg.evaluate(STATE_NUMS): run.find('high', f"{nm}: {f['check']} {f['el']}"); report.append(dict(where=nm, **f))
       if errs: run.find('high', f'{nm}: page errors', errs=errs[:3])
       await ctx.close()
-    # Vesper: its screens, read the same way
-    ctx, pg, errs = await open_save(b, None, tag='badnums'); await to_vesper(pg, 'last')
-    for js, sn in [("__vf.U.sel = null; __vf.setTab('base');", 'city'), ("__vf.setTab('flight'); __vf.U.sel = 'halcyon'; __vf.refresh(true);", 'halcyon'),
-                   ("__vf.setTab('flight'); __vf.U.sel = 'skydock'; __vf.refresh(true);", 'skydock'), ("__vf.setTab('launch');", 'launch'), ("__vf.setTab('tech');", 'tech'), ("__vf.setTab('goals');", 'goals')]:
-      try: await pg.evaluate("(js) => { eval(js) }", js); await pg.evaluate("window.__step(20, 1000/30)"); await pg.wait_for_timeout(300)
-      except Exception as e: run.note(f'vesper {sn}: {e}'); continue
-      lines = await pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
-      screens += 1; nlines += len(lines); scan(f'vesper: {sn}', lines, run, report)
+    # Vesper: the same game on Vesper's worlds (renamed text: glass, star fuel...), read the same way
+    ctx, pg, errs = await open_save(b, player_saves(1, late=False)[0], tag='badnums', sys='vesper')
+    await pg.evaluate("() => window.__step(240, 1000 / 30)")
+    for st, tx in [x async for x in crawl(pg)]:
+      screens += 1; nlines += len(tx['lines']); scan(f"vesper: {st['name']}", tx['lines'], run, report)
     if errs: run.find('high', 'vesper: page errors', errs=errs[:3])
     await ctx.close(); await b.close()
   # self test: the scanner must catch each kind

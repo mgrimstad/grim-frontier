@@ -28,9 +28,7 @@ CANVAS = """() => { const out = [];
 SOL = ["__gf.UI.setTab('base');", "const S = __gf.G.S, st = S.vessels.find(v => v.kind === 'station' && !v.gone) || S.vessels.find(v => !v.gone); if (st) S.active = st.id; __gf.App.cam.focus = null; __gf.UI.setTab('flight');",
        "__gf.UI.setTab('launch');", "__gf.UI.setTab('goals');", "__gf.UI.setTab('flight'); __gf.UI.openVessels();"]
 SOL_N = ['base', 'flight', 'launch', 'missions', 'fleet']
-VES = ["__vf.U.sel = null; __vf.setTab('base');", "__vf.setTab('flight'); __vf.U.sel = 'halcyon'; __vf.refresh(true);", "__vf.setTab('flight'); __vf.U.sel = 'skydock'; __vf.refresh(true);",
-       "__vf.setTab('flight'); __vf.U.sel = null; __vf.refresh(true);", "__vf.setTab('launch');"]
-VES_N = ['city', 'halcyon', 'skydock', 'map', 'launch']
+VES, VES_N = SOL, SOL_N          # (Vesper is the same game: the same screens, on Vesper's worlds)
 
 async def check(pg, run, report, where, shot):
   r = await pg.evaluate(CANVAS); probs = list(r['bad'])
@@ -63,8 +61,7 @@ async def main():
       if errs: run.find('high', f'{nm}: page errors', errs=errs[:3])
       await ctx.close()
       # Vesper, from its jump point (a fresh game sent there)
-      ctx, pg, errs = await open_save(b, None, w, h, dpr, tag='sizes')
-      await to_vesper(pg)
+      ctx, pg, errs = await open_save(b, save, w, h, dpr, tag='sizes', sys='vesper')
       for js, sn in zip(VES, VES_N):
         await pg.evaluate(CLOSE_MODAL); await pg.evaluate("(js) => { eval(js) }", js); await pg.evaluate("window.__step(20, 1000/30)"); await pg.wait_for_timeout(400)
         await check(pg, run, report, f'{nm} {w}x{h}: vesper {sn}', True)

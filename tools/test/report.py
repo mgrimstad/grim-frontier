@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 from PIL import Image, ImageDraw
 
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 
 def summary(d):
   s = d.get('situation') or {}; w = s.get('watching') or {}; L = []
@@ -34,11 +34,13 @@ async def replay(d, out, secs, zooms=None, away=0):
     # (the test clock starts at the moment the save was made: otherwise the game takes the gap as time away and plays it
     # through, and the replay shows a later moment than the player saw)
     t_save = (json.loads(d['save']) or {}).get('t') or 0
-    await ctx.add_init_script('window.__DET=true;' + INIT + f"\nwindow.__vt.d0 = {t_save} + 50;" + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(d['save'])))
+    ves = (d.get('situation') or {}).get('system') == 'vesper'          # (a Vesper report: the same game, Vesper's save key)
+    key = 'grimFrontier.vesper.v2-sandbox' if ves else KEY
+    await ctx.add_init_script('window.__DET=true;' + INIT + f"\nwindow.__vt.d0 = {t_save} + 50;" + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(key), json.dumps(d['save'])))
     pg = await ctx.new_page()
     pg.on('pageerror', lambda e: run.errs.append('PE ' + str(e)))
     pg.on('console', lambda m: run.errs.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
-    await pg.goto(URL + '?sandbox&t=report'); await pg.wait_for_timeout(900)
+    await pg.goto(URL + '?sandbox' + SYSQ + '&t=report' + ('&sys=vesper' if ves else '')); await pg.wait_for_timeout(900)
     await pg.evaluate("window.__step(5)"); await dismiss(pg)
     s = d.get('situation') or {}; w = s.get('watching') or {}; cam = s.get('camera') or {}
     await pg.evaluate("""(s) => { const {G, UI, App} = __gf; const S = G.S;

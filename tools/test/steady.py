@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from h import *
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = '/tmp/gf-test/steady'
-KEY = 'grimFrontier.save.v3-sandbox'
+KEY = SAVE_KEY
 if '--url' in sys.argv: URL = sys.argv[sys.argv.index('--url') + 1]          # (another copy of the game, e.g. an older release)
 W, H = 412, 860
 WARPS = [0, 5, 7, 8]             # indexes into the game's warp list: 1x, 100x, 10,000x, 100,000x
@@ -127,7 +127,7 @@ async def main():
       await ctx.add_init_script('window.__DET=true;' + INIT + f"\nwindow.__vt.d0 = {t_save} + 60000;" + "\nif (!sessionStorage.getItem('seeded')) { localStorage.setItem(%s, %s); sessionStorage.setItem('seeded', '1'); }" % (json.dumps(KEY), json.dumps(data)))
       pg = await ctx.new_page(); errs = []
       pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('console', lambda m: errs.append(m.text[:200]) if m.type == 'error' else None)
-      await pg.goto(URL + '?sandbox&t=steady'); await pg.wait_for_timeout(800)
+      await pg.goto(URL + '?sandbox' + SYSQ + '&t=steady'); await pg.wait_for_timeout(800)
       await pg.evaluate("window.__step(5)"); await dismiss(pg)
       subs = (await pg.evaluate(SUBJECTS))[:mx]
       print(f'== {name}: {len(subs)} things to follow', flush=True)

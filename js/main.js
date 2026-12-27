@@ -270,10 +270,10 @@ const endPtr = e => {
     const r = cv.getBoundingClientRect();
     tap(e.clientX - r.left, e.clientY - r.top);
   }
-  // let go of Solace's ring: it keeps turning with the swipe's speed and settles with a building at the front
+  // let go of Solace's hall: it glides on with the swipe's speed and eases to a stop
   if (ptrs.size === 0 && down && down.moved && App.tab === 'base' && D.SYS === 'vesper') {
     const v = performance.now() - (down.vt || 0) < 120 ? down.vel || 0 : 0;
-    if (Math.abs(v) > 120) App.baseFling = Math.max(-4000, Math.min(4000, v)); else App.baseScrollTo = Rn.ringSnap(App.baseScroll);
+    if (Math.abs(v) > 120) App.baseFling = Math.max(-4000, Math.min(4000, v));
   }
   if (ptrs.size === 0) down = null;
 };
@@ -306,7 +306,7 @@ function zoomBy(f) {
   }
 }
 // (the launch complex stands left of the pad, so with one built the base scrolls that much further left)
-function clampScroll(s) { if (D.SYS === 'vesper') return s;      // (Solace's ring goes round and round)
+function clampScroll(s) { if (D.SYS === 'vesper') return Rn.hallClamp(s, App.W);      // (Solace's colony hall: from the ridge to its far end)
   const lo = St.complexOpen() ? Rn.baseSlotX(-1) - 90 * Rn.baseK : 0; return Math.max(lo, Math.min(Rn.baseSlotX(G.S.plots.length + 2) + 80 * Rn.baseK - App.W, s)); }
 function tap(x, y) {
   initAudio();
@@ -1317,8 +1317,8 @@ function frame(now) {
   ctx.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
   if (App.tab === 'base') {
     if (App.baseFling) {
-      App.baseScroll += App.baseFling * realDt; App.baseFling *= Math.exp(-realDt * 2.4);
-      if (Math.abs(App.baseFling) < 90) { App.baseFling = 0; App.baseScrollTo = Rn.ringSnap(App.baseScroll + 0.0); }
+      const s0 = App.baseScroll; App.baseScroll = clampScroll(App.baseScroll + App.baseFling * realDt); App.baseFling *= Math.exp(-realDt * 2.4);
+      if (Math.abs(App.baseFling) < 30 || App.baseScroll === s0) App.baseFling = 0;
     }
     if (App.baseScrollTo != null) { App.baseScrollTo = clampScroll(App.baseScrollTo); const d = App.baseScrollTo - App.baseScroll; App.baseScroll += d * Math.min(1, realDt * 7); if (Math.abs(d) < 0.5) App.baseScrollTo = null; }
     const pv = G.S.vessels.find(x => x.onPad && x.mode === 'landed');

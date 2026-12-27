@@ -2985,10 +2985,7 @@ export function baseSlotX(i) { return (90 + i * BASE_SLOT_W) * baseK; }
 // of the main pad, down the coast, rather than after every other building (baseSlots: the last drawn layout)
 let baseSlots = [];
 export function baseSlotPos(i) {
-  if (VES) {                              // Solace's ring: the scroll that brings this slot round to the front (the nearest turn of it)
-    const full = O.TAU * ring.sx, tgt = ringPos(i) * RING_STEP * ring.sx;
-    return tgt + Math.round((ring.last - tgt) / full) * full + ring.W / 2;
-  }
+  if (VES) { const L = hallLay(baseSlots)[i]; return L ? (HALL_L + (L.x0 + L.x1) / 2) * baseK : 0; }   // (Solace: along the colony hall)
   return baseSlots[i] && baseSlots[i].b === 'complex' ? baseSlotX(-1) : baseSlotX(i);
 }
 // ---- Solace's base is a ring of plots round a field, with the launch ridge in the middle (swipe to turn it)
@@ -2998,8 +2995,10 @@ const ring = { cx: 0, cy: 0, sx: 300, sy: 100, hz: 0, W: 400, last: 0 };
 // the scroll that puts the nearest ring place at the front (a turned ring comes to rest facing a building)
 export function ringSnap(sc) { const st = RING_STEP * ring.sx; return Math.round(sc / st) * st; }
 const ringPos = i => baseSlots[i] && baseSlots[i].b === 'complex' ? RING_N - 1 : i;
-export function baseLeftX() { return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
-export function baseRightX() { let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
+export function baseLeftX() { if (VES) return HALL_L * baseK;
+  return baseSlots.some(p => p && p.b === 'complex') ? baseSlotX(-1) : baseSlotX(0); }
+export function baseRightX() { if (VES) { const L = hallLay(baseSlots); return (HALL_L + (L.length ? L[L.length - 1].x1 : 0)) * baseK; }
+  let m = baseSlotX(0); baseSlots.forEach((p, i) => { m = Math.max(m, baseSlotPos(i)); }); return m; }
 const BASE_NAMES = { pad: 'Launch Pad', hangar: 'Assembly', obs: 'Observatory', mine: 'Mine', fuel: 'Fuel Plant', solar: 'Solar Farm', wind: 'Wind Farm', track: 'Tracking', store: 'Storage', salvage: 'Salvage', complex: 'Launch Complex' };
 if (VES) Object.assign(BASE_NAMES, { pad: 'Rail Gate', hangar: 'Sled Yard', obs: 'Mirror Array', complex: 'Roundhouse', mine: 'Glassworks', fuel: 'Cisterns', solar: 'Hearth', wind: 'Grow Dome', track: 'Beacon', store: 'First Dome', salvage: 'Workshop' });
 let baseBg = null, baseBgKey = '';
@@ -3452,7 +3451,7 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   ctx.fillStyle = 'rgba(255,190,150,0.16)'; ctx.fillRect(0, gy, W, 1);
 }
 export function drawBase(ctx, W, H, o) {
-  if (VES) return drawRingBase(ctx, W, H, o);
+  if (VES) return drawHallBase(ctx, W, H, o);
   bPoolI = 0;
   shimmerBudget = 3;
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, padParts, ghostParts, eff, flash, survey, dpr } = o;
@@ -3748,6 +3747,162 @@ function drawRingBase(ctx, W, H, o) {
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect((rx0 + rx1) / 2 - vw / 2, ry - 5, vw, 11);
   hits.sort((p, q) => q.d - p.d);
   return { hits, gy: ring.cy + ring.sy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
+}
+// ---------------------------------------------------------------- Solace: the colony hall
+// One building (Mike's pick, Dec 2026): the First Dome, a great glass dome, in the middle, and every other building
+// joined onto it as a wing, stepping down toward the ends, all on one plinth with a gallery running its length. The Rail
+// Gate is the left end wing; its track runs out of its door and up the ridge beyond it. Swipe along it like Sol's base.
+let VHALL = null;
+if (VES) import('./vesper/art/hall.js').then(m => { VHALL = m; }).catch(e => console.warn('vesper hall art', e));
+const HALL_L = 240, HALL_WW = 100, HALL_RH = 74, HALL_DOME = 7;    // (room left for the ridge; a wing's width; ridge height; the dome's place)
+const hallR = l => 60 + Math.min(12, l) * 2;
+const HALL_W = { pad: 110, hangar: 112, obs: 92, mine: 112, fuel: 100, solar: 104, wind: 108, track: 62, salvage: 100 };
+// where each slot stands along the hall, in scene units from the Rail Gate's outer end: left to right the Rail Gate, Sled
+// Yard, Mirror Array, four plots, the dome (plot 4, the First Dome), seven plots, then the Roundhouse at the far end
+function hallLay(slots) {
+  const order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].filter(i => i < Math.min(15, slots.length));
+  const cxi = slots.findIndex(p => p && p.b === 'complex'); if (cxi >= 0) order.push(cxi);
+  const out = []; let u = 0;
+  for (const i of order) {
+    const p = slots[i], dome = i === HALL_DOME, rank = Math.abs(i === cxi ? 8 : i - HALL_DOME);
+    const w = dome ? 2 * hallR(p ? p.l : 0) + 14 : i === cxi ? 124 : (HALL_W[p ? p.b : ''] || HALL_WW);
+    let h = 0;
+    if (p && !dome) h = p.b === 'pad' ? 24 + Math.min(10, p.l) * 1.2 : Math.max(26, 84 - 7 * rank + Math.min(12, p.l) * 1.8) * (p.b === 'track' ? 1.35 : p.b === 'fuel' || p.b === 'obs' ? 0.8 : 1);
+    out[i] = { x0: u, x1: u + w, h, rank, dome, side: i < HALL_DOME ? -1 : 1 };
+    u += w;
+  }
+  return out;
+}
+export function hallClamp(s, W) {
+  const L = hallLay(baseSlots), end = L.reduce((m, q) => q ? Math.max(m, q.x1) : m, 0);
+  return Math.max(0, Math.min((HALL_L + end + 60) * baseK - W, s));
+}
+function drawHallBase(ctx, W, H, o) {
+  bPoolI = 0; shimmerBudget = 3;
+  const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, flash, dpr } = o;
+  baseScrap = o.scrap || 0; baseCx = o.complex || null;
+  baseK = Math.max(1, Math.min(1.7, H / 330));
+  const K = baseK, gy = Math.round(H * 0.74), sun = o.sun || { day: 0, dusk: 1 }, N = 1 - sun.day;
+  baseDay = sun.day; baseSunS = sun;
+  const wx = baseWx = o.weather || weatherNow();
+  const slots = [{ b: 'pad', l: padLevel }, { b: 'hangar', l: hangarLevel }, { b: 'obs', l: obsLevel }, ...plots];
+  if (baseCx) slots.push({ b: 'complex', l: baseCx.level });
+  baseSlots = slots;
+  siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx);
+  const dc = (n, d2, a = 1) => rgba(mixC(n, d2, sun.day), a);
+  // the sand in front: a lighter apron along the hall, ripples and stones
+  { const g = ctx.createLinearGradient(0, gy, 0, H); g.addColorStop(0, dc([34, 28, 26], [204, 174, 134])); g.addColorStop(1, dc([16, 13, 13], [150, 118, 86]));
+    ctx.fillStyle = g; ctx.fillRect(0, gy, W, H - gy);
+    for (let x = -((scroll * 1.15) % 19); x < W + 19; x += 19) { const k = Math.floor((x + scroll * 1.15) / 19), y = gy + 30 * K + hash(k * 7) * (H - gy - 34 * K), l = (5 + hash(k) * 12) * K * 0.6;
+      if (hash(k * 3) < 0.7) { ctx.strokeStyle = dc([10, 8, 8], [130, 98, 66], 0.35); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x, y - l * 0.2, x + l, y); ctx.stroke(); }
+      else { ctx.fillStyle = dc([14, 12, 12], [100, 80, 62], 0.85); ctx.beginPath(); ctx.ellipse(x, y, l * 0.3, l * 0.15, 0, Math.PI, 0); ctx.fill(); } } }
+  const L = hallLay(slots), end = L.reduce((m, q) => q ? Math.max(m, q.x1) : m, 0), X = u => (HALL_L + u) * K - scroll;
+  // the walk along the front, with lamps
+  ctx.fillStyle = dc([40, 38, 40], [222, 210, 190], 0.7); ctx.fillRect(X(-10), gy + 2, (end + 20) * K, 5 * K);
+  for (let u = 10; u < end; u += 70) { const x = X(u); if (x < -30 || x > W + 30) continue; const h = 14 * K;
+    ctx.fillStyle = dc([20, 20, 24], [96, 92, 88]); ctx.fillRect(x - 0.7, gy + 6 * K - h, 1.4, h);
+    ctx.fillStyle = N > 0.25 ? `rgba(180,230,255,${0.6 + 0.4 * N})` : dc([60, 60, 66], [236, 232, 222]); ctx.beginPath(); ctx.arc(x, gy + 6 * K - h, 1.6 * K, 0, O.TAU); ctx.fill();
+    if (N > 0.25) { const lg = ctx.createRadialGradient(x, gy + 6 * K - h, 0, x, gy + 6 * K - h, 24 * K); lg.addColorStop(0, `rgba(170,220,255,${0.22 * N})`); lg.addColorStop(1, 'rgba(170,220,255,0)'); ctx.fillStyle = lg; ctx.fillRect(x - 24 * K, gy + 6 * K - h - 24 * K, 48 * K, 48 * K); } }
+  // the ridge, with the rail up it to the crest (and the rocket on its sled, thrown, climbing)
+  hallRidge(ctx, o, time, N, dc, X(0), gy, K, W);
+  // the hall: the plinth, then the wings, then the dome over the middle (drawn last, it stands proud of both)
+  const H2 = VHALL;
+  if (H2) {
+    ctx.save(); ctx.translate(X(0), gy); ctx.scale(K, K); H2.plinth(ctx, -4, end + 4, N); ctx.restore();
+    // (the wings that face the dome from either side are drawn first, so each step down overlaps the next one out)
+    const order = L.map((q, i) => q ? i : -1).filter(i => i >= 0 && !L[i].dome).sort((a, b) => L[b].rank - L[a].rank);
+    for (const i of order) {
+      const q = L[i], p = slots[i]; if (X(q.x1) < -60 * K || X(q.x0) > W + 60 * K) continue;
+      ctx.save(); ctx.translate(X(0), gy - 7 * K); ctx.scale(K, K);
+      if (!p || p.l <= 0 && p.b !== 'pad') H2.footing(ctx, q.x0 + 4, q.x1 - 4, N); else H2.wing(ctx, p.b, p.l, q.x0, q.x1, q.h, q.side, N, time, i + 1);
+      ctx.restore();
+    }
+    const dq = L[HALL_DOME];
+    if (dq && X(dq.x1) > -40 && X(dq.x0) < W + 40) { const p = slots[HALL_DOME]; ctx.save(); ctx.translate(X((dq.x0 + dq.x1) / 2), gy - 7 * K); ctx.scale(K, K); H2.greatDome(ctx, hallR(p ? p.l : 0), p ? p.l : 0, N, time); ctx.restore(); }
+  }
+  // selection, labels, yields and the "+" on open plots
+  const hits = [];
+  slots.forEach((p, i) => {
+    const q = L[i]; if (!q) return;
+    const x0 = X(q.x0), x1 = X(q.x1), x = (x0 + x1) / 2, top = q.dome ? 2 * hallR(p ? p.l : 0) + 20 : Math.max(30, q.h + 10);
+    hits.push({ i, x0, x1 });
+    if (x1 < -20 || x0 > W + 20) return;
+    if (sel === i) {
+      const sg = ctx.createLinearGradient(0, gy - (top + 40) * K, 0, gy); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(1, 'rgba(255,255,255,0.07)');
+      ctx.fillStyle = sg; ctx.fillRect(x0 + 2, gy - (top + 40) * K, x1 - x0 - 4, (top + 40) * K);
+      ctx.fillStyle = '#f06a2c'; ctx.fillRect(x0 + 10, gy + 39, x1 - x0 - 20, 2);
+    }
+    if (flash && flash.i === i) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { const e = 1 - Math.pow(1 - Math.min(1, f * 2), 3); ctx.fillStyle = `rgba(240,106,44,${1 - f})`; ctx.fillRect(x - (x1 - x0) / 2 * e, gy + 10, (x1 - x0) * e, 2); } }
+    if (!p) { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '200 22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', x, gy - 40 * K); ctx.textBaseline = 'alphabetic'; }
+    const y = o.yields && o.yields[i];
+    if (y && y.v > 0) { const ph = ((time + i * 1.37) % 5) / 5;
+      if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.55 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, x + 18 * K, gy - (top + 14 + e * 22) * K); ctx.restore(); } }
+    if (p) {
+      ctx.save(); ctx.font = "600 11.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.8px';
+      ctx.fillStyle = sel === i ? '#ece7dc' : 'rgba(236,231,220,0.6)'; ctx.fillText(BASE_NAMES[p.b].toUpperCase(), x, gy + 21);
+      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.35)'; ctx.font = "500 9.5px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      ctx.fillText(p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', x, gy + 33); ctx.restore();
+    }
+  });
+  baseClouds(ctx, W, gy, time, sun, wx, scroll, true);
+  baseRain(ctx, W, H, gy, time, wx, sun);
+  // the overview along the top: where everything is along the hall, and the stretch you can see
+  const rx0 = 16, rx1 = W - 16, ry = 14, tot = (end + HALL_L) * K, rail = [];
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(rx0, ry, rx1 - rx0, 1);
+  slots.forEach((p2, i) => { const q = L[i]; if (!q) return; const fx = rx0 + (rx1 - rx0) * ((HALL_L + (q.x0 + q.x1) / 2) * K / tot); rail.push({ i, x: fx });
+    ctx.fillStyle = sel === i ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)'; ctx.fillRect(fx - 1, ry - (q.dome ? 4 : 2), 2, q.dome ? 9 : 5); });
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(rx0 + (rx1 - rx0) * scroll / tot, ry - 5, (rx1 - rx0) * Math.min(1, W / tot), 11);
+  return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };
+}
+// the ridge beyond the Rail Gate: a long dune rising to the left to a crest, the track up its spine from the gate's door
+function hallRidge(ctx, o, time, night, dc, x0, gy, K, W) {
+  const NU = 22, RL = 160, top = gy - 7 * K, sand = (b, a2 = 1) => dc([46 * b, 38 * b, 33 * b].map(v => Math.min(255, v)), [236 * b, 204 * b, 158 * b].map(v => Math.min(255, v)), a2);
+  const at = u => { const f = Math.max(0, Math.min(1, u)); return { x: x0 - (8 + f * RL) * K, y: top - HALL_RH * K * f * f * (3 - 2 * f) }; };
+  if (x0 + 20 * K < -40 && o.climb == null) return;
+  // the dune: the far back slope, then the long ramp side, shaded across its face
+  { const cr = at(1), xb = cr.x - 70 * K;
+    ctx.fillStyle = sand(0.92); ctx.beginPath(); ctx.moveTo(x0 + 30 * K, gy + 2);
+    for (let k = 0; k <= 30; k++) { const p = at(k / 30); ctx.lineTo(p.x, p.y - 3 * K); }
+    ctx.quadraticCurveTo(cr.x - 30 * K, cr.y - 6 * K, xb, gy + 2); ctx.closePath(); ctx.fill();
+    const g = ctx.createLinearGradient(0, cr.y, 0, gy); g.addColorStop(0, sand(1.06, 0.6)); g.addColorStop(1, sand(0.85, 0.2)); ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = sand(0.82, 0.5); ctx.lineWidth = 0.7;
+    for (let k = 1; k < 9; k++) { const p = at(k / 9 + 0.03); ctx.beginPath(); ctx.moveTo(p.x - 10 * K, p.y + 8 * K + k); ctx.quadraticCurveTo(p.x, p.y + 4 * K + k, p.x + 12 * K, p.y + 10 * K + k); ctx.stroke(); } }
+  // the track on its bed, coils lighting in a wave toward the crest
+  const T = []; for (let k = 0; k <= NU; k++) { const p = at(k / NU); T.push({ x: p.x, y: p.y - 2 * K, s: K }); }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = dc([40, 40, 44], [150, 138, 120]); ctx.lineWidth = 5 * K; ctx.beginPath(); ctx.moveTo(x0 + 6 * K, top - 2 * K); T.forEach(p => ctx.lineTo(p.x, p.y)); ctx.stroke();
+  ctx.strokeStyle = dc([40, 44, 50], [92, 96, 104]); ctx.lineWidth = 3 * K; ctx.stroke();
+  ctx.strokeStyle = dc([120, 124, 130], [226, 228, 232]); ctx.lineWidth = 1; ctx.stroke(); ctx.lineCap = 'butt';
+  for (let k = 1; k <= NU; k++) { const p = T[k], g = 0.4 + 0.6 * Math.max(0, Math.sin((k / NU * 3 - time * 1.6) * O.TAU)); ctx.fillStyle = night > 0.25 ? `rgba(130,215,255,${0.3 + 0.6 * g * night})` : dc([60, 90, 110], [120, 190, 220], 0.5 + 0.4 * g); ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
+  // the crest: the lip on two short towers with red lights
+  const C = T[NU];
+  for (const dx of [-5, 5]) { const qx = C.x + dx * K, qy = C.y + 2 * K; ctx.fillStyle = dc([30, 32, 36], [176, 172, 164]); ctx.fillRect(qx - 1, qy - 14 * K, 2, 14 * K);
+    const on = Math.floor(time * 0.9 + (dx > 0 ? 0.5 : 0)) % 2 === 0; ctx.fillStyle = on ? '#ff5a3c' : '#4a1a12'; ctx.fillRect(qx - 1.2, qy - 16 * K, 2.4, 2.4);
+    if (on && night > 0.25) { const lg = ctx.createRadialGradient(qx, qy - 15 * K, 0, qx, qy - 15 * K, 12); lg.addColorStop(0, `rgba(255,90,60,${0.35 * night})`); lg.addColorStop(1, 'rgba(255,90,60,0)'); ctx.fillStyle = lg; ctx.fillRect(qx - 12, qy - 27 * K, 24, 24); } }
+  // the rocket: on its sled, running up in the last seconds of the count, thrown off the crest, then the climb
+  const G = railGeom(), mpx = s2 => s2 / 0.55;
+  const along = f => { const q = Math.max(0, Math.min(NU, f * NU)), k = Math.min(NU - 1, Math.floor(q)), e = q - k; return { x: T[k].x + (T[k + 1].x - T[k].x) * e, y: T[k].y + (T[k + 1].y - T[k].y) * e, s: K }; };
+  const dirC = (() => { const p = along(0.85), dx = C.x - p.x, dy = C.y - p.y, l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; })();
+  const railAng = Math.atan2(dirC.x, -dirC.y);
+  const throwAt = t => { const q = railThrow(t, 2.8, G), k = mpx(K); return { x: C.x + Math.sign(dirC.x) * q.a * k * 0.3, y: C.y - q.u * k, r: railAng * q.r, lit: q.lit }; };
+  if (o.climb) {
+    const E = throwAt(2.8), f = 1 - smooth(0, 350, o.climb.alt);
+    ctx.save(); ctx.translate(C.x + (E.x - C.x) * f, C.y + (E.y - C.y) * f + 5.2 * A2.BK * K); ctx.scale(K, K); baseClimb(ctx, o.climb, true); ctx.restore();
+    return;
+  }
+  const parts = o.padParts || o.ghostParts; if (!parts || !parts.length) return;
+  const hM = partsHeight(parts), len = Math.hypot(C.x - T[1].x, C.y - T[1].y);
+  let bx, by, ang, thr = 0;
+  if (o.padParts && o.padLeft != null && o.padLeft < 0) { const q = throwAt(Math.min(2.8, -o.padLeft)); bx = q.x; by = q.y; ang = q.r; thr = q.lit; }
+  else {
+    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / 3)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
+    bx = b.x; by = b.y; ang = Math.atan2(nxt.x - b.x, -(nxt.y - b.y));
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(ang); ctx.fillStyle = dc([30, 32, 36], [200, 196, 186]); ctx.fillRect(-2.2 * K, -9 * K, 4.4 * K, 12 * K); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-2.6 * K, -9 * K, 0.8 * K, 12 * K); ctx.restore();
+  }
+  const k = Math.min(VIS * mpx(K), len * 0.9 / Math.max(1e-6, hM));
+  ctx.save(); ctx.globalAlpha = o.padParts ? 1 : 0.55; ctx.translate(bx, by); ctx.rotate(ang);
+  ctx.translate(0, -2 * K); drawRocket(ctx, parts, k, { fairing: parts.some(p => PARTS[p.id || p].payload), throttle: thr });
+  ctx.restore();
 }
 // the ring shows many buildings at once: each is painted into a bitmap at a size rounded to a few percent and redrawn
 // a few times a second for its slow movements (ten times for the near ones, twice for the far), not drawn in full every frame

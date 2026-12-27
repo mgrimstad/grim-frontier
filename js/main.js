@@ -295,7 +295,8 @@ function zoomBy(f) {
   }
 }
 // (the launch complex stands left of the pad, so with one built the base scrolls that much further left)
-function clampScroll(s) { const lo = St.complexOpen() ? Rn.baseSlotX(-1) - 90 * Rn.baseK : 0; return Math.max(lo, Math.min(Rn.baseSlotX(G.S.plots.length + 2) + 80 * Rn.baseK - App.W, s)); }
+function clampScroll(s) { if (D.SYS === 'vesper') return s;      // (Solace's ring goes round and round)
+  const lo = St.complexOpen() ? Rn.baseSlotX(-1) - 90 * Rn.baseK : 0; return Math.max(lo, Math.min(Rn.baseSlotX(G.S.plots.length + 2) + 80 * Rn.baseK - App.W, s)); }
 function tap(x, y) {
   initAudio();
   const now = performance.now(), dbl = now - lastTap < 300; lastTap = now;
@@ -306,7 +307,7 @@ function tap(x, y) {
       App.baseSel = it.i; App.baseScrollTo = clampScroll(Rn.baseSlotPos(it.i) - App.W / 2);
       sfx.click(); UI.buzz(6); return;
     }
-    const h = (App.baseHits || []).find(h => x >= h.x0 && x <= h.x1);
+    const h = (App.baseHits || []).find(h => x >= h.x0 && x <= h.x1 && (h.y0 == null || (y >= h.y0 && y <= h.y1)));
     App.baseSel = h && h.i !== App.baseSel ? h.i : -1;
     if (App.baseSel >= 0) App.baseScrollTo = clampScroll(Rn.baseSlotPos(App.baseSel) - App.W / 2);
     sfx.click(); UI.buzz(6); return;
@@ -565,6 +566,9 @@ function updateCamera(dt) {
     // frame the rocket a little above centre on the pad, and let that offset fade out as it climbs (no jump at liftoff)
     const lift = v.kind === 'ship' && (v.mode === 'landed' || v.mode === 'flight') ? Math.min(size * 0.5, hv * 0.3) * Math.max(0, 1 - padAlt / (size * 4)) : v.kind === 'outpost' ? size * (v.mode === 'rails' ? 0 : 0.4 / Math.max(1, c.closeMul)) : 0;     // (zooming into a base keeps its ground where it was on screen)
     cx = a.x + Math.cos(up) * lift; cy = a.y + Math.sin(up) * lift;
+    // on Solace's launch rail the rocket is drawn where the sled has it (see Rn.railPose): keep it in the frame
+    const rlp = v.kind === 'ship' && Rn.railPose(v, UT);
+    if (rlp) { cx += -Math.sin(up) * rlp.x + Math.cos(up) * rlp.y; cy += Math.cos(up) * rlp.x + Math.sin(up) * rlp.y; }
     // berthing at the station: frame the rocket and the station together (the module flies between them)
     if (v.kind === 'ship' && v.mission && v.mission.dest === 'station' && (v.mission.step === 'final' || v.mission.step === 'return')) {
       const st = St.stations(v.body)[0];
@@ -1311,7 +1315,7 @@ function frame(now) {
       scroll: App.baseScroll, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
       survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
-      climb, padParts: pv ? pv.parts : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
+      climb, padParts: pv ? pv.parts : null, padLeft: pv && pv.mission && pv.mission.t0 != null ? pv.mission.t0 - G.S.ut : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
     App.baseHits = r.hits; App.baseRail = r.rail;
   } else if (App.tab === 'flight') {

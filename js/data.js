@@ -1,7 +1,7 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
 import { openSystem } from './keys.js';
-export const VERSION = '0.30.0';
+export const VERSION = '0.30.1';
 // which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
 // keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
 export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';
@@ -432,6 +432,8 @@ const RENAME = SYS !== 'vesper' ? null : [
   ['Helium-3', 'Star fuel'], ['helium-3', 'star fuel'], ['He-3', 'Star fuel'], ['HE-3', 'STAR FUEL'], ['He3', 'Star fuel'],
   ['Iridium', 'Obsidian'], ['iridium', 'obsidian'], ['IRIDIUM', 'OBSIDIAN'], ['Biomass', 'Ice moss'], ['biomass', 'ice moss'], ['BIOMASS', 'ICE MOSS'], ['Aerogel', 'Kelp silk'], ['aerogel', 'kelp silk'], ['AEROGEL', 'KELP SILK'],
   ['Metal', 'Glass'], ['metal', 'glass'], ['METAL', 'GLASS'], ['solar system', 'Vesper system'],
+  ['Launch Pad', 'Rail Gate'], ['launch pad', 'rail gate'], ['LAUNCH PAD', 'RAIL GATE'], ['Assembly Hall', 'Sled Yard'], ['Assembly', 'Sled Yard'], ['ASSEMBLY', 'SLED YARD'],
+  ['Observatory', 'Mirror Array'], ['OBSERVATORY', 'MIRROR ARRAY'], ['Launch Complex', 'Roundhouse'], ['LAUNCH COMPLEX', 'ROUNDHOUSE'],      // (Solace's own four: see vesper/art/rail.js)
   ['Terran', 'Solacian'], ['Lunar', 'Lantern'], ['lunar', 'Lantern'], ['LUNAR', 'LANTERN'],
   ...Object.entries(VESPER_NAMES).flatMap(([id, n]) => { const s = BODIES[id].name; return [[s, n], [s.toUpperCase(), n.toUpperCase()]]; }),
 ];

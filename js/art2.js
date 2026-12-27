@@ -17,8 +17,9 @@ export { orbHubLevel, ORB_POP };
 import { SYS } from './data.js';
 // Vesper: the home base's buildings are the domed city's (Glassworks, Cisterns, Hearth...), loaded only there
 let BLD = null, perpArt = null;
-const DOME = { mine: 'glass', fuel: 'cist', solar: 'hearth', wind: 'grow', track: 'beacon', store: 'home', salvage: 'work' };
-if (SYS === 'vesper') { import('./vesper/art/city.js').then(m => { BLD = m.BLD; }).catch(e => console.warn('dome art', e)); import('./vesper/art/perp.js').then(m => { perpArt = m; }).catch(e => console.warn('perpetua art', e)); }
+const DOME = { mine: 'glass', fuel: 'cist', solar: 'hearth', wind: 'grow', track: 'beacon', store: 'home', salvage: 'work',
+  pad: 'gate', hangar: 'sled', obs: 'scope', complex: 'works' };      // (the last four: Vesper's own, rail.js)
+if (SYS === 'vesper') { Promise.all([import('./vesper/art/city.js'), import('./vesper/art/rail.js')]).then(([m, r]) => { BLD = { ...m.BLD, ...r.RAIL_BLD }; }).catch(e => console.warn('dome art', e)); import('./vesper/art/perp.js').then(m => { perpArt = m; }).catch(e => console.warn('perpetua art', e)); }
 
 export { ARK_BOX, LVL_W };
 let failed = new Set();                 // anything that threw once is not tried again this session
@@ -51,12 +52,12 @@ function run(key, ctx, t, night, bias, fn) {
 // the base draws each plot at 140 units wide; the designs are 64 m wide plots, so 1 m = 1.875 units
 export const BK = 2.1;
 export function building(ctx, type, L, t, night, rocket, ghost, drawRocket, rocketH, towerH) {
-  if (type === 'complex') return false;                 // the launch complex keeps its own art (its lifters fly)
   if (BLD && DOME[type] && BLD[DOME[type]]) return run('d:' + type, ctx, t, night, 1, () => {
     // (a dome building sized to its plot: the city drew them at its own scale; levels past the dome's top show its top)
     const B = BLD[DOME[type]], lv = Math.max(1, Math.min(type === 'track' ? 10 : 20, L || 1)), w = B.w(lv), sc = Math.min(0.75, 62 * BK / Math.max(1, 2 * w) * 1.15);
-    ctx.save(); ctx.scale(sc, sc); B.draw(ctx, 0, 0, lv, night || 0, {}); ctx.restore();
+    ctx.save(); ctx.scale(sc, sc); B.draw(ctx, 0, 0, lv, night || 0, { t }); ctx.restore();
   });
+  if (type === 'complex') return false;                 // the launch complex keeps its own art (its lifters fly)
   return run('b:' + type, ctx, t, night, 1.4, () => {
     if (type === 'solar') drawSolarTower(ctx, L, BK, t);
     else if (type === 'wind') drawWindFarm(ctx, L, BK, t);

@@ -3760,9 +3760,8 @@ const CITY = { W: 520, H: 500, TH: 46, FLOOR: -4, U0: -880, U1: 800, GATE: -620 
 const cityTop = t => CITY.FLOOR - (t + 1) * CITY.TH + 11;
 // each slot's district: where on which terrace (0 is the lowest; 5 is the summit), and how wide
 const CITY_AT = { 1: [-380, 0, 150], 3: [-190, 0, 150], 15: [0, 0, 150], 8: [190, 0, 150], 9: [380, 0, 150],
-  2: [-285, 1, 140], 4: [-95, 1, 140], 10: [95, 1, 140], 11: [285, 1, 140],
-  5: [-190, 2, 130], 12: [0, 2, 130], 13: [190, 2, 130],
-  6: [-100, 3, 120], 14: [100, 3, 120], 7: [0, 5, 150] };
+  2: [-320, 1, 130], 4: [-160, 1, 130], 14: [0, 1, 120], 10: [160, 1, 130], 11: [320, 1, 130],
+  5: [-300, 2, 120], 6: [-165, 2, 120], 12: [165, 2, 120], 13: [300, 2, 120], 7: [0, 5, 150] };   // (rows 0 front, 1, 2 back; 5 the summit)
 const hallView = { S: 1, W: 412, gy: 300, H: 600 };
 function hallLay(slots) {
   const out = [];
@@ -3837,7 +3836,7 @@ function drawHallBase(ctx, W, H, o) {
   slots.forEach((p, i) => {
     const q = L[i]; if (!q) return;
     if (i === 15 && !p) return;
-    const ys = q.t < 0 ? 0 : cityTop(q.t), top = q.t < 0 ? 90 : q.t === 5 ? 140 : 80, bot = q.t < 0 ? 4 : q.t === 5 ? 6 : CITY.TH - 12;
+    const ys = q.t < 0 ? 0 : VHALL ? VHALL.groundAt(q.u, q.t) : cityTop(q.t), top = q.t < 0 ? 90 : q.t === 5 ? 140 : 80, bot = q.t < 0 ? 4 : q.t === 5 ? 6 : CITY.TH - 12;
     const x0 = X(q.u - q.w / 2), x1 = X(q.u + q.w / 2), y0 = Y(ys - top), y1 = Y(ys + bot);
     hits.push({ i, x0, x1, y0, y1, t: q.t });
     if (x1 < -20 || x0 > W + 20) return;

@@ -15,71 +15,82 @@ function box(c, x, y, w, h, f) { c.fillStyle = f; c.fillRect(x, y, w, h); }
 function poly(c, p, f) { c.fillStyle = f; c.beginPath(); p.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](q[0], q[1])); c.closePath(); c.fill(); }
 function line(c, p, s, w) { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); p.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](q[0], q[1])); c.stroke(); }
 
-// the shape of the city and the dome (render.js keeps the same numbers for taps)
-export const DOME_W = 520, DOME_H = 500, TIERS = 6, TH = 46, FLOOR = -4;
-export const edge = (t, side) => 470 * Math.pow(1 - t / (TIERS + 0.4), 0.8) * (1 + (H(t * 7 + side * 3) - 0.5) * 0.3) * (t ? 1 : 1.02);
-export const tierTop = t => FLOOR - (t + 1) * TH + 11;            // where buildings stand on terrace t
+// the shape of the city and the dome. The city climbs a hill in three rows (0 the front, 2 the back, highest); each row is
+// cut into lots of their own widths and heights, so the hillside steps irregularly instead of in even layers
+export const DOME_W = 520, DOME_H = 500, FLOOR = -4;
+const ROWF = [0.36, 0.66, 1], ROWX = [480, 440, 400];
+const mound = u => 250 * Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(u) / 500) * Math.PI / 2)), 1.35);
+const LOTS = [0, 1, 2].map(r => { const out = []; let x = -ROWX[r];
+  while (x < ROWX[r]) { const w = 46 + H(x * 0.13 + r * 7) * 64, m = x + w / 2; out.push({ x0: x, x1: Math.min(ROWX[r], x + w), y: FLOOR - Math.round(mound(m) * ROWF[r] * (0.86 + H(m + r) * 0.28) / 12) * 12 }); x += w; }
+  return out; });
+export function groundAt(u, r) { if (r === 5) return groundAt(0, 2) - 10; const L = LOTS[Math.min(2, r)]; for (const l of L) if (u < l.x1) return l.y; return FLOOR; }
+const dGap = d => { const r = d.t === 5 ? 2 : d.t; return r < 2 ? Math.max(0, groundAt(d.u, r) - groundAt(d.u, r + 1)) * 0.85 : 0; };
+const roof = u => -DOME_H * Math.sqrt(Math.max(0, 1 - (u / DOME_W) ** 2)) + 34;      // keep clear of the glass
 
 // the still parts of the scene (painted once into a bitmap): S = { districts: [{i, b, l, u, w, t}], summit: {l}, grow }
 export function scene(c, S, N, t) {
-  const D = v => rgb(v.map(q => q * (1 - N * 0.66)));
-  const lit = (x, y, w, h, seed) => { const on = N ? H(seed) > 0.32 : H(seed) > 0.88; box(c, x, y, w, h, on ? rgb(WARM, N ? 0.9 : 0.6) : 'rgba(52,68,82,.9)'); };
-  outside(c, D, N);
+  const D0 = v => rgb(v.map(q => q * (1 - N * 0.66)));
+  outside(c, D0, N);
   backDome(c, N);
   c.fillStyle = N ? '#2a2622' : '#cdbfa8'; c.fillRect(-DOME_W + 30, FLOOR - 2, 2 * DOME_W - 60, 6);
-  // terraces back to front: on each, the districts and the city between them, then the terrace's own face
-  for (let tt = TIERS - 1; tt >= 0; tt--) {
-    const ys = tierTop(tt), L = -edge(tt, -1), R = edge(tt, 1);
-    if (tt === TIERS - 1) hall(c, D, N, S.summit, ys);
-    else {
-      const here = S.districts.filter(d => d.t === tt).sort((a, b) => a.u - b.u);
-      let x = L + 4 + H(tt) * 10;
-      for (const d of here) { filler(c, D, N, x, d.u - d.w / 2, ys, tt, S.grow); district(c, D, N, d, ys, t, lit); x = d.u + d.w / 2 + 3; }
-      filler(c, D, N, x, R - 4, ys, tt, S.grow);
+  for (let r = 2; r >= 0; r--) {
+    const hz = [0.26, 0.12, 0][r], HZ = N ? [26, 30, 40] : [214, 208, 200];
+    const D = v => rgb(mix(v, HZ, hz).map(q => q * (1 - N * 0.66)));
+    const lit = (x, y, w, h, seed) => { const on = N ? H(seed) > 0.32 : H(seed) > 0.88; box(c, x, y, w, h, on ? rgb(WARM, (N ? 0.9 : 0.6) * (1 - hz)) : rgb(mix([52, 68, 82], HZ, hz), 0.9)); };
+    // the lots' retaining walls: rough concrete down to the floor (the rows in front hide most of it), a few doors
+    for (const l of LOTS[r]) { c.fillStyle = lin(c, 0, l.y, 0, FLOOR, [[0, D([150, 142, 130])], [1, D([110, 104, 94])]]); c.fillRect(l.x0, l.y, l.x1 - l.x0 + 0.5, FLOOR - l.y);
+      box(c, l.x0, l.y, l.x1 - l.x0, 1.6, D([206, 198, 184]));
+      }
+    const here = S.districts.filter(d => (d.t === 5 ? 2 : d.t) === r);
+    const taken = u => here.some(d => Math.abs(u - d.u) < d.w / 2 + 4);
+    // the city's own buildings on every lot not given to a district: mixed heights, a tower now and then, fuller as it grows
+    for (const l of LOTS[r]) {
+      let x = l.x0 + 2;
+      while (x < l.x1 - 10) {
+        const w = Math.min(l.x1 - 2 - x, 16 + H(x * 0.37 + r * 11) * 30); if (w < 10) break;
+        const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m) < 80)) { x += w + 2; continue; }
+        // tall enough to stand above the next row's lot line (so the walls behind stay hidden), plus some of its own
+        const tall = H(x * 1.7 + r) > 0.86 - 0.08 * r, gap = r < 2 ? Math.max(0, l.y - groundAt(m, r + 1)) : 0;
+        let h = (gap + (12 + H(x * 0.9 + r * 5) * 34) * (0.55 + 0.45 * S.grow) + (r === 2 ? 18 : 0)) * (tall ? 1.6 + H(x) * 0.8 : 1);
+        h = Math.min(h, l.y - roof(m)); if (h < 8) { x += w + 2; continue; }
+        if (H(x * 2.3 + r * 3) < 0.06 + (1 - S.grow) * 0.45) { if (H(x) > 0.5) broad(c, m, l.y, 18 + H(x) * 10, Math.round(x + r), N); }
+        else bld(c, D, N, x, w, l.y, h, Math.round(x * 3 + r * 101), tall, lit);
+        x += w + (H(x * 1.3 + r) > 0.85 ? 4 + H(x) * 6 : 1);
+      }
     }
-    face(c, D, N, tt, L, R, lit);
+    for (const d of here) { if (d.t === 5) continue; district(c, D, N, d, groundAt(d.u, r), t, lit); }
+    if (r === 2) hall(c, D, N, S.summit, groundAt(0, 5));
+    // skywalks between some neighbours in the middle row
+    if (r === 1) for (let k = 0; k < 6; k++) { const u = -300 + k * 120 + H(k) * 40, y = groundAt(u, 1) - 22 - H(k * 3) * 16; box(c, u - 18, y, 36, 5, D([214, 210, 202])); box(c, u - 16, y + 1.4, 32, 2, N ? rgb(WARM, 0.8) : rgb([80, 104, 120], 0.9)); }
   }
-  frontDome(c, D, N);
+  frontDome(c, D0, N);
 }
-// the low buildings that fill the terrace between districts; more and taller as the colony grows
-function filler(c, D, N, x0, x1, ys, tt, grow) {
-  let x = x0;
-  while (x < x1 - 16) {
-    const w = Math.min(x1 - x, 22 + H(x * 0.31 + tt) * 40), h = (14 + H(x * 0.7 + tt * 5) * 30) * (1 - tt / 9) * (0.55 + 0.45 * grow);
-    if (w < 14) break;
-    if (H(x * 2.1 + tt * 9) > 0.2 + (1 - grow) * 0.35) house(c, D, N, x, w, ys, h, Math.round(x * 3 + tt * 101));
-    else broad(c, x + w / 2, ys, 24 + H(x) * 10, Math.round(x + tt), N);
-    x += w + (H(x * 1.3 + tt) > 0.7 ? 12 + H(x) * 12 : 2);
-  }
+// a city building: walls with a little colour of its own, rows of windows, and a roof of its own kind
+function bld(c, D, N, x0, w, yb, h, seed, tall, lit) {
+  const col = [[222, 214, 200], [206, 196, 180], [232, 228, 220], [198, 202, 198], [214, 200, 186], [190, 194, 204]][Math.floor(H(seed) * 6)];
+  c.fillStyle = lin(c, x0, 0, x0 + w, 0, [[0, D(col.map(v => Math.min(255, v * 1.06)))], [0.7, D(col)], [1, D(col.map(v => v * 0.7))]]);
+  const kind = H(seed * 3);
+  if (tall && kind > 0.5) { const s1 = h * 0.62; c.fillRect(x0, yb - s1, w, s1); c.fillRect(x0 + w * 0.15, yb - h, w * 0.7, h - s1 + 0.5); box(c, x0 - 1, yb - s1 - 1.5, w + 2, 1.5, D([150, 148, 144])); }   // setback tower
+  else if (!tall && kind > 0.8) { c.beginPath(); c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.8); c.lineTo(x0 + w / 2, yb - h); c.lineTo(x0 + w, yb - h * 0.8); c.lineTo(x0 + w, yb); c.fill(); }          // pitched hall
+  else if (!tall && kind > 0.66) { c.beginPath(); c.moveTo(x0, yb); c.lineTo(x0, yb - h * 0.78); c.quadraticCurveTo(x0 + w / 2, yb - h * 1.08, x0 + w, yb - h * 0.78); c.lineTo(x0 + w, yb); c.fill(); }  // vaulted
+  else c.fillRect(x0, yb - h, w, h);
+  const n = Math.max(1, Math.floor(w / 7)), rows = Math.max(1, Math.floor((h * (kind > 0.66 && !tall ? 0.72 : 1) - 6) / 8));
+  const inset = tall && kind > 0.5 ? (r, x) => r * 8 + 6 < h - h * 0.62 ? (x < x0 + w * 0.15 || x > x0 + w * 0.82) : false : () => false;
+  for (let rr = 0; rr < rows; rr++) for (let q = 0; q < n; q++) { const x = x0 + 2 + q * (w - 4) / n; if (inset(rr, x)) continue; lit(x, yb - h + 5 + rr * 8, Math.max(1.6, (w - 4) / n - 2.4), 3.6, seed * 13 + rr * 5 + q); }
+  if (!(kind > 0.66 && !tall)) box(c, x0 - 0.5, yb - h - 1.6, w + 1, 1.6, D([156, 152, 146]));
+  const top = tall && kind > 0.5 ? yb - h : yb - h - 1.6, rk = H(seed * 7);
+  if (tall && rk > 0.4) { line(c, [[x0 + w / 2, top], [x0 + w / 2, top - 14 - rk * 10]], D([140, 140, 136]), 0.8); if (N) box(c, x0 + w / 2 - 1, top - 16 - rk * 10, 2, 2, '#ff5a3c'); }
+  else if (rk > 0.75) box(c, x0 + w * 0.25, top - 5, 7, 5, D([150, 152, 156]));
+  else if (rk > 0.55) for (let x = x0 + 2; x < x0 + w - 4; x += 6) box(c, x, top - 2.4, 4.5, 2, rgb(mix([40, 60, 84], [30, 34, 44], N * 0.6)));
+  else if (rk > 0.42 && w > 18) for (let x = x0 + 3; x < x0 + w - 3; x += 7) shrub(c, x, top, 6, seed + x, N);
 }
-function house(c, D, N, x0, w, yb, h, seed, col) {
-  col = col || [[218, 210, 196], [204, 194, 178], [228, 224, 216], [196, 200, 196]][Math.floor(H(seed) * 4)];
-  c.fillStyle = lin(c, x0, 0, x0 + w, 0, [[0, D(col.map(v => Math.min(255, v * 1.05)))], [0.75, D(col)], [1, D(col.map(v => v * 0.72))]]);
-  const r = H(seed * 3) > 0.6 ? Math.min(w / 2, h * 0.5) : H(seed * 3) > 0.3 ? 4 : 0;
-  c.beginPath(); c.roundRect(x0, yb - h, w, h, [r, r, 0, 0]); c.fill();
-  const n = Math.max(1, Math.floor(w / 9)), rows = Math.max(1, Math.floor((h - 5) / 9));
-  for (let rr = 0; rr < rows; rr++) for (let q = 0; q < n; q++) { const on = N ? H(seed * 13 + rr * 5 + q) > 0.35 : H(seed * 13 + rr * 5 + q) > 0.85;
-    c.fillStyle = on ? rgb(WARM, N ? 0.9 : 0.6) : 'rgba(54,70,84,.88)'; c.fillRect(x0 + 2 + q * (w - 4) / n, yb - h + 5 + rr * 9, Math.max(2, (w - 4) / n - 3), 4); }
-  if (H(seed * 5) > 0.5) for (let x = x0 + 3; x < x0 + w - 3; x += 8) shrub(c, x, yb - h, 8, seed + x, N);
-  if (H(seed * 9) > 0.75) box(c, x0 + w * 0.3, yb - h - 6, 9, 6, D([150, 152, 156]));
-}
-// a terrace's face: homes built into the step, a walk with railings, hanging plants on the lip, a stair
-function face(c, D, N, tt, L, R, lit) {
-  const yb = FLOOR - tt * TH, yt = yb - TH;
-  c.fillStyle = lin(c, 0, yt, 0, yb, [[0, D([212, 202, 186])], [1, D([164, 154, 138])]]); c.beginPath(); c.roundRect(L, yt + 10, R - L, TH - 9, [16, 16, 0, 0]); c.fill();
-  for (let x = L + 10, i = 0; x < R - 14; x += 11, i++) lit(x, yt + 18, 6, 10, i * 3 + tt * 71);
-  box(c, L + 4, yt + 33, R - L - 8, 2, D([224, 218, 206]));
-  c.strokeStyle = D([150, 152, 154]); c.lineWidth = 0.6; c.beginPath(); c.moveTo(L + 6, yt + 26); c.lineTo(R - 6, yt + 26); for (let x = L + 6; x < R - 6; x += 8) { c.moveTo(x, yt + 33); c.lineTo(x, yt + 26); } c.stroke();
-  box(c, L - 2, yt + 8, R - L + 4, 3, D([230, 224, 212]));
-  for (let x = L + 8; x < R - 8; x += 15) { c.fillStyle = rgb(mix([60, 86, 52], [90, 110, 62], H(x + tt)).map(v => v * (1 - N * 0.55))); c.beginPath(); c.ellipse(x, yt + 13, 6, 3 + H(x) * 5, 0, 0, TAU); c.fill(); }
-  const sd = tt % 2 ? 1 : -1, sx = sd * edge(tt, sd) * 0.6; for (let q = 0; q < 6; q++) box(c, sx - q * 3 * sd, yt + 11 + q * 5, 12, 2, D([236, 230, 220]));
-}
+function house(c, D, N, x0, w, yb, h, seed, col) { bld(c, D, N, x0, w, yb, h, seed, false, (x, y, ww, hh, sd) => { const on = N ? H(sd) > 0.35 : H(sd) > 0.86; box(c, x, y, ww, hh, on ? rgb(WARM, N ? 0.9 : 0.6) : 'rgba(54,70,84,.88)'); }); }
 // ---- the districts: each building of the base, drawn as its patch of the city
 const glowAt = (c, x, y, r, col, a) => { if (a < 0.01) return; c.fillStyle = rad(c, x, y, r, [[0, rgb(col, a)], [1, rgb(col, 0)]]); c.fillRect(x - r, y - r, 2 * r, 2 * r); };
 // the parts that move (smoke, the crane, the beacon's light), drawn every frame over the painted scene
 export function live(c, S, N, t) {
   for (const d of S.districts) { if (!d.b || d.l <= 0) continue;
-    const ys = tierTop(d.t), k = Math.min(10, Math.max(1, d.l)), H0 = (16 + 2.4 * k) * (1 - d.t / 10), x0 = d.u - d.w / 2;
+    const ys = groundAt(d.u, d.t === 5 ? 2 : d.t), k = Math.min(10, Math.max(1, d.l)), H0 = dGap(d) + (16 + 2.4 * k) * (1 - d.t / 10), x0 = d.u - d.w / 2;
     if (d.b === 'mine') { const n = Math.min(5, 1 + Math.ceil(k / 2.5)); for (let i = 0; i < n; i++) { const sx = x0 + 14 + i * (d.w - 28) / Math.max(1, n - 1), sh = H0 * 0.9 + 22 + k * 2.5 + (i % 2) * 6;
       for (let q = 0; q < 3; q++) { const ph = (t * 0.22 + q / 3 + i * 0.3) % 1; c.fillStyle = `rgba(232,228,222,${0.22 * (1 - ph)})`; c.beginPath(); c.arc(sx + ph * 8, ys - sh - 6 - ph * 24, 4 + ph * 7, 0, TAU); c.fill(); } } }
     if (d.b === 'track') { const th = 50 + k * 8, on = Math.floor(t * 0.9) % 2 === 0; box(c, d.u - 1.5, ys - th - 29, 3, 3, on ? '#ff5a3c' : '#5a2016'); if (on) glowAt(c, d.u, ys - th - 28, 10, [255, 90, 60], 0.3 * Math.max(0.4, N)); }
@@ -93,7 +104,7 @@ function district(c, D, N, d, ys, t, lit) {
     line(c, [[x1 - 14, ys], [x1 - 14, ys - 40], [x0 + 20, ys - 38]], D([214, 170, 70]), 1.4);
     return;
   }
-  const H0 = (16 + 2.4 * k) * (1 - d.t / 10);          // the district's buildings get taller with its level
+  const H0 = dGap(d) + (16 + 2.4 * k) * (1 - d.t / 10);   // the district's buildings get taller with its level (and stand clear of the row behind)
   const seed = d.i * 37 + 5;
   const block = (xa, xb, h, col, s2) => house(c, D, N, xa, xb - xa, ys, h, seed + s2, col);
   if (b === 'mine') {                      // Glassworks: a long furnace hall with its stacks, glowing at the throat

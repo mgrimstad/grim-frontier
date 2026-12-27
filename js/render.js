@@ -5096,7 +5096,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       for (const yy of [-1.9, 1.9]) { ctx.beginPath(); ctx.arc(cx + 3.6 * k, yy * k, lwk(k, 0.45), 0, O.TAU); ctx.fill(); }
     }
   }
-  stationLife(ctx, L, k, t, arr && arrU < 1 ? arr.idx : -1);
+  if (!VES) stationLife(ctx, L, k, t, arr && arrU < 1 ? arr.idx : -1);      // (no figures on Vesper: Mike wants no visible humanoids there)
   // nav lights: the tip of the solar boom and the far end
   const on = Math.sin(t * 3) > 0.7;
   ctx.fillStyle = on ? '#ff5a3c' : '#3a1510'; ctx.fillRect(tl * k - 2, -1.2 * k - 1, 2.5, 2.5);
@@ -5590,7 +5590,7 @@ export function drawLunarBase(ctx, mods, k, t, selIdx = -1, hits = null, sx = 0,
     }
   });
   colonyNightLights(ctx, L, k, opt.night || 0);
-  if (k > 1.5) moonwalks(ctx, L, k, t, world, opt.pop || 0, opt.night || 0, opt.arrive);
+  if (k > 1.5 && !VES) moonwalks(ctx, L, k, t, world, opt.pop || 0, opt.night || 0, opt.arrive);      // (none on Vesper: no visible humanoids)
   if (VC) VC.vFront(ctx, L, k, t, world, N0);
   if (!legacyArt) A2.colonyFront(ctx, L, k, t, world, opt.night || 0);
 }

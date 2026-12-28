@@ -3,7 +3,7 @@
 import { BODIES, PARTS, G0, HOME, LAUNCH_SITE, SYS } from './data.js';
 // Solace's launch rail (Vesper): the sled lets go at the crest at RAIL_V (render.js draws it); the engines light there and
 // the rocket leaves with the rail's upward speed, no clamp hold
-const RAIL = SYS === 'vesper', RAIL_UP = 60 * Math.sin(0.44);
+const RAIL = SYS === 'vesper', RAIL_UP = 128 * Math.sin(0.44);     // (render.js: RAIL_V 128 m/s at 0.44 rad)
 import * as O from './orbit.js';
 
 export const hooks = { toast: () => {}, event: () => {}, sound: () => {}, dockRank: () => 0 };

@@ -984,10 +984,10 @@ function padTowerRocketH(pad) {
 // RAIL_V. The engines light right there and the physics lifts off at once with the rail's upward speed (vessel.js adds
 // it at lift-off), so there is no coasting to a stop and no restart. What is drawn on top of the physics: the crest's
 // height (blended out over the first 600 m) and the rail's sideways run, which eases out over the pad.
-export const RAIL_V = 60;
+export const RAIL_V = 128, RAIL_L = 320;     // (a 320 m track: the sled runs it in exactly the 5 s count at 2.6 g)
 const RAIL_A = 0.44, RAIL_TAU = 1.3, RAIL_UP = RAIL_V * Math.sin(0.44), RAIL_PITCH = 1.9;   // (RAIL_PITCH: by then it has pitched halfway up, s)
 function railGeom() {
-  const L = Math.max(40, Math.min(120, padTowerRocketH(siteBase ? siteBase.pad : 1) * 0.75)), RUN = 2 * L / RAIL_V;
+  const L = RAIL_L, RUN = 2 * L / RAIL_V;
   const cx = -RAIL_V * Math.cos(RAIL_A) * RAIL_TAU, cy = L * Math.sin(RAIL_A);
   return { L, V0: RAIL_V, RUN, cx, cy, fx: cx - L * Math.cos(RAIL_A) };
 }
@@ -1023,9 +1023,9 @@ export function railPose(v, UT) {
 function railSite(ctx, UT, C) {
   const G = railGeom(), dk = (a, b, al = 1) => rgba(mixC(a, b, C.day), al), night = 1 - C.day;
   const sand = b => dk([40 * b, 33 * b, 30 * b], [214 * b, 180 * b, 136 * b].map(q => Math.min(255, q)));
-  const ca = Math.cos(RAIL_A), sa = Math.sin(RAIL_A), X0 = G.fx - 30, X1 = G.cx + 34;
+  const ca = Math.cos(RAIL_A), sa = Math.sin(RAIL_A), X0 = G.fx - 30, X1 = G.cx + 90, FAR = 85;   // (FAR: the back slope, so the 136 m crest is a dune and not a cliff)
   // the ridge: a long dune whose spine carries the track, steep on the far side of the crest
-  const top = x => x <= G.fx ? 0 : x <= G.cx ? (x - G.fx) * sa / ca : Math.max(0, G.cy * (1 - Math.pow((x - G.cx) / 34, 2)));
+  const top = x => x <= G.fx ? 0 : x <= G.cx ? (x - G.fx) * sa / ca : Math.max(0, G.cy * (1 - Math.pow((x - G.cx) / FAR, 2)));
   ctx.beginPath(); ctx.moveTo(X0 - 40, PAD_DROP);
   for (let x = X0 - 40; x <= X1; x += 2) { const y = x < G.fx ? Math.max(0, 6 * (1 - Math.pow((G.fx - x) / 70, 2))) : top(x) + 4 * Math.sin(Math.PI * Math.min(1, (x - G.fx) / (G.cx - G.fx))); ctx.lineTo(x, -y); }
   ctx.lineTo(X1, PAD_DROP); ctx.closePath();
@@ -1044,6 +1044,7 @@ function railSite(ctx, UT, C) {
     const w = 0.4 + 0.6 * Math.max(0, Math.sin((d / G.L * 3 - UT * 1.6) * O.TAU));
     ctx.fillStyle = night > 0.25 ? `rgba(130,215,255,${0.35 + 0.6 * w * night})` : dk([60, 90, 110], [96, 150, 178]); ctx.fillRect(x - 0.5, y - 1.8, 1, 1.8); }
   // the crest: the throwing lip on two short towers with red lights, and the braking run beyond it that stops the empty sled
+  ctx.save(); ctx.translate(G.cx, -G.cy - 1.6); ctx.scale(2, 2); ctx.translate(-G.cx, G.cy + 1.6);   // (the crest works at twice size, to match the long track)
   { const bx = G.cx + 9, by = -G.cy + 3;
     ctx.strokeStyle = steel; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(G.cx, -G.cy - 1.6); ctx.lineTo(bx, by - 1.6); ctx.stroke();
     ctx.fillStyle = dk([40, 40, 44], [206, 202, 194]); ctx.fillRect(G.cx - 6, -G.cy - 2.6, 12, 1.2);
@@ -1053,6 +1054,7 @@ function railSite(ctx, UT, C) {
     // floodlights on the crest light the run at night
     if (night > 0.3) { const lg = ctx.createRadialGradient(G.cx - 4, -G.cy - 6, 0, G.cx - 4, -G.cy - 6, 40); lg.addColorStop(0, `rgba(255,230,190,${0.14 * night})`); lg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = lg; ctx.fillRect(G.cx - 44, -G.cy - 46, 80, 80); }
   }
+  ctx.restore();
   // a few stones on the flank and at the foot
   for (let i = 0; i < 7; i++) { const x = G.fx + (G.cx - G.fx) * hash(i * 3 + 1) * 0.95, y = -top(x) * (0.15 + hash(i * 7) * 0.5); ctx.fillStyle = sand(0.62); ctx.beginPath(); ctx.ellipse(x, y, 1.2 + hash(i) * 1.4, 0.7, 0, Math.PI, 0); ctx.fill(); }
   // the sled itself: on the track under the rocket, and after the throw braking to a stop at the crest

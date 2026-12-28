@@ -1,6 +1,9 @@
 // Grim Frontier — vessels: parts & staging, delta-v, atmospheric flight physics, on-rails orbits,
 // maneuver nodes, autopilots, satellites, stations, docking and refuelling.
-import { BODIES, PARTS, G0, HOME, LAUNCH_SITE } from './data.js';
+import { BODIES, PARTS, G0, HOME, LAUNCH_SITE, SYS } from './data.js';
+// Solace's launch rail (Vesper): the sled lets go at the crest at RAIL_V (render.js draws it); the engines light there and
+// the rocket leaves with the rail's upward speed, no clamp hold
+const RAIL = SYS === 'vesper', RAIL_UP = 60 * Math.sin(0.44);
 import * as O from './orbit.js';
 
 export const hooks = { toast: () => {}, event: () => {}, sound: () => {}, dockRank: () => 0 };
@@ -265,6 +268,7 @@ export function physStep(v, h, UT) {
     const ux = v.pos.x / b.R, uy = v.pos.y / b.R;
     v.comH = comHeight(v.parts);                    // from here on the position is the centre of mass
     v.pos.x += ux * (v.comH + 0.3); v.pos.y += uy * (v.comH + 0.3);
+    if (RAIL && v.body === HOME && v.mission) { v.vel.x += ux * RAIL_UP; v.vel.y += uy * RAIL_UP; }   // (off the rail already moving up)
     v.onPad = false; hooks.event('liftoff', v);
   }
   if (v.mode !== 'flight') return;
@@ -836,7 +840,7 @@ function missionPilot(v, UT) {
       if (gate(v, 'launch')) { v.throttle = 0; return; }
       if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
       if (UT < m.t0) { v.throttle = 0; return; }
-      if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + 2.8; hooks.event('ignition', v); }
+      if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + (RAIL && v.body === HOME ? 0.05 : 2.8); hooks.event('ignition', v); }
       return;
     case 'ascent': {
       if (v.auto === 'ascent' && vesselFuel(v) <= 1e-6) return fail(v, 'Ran out of fuel before reaching space');
@@ -1181,7 +1185,7 @@ function soundingPilot(v, UT) {
     if (gate(v, 'launch')) { v.throttle = 0; return; }
     if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
     v.throttle = UT < m.t0 ? 0 : 1;
-    if (v.throttle && !v.holdUntil) { v.holdUntil = UT + 1.8; hooks.event('ignition', v); }
+    if (v.throttle && !v.holdUntil) { v.holdUntil = UT + (RAIL && v.body === HOME ? 0.05 : 1.8); hooks.event('ignition', v); }
     return;
   }
   if (v.mode === 'landed') return;

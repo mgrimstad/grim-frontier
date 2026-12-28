@@ -58,7 +58,7 @@ function nightOf(e, world, N) {
   const n = Math.round(Math.min(1, N) * 4) / 4; if (n <= 0) return e.cv;
   e.night = e.night || {}; const key = e.key + '|' + n; if (e.night[n] && e.night[n].key === key) return e.night[n].cv;
   const cv = (e.night[n] && e.night[n].cv) || document.createElement('canvas'); cv.width = e.W; cv.height = e.Hh;
-  const c = cv.getContext('2d'); c.drawImage(e.cv, 0, 0);
+  const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(e.cv, 0, 0);
   const im = c.getImageData(0, 0, e.W, e.Hh), d = im.data, f = 1 - n * 0.82;
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const R = d[i], G = d[i + 1], B = d[i + 2];
     if (R > 190 && G > 120 && R - B > 70) continue;                 // a lit window, a lamp, lava: keep it

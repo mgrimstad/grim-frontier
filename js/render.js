@@ -979,36 +979,38 @@ function padTowerRocketH(pad) {
 // swings upright and lights its engines a moment later. The physics still stands it on the launch point and holds it
 // there while the engines run up, so this is how the drawing places the rocket: an offset from where it physically is,
 // eased away over the first few hundred metres of the climb.
-const RAIL_A = 0.44, RAIL_RUN = 3, RAIL_TAU = 1.3;
+// Solace's rail launch (redone 27 Dec 2026 after Mike's "too slow, pauses in midair, smoke messed up"): in the last
+// seconds of the count the sled runs the rocket up the rail, accelerating all the way, and lets go at the crest at
+// RAIL_V. The engines light right there and the physics lifts off at once with the rail's upward speed (vessel.js adds
+// it at lift-off), so there is no coasting to a stop and no restart. What is drawn on top of the physics: the crest's
+// height (blended out over the first 600 m) and the rail's sideways run, which eases out over the pad.
+export const RAIL_V = 60;
+const RAIL_A = 0.44, RAIL_TAU = 1.3, RAIL_UP = RAIL_V * Math.sin(0.44);
 function railGeom() {
-  const L = Math.max(40, Math.min(120, padTowerRocketH(siteBase ? siteBase.pad : 1) * 0.75)), V0 = 2 * L / RAIL_RUN;
-  const cx = -V0 * Math.cos(RAIL_A) * RAIL_TAU * (1 - Math.exp(-2.8 / RAIL_TAU)), cy = L * Math.sin(RAIL_A);
-  return { L, V0, cx, cy, fx: cx - L * Math.cos(RAIL_A) };
+  const L = Math.max(40, Math.min(120, padTowerRocketH(siteBase ? siteBase.pad : 1) * 0.75)), RUN = 2 * L / RAIL_V;
+  const cx = -RAIL_V * Math.cos(RAIL_A) * RAIL_TAU, cy = L * Math.sin(RAIL_A);
+  return { L, V0: RAIL_V, RUN, cx, cy, fx: cx - L * Math.cos(RAIL_A) };
 }
-// after the throw (t seconds past the crest): how far on along the ground and up from the crest it has gone, how much of
-// the rail's tilt is left (1 → 0) and whether it has lit yet. It sails up, slowing, and is at the top of the throw just
-// as the clamps would let go, so the climb that follows starts from rest with no hitch.
+const RAIL_RUN = 3;    // (the base view's countdown fraction; the flight view uses railGeom().RUN)
+// after the crest (t seconds past T−0): how far on it has run sideways, how much of the rail's tilt is left, how lit
 function railThrow(t, hold, G) {
-  const vy = G.V0 * Math.sin(RAIL_A);
-  return { a: G.V0 * Math.cos(RAIL_A) * RAIL_TAU * (1 - Math.exp(-t / RAIL_TAU)), u: vy * t - 0.5 * (vy / hold) * t * t,
-           r: Math.exp(-t / 0.6), dark: t < hold - Math.min(0.7, hold * 0.35), lit: smooth(hold - Math.min(0.7, hold * 0.35), hold - Math.min(0.7, hold * 0.35) + 0.45, t) };
+  return { a: G.V0 * Math.cos(RAIL_A) * RAIL_TAU * (1 - Math.exp(-Math.max(0, t) / RAIL_TAU)), u: 0,
+           r: Math.exp(-Math.max(0, t) / 0.9), dark: t < 0, lit: smooth(0, 0.3, t) };
 }
 export function railPose(v, UT) {
   if (!VES || v.body !== HOME || !v.mission || v.kind !== 'ship') return null;
   const m = v.mission, G = railGeom(), tilt = Math.PI / 2 - RAIL_A;
-  const hold = v.holdUntil && m.t0 != null ? Math.max(0.5, v.holdUntil - m.t0) : 2.8;
-  const thrown = t => { const q = railThrow(t, hold, G); return { x: G.cx + q.a, y: G.cy + q.u, r: tilt * q.r, dark: q.dark, lit: q.lit }; };
   if (v.mode === 'landed') {
     if (!v.onPad) return null;
-    if (m.t0 == null) return { x: G.fx, y: 0, r: tilt, dark: true, lit: 0 };
+    if (m.t0 == null) return { x: G.fx, y: 0, r: tilt, dark: true, lit: 0, run: 0 };
     const t = UT - m.t0;
-    if (t < 0) { const f = Math.max(0, 1 + t / RAIL_RUN), d = G.L * f * f; return { x: G.fx + d * Math.cos(RAIL_A), y: d * Math.sin(RAIL_A), r: tilt, dark: true, lit: 0 }; }
-    return thrown(Math.min(t, hold));
+    if (t < 0) { const f = Math.max(0, 1 + t / G.RUN), d = G.L * f * f; return { x: G.fx + d * Math.cos(RAIL_A), y: d * Math.sin(RAIL_A), r: tilt, dark: true, lit: 0, run: f > 0 ? 2 * G.L * f / G.RUN : 0 }; }
+    return { x: G.cx, y: G.cy, r: tilt, dark: false, lit: smooth(0, 0.3, t), run: 0 };
   }
   if (v.mode !== 'flight' || m.t0 == null || UT - m.t0 > 300 || !(m.step === 'ascent' || m.step === 'up')) return null;
-  const alt = V.altitude(v, UT); if (alt > 400) return null;
-  const E = thrown(hold), k = 1 - smooth(0, 350, alt);
-  return { x: E.x * k, y: E.y * k, r: E.r * k, dark: false, lit: 1 };
+  const alt = V.altitude(v, UT); if (alt > 900) return null;
+  const t = UT - m.t0, q = railThrow(t, 0, G), k = 1 - smooth(0, 600, alt);
+  return { x: (G.cx + q.a) * k, y: G.cy * k, r: tilt * q.r, dark: false, lit: q.lit, run: 0 };
 }
 // the ridge, the track up it, the sled and the gate it starts from (drawn in place of Sol's tower and water tower)
 function railSite(ctx, UT, C) {
@@ -2791,6 +2793,14 @@ function updateSmoke(v, UT, dt, sky) {
   if (smokeV !== v.id) { smoke.length = 0; trail.length = 0; smokeV = v.id; }
   const b = BODIES[v.body];
   const firing = v.thrusting && (v.mode === 'flight' || v.mode === 'landed');
+  // Solace's rail: as the sled runs the rocket up, a plume of sand and a few sparks blow off the rail behind it
+  const rl0 = VES && b.atm && railPose(v, UT);
+  if (rl0 && rl0.dark && rl0.run > 4) {
+    const s0 = V.vState(v, UT), ra0 = O.rotAngle(v.body, UT), a0 = Math.atan2(s0.y, s0.x) - ra0 + rl0.x / b.R, r0 = Math.hypot(s0.x, s0.y) + rl0.y, now0 = performance.now();
+    padAcc += dt * Math.min(60, rl0.run * 1.2);
+    while (padAcc >= 1) { padAcc -= 1; if (smoke.length < 1400) smoke.push({ body: v.body, born: now0, floor: b.R - PAD_DROP, ground: true, a: a0 - (2 + Math.random() * 6) / b.R, r: r0 + 0.5, life: 2 + Math.random() * 2.5,
+      s0: 1.5, s1: 5 + Math.random() * 7, da: -(4 + Math.random() * 10) / b.R, dr: 0.6 + Math.random() * 1.6, slow: 0.5 }); }
+  }
   if (!b.atm || !(firing || v.landing)) return;
   const s = V.vState(v, UT), alt = s.r - b.R, P = V.pressure(v.body, alt);
   if (P < 0.02) return;
@@ -2804,7 +2814,17 @@ function updateSmoke(v, UT, dt, sky) {
   const push = o => { if (smoke.length < 1400) smoke.push(Object.assign({ body: v.body, born: now, floor }, o)); };
   const rl = VES && railPose(v, UT);
   if (rl) {
-    // thrown off Solace's rail: no trench and no ground cloud; the trail starts with the climb (offset to match)
+    // off Solace's rail: no trench and no ground cloud. At the crest, where the engines light, a burst of smoke that
+    // billows out and hangs over the ridge; the trail itself is laid from the nozzle below (see the trail)
+    const t = v.mission && v.mission.t0 != null ? UT - v.mission.t0 : 9;
+    if (t >= 0 && t < 1.4) {
+      const back = (visCom(v, UT) + bw * 0.6) / VIS, ang = Math.atan2(s.y, s.x) - ra, R0 = Math.hypot(s.x, s.y);
+      const na = ang + (rl.x - back * Math.sin(rl.r)) / b.R, nr = R0 - back * Math.cos(rl.r) + rl.y;
+      padAcc += dt * 90 * (1 - t / 1.4);
+      while (padAcc >= 1) { padAcc -= 1; const sd = Math.random() < 0.5 ? -1 : 1;
+        push({ ground: true, a: na + sd * Math.random() * 3 / b.R, r: nr - Math.random() * 4, life: 6 + Math.random() * 6, s0: bw * 1.5, s1: bw * (7 + Math.random() * 8),
+               da: sd * (6 + Math.random() * 18) / b.R, dr: -1.5 + Math.random() * 3.5, slow: 0.35 }); }
+    }
   } else if (atSite && I > 0) {
     // exhaust forced through the flame trench comes out of the tunnels on both flanks
     padAcc += dt * 70 * I;
@@ -2834,9 +2854,10 @@ function updateSmoke(v, UT, dt, sky) {
   }
   // the trail behind the climbing rocket starts as soon as it clears the deck
   // laid down by distance travelled, not by time, so it stays one continuous column at any speed or warp
-  if (v.mode === 'flight' && bottom > 3 && !v.landing && firing) {
+  if ((rl ? rl.lit > 0.05 : v.mode === 'flight' && bottom > 3) && !v.landing && firing) {
     const back = (visCom(v, UT) + bw * 0.6) / VIS, x = s.x - ux * back, y = s.y - uy * back;
-    const a = Math.atan2(y, x) - ra + (rl ? rl.x / b.R : 0), r = Math.hypot(x, y) + (rl ? rl.y : 0);
+    // on the rail's pose: the nozzle is where the drawn rocket's tail is (moved by the crest's offset and turned by its tilt)
+    const a = Math.atan2(y, x) - ra + (rl ? (rl.x - back * Math.sin(rl.r)) / b.R : 0), r = Math.hypot(x, y) + (rl ? rl.y + back * (1 - Math.cos(rl.r)) : 0);
     const L = trailLast && trailLast.id === v.id ? trailLast : null;
     const sp = Math.hypot(s.vx, s.vy), gap = Math.max(bw * 0.25, sp * 0.03);
     if (!L) trailSeg++;
@@ -2886,7 +2907,11 @@ function drawTrail(ctx, UT, active, day) {
   const pts = [];
   // close behind the rocket the column leaves along the flame's axis (the rocket points a little ahead of its path in
   // the turn, and it is drawn larger than life), bending onto the real path further back
-  const av = V.vAbs(active, UT), [rx0, ry0] = w2s(av.x, av.y), hd = active._dh != null ? active._dh : active.heading;
+  const av = V.vAbs(active, UT), hd = active._dh != null ? active._dh : active.heading;
+  // (off Solace's rail the rocket is drawn moved by the crest's offset: the column leaves from there, not from the physics)
+  { const rl = VES && railPose(active, UT); if (rl) { const bpp = O.bodyAbs(active.body, UT), dx = av.x - bpp.x, dy = av.y - bpp.y, rr = Math.hypot(dx, dy) || 1, ux = dx / rr, uy = dy / rr;
+      av.x += ux * rl.y - uy * rl.x; av.y += uy * rl.y + ux * rl.x; } }
+  const [rx0, ry0] = w2s(av.x, av.y);
   const [rx1, ry1] = w2s(av.x - Math.cos(hd), av.y - Math.sin(hd)); let bx = rx1 - rx0, by = ry1 - ry0; const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
   const lamS = (partsHeight(active.parts) || 10) * VIS * 2.5 * rocketK(active, true, false);
   for (const p of trail) {
@@ -3950,7 +3975,7 @@ function hallRidge(ctx, o, time, night, dc, x0, gy, K, W) {
   let bx, by, ang, thr = 0;
   if (o.padParts && o.padLeft != null && o.padLeft < 0) { const q = throwAt(Math.min(2.8, -o.padLeft)); bx = q.x; by = q.y; ang = q.r; thr = q.lit; }
   else {
-    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / 3)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
+    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / G.RUN)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
     bx = b.x; by = b.y; ang = Math.atan2(nxt.x - b.x, -(nxt.y - b.y));
     ctx.save(); ctx.translate(bx, by); ctx.rotate(ang); ctx.fillStyle = dc([30, 32, 36], [200, 196, 186]); ctx.fillRect(-2.2 * K, -9 * K, 4.4 * K, 12 * K); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-2.6 * K, -9 * K, 0.8 * K, 12 * K); ctx.restore();
   }
@@ -4046,7 +4071,7 @@ function ringRidge(ctx, o, time, night, dc) {
   if (o.padParts && o.padLeft != null && o.padLeft < 0) {                // thrown: sailing up off the crest
     const q = throwAt(Math.min(2.8, -o.padLeft)); bx = q.x; by = q.y; ang = q.r; thr = q.lit;
   } else {
-    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / 3)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
+    const run = o.padParts && o.padLeft != null ? Math.max(0, Math.min(1, 1 - o.padLeft / G.RUN)) : 0, b = along(0.3 + 0.7 * run * run), nxt = along(Math.min(1, 0.3 + 0.7 * run * run + 0.15));
     bx = b.x; by = b.y; sc = b.s; ang = Math.atan2(nxt.x - b.x, -(nxt.y - b.y));
     ctx.save(); ctx.translate(bx, by); ctx.rotate(ang); ctx.fillStyle = dc([30, 32, 36], [200, 196, 186]); ctx.fillRect(-6 * sc, -2 * sc, 12 * sc, 4 * sc); ctx.fillStyle = '#f06a2c'; ctx.fillRect(-6 * sc, -2.4 * sc, 12 * sc, 0.6 * sc); ctx.restore();
   }

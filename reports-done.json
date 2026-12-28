@@ -828,11 +828,12 @@
    "status": "fixed",
    "v": "0.29.9",
    "what": "Crossing: the Ark picture is cached and the view idles at 20 fps"
+  },
+  {
+   "id": "r1798417107874",
+   "status": "fixed",
+   "v": "0.32.1",
+   "what": "Name tags on every district of the base"
   }
- ],
- "r1798417107874": {
-  "status": "fixed",
-  "version": "0.32.1",
-  "note": "Every district wears a name tag on the base, spaced so none covers another; open lots say + BUILD"
- }
+ ]
 }

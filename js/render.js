@@ -1020,6 +1020,72 @@ export function railPose(v, UT) {
   return { x: (G.cx + X) * k, y: G.cy * k, r: th(t), dark: false, lit: smooth(0, 0.3, t), run: 0 };
 }
 // the ridge, the track up it, the sled and the gate it starts from (drawn in place of Sol's tower and water tower)
+// The ridge's ground in detail: sediment layers following the dune, a lit spine and a shaded back slope, wind
+// ripples, gullies, a service road, the cable trench beside the track and gravel on the plain. All of it is placed
+// from fixed hashes, so it never shimmers.
+function ridgeDetail(ctx, G, top, sand, dk, night, X0, X1) {
+  const surf = x => x < G.fx ? Math.max(0, 6 * (1 - Math.pow((G.fx - x) / 70, 2))) : top(x) + 4 * Math.sin(Math.PI * Math.min(1, (x - G.fx) / (G.cx - G.fx)));
+  const A = X0 - 40, B = X1, wob = (x, k) => 1.6 * Math.sin(x * 0.045 + k * 3.1) + 0.8 * Math.sin(x * 0.13 + k * 7.7);
+  // sediment layers: darker bands at set depths below the surface, wavering a little
+  for (let k = 0; k < 6; k++) {
+    const f0 = 0.88 - k * 0.15, f1 = f0 - 0.05 - 0.03 * hash(k * 11);
+    ctx.beginPath();
+    for (let x = A; x <= B; x += 4) ctx.lineTo(x, -surf(x) * f0 + wob(x, k));
+    for (let x = B; x >= A; x -= 4) ctx.lineTo(x, -surf(x) * f1 + wob(x, k + 0.5));
+    ctx.closePath(); ctx.fillStyle = sand(k % 2 ? 0.86 : 0.93); ctx.fill();
+    ctx.strokeStyle = sand(1.12); ctx.lineWidth = 0.25; ctx.beginPath();
+    for (let x = A; x <= B; x += 4) ctx.lineTo(x, -surf(x) * f0 + wob(x, k)); ctx.stroke();
+  }
+  // the back slope falls into shadow, the spine catches the light
+  { const g = ctx.createLinearGradient(G.cx, 0, B, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.35, 'rgba(10,6,4,0.22)'); g.addColorStop(1, 'rgba(10,6,4,0.34)');
+    ctx.beginPath(); ctx.moveTo(G.cx, 0); for (let x = G.cx; x <= B; x += 2) ctx.lineTo(x, -surf(x)); ctx.lineTo(B, PAD_DROP); ctx.lineTo(G.cx, PAD_DROP); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); }
+  ctx.strokeStyle = sand(1.3); ctx.lineWidth = 0.7; ctx.beginPath();
+  for (let x = A; x <= G.cx; x += 2) ctx.lineTo(x, -surf(x) + 0.35); ctx.stroke();
+  // gullies worn down the back slope: tapering dark runnels with a lit edge, fanning out where they reach the foot
+  for (let i = 0; i < 7; i++) { const x0 = G.cx + 6 + i * 10 + hash(i * 5) * 6, y0 = -surf(x0) + 1.5, len = 0.14 + hash(i * 9) * 0.22;
+    const x1 = x0 + 8 + hash(i) * 8, y1 = y0 * (1 - len), w = 0.9 + hash(i * 3) * 0.9;
+    ctx.fillStyle = sand(0.62); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 + 2, (y0 + y1) / 2, x1 - w, y1); ctx.lineTo(x1 + w, y1); ctx.quadraticCurveTo(x0 + 3, (y0 + y1) / 2, x0 + 0.3, y0); ctx.fill();
+    ctx.strokeStyle = sand(1.14); ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(x0 + 0.3, y0); ctx.quadraticCurveTo(x0 + 3, (y0 + y1) / 2, x1 + w, y1); ctx.stroke();
+    ctx.fillStyle = sand(0.78); ctx.beginPath(); ctx.ellipse(x1, y1 + 0.6, w * 3, 0.6, 0, 0, O.TAU); ctx.fill(); }
+  // wind ripples: short arcs over the whole flank with a lit lip above each
+  for (let i = 0; i < 70; i++) {
+    const x = G.fx - 30 + (G.cx + 40 - G.fx) * hash(i * 13 + 2), sx = surf(x); if (sx < 3) continue;
+    const y = -sx * (0.12 + 0.8 * hash(i * 17 + 5)), l = 4 + hash(i * 7) * 9;
+    ctx.strokeStyle = sand(0.74); ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(x - l, y + 0.8); ctx.quadraticCurveTo(x, y - 0.9, x + l, y + 1.1); ctx.stroke();
+    ctx.strokeStyle = sand(1.2); ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(x - l * 0.8, y + 0.2); ctx.quadraticCurveTo(x, y - 1.4, x + l * 0.7, y + 0.4); ctx.stroke();
+  }
+  // the service road: from the plain it switches back twice up the near face to the crest
+  { const pts = [[G.fx + 10, -0.5], [G.fx + 150, -surf(G.fx + 150) * 0.32], [G.fx + 60, -surf(G.fx + 60) * 0.55 - 8], [G.cx - 30, -surf(G.cx - 30) * 0.7], [G.cx - 70, -surf(G.cx - 70) * 0.88], [G.cx - 4, -G.cy + 1]];
+    const road = (w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
+    road(2.6, sand(0.66)); road(1.8, sand(1.16)); ctx.setLineDash([1.2, 1.6]); road(0.25, sand(0.74)); ctx.setLineDash([]);
+    // a rover parked on the second bend
+    const [rx, ry] = pts[2]; ctx.fillStyle = dk([44, 42, 44], [214, 210, 200]); ctx.fillRect(rx + 2, ry - 2.6, 5, 1.8);
+    ctx.fillStyle = '#f06a2c'; ctx.fillRect(rx + 2, ry - 1.2, 5, 0.3); ctx.fillStyle = dk([20, 20, 22], [50, 50, 54]);
+    for (const w of [0, 1]) { ctx.beginPath(); ctx.arc(rx + 3 + w * 3, ry - 0.6, 0.65, 0, O.TAU); ctx.fill(); } }
+  // the cable trench beside the track, with a junction box every 40 m (lit at night)
+  { const ca = Math.cos(RAIL_A), sa = Math.sin(RAIL_A), at = d => [G.fx + d * ca + 2.4 * sa, -(d * sa) + 2.4 * ca];
+    ctx.strokeStyle = sand(0.58); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(...at(-30)); ctx.lineTo(...at(G.L)); ctx.stroke();
+    for (let d = 20; d < G.L; d += 40) { const [x, y] = at(d); ctx.fillStyle = dk([40, 42, 46], [150, 154, 160]); ctx.fillRect(x - 0.9, y - 1.6, 1.8, 1.6);
+      if (night > 0.3) { ctx.fillStyle = `rgba(130,215,255,${0.5 + 0.4 * night})`; ctx.fillRect(x - 0.2, y - 1.3, 0.4, 0.4); } } }
+  // gravel and small stones on the plain round the foot
+  for (let i = 0; i < 120; i++) { const x = A - 160 + (B - A + 300) * hash(i * 29 + 7); if (surf(x) > 1 && x > G.fx - 60 && x < B - 10) continue;
+    const y = PAD_DROP * hash(i * 31) - 0.3, r = 0.25 + hash(i * 3 + 1) * 0.6;
+    ctx.fillStyle = sand(0.55 + hash(i) * 0.25); ctx.beginPath(); ctx.ellipse(x, y, r * 1.6, r, 0, 0, O.TAU); ctx.fill(); }
+}
+// Rocks and boulders on the ridge and at its feet: each with a shadow, a face and a lit top.
+function ridgeRocks(ctx, G, top, sand, X0, X1) {
+  const rock = (x, y, r, i) => {
+    ctx.fillStyle = 'rgba(10,6,4,0.28)'; ctx.beginPath(); ctx.ellipse(x + r * 0.5, y + 0.2, r * 1.5, r * 0.35, 0, 0, O.TAU); ctx.fill();
+    ctx.fillStyle = sand(0.5 + hash(i * 3) * 0.12); ctx.beginPath(); ctx.moveTo(x - r, y);
+    for (let k = 0; k <= 6; k++) { const a = Math.PI + k / 6 * Math.PI, rr = r * (0.7 + 0.45 * hash(i * 7 + k)); ctx.lineTo(x + Math.cos(a) * rr * 1.2, y + Math.sin(a) * rr * 0.9); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = sand(0.82); ctx.beginPath(); ctx.ellipse(x - r * 0.25, y - r * 0.6, r * 0.55, r * 0.22, -0.2, 0, O.TAU); ctx.fill(); };
+  for (let i = 0; i < 26; i++) { const x = G.fx + (X1 - 6 - G.fx) * hash(i * 3 + 1), t = top(x); if (t < 4) continue;
+    rock(x, -t * (0.08 + hash(i * 7) * 0.7), 0.8 + hash(i) * 1.8, i); }
+  // boulder fields at both feet of the dune
+  for (let i = 0; i < 14; i++) { const left = i < 8, x = left ? G.fx - 50 + hash(i * 41) * 40 : X1 - 30 + hash(i * 43) * 50;
+    rock(x, PAD_DROP * (0.3 + hash(i * 5) * 0.6), 1 + hash(i * 9) * 2.6, i + 50); }
+}
 function railSite(ctx, UT, C) {
   const G = railGeom(), dk = (a, b, al = 1) => rgba(mixC(a, b, C.day), al), night = 1 - C.day;
   const sand = b => dk([40 * b, 33 * b, 30 * b], [214 * b, 180 * b, 136 * b].map(q => Math.min(255, q)));
@@ -1031,9 +1097,7 @@ function railSite(ctx, UT, C) {
   ctx.lineTo(X1, PAD_DROP); ctx.closePath();
   const g = ctx.createLinearGradient(0, -G.cy, 0, PAD_DROP); g.addColorStop(0, sand(1.08)); g.addColorStop(1, sand(0.82));
   ctx.fillStyle = g; ctx.fill();
-  // wind ripples on its flank
-  ctx.strokeStyle = sand(0.72); ctx.lineWidth = 0.35;
-  for (let i = 0; i < 9; i++) { const x = G.fx + (G.cx - G.fx) * (0.15 + i * 0.09), y = -top(x) * 0.55; ctx.beginPath(); ctx.moveTo(x - 6, y + 2); ctx.quadraticCurveTo(x, y - 1, x + 7, y + 3); ctx.stroke(); }
+  ridgeDetail(ctx, G, top, sand, dk, night, X0, X1);
   // the track: a raised bed, two rails, pylons down into the sand and coil rings that light in a wave toward the crest
   const along = d => [G.fx + d * ca, -(d * sa) - 1.6];
   const steel = dk([30, 32, 38], [88, 94, 102]), rail = dk([90, 96, 104], [214, 218, 222]);
@@ -1055,8 +1119,7 @@ function railSite(ctx, UT, C) {
     if (night > 0.3) { const lg = ctx.createRadialGradient(G.cx - 4, -G.cy - 6, 0, G.cx - 4, -G.cy - 6, 40); lg.addColorStop(0, `rgba(255,230,190,${0.14 * night})`); lg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = lg; ctx.fillRect(G.cx - 44, -G.cy - 46, 80, 80); }
   }
   ctx.restore();
-  // a few stones on the flank and at the foot
-  for (let i = 0; i < 7; i++) { const x = G.fx + (G.cx - G.fx) * hash(i * 3 + 1) * 0.95, y = -top(x) * (0.15 + hash(i * 7) * 0.5); ctx.fillStyle = sand(0.62); ctx.beginPath(); ctx.ellipse(x, y, 1.2 + hash(i) * 1.4, 0.7, 0, Math.PI, 0); ctx.fill(); }
+  ridgeRocks(ctx, G, top, sand, X0, X1);
   // the sled itself: on the track under the rocket, and after the throw braking to a stop at the crest
   const pv = sc_vessels ? sc_vessels.find(x => x.onPad && x.mode === 'landed' && x.body === HOME) : null, pose = pv && railPose(pv, UT);
   const sd = !pose ? 0 : pose.dark && pose.r > Math.PI / 2 - RAIL_A - 1e-3 ? Math.max(0, (pose.x - G.fx) / ca) : G.L;

@@ -1064,7 +1064,7 @@ function ridgeDetail(ctx, G, top, sand, dk, night, X0, X1) {
     for (const w of [0, 1]) { ctx.beginPath(); ctx.arc(rx + 3 + w * 3, ry - 0.6, 0.65, 0, O.TAU); ctx.fill(); } }
   // the cable trench beside the track, with a junction box every 40 m (lit at night)
   { const ca = Math.cos(RAIL_A), sa = Math.sin(RAIL_A), at = d => [G.fx + d * ca + 2.4 * sa, -(d * sa) + 2.4 * ca];
-    ctx.strokeStyle = sand(0.58); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(...at(-30)); ctx.lineTo(...at(G.L)); ctx.stroke();
+    ctx.strokeStyle = sand(0.58); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(...at(4)); ctx.lineTo(...at(G.L)); ctx.stroke();
     for (let d = 20; d < G.L; d += 40) { const [x, y] = at(d); ctx.fillStyle = dk([40, 42, 46], [150, 154, 160]); ctx.fillRect(x - 0.9, y - 1.6, 1.8, 1.6);
       if (night > 0.3) { ctx.fillStyle = `rgba(130,215,255,${0.5 + 0.4 * night})`; ctx.fillRect(x - 0.2, y - 1.3, 0.4, 0.4); } } }
   // gravel and small stones on the plain round the foot
@@ -1884,7 +1884,8 @@ function drawVessel(ctx, v, UT, isActive, mapMode, hits) {
   if (!v.scrap) hits.push({ type: 'vessel', id: v.id, sx: pin > 0.5 ? px : sx, sy: pin > 0.5 ? py : sy, r: 16 });      // (a lander being scrapped can't be picked: it's the colony's now)
   // (big things reach far from their centre point: zoomed in on a station, its core can be well off screen while the rest
   // of it fills the view, so the margin grows with its size on screen)
-  const cullM = reachOf(v);
+  // (on Solace's rail the rocket is drawn up to 450 m from where its physics stands: it was culled until the sled had run halfway)
+  const rlC = !mapMode && v.kind === 'ship' && railPose(v, UT), cullM = reachOf(v) + (rlC ? Math.hypot(rlC.x, rlC.y) * T.scale : 0);
   if (sx < -cullM || sx > T.W + cullM || sy < -cullM || sy > T.H + cullM) return;
   if (v.mode === 'docked') return;
   const k = T.scale;
@@ -2641,12 +2642,14 @@ function relScreen(active, UT, wx, wy) {
   const a = V.vAbs(active, UT);
   // (off Solace's rail the rocket is drawn moved by the crest's offset: stretch about where it is drawn, or the trail
   // and smoke near it were pushed out sideways by the stretch, a long way from the rocket)
-  { const rl = VES && active.kind === 'ship' && railPose(active, UT); if (rl) { const bp = O.bodyAbs(active.body, UT), dx = a.x - bp.x, dy = a.y - bp.y, rr = Math.hypot(dx, dy) || 1, ux = dx / rr, uy = dy / rr;
+  const rl = VES && active.kind === 'ship' && railPose(active, UT);
+  { if (rl) { const bp = O.bodyAbs(active.body, UT), dx = a.x - bp.x, dy = a.y - bp.y, rr = Math.hypot(dx, dy) || 1, ux = dx / rr, uy = dy / rr;
       a.x += ux * rl.y - uy * rl.x; a.y += uy * rl.y + ux * rl.x; } }
   const [x0, y0] = w2s(a.x, a.y), [x1, y1] = w2s(wx, wy);
   const f = rocketK(active, true, false) * VIS / T.scale, d = Math.hypot(wx - a.x, wy - a.y);
   // monotonic: the stretched offset keeps growing with distance, so a trail never folds back on itself
-  const lam = (partsHeight(active.parts) || 10) * VIS * 3, q = d / lam;
+  // (off the rail the stretch reaches only half a rocket back: it pushed the curving trail out sideways, off the path flown)
+  const lam = (partsHeight(active.parts) || 10) * VIS * (rl ? 0.5 + 2.5 * smooth(300, 1400, V.altitude(active, UT)) : 3), q = d / lam;
   const fe = 1 + (f - 1) * (q < 1e-6 ? 1 : (1 - Math.exp(-q)) / q);
   return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f, fe];
 }

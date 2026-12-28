@@ -840,7 +840,7 @@ function missionPilot(v, UT) {
       if (gate(v, 'launch')) { v.throttle = 0; return; }
       if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
       if (UT < m.t0) { v.throttle = 0; return; }
-      if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + (RAIL && v.body === HOME ? 0.05 : 2.8); hooks.event('ignition', v); }
+      if (v.mode === 'landed') { v.auto = 'ascent'; m.step = 'ascent'; v.holdUntil = UT + (RAIL && v.body === HOME ? 0.001 : 2.8); hooks.event('ignition', v); }
       return;
     case 'ascent': {
       if (v.auto === 'ascent' && vesselFuel(v) <= 1e-6) return fail(v, 'Ran out of fuel before reaching space');
@@ -1185,7 +1185,7 @@ function soundingPilot(v, UT) {
     if (gate(v, 'launch')) { v.throttle = 0; return; }
     if (m.t0 == null) m.t0 = UT + 5;          // (a whole five: at 5.2 the count opened on T−6 and beeped twice in a fifth of a second)
     v.throttle = UT < m.t0 ? 0 : 1;
-    if (v.throttle && !v.holdUntil) { v.holdUntil = UT + (RAIL && v.body === HOME ? 0.05 : 1.8); hooks.event('ignition', v); }
+    if (v.throttle && !v.holdUntil) { v.holdUntil = UT + (RAIL && v.body === HOME ? 0.001 : 1.8); hooks.event('ignition', v); }
     return;
   }
   if (v.mode === 'landed') return;

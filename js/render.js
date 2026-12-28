@@ -3832,7 +3832,7 @@ function drawHallBase(ctx, W, H, o) {
     ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(S, S); VHALL.live(ctx, S2, N, time); ctx.restore();
   }
   // taps, selection, labels and yields
-  const hits = [], showAll = (o.zoom || 1) >= 1.8;
+  const hits = [], tags = [], showAll = (o.zoom || 1) >= 1.8;
   slots.forEach((p, i) => {
     const q = L[i]; if (!q) return;
     if (i === 15 && !p) return;
@@ -3842,10 +3842,13 @@ function drawHallBase(ctx, W, H, o) {
     if (x1 < -20 || x0 > W + 20) return;
     if (sel === i) { ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0, 6); ctx.stroke(); ctx.fillStyle = 'rgba(240,106,44,0.08)'; ctx.fill(); }
     if (flash && flash.i === i) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { ctx.strokeStyle = `rgba(240,106,44,${1 - f})`; ctx.lineWidth = 2; ctx.strokeRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0); } }
-    if (!p || (p.l <= 0 && i !== 0)) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `200 ${Math.round(14 + 8 * Math.min(1, S))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', (x0 + x1) / 2, Y(ys - 40)); ctx.textBaseline = 'alphabetic'; }
+    if (showAll && (!p || (p.l <= 0 && i !== 0))) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `200 ${Math.round(14 + 8 * Math.min(1, S))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', (x0 + x1) / 2, Y(ys - 40)); ctx.textBaseline = 'alphabetic'; }
     const y = o.yields && o.yields[i];
     if (y && y.v > 0) { const ph = ((time + i * 1.37) % 5) / 5;
       if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.6 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, (x0 + x1) / 2, y0 - e * 16); ctx.restore(); } }
+    // zoomed out, every district wears a small name tag over its roofs, so you can see what is where and tap it
+    // (open lots get a faint "+ BUILD" tag); they're placed after the loop so none covers another
+    if (!showAll && sel !== i) tags.push({ i, p, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
     if (p && (sel === i || showAll)) {
       const lx = (x0 + x1) / 2, ly = y1 + 12;
       ctx.save(); ctx.font = "600 10.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
@@ -3856,6 +3859,22 @@ function drawHallBase(ctx, W, H, o) {
       ctx.restore();
     }
   });
+  // the name tags: built districts first, front rows first; each moves up past any it would cover, or (an open lot) waits
+  { ctx.save(); ctx.font = "600 8.5px 'GF Display', sans-serif"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.9px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const placed = [], hitAt = (x, y, w) => placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + 3 && Math.abs(r.y - y) < 17);
+    tags.sort((a, b) => (!!b.p - !!a.p) || (a.t - b.t));
+    for (const g of tags) {
+      const nm = g.p ? BASE_NAMES[g.p.b].toUpperCase() : '+ BUILD', tw = ctx.measureText(nm).width + 10;
+      let x = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, g.x)), y = g.y, n = 0;
+      while (hitAt(x, y, tw) && n < 4) { y -= 17; n++; }
+      if (hitAt(x, y, tw) || (!g.p && n > 1) || g.x < -20 || g.x > W + 20) continue;
+      placed.push({ x, y, w: tw });
+      if (Math.abs(y - g.y) > 2) { ctx.strokeStyle = 'rgba(236,231,220,0.35)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y + 7.5); ctx.lineTo(g.x, g.y); ctx.stroke(); }
+      ctx.fillStyle = g.p ? 'rgba(12,14,18,0.76)' : 'rgba(12,14,18,0.45)'; ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 7.5, tw, 15, 7.5); ctx.fill();
+      if (g.p && g.p.l > 0) { ctx.fillStyle = '#f06a2c'; ctx.beginPath(); ctx.arc(x - tw / 2 + 0.5, y, 1.6, 0, O.TAU); ctx.fill(); }
+      ctx.fillStyle = g.p ? (g.p.l > 0 ? 'rgba(236,231,220,0.92)' : 'rgba(236,231,220,0.6)') : 'rgba(236,231,220,0.55)'; ctx.fillText(nm, x, y + 0.5);
+    }
+    ctx.restore(); }
   hits.sort((a, b) => a.t - b.t);                    // (the lower terraces stand in front)
   // the overview along the top: where everything is, and the stretch you can see
   const rx0 = 16, rx1 = W - 16, ry = 14, rail = [], span = CITY.U1 - CITY.U0;

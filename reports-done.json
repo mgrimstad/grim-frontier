@@ -832,8 +832,8 @@
   {
    "id": "r1798417107874",
    "status": "fixed",
-   "v": "0.32.1",
-   "what": "Name tags on every district of the base"
+   "v": "0.32.3",
+   "what": "Icon pins on every district of the base"
   }
  ]
 }

@@ -3781,6 +3781,31 @@ export function hallClampY(p) { const v = hallView; return Math.max(0, Math.min(
 export const hallInfo = () => ({ ...hallView });
 export const hallInfoSet = S => { hallView.S = S; };
 const hallCache = { cv: null, key: '' };
+// a district's pin: a dark disc with an orange ring and a small symbol for what it is
+function basePin(ctx, x, y, R, b, built) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = b ? 'rgba(12,14,18,0.82)' : 'rgba(12,14,18,0.45)'; ctx.beginPath(); ctx.arc(0, 0, R, 0, O.TAU); ctx.fill();
+  ctx.strokeStyle = b ? (built ? '#f06a2c' : 'rgba(240,106,44,0.55)') : 'rgba(236,231,220,0.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+  const c = b ? (built ? '#ece7dc' : 'rgba(236,231,220,0.6)') : 'rgba(236,231,220,0.6)', s = R / 10;
+  ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 1.6 * s;
+  const L = (...p) => { ctx.beginPath(); for (let k = 0; k < p.length; k += 2) ctx[k ? 'lineTo' : 'moveTo'](p[k] * s, p[k + 1] * s); ctx.stroke(); };
+  const Rr = (x0, y0, w, h) => ctx.fillRect(x0 * s, y0 * s, w * s, h * s);
+  switch (b) {
+    case 'mine': Rr(-6, -5, 3, 11); Rr(-1.5, -6.5, 3, 12.5); Rr(3, -4, 3, 10); break;                                     // furnace stacks
+    case 'fuel': for (const dx of [-6, -1.5, 3]) { ctx.beginPath(); ctx.roundRect((dx) * s, -6 * s, 3.2 * s, 12 * s, 1.2 * s); ctx.fill(); } break;   // tanks
+    case 'solar': ctx.beginPath(); ctx.arc(0, 0, 2.8 * s, 0, O.TAU); ctx.fill(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; L(Math.cos(a) * 4.6, Math.sin(a) * 4.6, Math.cos(a) * 6.8, Math.sin(a) * 6.8); } break;   // the Hearth's sun
+    case 'wind': ctx.fillStyle = '#9fd28a'; ctx.beginPath(); ctx.ellipse(0, -1.5 * s, 4.6 * s, 4.2 * s, 0, 0, O.TAU); ctx.fill(); L(0, 1, 0, 6.5); break;   // a growing plant
+    case 'track': ctx.beginPath(); ctx.moveTo(-3.6 * s, 6.5 * s); ctx.lineTo(3.6 * s, 6.5 * s); ctx.lineTo(1.4 * s, -4.5 * s); ctx.lineTo(-1.4 * s, -4.5 * s); ctx.fill(); ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); ctx.arc(0, -6.6 * s, 1.5 * s, 0, O.TAU); ctx.fill(); break;   // the Beacon's tower
+    case 'salvage': L(-5, 6.5, -5, -5.5, 6, -5.5); ctx.lineWidth = 1 * s; L(4, -5.5, 4, 1); break;                        // crane
+    case 'hangar': ctx.lineWidth = 1.4 * s; ctx.strokeRect(-6 * s, -5.5 * s, 12 * s, 12 * s); Rr(-1.4, -2.5, 2.8, 9); break;   // hangar with its tall door
+    case 'obs': ctx.beginPath(); ctx.ellipse(0, -1.5 * s, 6.4 * s, 2.6 * s, -0.5, 0, O.TAU); ctx.fill(); L(0, 0.5, 0, 6.5); break;   // dish
+    case 'store': ctx.beginPath(); ctx.arc(0, 4 * s, 6.6 * s, Math.PI, 0); ctx.fill(); Rr(-7, 4, 14, 1.6); break;       // the hall's dome
+    case 'complex': ctx.lineWidth = 1.8 * s; ctx.beginPath(); ctx.arc(0, 5 * s, 6.4 * s, Math.PI, 0); ctx.stroke(); Rr(-3, 1.5, 2, 4); Rr(1, 1.5, 2, 4); break;   // the Roundhouse's shed
+    case 'pad': ctx.lineWidth = 2 * s; L(-6, 5.5, 5, -5.5); ctx.lineWidth = 1 * s; L(-6.5, 6.5, 6.5, 6.5); break;          // the rail up the ridge
+    default: ctx.lineWidth = 1.6 * s; L(-4, 0, 4, 0); L(0, -4, 0, 4);                                                     // open lot
+  }
+  ctx.restore();
+}
 function drawHallBase(ctx, W, H, o) {
   bPoolI = 0; shimmerBudget = 3;
   const { scroll, sel, time, plots, padLevel, hangarLevel, obsLevel, flash, dpr, eff, survey } = o;
@@ -3859,22 +3884,21 @@ function drawHallBase(ctx, W, H, o) {
       ctx.restore();
     }
   });
-  // the name tags: built districts first, front rows first; each moves up past any it would cover, or (an open lot) waits
-  { ctx.save(); ctx.font = "600 8.5px 'GF Display', sans-serif"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.9px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const placed = [], hitAt = (x, y, w) => placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 + 3 && Math.abs(r.y - y) < 17);
+  // the pins (Mike's pick, 27 Dec 2026): a small round symbol over each district, so you can tell what is where at a
+  // glance and tap it; tapping shows its name and level. Built districts first, front rows first; a pin that would cover
+  // another moves up with a short line back. Open lots get a faint "+".
+  { const R = 9.5, placed = [], hitAt = (x, y) => placed.some(r => Math.hypot(r.x - x, r.y - y) < 2 * R + 3);
     tags.sort((a, b) => (!!b.p - !!a.p) || (a.t - b.t));
     for (const g of tags) {
-      const nm = g.p ? BASE_NAMES[g.p.b].toUpperCase() : '+ BUILD', tw = ctx.measureText(nm).width + 10;
-      let x = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, g.x)), y = g.y, n = 0;
-      while (hitAt(x, y, tw) && n < 4) { y -= 17; n++; }
-      if (hitAt(x, y, tw) || (!g.p && n > 1) || g.x < -20 || g.x > W + 20) continue;
-      placed.push({ x, y, w: tw });
-      if (Math.abs(y - g.y) > 2) { ctx.strokeStyle = 'rgba(236,231,220,0.35)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y + 7.5); ctx.lineTo(g.x, g.y); ctx.stroke(); }
-      ctx.fillStyle = g.p ? 'rgba(12,14,18,0.76)' : 'rgba(12,14,18,0.45)'; ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 7.5, tw, 15, 7.5); ctx.fill();
-      if (g.p && g.p.l > 0) { ctx.fillStyle = '#f06a2c'; ctx.beginPath(); ctx.arc(x - tw / 2 + 0.5, y, 1.6, 0, O.TAU); ctx.fill(); }
-      ctx.fillStyle = g.p ? (g.p.l > 0 ? 'rgba(236,231,220,0.92)' : 'rgba(236,231,220,0.6)') : 'rgba(236,231,220,0.55)'; ctx.fillText(nm, x, y + 0.5);
+      if (g.x < -20 || g.x > W + 20) continue;
+      let x = Math.max(R + 3, Math.min(W - R - 3, g.x)), y = g.y + 4, n = 0;
+      while (hitAt(x, y) && n < 4) { y -= 2 * R + 4; n++; }
+      if (hitAt(x, y) || (!g.p && n > 0)) continue;
+      placed.push({ x, y });
+      if (Math.abs(y - g.y - 4) > 2) { ctx.strokeStyle = 'rgba(236,231,220,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y + R); ctx.lineTo(g.x, g.y + 4 + R); ctx.stroke(); }
+      basePin(ctx, x, y, R, g.p ? g.p.b : null, g.p ? g.p.l > 0 : false);
     }
-    ctx.restore(); }
+  }
   hits.sort((a, b) => a.t - b.t);                    // (the lower terraces stand in front)
   // the overview along the top: where everything is, and the stretch you can see
   const rx0 = 16, rx1 = W - 16, ry = 14, rail = [], span = CITY.U1 - CITY.U0;

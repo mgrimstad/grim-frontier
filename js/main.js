@@ -628,7 +628,7 @@ function updateCamera(dt) {
     // (a long base opens a little closer in: drag sideways to look along it)
     if (v.kind === 'outpost' && tv.mode === 'landed') { const E = Rn.baseExtent(tv), mid = Rn.baseMid(E, c.closeMul); scale = App.W / ((E.right - E.left) * 1.06) * c.closeMul * Math.min(1.7, Math.max(1, (E.right - E.left) / 260)); cx += Math.cos(up - Math.PI / 2) * mid * Rn.BASE_DIR; cy += Math.sin(up - Math.PI / 2) * mid * Rn.BASE_DIR; }
     // a station is framed on its whole length (a ring at one end, the truss and wings at the other), not on its core
-    if (v.kind === 'station') { scale = Math.min(scale, App.W * 0.94 / Rn.stationLen(v) * c.closeMul); const m = Rn.stationMid(v); cx += Math.cos(up - Math.PI / 2) * m * STSIGN; cy += Math.sin(up - Math.PI / 2) * m * STSIGN; }
+    if (v.kind === 'station') { scale = Math.min(scale, App.W * 0.94 / Rn.stationLen(v) * c.closeMul); const m = Rn.stationMid(v) * (D.SYS === 'vesper' ? Math.pow(Math.max(1, c.closeMul), -1.5) : 1); cx += Math.cos(up - Math.PI / 2) * m * STSIGN; cy += Math.sin(up - Math.PI / 2) * m * STSIGN; }
     // a sideways look along a station, base or the Ark (dragged with a finger), kept within the thing itself
     if (v.kind !== 'ship') {
       if (c.panId !== v.id) { c.panId = v.id; c.pan = 0; }

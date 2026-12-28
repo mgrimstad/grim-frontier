@@ -4842,6 +4842,8 @@ export const RING_HUB = 12;
 const STORE_MODS = new Set(['silo', 'he3t', 'vault', 'dock']);
 const YARD_MODS = STORE_MODS;
 const SPINE_MAX = 6;
+// Skydock's sphere (Vesper): its radius in layout units; the modules run off its forward side, the arrays off its aft side
+export const SKY_R = 24;
 const BOOM_X0 = 15;             // the nearest a wing pair on the aft boom comes to the core (its mast's wings reach 11.6)
 export const boomPair = (left, j) => Math.min(left - 0.8 - 3.4, -BOOM_X0) - (j - 1) * 4.6;     // the j-th pair on it (from 1)
 // the ring's hub sits no nearer the core than two labs would put it, clear of the core's solar mast and its wings
@@ -4856,8 +4858,8 @@ export function stationLayout(mods) {
   // out from the core: past the modules already there, or on a connecting tunnel when there aren't two yet. Modules
   // that come later go on past it (a second ring module adds a second ring on the same hub). Nothing ever moves
   let ringN = 0, ringX = 0, arrays = 0, ringI = -1, tunnel = null;
-  let right = MOD.core.L / 2, left = -MOD.core.L / 2, side = 0;
-  const chain = [{ x: 0, D: MOD.core.D, L: MOD.core.L, m: 'core' }], used = new Set();
+  let right = VES ? SKY_R - 0.4 : MOD.core.L / 2, left = VES ? -SKY_R : -MOD.core.L / 2, side = 0;
+  const chain = [{ x: 0, D: VES ? 2 * SKY_R : MOD.core.D, L: MOD.core.L, m: 'core' }], used = new Set();
   // what hangs below or stands above the spine, each a column; no two in the same direction close enough to touch
   // (habitats under two short neighbouring modules did)
   const cols = { '-1': [], '1': [] }, COLW = 3.1;
@@ -4886,7 +4888,7 @@ export function stationLayout(mods) {
         const last = towers.length ? towers[towers.length - 1].x : null, fwd = Math.max(...chain.map(c => c.x));
         // (they take turns hanging down and standing up; none standing up near the core, where its solar mast's wings
         // spread, nor near the forward end, beside the depot)
-        for (const dir of towers.length % 2 ? [1, -1] : [-1, 1]) {
+        for (const dir of VES ? [-1] : towers.length % 2 ? [1, -1] : [-1, 1]) {      // (on Skydock everything hangs below: nothing stands up)
           const h = [...chain].reverse().find(c => c.m !== 'core' && c.m !== 'obs' && !used.has(`${c.x}|${dir}`) && (last == null || Math.abs(c.x - last) > 10) && colFree(c.x, dir) && (dir < 0 || (Math.abs(c.x) > 16 && c.x < fwd - 7)));
           if (h) { used.add(`${h.x}|${dir}`); cols[dir].push(h.x); tw = { x: h.x, y: dir * h.D / 2, n: 0, dir }; towers.push(tw); break; }
         }
@@ -4894,7 +4896,8 @@ export function stationLayout(mods) {
       if (tw) { out.push({ m, x: tw.x, y: tw.y + tw.dir * (0.8 + d.L / 2), rot: Math.PI / 2, up: tw.dir > 0, i }); tw.y += tw.dir * (0.8 + d.L); tw.n++; continue; }
     }
     spineN++;
-    if (side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); right = x + d.L / 2; }
+    // (on Skydock the spine runs off the sphere's forward side only)
+    if (VES || side++ % 2 === 0) { const x = right + 0.8 + d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); right = x + d.L / 2; }
     else { const x = left - 0.8 - d.L / 2; out.push({ m, x, y: 0, rot: 0, i }); chain.push({ x, D: d.D, L: d.L, m }); left = x - d.L / 2; }
   }
   // the yard: a geodesic depot sphere on the spine past its forward end, its aft port berthed to the last module there.
@@ -4914,7 +4917,8 @@ export function stationLayout(mods) {
   // aft end of the spine, a wing pair each
   arrays = Math.min(8, arrays);      // (up to 8 Solar Arrays since v0.29.7: all of them drawn)
   // (the first pair on the boom clear of the core mast's flat wings: the boom runs bare that far when the aft side is short)
-  const b0 = Math.min(left - 0.8 - 3.4, -BOOM_X0), boom = arrays > 1 ? (left - 0.8) - (b0 - (arrays - 2) * 4.6) + 1 : 0;
+  // (on Skydock there is no mast on the core: every pair is on the boom off the sphere's aft side)
+  const b0 = Math.min(left - 0.8 - 3.4, -BOOM_X0), boomN = VES ? arrays + 1 : arrays, boom = boomN > 1 ? (left - 0.8) - (b0 - (boomN - 2) * 4.6) + 1 : 0;
   return { mods: out, left, right, arrays, boom, ring: ringN, ringX, ringI, tunnel, upXs, depot, yard0: depot ? depot.x0 : right };
 }
 // a station's drawn extent along its spine: the end of the solar boom, to the docked capsule (past the depot, if any)
@@ -5263,7 +5267,10 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     { const g = ctx.createLinearGradient(rX - 2.4 * k, 0, rX + 2.4 * k, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(rX - 2.4 * k, -D / 2, 4.8 * k, D); }
   };
-  if (VES) { skyFrame(ctx, L, k, t, nf); skyWheel(ctx, L, k, t, nf); } else ring(false);       // (Skydock is a wheel on its spine: see skyFrame, skyWheel)
+  ring(false);
+  // Skydock: the armoured glass sphere with the hangar in it, in place of a core module (skydock.js). It fills in as the
+  // station grows: a frame, then armour, glass, the hangar floor, the ship, the galleries, the pods and fins
+  if (VES && VSKY) { const n = mods.filter(m => m !== 'array').length; VSKY.draw(ctx, SKY_R * k * (0.6 + 0.4 * uT), Math.max(0, Math.min(1, (n - 1) / 12)), Math.max(0, Math.min(1, vesselNight)), t); }
   dimmed(hub);
   // no truss: the station is its modules. Solar Array modules: the first on a lattice mast standing up from the core,
   // its wing pair turned flat across the top; the rest a wing pair each along a boom off the spine's aft end, with a
@@ -5278,7 +5285,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (let x = a + 2; x < b - 1; x += 3) ctx.fillRect(x * k - lwk(k, 0.06), -D / 2 * k, lwk(k, 0.12), D * k);
     ctx.fillStyle = '#5d636b'; for (const x of [a, b - 0.5]) ctx.fillRect(x * k, -(D / 2 + 0.3) * k, 0.5 * k, (D + 0.6) * k); });
   // the core's mast
-  if (nA >= 1) {
+  if (nA >= 1 && !VES) {
     const mt = -cr - 7 * uT, u = uWi(0);
     dimmed(() => { boomG(0, -cr, 0, mt); ctx.fillStyle = '#4a4f57'; ctx.fillRect(-0.8 * k, (mt - 0.6) * k, 1.6 * k, 1.4 * k); });
     if (u > 0.02) for (const sd of [-1, 1]) { ctx.save(); ctx.translate(0, (mt + 0.1) * k); ctx.rotate(sd * Math.PI / 2); solarWing(ctx, 0, 0.6 * k, 11 * u, 1.9, k, 1); ctx.restore(); }
@@ -5286,13 +5293,13 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     if (hits) { const c = Math.cos(ang), s = Math.sin(ang), lx = 0, ly = (mt + 0.1) * k; hits.push({ type: 'module', id: v.id, idx: arrI[0], sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, 5 * k) }); }
   }
   // the aft boom
-  if (nA >= 2) {
-    const x0 = gl - 0.8, x1 = x0 - L.boom;
+  if (nA >= (VES ? 1 : 2)) {
+    const x0 = gl - 0.8, x1 = x0 - L.boom, jo = VES ? 1 : 0;      // (jo: on Skydock the boom's pairs start with the first array)
     // (the boom and every rotary joint on it in one darkened pass)
     dimmed(() => { boomG(x0 + 0.4, 0, x0 + (x1 - x0) * uT, 0); ctx.fillStyle = '#5d636b'; ctx.fillRect((x0 - 0.2) * k, -1.1 * k, 0.8 * k, 2.2 * k);
-      ctx.fillStyle = '#4a4f57'; for (let j = 1; j < nA; j++) ctx.fillRect((boomPair(gl, j) - 0.8) * k, -0.9 * k, 1.6 * k, 1.8 * k); });
-    for (let j = 1; j < nA; j++) {
-      const bx = boomPair(gl, j), u = uWi(j);
+      ctx.fillStyle = '#4a4f57'; for (let j = 1 - jo; j < nA; j++) ctx.fillRect((boomPair(gl, j + jo) - 0.8) * k, -0.9 * k, 1.6 * k, 1.8 * k); });
+    for (let j = 1 - jo; j < nA; j++) {
+      const bx = boomPair(gl, j + jo), u = uWi(j);
       // a radiator standing up between this pair and the boom's root or the pair before
       // (no radiator between the wing pairs any more: it overlapped the wings, and a player couldn't tell what it was)
       if (u > 0.02) { solarWing(ctx, bx * k, -0.9 * k, 13 * u, 2.1, k, -1); solarWing(ctx, bx * k, 0.9 * k, 13 * u, 2.1, k, 1); }
@@ -5355,7 +5362,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
     // the rail's stretch: the spine's length, less the mast's wings, the ring and the towers standing up
     let iv = [[L.left + 1, L.right - 1]];
     const cut = (a, b) => { iv = iv.flatMap(([p, q]) => b <= p || a >= q ? [[p, q]] : [[p, Math.min(q, a)], [Math.max(p, b), q]].filter(([x, y]) => y - x > 0.5)); };
-    if (nA >= 1) cut(-13, 13); else cut(-2, 2);
+    if (VES) cut(-SKY_R - 2, SKY_R + 2); else if (nA >= 1) cut(-13, 13); else cut(-2, 2);
     if (L.ring) cut(ringLo - 1, ringHi + 1);
     if (L.depot) cut(L.depot.x0 + yardOff, 1e9);          // (not over the depot)
     for (const ux of L.upXs) cut(ux - 4.5, ux + 4.5);
@@ -5421,6 +5428,12 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       ctx.restore();
       return;
     }
+    // (Skydock's core is the sphere, drawn above; it keeps its tap, as big as the sphere)
+    if (VES && p.i === 0 && VSKY) {
+      if (selIdx === 0) { ctx.strokeStyle = '#f06a2c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, SKY_R * k * 1.04, 0, O.TAU); ctx.stroke(); }
+      if (hits) hits.push({ type: 'module', id: v.id, idx: 0, sx, sy, r: Math.max(12, SKY_R * k * 0.8) });
+      return;
+    }
     ctx.save(); ctx.translate(p.x * k, -p.y * k); ctx.rotate(-p.rot);
     sunModule(ctx, p, k, c => drawModule(c, p.m, k, selIdx === p.i, t, p.i + 1), sx, sy, ang);
     ctx.restore();
@@ -5429,7 +5442,7 @@ function drawStation0(ctx, v, k, t, selIdx, hits, sx, sy, ang) {
       hits.push({ type: 'module', id: v.id, idx: p.i, sx: sx + lx * c - ly * s, sy: sy + lx * s + ly * c, r: Math.max(10, (MOD[p.m] || MOD.lab).L * k * 0.45) });
     }
   });
-  if (!VES) ring(true);
+  ring(true);
   // a crew capsule docked at the forward port: docking adapter and ring, the capsule nose-in (windows, hatch,
   // RCS quads, the heat shield's dark rim), and its service trunk with body-mounted solar cells and radiator fins
   if (mods.length >= 2) {
@@ -5820,6 +5833,8 @@ function skyGlobe(ctx, id, cx, cy, r, from) {
 let VCOL = null;
 if (VES) import('./vesper/art/colony.js').then(m => { VCOL = m; }).catch(e => console.warn('vesper colony art', e));
 // the original Vesper scenes painted onto the surface colonies (Lantern, Fornax, Umbra), growing with the colony's rank
+let VSKY = null;
+if (VES) import('./vesper/art/skydock.js').then(m => { VSKY = m; }).catch(e => console.warn('skydock art', e));
 let VCOL2 = null;
 export function vesperBelow(ctx, W, H, dpr, v) { if (!VCOL2 || !v || v.kind !== 'outpost' || !VCOL2.hasBelow(v.body)) return null; return VCOL2.card(ctx, v.body, (v.base && v.base.pop) || 0, W, H, dpr); }
 if (VES) import('./vesper/art/colony2.js').then(m => { VCOL2 = m; }).catch(e => console.warn('vesper colony scenes', e));

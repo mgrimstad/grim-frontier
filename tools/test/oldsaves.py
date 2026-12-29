@@ -13,7 +13,7 @@ KEY = SAVE_KEY
 
 SNAP = r"""(() => { const S = __gf.G.S; return {
   vessels: S.vessels.map(v => v.id + ':' + v.kind).sort(), tech: Object.keys(S.tech).filter(k => S.tech[k]).length,
-  plots: (S.plots || []).filter(Boolean).length, freighters: (S.freighters || []).length,
+  plots: (S.plots || []).filter(Boolean).reduce((n, p) => n + (__gf.St.crews ? __gf.St.crews(p.b) : 1), 0), freighters: (S.freighters || []).length,
   res: Object.fromEntries(Object.entries(S.res).map(([k, x]) => [k, x])) }; })()"""
 BAD = r"""(() => { const out = []; const seen = new Set();
   const walk = (o, p, d) => { if (d > 7 || o === null || typeof o !== 'object' || seen.has(o)) return; seen.add(o);

@@ -135,8 +135,8 @@
       const r = S.res, opts = [];
       S.plots.forEach((p, i) => {
         const type = p ? p.b : St.plotType(i);
-        if (!p) { opts.push({ c: St.buildCost(type), go: () => { S.plots[i] = { b: type, l: 1 }; }, type }); return; }
-        if (p.l < St.maxLevel(p.b)) opts.push({ c: St.upgradeCost(p.b, p.l), go: () => { p.l++; }, type: p.b, L: p.l });
+        if (!p) { opts.push({ c: St.buildCost(type), go: () => { St.buildPlot ? St.buildPlot(i, type) : (S.plots[i] = { b: type, l: 1 }); }, type }); return; }
+        if (p.l < St.maxLevel(p.b)) opts.push({ c: St.plotUpCost ? St.plotUpCost(p) : St.upgradeCost(p.b, p.l), go: () => { St.plotUp ? St.plotUp(p) : p.l++; }, type: p.b, L: p.l });
       });
       if (S.pad < PAD.max) opts.push({ c: St.upgradeCost('pad', S.pad), go: () => { S.pad++; }, type: 'pad', pri: (S.tech.heavy && S.pad < 2) || (S.tech.nuclear && S.pad < 3) || (S.tech.colonial && S.pad < 4) });
       if (S.hangar < HANGAR.max) opts.push({ c: St.upgradeCost('hangar', S.hangar), go: () => { S.hangar++; }, type: 'hangar' });

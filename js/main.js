@@ -35,6 +35,8 @@ window.addEventListener('storage', e => {
 });
 // a save the device refuses (its storage is full) is not silent: the player is told once, and again if it recurs
 // after saving has worked in between
+// (29 Dec 2026: older saves' two or three plots of a kind became one building with crews; say so once)
+if (G.S.mergeNote) { delete G.S.mergeNote; setTimeout(() => UI.toast('Your base now has one building of each kind: where you had two or three, it has that many crews, each at the level its building had.', 'good'), 1500); }
 St.onSaveFail(() => UI.toast('Can\'t save: this device\'s storage is full. Free up some space to keep your progress.', 'warn'));
 // the Android back button works like a native app's: it closes an open pop-up, then steps back to the Base tab; only
 // from the Base tab with nothing open does it leave the game. Escape does the same on a keyboard.
@@ -1340,7 +1342,7 @@ function frame(now) {
         if (alt < 40e3 && Math.abs(down) < 60e3) climb = { id: cv2.id, parts: cv2.parts, alt, down, tilt: O.wrapPi((cv2._dh != null ? cv2._dh : cv2.heading + V.laneTurn(cv2, UT)) - up), throttle: cv2.thrusting ? Math.max(0.3, cv2.throttle) : 0, P: V.pressure(HOME, alt), fairing: cv2.fairing, comH: cv2.comH || 0 }; } }
     const r = Rn.drawBase(ctx, App.W, App.H, {
       scroll: App.baseScroll, zoom: App.baseZoom || 1, panY: App.basePanY || 0, sel: App.baseSel, time: now / 1000, plots: G.S.plots, padLevel: G.S.pad, hangarLevel: G.S.hangar, obsLevel: G.S.obs,
-      survey: G.S.survey.runs, dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
+      survey: G.S.survey.runs, crews: Object.fromEntries(['mine', 'fuel', 'track'].map(t => [t, St.crews(t)])), dpr: App.dpr, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, yields: baseYields(), sun: baseSun(now, realDt), town: { levels: St.plotLevels() + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) }, scrap: G.R.scrap || 0, sats: G.S.vessels.filter(x => x.kind === 'sat').length,
       complex: St.complexOpen() ? { level: G.S.complex.level, routes: G.S.complex.routes.map(r => St.runPhase(r)) } : null,
       climb, padParts: pv ? pv.parts : null, padLeft: pv && pv.mission && pv.mission.t0 != null ? pv.mission.t0 - G.S.ut : null, ghostParts: St.rocketStack(St.rocketFor(G.S.pick.payload, G.S.pick.dest) || 'pathfinder', G.S.pick.payload), eff: G.R.eff, flash: App.flash,
     });
@@ -1359,7 +1361,7 @@ function frame(now) {
       // Base tab's: pinching, the camera easing and its speed limit, and the climb's own pull-back all move the ground and
       // the town together; it used to follow the pinch alone and slid against the ground while the rest eased)
       zoom: App.tab === 'flight' && App.cam.mode === 'close' ? (v && v.body === HOME && App.cam.scale > 0 ? App.cam.scale / (Rn.baseK / 0.55) : App.cam.zoomVis > 0 ? App.cam.zoomVis : App.cam.closeMul) : 1,
-      site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: G.S.plots.reduce((n, p) => n + (p ? p.l : 0), 0) + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
+      site: { sun: baseSun(now, realDt), sats: G.S.vessels.filter(x => x.kind === 'sat').length, arkSky: St.arkVessel() ? St.arkBuilt() + 1 : 0, town: { levels: St.plotLevels() + G.S.pad + G.S.hangar + G.S.obs, pop: St.bases().reduce((n, b) => n + St.colonyPop(b), 0) } },
     });
     if (D.SYS === 'vesper' && App.cam.mode === 'close') Rn.vesperBelow(ctx, App.W, App.H, App.dpr, v);      // (the city below Nerea's harbour and Halcyon's skimmer)
     if (Rn.takeVisSnap() && !(App.cam.fadeAt && performance.now() - App.cam.fadeAt < 400)) App.cam.fadeAt = performance.now();      // (a planet's turn put right at once: behind a fade)

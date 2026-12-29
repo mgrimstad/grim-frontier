@@ -1,7 +1,7 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
 import { openSystem } from './keys.js';
-export const VERSION = '0.34.1';
+export const VERSION = '0.35.0';
 // which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
 // keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
 export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';
@@ -154,7 +154,13 @@ export const BUILDINGS = {
   salvage: { name: 'Salvage Yard', cost: 120, grow: 1.5, desc: 'Crews haul scrap back from rocket stages that come down downrange (every Voyager and Colossus first stage does) and turn it into metal.' },
 };
 // each plot takes one specific building (plots 9-12 are found by observatory surveys)
-export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'wind', 'salvage', 'track', 'mine', 'fuel', 'track'];      // (a wind farm on the base's own ground: it used to be zoned for the 11th plot, which few players ever reach)
+// one building of each kind (Mike, 29 Dec 2026): where there used to be two or three plots of a kind, there is one
+// building with that many crews. Each crew works as one more building would and each level costs that many times as much
+// (bstats and upgradeCost are per crew), so the economy keeps its pace with fewer buildings to tap.
+export const PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'wind', 'salvage'];
+export const OLD_PLOT_PLAN = ['mine', 'solar', 'fuel', 'track', 'store', 'mine', 'wind', 'salvage', 'track', 'mine', 'fuel', 'track'];
+export const CREWS = { mine: 2, track: 1, fuel: 1 };          // crews at the start; the old extra plots' surveys add the rest
+export const crewsOf = (type, done) => (CREWS[type] || 1) + PROJECTS.filter(p => p.fx.crew === type && done && done[p.id]).length;
 export const SCRAP_SHARE = 0.4;      // share of a rocket's metal left as scrap when its stage crashes on Terra
 export const BOOSTER_SCRAP = 0.3;    // share of a Voyager's or Colossus's metal its first stage leaves downrange
 export const BUILD_ORDER = ['mine', 'fuel', 'solar', 'track', 'store'];
@@ -176,7 +182,7 @@ export function bstats(type, L) {
   return {};
 }
 export const BASE_CAP = { metal: 300, fuel: 30 };
-export const PLOTS = 8;
+export const PLOTS = 7;
 
 // ---------------------------------------------------------------- observatory: slow surveys that run in real time
 // One project at a time (two from level 3). Each finishes on the wall clock, even while the app is closed,
@@ -184,21 +190,21 @@ export const PLOTS = 8;
 export const OBS = { cost: [0, 300, 3000, 30000, 300000], max: 5, speed: 0.15, twoAt: 3 };
 const H = 3600;
 export const PROJECTS = [
-  { id: 'ridge',   name: 'Survey the east ridge', time: 150, cost: { metal: 25 }, fx: { plots: 1 }, text: 'Flat ground for one more building plot.' },
+  { id: 'ridge',   name: 'Survey the east ridge', time: 150, cost: { metal: 25 }, fx: { crew: 'track' }, text: 'One more crew for the Tracking Station: it works as another one would. Costs what bringing a new one up to its level would.' },
   { id: 'ore1',    name: 'Prospect for ore', time: 600, cost: { science: 10 }, fx: { metal: 0.1 }, text: '+10% metal from mines.' },
   { id: 'upper',   name: 'Upper-air soundings', time: 900, cost: { science: 20 }, fx: { sounding: 1 }, text: 'Sounding rockets return twice the science.' },
   { id: 'selene',  name: 'Map Selene', time: 0.5 * H, cost: { science: 60 }, fx: { world: 'selene' }, text: 'Finds a lunar anomaly: +50% satellite science at Selene.' },
   { id: 'aquifer', name: 'Find an aquifer', time: 1 * H, cost: { science: 150 }, fx: { fuel: 0.15 }, text: '+15% fuel. Water makes propellant.' },
-  { id: 'valley',  name: 'Survey the north valley', time: 1.5 * H, cost: { metal: 600 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+  { id: 'valley',  name: 'Survey the north valley', time: 1.5 * H, cost: { metal: 600 }, fx: { crew: 'mine' }, text: 'One more crew for the Metal Mine: it works as another one would. Costs what bringing a new one up to its level would.' },
   { id: 'sky1',    name: 'Catalogue the night sky', time: 2 * H, cost: { science: 500 }, fx: { space: 0.15 }, text: '+15% science from satellites.' },
   { id: 'rubra',   name: 'Map Rubra', time: 3 * H, cost: { science: 2000 }, fx: { world: 'rubra' }, text: 'Finds ancient riverbeds: +50% satellite science at Rubra.' },
   { id: 'aurelia', name: 'Radar-map Aurelia', time: 3 * H, cost: { science: 2500 }, fx: { world: 'aurelia' }, text: 'Sees through the clouds: +50% satellite science at Aurelia.' },
   { id: 'deep',    name: 'Deep crust scan', time: 4 * H, cost: { science: 6000 }, fx: { metal: 0.2 }, text: '+20% metal from mines and outposts.' },
-  { id: 'coast',   name: 'Survey the coast', time: 5 * H, cost: { metal: 20000 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+  { id: 'coast',   name: 'Survey the coast', time: 5 * H, cost: { metal: 20000 }, fx: { crew: 'fuel' }, text: 'One more crew for the Fuel Plant: it works as another one would. Costs what bringing a new one up to its level would.' },
   { id: 'ignis',   name: 'Map Ignis', time: 6 * H, cost: { science: 20000 }, fx: { world: 'ignis' }, text: 'Finds polar ice in the shadows: +50% satellite science at Ignis.' },
   { id: 'jovus',   name: 'Study the Jovus storm', time: 8 * H, cost: { science: 60000 }, fx: { world: 'jovus' }, text: '+50% satellite science at Jovus.' },
   { id: 'comet',   name: 'Track a comet', time: 10 * H, cost: { science: 100000 }, fx: { science: 400000 }, text: 'A once-in-a-lifetime pass: +400K science when done.' },
-  { id: 'islands', name: 'Survey the islands', time: 12 * H, cost: { metal: 1000000 }, fx: { plots: 1 }, text: 'Room for one more building plot.' },
+  { id: 'islands', name: 'Survey the islands', time: 12 * H, cost: { metal: 1000000 }, fx: { crew: 'track' }, text: 'One more crew for the Tracking Station: it works as another one would. Costs what bringing a new one up to its level would.' },
 ];
 
 // ---------------------------------------------------------------- research

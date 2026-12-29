@@ -1,6 +1,6 @@
 // Grim Frontier — game state, idle economy, research, missions (goals), catalog pricing, save/load.
 import { SYS, BODIES, BUILDINGS, bstats, BASE_CAP, PLOTS, PAD, HANGAR, TECH, PARTS, SAT_SCI, STATION_SCI, HOME,
-         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, STATION_POWER, STATION_RING, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN } from './data.js';
+         ROCKETS, ROCKET_ORDER, PAYLOADS, DESTS, OUTPOST, LUNAR, WORLDS, COLONY, FREIGHT, EXO, EXO_ORDER, ARK, SHIPYARD, COMPLEX, DESTS as DESTS_, COMM_BONUS, COMM_MAX, SAT_FALLOFF, LAB_FALLOFF, STATION_SCI as STSCI, STATION_CREW, STATION_POWER, STATION_RING, UPGRADE_GROW, OBS, PROJECTS, SOUNDING_SCI, PLOT_PLAN, OLD_PLOT_PLAN, crewsOf } from './data.js';
 import * as V from './vessel.js';
 import * as O from './orbit.js';
 
@@ -14,9 +14,9 @@ export const G = { S: null, R: {} };
 
 export function freshState() {
   const plots = Array.from({ length: PLOTS }, () => null);
-  plots[0] = { b: 'mine', l: 1 }; plots[1] = { b: 'solar', l: 1 }; plots[2] = { b: 'fuel', l: 1 };
+  plots[0] = { b: 'mine', l: 1, cl: [1, 0] }; plots[1] = { b: 'solar', l: 1 }; plots[2] = { b: 'fuel', l: 1 };
   return {
-    v: 3, t: Date.now(), ut: 0, warp: 0,
+    v: 3, t: Date.now(), ut: 0, warp: 0, oneEach: true,
     res: { metal: 120, fuel: 20, science: 0, he3: 0 },
     plots, pad: 1, hangar: 1, obs: 1, tech: {}, survey: { runs: [], done: {} }, dev: false, wrecks: [], autoWarp: true,
     pick: { payload: 'sat1', dest: 'leo' },
@@ -64,6 +64,7 @@ export function load() {
         // research labs became tracking stations (science comes from satellites now): same plot, same level
         for (const p of S.plots) if (p && p.b === 'lab') p.b = 'track';
         if (S.plots[10] && S.plots[10].b === 'solar') S.plots[10].b = 'wind';      // the second power plot became a wind farm
+        if (!d.oneEach) mergePlots(S);          // (a fresh state says oneEach, so ask the save itself)
         S.exo = Object.assign({ iridium: 0, biomass: 0, mhyd: 0, aerogel: 0 }, d.exo || {});
         S.ark = Object.assign({ sec: 0, got: {} }, d.ark || {}); S.complex = Object.assign({ level: 0, routes: [] }, d.complex || {});
         // goal list v2 added logistics goals in the middle: keep the player on the same goal they were on
@@ -208,7 +209,7 @@ export function recalc() {
   let supply = 0, demand = 0, metal = 0, fuel = 0, track = 0, metalCap = 0, fuelCap = 0, haul = 0;
   for (const p of S.plots) {
     if (!p) continue;
-    const s = bstats(p.b, p.l);
+    const s = plotOut(p);         // (each crew works as one more building would, at its own level)
     haul += s.haul || 0;
     if (s.power > 0) supply += s.power; else if (s.power < 0) demand -= s.power;
     metal += s.metal || 0; fuel += s.fuel || 0; track += s.track || 0;
@@ -409,8 +410,62 @@ export const techCost = t => Object.assign(t.he3 ? { science: t.cost, he3: t.he3
 export const count = type => G.S.plots.reduce((n, p) => n + (p && p.b === type ? 1 : 0), 0);
 export const maxBuildingLevel = type => G.S.plots.reduce((m, p) => p && p.b === type ? Math.max(m, p.l) : m, 0);
 export const plotType = i => PLOT_PLAN[i] || 'track';
-export function buildCost(type) { const b = BUILDINGS[type]; return { metal: Math.round(b.cost * Math.pow(b.grow, count(type))) }; }
+export const plotIndex = type => PLOT_PLAN.indexOf(type);
+export const crews = type => PLOT_PLAN.includes(type) ? crewsOf(type, G.S.survey.done) : 1;
+// A building's crews (one building of each kind, 29 Dec 2026): each crew keeps its own level, exactly as the two or
+// three separate buildings did, so the economy keeps its pace. The building's level is its best crew's; a crew added
+// by a survey starts unbuilt (0) and the Upgrade button brings it up before the building goes on.
+export function plotCrews(p) {
+  if (!p) return [];
+  const w = p.b === 'store' ? 1 : crews(p.b);
+  if (!Array.isArray(p.cl)) p.cl = Array.from({ length: w }, () => p.l);
+  while (p.cl.length < w) p.cl.push(0);
+  return p.cl;
+}
+// what a building makes and uses: every crew at its own level
+export function plotOut(p, cl = plotCrews(p)) {
+  if (p.b === 'store') return bstats(p.b, p.l);
+  const out = {};
+  for (const L of cl) if (L > 0) { const s = bstats(p.b, L); for (const k in s) out[k] = (out[k] || 0) + s[k]; }
+  return out;
+}
+// each Upgrade raises the crew that is furthest behind by one level (a crew still to be built gets built), exactly as
+// upgrading the lowest of the old separate buildings did; the building's level is its best crew's
+const lowest = cl => cl.reduce((m, L, i) => L < cl[m] ? i : m, 0);
+export function plotUpCost(p) {
+  const cl = plotCrews(p), i = lowest(cl), L = cl[i], b = BUILDINGS[p.b];
+  if (p.b === 'store') return upgradeCost1(p.b, p.l);
+  return L === 0 ? { metal: Math.round(b.cost * Math.pow(b.grow, i)) } : upgradeCost1(p.b, L);
+}
+export function plotUp(p) {
+  if (p.b === 'store') { p.l++; return; }
+  const cl = plotCrews(p), i = lowest(cl); cl[i]++; p.l = Math.max(...cl);
+}
+export const plotLow = p => p.b === 'store' ? p.l : Math.min(...plotCrews(p));
+export const plotNext = p => { const q = { b: p.b, l: p.l, cl: plotCrews(p).slice() }; plotUp(q); return q; };
+// building levels on the base, every crew's counted (ranks and the town's size go by this, as before)
+export const plotLevels = () => G.S.plots.reduce((a, q) => a + (q ? (q.b === 'store' ? q.l : plotCrews(q).reduce((n, L) => n + L, 0)) : 0), 0);
+// an older save's two or three plots of a kind become one building whose crews keep those plots' levels exactly
+// (an empty plot is a crew still to be built)
+export function mergePlots(S) {
+  const done = S.survey && S.survey.done || {}, old = S.plots || [], out = [];
+  for (const type of PLOT_PLAN) {
+    const cl = old.map((p, i) => OLD_PLOT_PLAN[i] === type && i < old.length ? (p && p.b === type ? p.l : 0) : null).filter(x => x != null);
+    if (!cl.some(L => L > 0)) { out.push(null); continue; }
+    while (cl.length < (type === 'store' ? 1 : crewsOf(type, done))) cl.push(0);
+    cl.sort((a, b) => b - a);
+    out.push(type === 'store' ? { b: type, l: cl[0] } : { b: type, l: cl[0], cl });
+  }
+  S.plots = out; S.oneEach = true; S.mergeNote = true;
+}
+export function buildCost(type) { const b = BUILDINGS[type]; return { metal: b.cost }; }      // (its first crew: the others are brought up through Upgrade)
 export function upgradeCost(type, L) {
+  const c = upgradeCost1(type, L); if (type === 'pad' || type === 'hangar') return c;
+  const w = crews(type); if (w > 1) for (const k in c) c[k] *= w;          // (every crew's share)
+  return c;
+}
+// one crew's share of a level (what a single building's level cost before crews)
+export function upgradeCost1(type, L) {
   if (type === 'pad') return PAD.he3[L] ? { metal: PAD.cost[L], he3: PAD.he3[L] } : { metal: PAD.cost[L] };
   if (type === 'hangar') return { metal: HANGAR.cost[L] };
   // (storage past level 20 grows its price only as fast as its own capacity, so a yard can always pay for its next
@@ -974,10 +1029,13 @@ export function surveyList(n = 4) {
   }
   return out;
 }
+export const projectCost = p => p.cost;
+// build an empty plot: its first crew at level 1, any others still to be brought up
+export function buildPlot(i, type) { const w = type === 'store' ? 1 : crews(type); G.S.plots[i] = type === 'store' ? { b: type, l: 1 } : { b: type, l: 1, cl: Array.from({ length: w }, (_, k) => k ? 0 : 1) }; }
 export function startSurvey(p) {
-  const S = G.S;
-  if (S.survey.runs.length >= surveySlots() || !canAfford(p.cost)) return false;
-  pay(p.cost);
+  const S = G.S, cost = projectCost(p);
+  if (S.survey.runs.length >= surveySlots() || !canAfford(cost)) return false;
+  pay(cost);
   const now = Date.now();
   S.survey.runs.push({ id: p.id, start: now, end: now + surveyTime(p) * 1000 });
   return true;
@@ -991,7 +1049,7 @@ export function tickSurveys(now = Date.now()) {
     S.survey.runs = S.survey.runs.filter(x => x !== r);
     if (!p) continue;
     S.survey.done[p.id] = true;
-    if (p.fx.plots) S.plots.push(null);
+    if (p.fx.crew) { const q = S.plots.find(x => x && x.b === p.fx.crew); if (q) plotCrews(q); }      // (one more crew, to be brought up)
     if (p.fx.science) gain('science', p.fx.science);
     out.push(p);
   }

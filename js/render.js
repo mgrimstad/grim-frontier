@@ -3998,11 +3998,12 @@ function drawHallBase(ctx, W, H, o) {
       if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.6 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, (x0 + x1) / 2, y0 - e * 16); ctx.restore(); } }
     // zoomed out, every district wears a small name tag over its roofs, so you can see what is where and tap it
     // (open lots get a faint "+ BUILD" tag); they're placed after the loop so none covers another
-    if (!showAll && !ins) tags.push({ i, p, n: built.length, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
+    const cw = p && o.crews && o.crews[p.b] || 1;
+    if (!showAll && !ins) tags.push({ i, p, n: cw, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
     if (p && (ins || showAll)) {
       const lx = (x0 + x1) / 2, ly = y1 + 12;
       ctx.save(); ctx.font = "600 10.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
-      const t1 = BASE_NAMES[p.b].toUpperCase() + (built.length > 1 ? ` ×${built.length}` : ''), t2 = built.length > 1 ? built.map(j => String(slots[j].l).padStart(2, '0')).join(' · ') : p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', tw = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width * 0.8, 50) + 12;
+      const t1 = BASE_NAMES[p.b].toUpperCase() + (cw > 1 ? ` ×${cw}` : ''), t2 = p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', tw = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width * 0.8, 50) + 12;
       ctx.fillStyle = 'rgba(12,14,18,0.72)'; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 11, tw, 26, 4); ctx.fill();
       ctx.fillStyle = ins ? '#ece7dc' : 'rgba(236,231,220,0.8)'; ctx.fillText(t1, lx, ly);
       ctx.fillStyle = ins ? '#f06a2c' : 'rgba(236,231,220,0.45)'; ctx.font = "500 9px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(t2, lx, ly + 11);

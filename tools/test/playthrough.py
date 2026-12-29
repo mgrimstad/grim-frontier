@@ -34,6 +34,7 @@ async def main():
       await ev(pg, f"() => window.__seed({seed * 777})")
       pr = {k: v for k, v in PROF[nm].items() if k != 'stall'}; pr['maxDays'] = days; pr['seed'] = seed
       t0 = time.time(); r = await pg.evaluate("(p) => window.__playtime(p)", pr)
+      if os.environ.get('PLAYDUMP'): json.dump(r['log'], open(f"/tmp/gf-test/playlog_{nm}_{os.environ['PLAYDUMP']}.json", 'w'))
       # where progress stalled: the longest stretch of game days with no progress note
       marks = [0.0] + [x['d'] for x in r['log'] if x['s'].startswith(PROGRESS)] + [r['days']]
       gaps = [(marks[i + 1] - marks[i], marks[i]) for i in range(len(marks) - 1)]; gap, at = max(gaps)

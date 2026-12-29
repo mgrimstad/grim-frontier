@@ -103,7 +103,7 @@ export function openLedger(k) {
   if (k === 'metal' || k === 'fuel') {
     // the cheapest base upgrade and the launch picked on the Launch tab, so "what is this for" has a number
     let best = null;
-    S.plots.forEach(p => { if (p && p.l < St.maxLevel(p.b)) { const c = St.upgradeCost(p.b, p.l); if (c[k] && (!best || c[k] < best.c)) best = { c: c[k], name: `${BUILDINGS[p.b].name} to level ${p.l + 1}` }; } });
+    S.plots.forEach(p => { if (p && p.l < St.maxLevel(p.b)) { const c = St.plotUpCost(p); if (c[k] && (!best || c[k] < best.c)) best = { c: c[k], name: `${BUILDINGS[p.b].name} to level ${p.l + 1}` }; } });
     if (best) need.push(`Next base upgrade: ${best.name}, ${fmt(best.c)}${k === 'fuel' ? ' t' : ''}`);
     const pk = S.pick || {}, rk = pk.payload && pk.dest && pk.dest !== 'sub' && St.payloadUnlocked(pk.payload) ? St.rocketFor(pk.payload, pk.dest) : null;
     if (rk) { const b = St.launchBill(rk, pk.payload, pk.dest); if (b[k]) need.push(`The launch you have picked (${PARTS[pk.payload].name}): ${fmt(b[k])}${k === 'fuel' ? ' t' : ''}`); }
@@ -301,7 +301,7 @@ function basePanel() {
 // Terra's own standing, the way colonies have theirs: the space center grows in rank with the total of its buildings'
 // levels (cosmetic: a sense of how far home has come, next to the colonies' tiers)
 const HOME_RANKS = [[0, 'Launch Site'], [12, 'Test Range'], [30, 'Spaceport'], [60, 'Space Center'], [110, 'Cosmodrome'], [190, 'Star Port']];
-function homeLevels() { const S = G.S; return (S.pad || 0) + (S.hangar || 0) + (S.obs || 0) + S.plots.reduce((a, q) => a + (q ? q.l : 0), 0) + (S.complex && S.complex.level || 0); }
+function homeLevels() { const S = G.S; return (S.pad || 0) + (S.hangar || 0) + (S.obs || 0) + St.plotLevels() + (S.complex && S.complex.level || 0); }
 function homeRank() {
   const n = homeLevels(); let i = 0; while (i < HOME_RANKS.length - 1 && n >= HOME_RANKS[i + 1][0]) i++;
   const next = HOME_RANKS[i + 1];
@@ -329,8 +329,8 @@ function overview(p) {
       (G.S.wrecks.length ? row('Wreck scrap', R.haulCap > 0 ? `${fmt(R.scrap)} · hauling ${perMin(R.haulCap)}` : `${fmt(R.scrap)} · needs a Salvage Yard`, 'tot') : '');
   });
 }
-function effLine(type, L) {
-  const s = bstats(type, L), fx = G.R.fx || {};
+function effLine(q) {
+  const type = q.b, s = St.plotOut(q), fx = G.R.fx || {};      // (every crew at its own level)
   if (type === 'mine') return `+${perMin(s.metal * G.R.bonus * (1 + fx.metal))} metal`;
   if (type === 'fuel') return `+${fmt(s.fuel * 60 * G.R.bonus * (1 + fx.fuel))} t fuel/min`;
   if (type === 'solar' || type === 'wind') return `+${fmt(s.power)} power`;
@@ -347,7 +347,7 @@ function buildMenu(p, plot) {
   const b = btn(`Build ${B.name}<small></small>`, '', () => {
     const c = St.buildCost(type);
     if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
-    St.pay(c); G.S.plots[plot] = { b: type, l: 1 }; Report.log('act', `build ${type} · ${fmtCost(c)}`); St.recalc(); St.save(); sfx.build(); buzz(15);
+    St.pay(c); St.buildPlot(plot, type); Report.log('act', `build ${type} · ${fmtCost(c)}`); St.recalc(); St.save(); sfx.build(); buzz(15);
     App.flash = { i: plot + 3, t: performance.now() };
     invalidatePanel();
   });
@@ -355,7 +355,7 @@ function buildMenu(p, plot) {
   const note = el('div', 'note'); p.appendChild(note);
   updaters.push(() => {
     const c = St.buildCost(type), s2 = bstats(type, 1);
-    st.innerHTML = `<div class="stat wide">Output<b>${effLine(type, 1)}</b></div>` + (s2.power < 0 ? `<div class="stat wide">Power use<b>${-s2.power}</b></div>` : '');
+    st.innerHTML = `<div class="stat wide">Output<b>${effLine({ b: type, l: 1, cl: [1] })}</b></div>` + (s2.power < 0 ? `<div class="stat wide">Power use<b>${-s2.power}</b></div>` : '');
     b.querySelector('small').textContent = fmtCost(c);
     b.disabled = !St.canAfford(c); note.textContent = why(c) || '';
   });
@@ -376,13 +376,13 @@ function observatory(p) {
   const slots = St.surveySlots();
   for (const P of St.surveyList(4)) {
     const c = el('div', 'tech open', `<div><b>${P.name}</b><small>${P.text}</small><small class="req">${fmtT(St.surveyTime(P))}</small></div>`);
-    const b = btn(`${fmtCost(P.cost)}<small>start</small>`, '', () => {
+    const b = btn(`${fmtCost(St.projectCost(P))}<small>start</small>`, '', () => {
       if (S.survey.runs.length >= slots) { sfx.no(); toast(slots > 1 ? 'Both telescopes are busy' : 'The telescope is busy'); return; }
-      if (!St.canAfford(P.cost)) { sfx.no(); toast(why(P.cost)); return; }
+      if (!St.canAfford(St.projectCost(P))) { sfx.no(); toast(why(St.projectCost(P))); return; }
       St.startSurvey(P); St.save(); sfx.build(); buzz(12); invalidatePanel();
     });
     c.appendChild(b); list.appendChild(c);
-    updaters.push(() => { const ok = S.survey.runs.length < slots && St.canAfford(P.cost); b.disabled = !ok; c.classList.toggle('dim', !ok); });
+    updaters.push(() => { const ok = S.survey.runs.length < slots && St.canAfford(St.projectCost(P)); b.disabled = !ok; c.classList.toggle('dim', !ok); });
   }
   if (!St.surveyList(1).length && !runs.length) list.appendChild(el('p', 'tip', 'Every survey is complete.'));
   const max = OBS.max;
@@ -433,18 +433,19 @@ function groupChips(p, i) {
 function buildingCard(p, i, slot) {
   const S = G.S, type = slot.b;
   const name = type === 'pad' ? 'Launch Pad' : type === 'hangar' ? 'Assembly Hall' : BUILDINGS[type].name;
-  head(p, name, `Level ${slot.l}`, () => { App.baseSel = -1; });
+  const cw = type === 'store' ? 1 : St.crews(type);
+  head(p, name, cw > 1 ? `${cw} crews · level ${slot.l}` : `Level ${slot.l}`, () => { App.baseSel = -1; });
   const desc = type === 'pad' ? 'Bigger pads take bigger rockets. Level 2 for the Workhorse, level 3 for the Voyager.'
     : type === 'hangar' ? 'Builds your rockets. Each level cuts rocket costs by 8%.' : BUILDINGS[type].desc;
   p.appendChild(el('p', 'tip', desc));
   const st = el('div', 'stats'); p.appendChild(st);
   const max = St.maxLevel(type);
   const up = btn('Upgrade<small></small>', '', () => {
-    const c = St.upgradeCost(type, slot.l);
-    if (slot.l >= max) return;
+    const isPlot = type !== 'pad' && type !== 'hangar', c = isPlot ? St.plotUpCost(S.plots[i - 3]) : St.upgradeCost(type, slot.l);
+    if ((isPlot ? St.plotLow(S.plots[i - 3]) : slot.l) >= max) return;
     if (!St.canAfford(c)) { sfx.no(); toast(why(c)); return; }
     St.pay(c);
-    if (type === 'pad') S.pad++; else if (type === 'hangar') S.hangar++; else S.plots[i - 3].l++;
+    if (type === 'pad') S.pad++; else if (type === 'hangar') S.hangar++; else St.plotUp(S.plots[i - 3]);
     Report.log('act', `upgrade ${type} to ${type === 'pad' ? S.pad : type === 'hangar' ? S.hangar : S.plots[i - 3].l} · ${fmtCost(c)}`);
     St.recalc(); St.save(); sfx.build(); buzz(15);
     App.flash = { i, t: performance.now() };
@@ -459,12 +460,16 @@ function buildingCard(p, i, slot) {
     const padTxt = ['Pathfinder', 'Pathfinder, Workhorse', 'Up to Voyager', 'All rockets', 'All rockets · Supply Pods carry double'];
     if (type === 'pad') rows = [['Launches', padTxt[L - 1], L < max ? padTxt[L] : '']];
     else if (type === 'hangar') rows = [['Rocket discount', `${Math.round((L - 1) * HANGAR.disc * 100)}%`, L < max ? `${Math.round(L * HANGAR.disc * 100)}%` : '']];
-    else { rows = [['Output', effLine(type, L), effLine(type, L + 1)]]; const ms = 5 * (Math.floor(L / 5) + 1); if (type !== 'store') rows.push(['Milestone bonus', `+${Math.round((milestone(L) - 1) * 100)}%`, L < max ? `+${Math.round((milestone(ms) - 1) * 100)}% at level ${ms}` : '']); }
+    else { const q = S.plots[i - 3]; rows = [['Output', effLine(q), effLine(St.plotNext(q))]]; const ms = 5 * (Math.floor(L / 5) + 1); if (type !== 'store') rows.push(['Milestone bonus', `+${Math.round((milestone(L) - 1) * 100)}%`, L < max ? `+${Math.round((milestone(ms) - 1) * 100)}% at level ${ms}` : '']); }
     const s = bstats(type, L);
-    if (s.power < 0) rows.push(['Power use', -s.power, -bstats(type, L + 1).power]);
+    const po = type === 'pad' || type === 'hangar' ? null : St.plotOut(S.plots[i - 3]), pn = po && St.plotOut(St.plotNext(S.plots[i - 3]));
+    if (po && po.power < 0) rows.push(['Power use', Math.round(-po.power), Math.round(-pn.power)]);
+    const cls = po && type !== 'store' ? St.plotCrews(S.plots[i - 3]) : null, lag = cls && cls.some(x => x < L);
+    if (cls && cls.length > 1) rows.push(['Crews', cls.map(x => x ? `Lv ${x}` : 'to build').join(' · '), '']);
     st.innerHTML = rows.map(([a, b, c]) => `<div class="stat wide">${a}<b>${b}${c !== '' && c !== b ? ` <span class="up">→ ${c}</span>` : ''}</b></div>`).join('');
-    if (L >= max) { up.disabled = true; up.querySelector('small').textContent = 'max level'; note.textContent = ''; return; }
-    const c = St.upgradeCost(type, L);
+    if ((po ? St.plotLow(S.plots[i - 3]) : L) >= max) { up.disabled = true; up.querySelector('small').textContent = 'max level'; note.textContent = ''; return; }
+    const c = po ? St.plotUpCost(S.plots[i - 3]) : St.upgradeCost(type, L);
+    up.firstChild.textContent = cls && cls.length > 1 ? (cls.some(x => x === 0) ? 'Build a crew' : 'Upgrade a crew') : 'Upgrade';
     up.querySelector('small').textContent = fmtCost(c);
     up.disabled = !St.canAfford(c);
     const w = why(c);
@@ -1366,8 +1371,8 @@ export function finishMission(v, how) {
 }
 
 export function surveyDone(p) {
-  toast(`Survey complete: ${p.name}${p.fx.plots ? ' · new building plot' : ''}`, 'good');
-  if (App.tab === 'base') { if (p.fx.plots) App.flash = { i: G.S.plots.length + 2, t: performance.now() }; else App.flash = { i: 2, t: performance.now() }; }
+  toast(`Survey complete: ${p.name}${p.fx.crew ? ` · one more crew for the ${BUILDINGS[p.fx.crew].name}` : ''}`, 'good');
+  if (App.tab === 'base') { if (p.fx.crew) App.flash = { i: 3 + St.plotIndex(p.fx.crew), t: performance.now() }; else App.flash = { i: 2, t: performance.now() }; }
   invalidatePanel();
 }
 // the spent stage finished its trip: landed for reuse, burned up, or hit an airless world

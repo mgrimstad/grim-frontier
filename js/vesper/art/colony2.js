@@ -11,11 +11,16 @@ export const hasScene = w => w in GND;
 export const rankOf = pop => pop >= 120 ? 4 : pop >= 40 ? 3 : pop >= 10 ? 2 : 1;
 
 // Lantern, the moon: domes half-buried under regolith berms for shielding, tunnels between them, a mast and a pad
+// Lantern's domes for a rank v: [x, radius, kind] in scene units (radius 0: not built yet)
+function lanternDomes(v) {
+  const pick = a => a[v - 1], all = [[300, pick([70, 80, 90, 96]), 'reactor', 1], [470, pick([96, 116, 134, 146]), 'homes', 1], [650, pick([0, 74, 88, 96]), 'grow', 2], [800, pick([0, 0, 58, 66]), 'hall', 3], [160, pick([0, 0, 0, 56]), 'park', 4]];
+  return { all, shown: all.filter(d => d[1] > 0) };
+}
 function lantern(c, w, h, g, v) {
   const k = w / SW, z = n => n * k, pick = a => a[v - 1];
   c.fillStyle = lin(c, 0, g - 4, 0, h, [[0, '#8e8a84'], [1, '#4a4744']]); c.fillRect(0, g - 4, w, h - g + 4);
   for (let i = 0; i < 70; i++) { const x = H(i * 7) * w, y = g + 4 + H(i * 3) * (h - g - 8), r = z(3 + H(i) * 14); c.strokeStyle = 'rgba(40,38,36,.35)'; c.lineWidth = 1; c.beginPath(); c.ellipse(x, y, r, r * 0.25, 0, 0, TAU); c.stroke(); }
-  const D = [[300, pick([70, 80, 90, 96]), 'reactor', 1], [470, pick([96, 116, 134, 146]), 'homes', 1], [650, pick([0, 74, 88, 96]), 'grow', 2], [800, pick([0, 0, 58, 66]), 'hall', 3], [160, pick([0, 0, 0, 56]), 'park', 4]];
+  const D = lanternDomes(v).all;
   const ins = (kk, vv) => kk === 'homes' ? IN.homes(vv + 1, 0.3, 2) : kk === 'grow' ? IN.grow(0.3, 2, vv + 1) : kk === 'reactor' ? IN.reactor(0.3) : kk === 'park' ? IN.park(0.3, 4) : IN.hall(0.3);
   const shown = D.filter(d => d[1] > 0);
   // tunnels first (the berms cover their ends)
@@ -63,7 +68,22 @@ function nightOf(e, world, N) {
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const R = d[i], G = d[i + 1], B = d[i + 2];
     if (R > 190 && G > 120 && R - B > 70) continue;                 // a lit window, a lamp, lava: keep it
     d[i] = R * f + 14 * (1 - f); d[i + 1] = G * f + 18 * (1 - f); d[i + 2] = B * f + 30 * (1 - f); }
-  c.putImageData(im, 0, 0); e.night[n] = { cv, key }; return cv;
+  c.putImageData(im, 0, 0);
+  // (report r1798579818555, Mike: "the inside of the domes should be illuminated at night") Lantern's domes light up
+  // from inside after dark: a warm glow under the glass above the berms, and a faint halo on the night around them
+  if (world === 'selene') { const v = parseInt(e.key, 10) || 1, g = e.g;
+    c.setTransform(e.q, 0, 0, e.q, 0, -e.top * e.q);
+    for (const [x, R, kind] of lanternDomes(v).shown) {
+      const warm = kind === 'grow' ? '255,236,190' : kind === 'reactor' ? '255,214,160' : '255,206,140', cy = g - R * 0.55;
+      c.save(); c.beginPath(); c.arc(x, g, R * 0.98, Math.PI, 0); c.closePath(); c.clip(); c.beginPath(); c.rect(x - R, g - R, 2 * R, R * 0.53); c.clip();             // (above the berms only)
+      const g1 = c.createRadialGradient(x, cy, 0, x, cy, R); g1.addColorStop(0, `rgba(${warm},${0.6 * n})`); g1.addColorStop(0.55, `rgba(${warm},${0.38 * n})`); g1.addColorStop(1, `rgba(${warm},${0.18 * n})`);
+      c.globalCompositeOperation = 'source-atop'; c.fillStyle = g1; c.fillRect(x - R, g - R, 2 * R, R); c.restore();
+      c.save(); c.globalCompositeOperation = 'destination-over'; const g2 = c.createRadialGradient(x, g - R * 0.5, R * 0.7, x, g - R * 0.5, R * 1.7);
+      g2.addColorStop(0, `rgba(255,190,120,${0.16 * n})`); g2.addColorStop(1, 'rgba(255,190,120,0)'); c.fillStyle = g2; c.fillRect(x - R * 1.7, g - R * 2.2, R * 3.4, R * 2.2); c.restore();
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  e.night[n] = { cv, key }; return cv;
 }
 // lay the scene onto the colony: called in the colony's frame (x along the ground in metres times k, ground at y = 0)
 export function draw(ctx, world, pop, L, k, N) {

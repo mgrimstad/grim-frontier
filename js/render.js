@@ -952,7 +952,7 @@ function siteFrame(ctx, UT) {
   const b = BODIES[HOME], p = O.bodyAbs(HOME, UT);
   const ang = LAUNCH_SITE + O.rotAngle(HOME, UT);
   const [sx, sy] = w2s(p.x + b.R * Math.cos(ang), p.y + b.R * Math.sin(ang));
-  const m = 400 * T.scale;
+  const m = (VES ? 1000 : 400) * T.scale;       // (Solace's rail runs 700 m back from the pad: the ridge vanished while the camera sat on the sled at its foot)
   if (sx < -m || sx > T.W + m || sy < -m || sy > T.H + m) return false;
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(screenAngle(ang)); ctx.scale(T.scale, T.scale);
   // (fading out over the last stretch of zooming out, not vanishing in one frame: zooming out low in a climb took the pad,
@@ -1006,7 +1006,8 @@ export function railPose(v, UT) {
     if (m.t0 == null) return { x: G.fx + lx, y: ly, r: tilt, dark: true, lit: 0, run: 0 };
     const t = UT - m.t0;
     if (t < 0) { const f = Math.max(0, 1 + t / G.RUN), d = G.L * f * f; return { x: G.fx + d * Math.cos(RAIL_A) + lx, y: d * Math.sin(RAIL_A) + ly, r: tilt, dark: true, lit: 0, run: f > 0 ? 2 * G.L * f / G.RUN : 0 }; }
-    const e = 1 - smooth(0, 0.8, t);
+    const e = 1;                    // (the lift above the rail stays and leaves with the rest of the offset: easing it out
+                                    // on its own slid the rocket sideways off its smoke, report r1798579955485)
     return { x: G.cx + RAIL_V * Math.cos(RAIL_A) * t + lx * e, y: G.cy + RAIL_UP * t + ly * e, r: tilt, dark: false, lit: smooth(0, 0.3, t), run: 0 };
   }
   if (v.mode !== 'flight' || m.t0 == null || UT - m.t0 > 300 || !(m.step === 'ascent' || m.step === 'up')) return null;
@@ -1019,7 +1020,7 @@ export function railPose(v, UT) {
   let X = 0; const n = 24, dt2 = t / n;
   for (let i = 0; i < n; i++) { const tm = (i + 0.5) * dt2; X += (RAIL_UP + acc * tm) * Math.tan(th(tm)) * dt2; }
   const k = 1 - smooth(0, 900, alt);
-  const H = railLift(v) * (1 - smooth(0, 0.8, t));
+  const H = railLift(v);
   return { x: (G.cx + X - Math.sin(RAIL_A) * H) * k, y: (G.cy + Math.cos(RAIL_A) * H) * k, r: th(t), dark: false, lit: smooth(0, 0.3, t), run: 0 };
 }
 // the rocket rides on the sled's saddles, its axis this far (m) above the rail bed; and its drawn radius
@@ -3069,16 +3070,20 @@ function drawTrail(ctx, UT, active, day) {
       av.x += ux * rl.y - uy * rl.x; av.y += uy * rl.y + ux * rl.x; } }
   const [rx0, ry0] = w2s(av.x, av.y);
   const [rx1, ry1] = w2s(av.x - Math.cos(hd), av.y - Math.sin(hd)); let bx = rx1 - rx0, by = ry1 - ry0; const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
+  // (on and just off the rail the drawn rocket turns about its base, not its centre: bend the trail about the drawn nozzle,
+  // or bending it about the centre swung it out beside the flame, report r1798579955485)
+  let px0 = rx0, py0 = ry0;
+  { const rl = VES && railPose(active, UT); if (rl && rl.r && active.mode === 'flight') { const dB = visCom(active, UT) * rocketK(active, true, false); px0 = rx0 + bx * dB; py0 = ry0 + by * dB; } }
   { const rl = VES && railPose(active, UT); if (rl && rl.r) { const c = Math.cos(rl.r), sn = Math.sin(rl.r), nx = bx * c - by * sn; by = bx * sn + by * c; bx = nx; } }   // (along the drawn rocket's tilt off the rail)
   const lamS = (partsHeight(active.parts) || 10) * VIS * 2.5 * rocketK(active, true, false);
   for (const p of trail) {
     const age = (now - p.born) / 1000, e = Math.min(1, age / p.life);
     const aa = p.a + ra + p.da * age, rr = p.r + p.dr * age;
     let [x, y, fm, fe] = relScreen(active, UT, bp.x + rr * Math.cos(aa), bp.y + rr * Math.sin(aa));
-    { const dx = x - rx0, dy = y - ry0, dl = Math.hypot(dx, dy);
+    { const dx = x - px0, dy = y - py0, dl = Math.hypot(dx, dy);
       if (dl > 0.5 && active.mode === 'flight') {
         const wgt = Math.exp(-dl / Math.max(20, lamS)), ang = Math.atan2(bx * dy - by * dx, bx * dx + by * dy) * wgt, c = Math.cos(-ang), sn = Math.sin(-ang);
-        x = rx0 + dx * c - dy * sn; y = ry0 + dx * sn + dy * c;
+        x = px0 + dx * c - dy * sn; y = py0 + dx * sn + dy * c;
       } }
     // width in the rocket's own (visual) metres: about an engine skirt at the nozzle, many times that once it has spread
     // the column broadens slowly in thick air and balloons out once the air thins (high up the exhaust expands into a
@@ -3614,11 +3619,11 @@ function siteScenery(ctx, W, H, gy, scroll, time, sun, o, dpr, wx) {
   else ridge(0.3, dc([18, 24, 32], [58, 74, 70]), dc([14, 18, 24], [44, 56, 52]), 20, 34, 3, false);
   // on the near hills: stands of trees (on Solace, dark rock outcrops)
   if (VES) { const tc = dc([16, 12, 12], [84, 62, 48]);
-    for (let x = -((scroll * 0.3) % 13); x < W + 13; x += 13) { const wx = Math.floor((x + scroll * 0.3) / 13), r = hash(wx * 3 + 11); if (r > 0.3) continue;
+    for (let ix = Math.floor((scroll * 0.3) / 13), x = ix * 13 - (scroll * 0.3); x < W + 13; ix++, x += 13) { const wx = ix, r = hash(wx * 3 + 11); if (r > 0.3) continue;
       const yb = ridgeY(x, 0.3, 20, 34, 3), h = 3 + hash(wx * 7) * 5; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x - h, yb + 2); ctx.lineTo(x - h * 0.3, yb - h); ctx.lineTo(x + h * 0.5, yb - h * 0.7); ctx.lineTo(x + h, yb + 2); ctx.fill(); } }
   else { const tc = dc([10, 14, 18], [40, 54, 46]), pc = dc([20, 26, 32], [70, 82, 84]), gust = wx.wind / 12;
-    for (let x = -((scroll * 0.3) % 9); x < W + 9; x += 9) {
-      const wx = Math.floor((x + scroll * 0.3) / 9), r = hash(wx * 3 + 11);
+    for (let ix = Math.floor((scroll * 0.3) / 9), x = ix * 9 - (scroll * 0.3); x < W + 9; ix++, x += 9) {
+      const wx = ix, r = hash(wx * 3 + 11);
       if (r > 0.42) continue;
       const yb = ridgeY(x, 0.3, 20, 34, 3), h = 5 + hash(wx * 7) * 7;
       const sway = (Math.sin(time * 1.7 + wx * 0.9) * 0.6 + 0.6) * gust * h * 0.07;
@@ -3648,10 +3653,10 @@ export function drawBase(ctx, W, H, o) {
   const dc = (n, d2) => rgba(mixC(n, d2, sun.day), 1);
   // ground texture: mown verge, tyre tracks, a drainage ditch, scrub and rocks in the near foreground
   { const near = VES ? dc([10, 8, 8], [70, 52, 40]) : dc([6, 8, 10], [30, 36, 30]), grass = VES ? dc([26, 20, 18], [160, 128, 96]) : dc([20, 26, 22], [84, 96, 78]);
-    for (let x = -((scroll) % 3); x < W; x += 3) { const wx = Math.floor((x + scroll) / 3); if (hash(wx) < 0.6) { ctx.fillStyle = rgba(grass, 0.35); ctx.fillRect(x, gy + 1, 1, 1 + hash(wx * 3) * 2); } }
+    for (let ix = Math.floor((scroll) / 3), x = ix * 3 - (scroll); x < W; ix++, x += 3) { const wx = ix; if (hash(wx) < 0.6) { ctx.fillStyle = rgba(grass, 0.35); ctx.fillRect(x, gy + 1, 1, 1 + hash(wx * 3) * 2); } }
     ctx.fillStyle = rgba(near, 0.5); ctx.fillRect(0, gy + 36 * K, W, 2);
-    for (let x = -((scroll * 1.3) % 23); x < W + 23; x += 23) {
-      const wx = Math.floor((x + scroll * 1.3) / 23), r = hash(wx * 13 + 5); if (r > 0.45) continue;
+    for (let ix = Math.floor((scroll * 1.3) / 23), x = ix * 23 - (scroll * 1.3); x < W + 23; ix++, x += 23) {
+      const wx = ix, r = hash(wx * 13 + 5); if (r > 0.45) continue;
       const yb = H - 2, h = 6 + hash(wx * 17) * 14;
       ctx.fillStyle = rgba(near, 0.95);
       if (r < 0.2) { ctx.beginPath(); ctx.ellipse(x, yb, h * 0.9, h * 0.45, 0, Math.PI, 0); ctx.fill(); }
@@ -3659,7 +3664,7 @@ export function drawBase(ctx, W, H, o) {
     } }
   // service road with small lights
   ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, gy + 4, W, 3);
-  for (let x = -((scroll * 1) % 60); x < W; x += 60) { ctx.fillStyle = 'rgba(255,200,140,0.5)'; ctx.fillRect(x, gy + 5, 2, 1); }
+  for (let ix = Math.floor((scroll * 1) / 60), x = ix * 60 - (scroll * 1); x < W; ix++, x += 60) { ctx.fillStyle = 'rgba(255,200,140,0.5)'; ctx.fillRect(x, gy + 5, 2, 1); }
   // traffic on the service road: a few cars and vans each way; headlights and tail lights after dark
   { const span = 2400, nite = 1 - sun.day;
     for (let i = 0; i < 5; i++) {
@@ -4021,7 +4026,7 @@ function drawHallBase(ctx, W, H, o) {
   { const g = ctx.createLinearGradient(0, gy, 0, H); g.addColorStop(0, dc([34, 28, 26], [204, 174, 134])); g.addColorStop(1, dc([16, 13, 13], [150, 118, 86]));
     ctx.fillStyle = g; ctx.fillRect(0, gy, W, Math.max(0, H - gy));
     ctx.fillStyle = dc([30, 26, 24], [180, 142, 102]); ctx.fillRect(0, gy + 2 * Math.max(1, S * 3), W, Math.max(2, 6 * S));
-    for (let x = -((scroll * 1.15) % 19); x < W + 19; x += 19) { const k = Math.floor((x + scroll * 1.15) / 19), y = gy + 14 + hash(k * 7) * Math.max(4, H - gy - 18), l = (5 + hash(k) * 12) * 0.6;
+    for (let ix = Math.floor((scroll * 1.15) / 19), x = ix * 19 - (scroll * 1.15); x < W + 19; ix++, x += 19) { const k = ix, y = gy + 14 + hash(k * 7) * Math.max(4, H - gy - 18), l = (5 + hash(k) * 12) * 0.6;
       if (y > H) continue; ctx.strokeStyle = dc([10, 8, 8], [130, 98, 66], 0.35); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x, y - l * 0.2, x + l, y); ctx.stroke(); } }
   const L = hallLay(slots);
   // the ridge and the Rail Gate outside the dome
@@ -4073,7 +4078,7 @@ function drawHallBase(ctx, W, H, o) {
     // zoomed out, every district wears a small name tag over its roofs, so you can see what is where and tap it
     // (open lots get a faint "+ BUILD" tag); they're placed after the loop so none covers another
     const cw = p && o.crews && o.crews[p.b] || 1;
-    if (!showAll && !ins) tags.push({ i, p, n: cw, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
+    if (!showAll && !ins) tags.push({ i, pick, g, p, n: cw, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
     if (p && (ins || showAll)) {
       const lx = (x0 + x1) / 2, ly = y1 + 12;
       ctx.save(); ctx.font = "600 10.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
@@ -4096,6 +4101,9 @@ function drawHallBase(ctx, W, H, o) {
       while (hitAt(x, y) && n < (g.p ? 8 : 2)) { y -= 2 * R + 6; n++; }
       if (hitAt(x, y) || (!g.p && n > 0)) continue;
       placed.push({ x, y });
+      // (each pin is a tap target of its own, ahead of the buildings: the Grow Dome behind the Workshop was hard to hit,
+      // report r1798579890963)
+      hits.push({ i: g.pick, g: g.g, x0: x - R - 5, x1: x + R + 5, y0: y - R - 5, y1: y + R + 5, t: -99 });
       if (Math.abs(y - g.y - 4) > 2) { ctx.strokeStyle = 'rgba(236,231,220,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y + R); ctx.lineTo(g.x, g.y + 4 + R); ctx.stroke(); }
       basePin(ctx, x, y, R, g.p ? g.p.b : null, g.p ? g.p.l > 0 : false);
       if (g.n > 1) { ctx.save(); ctx.fillStyle = '#f06a2c'; ctx.beginPath(); ctx.arc(x + R * 0.8, y - R * 0.8, 6, 0, O.TAU); ctx.fill(); ctx.fillStyle = '#0c0e12'; ctx.font = "700 8.5px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(g.n), x + R * 0.8, y - R * 0.8 + 0.5); ctx.restore(); }

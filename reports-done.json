@@ -840,6 +840,36 @@
    "status": "fixed",
    "v": "0.34.1",
    "what": "One district per kind on Solace (same kinds merged, one pin with a count), half the city buildings removed, pins spaced further apart"
+  },
+  {
+   "id": "r1798579818555",
+   "status": "fixed",
+   "v": "0.36.1",
+   "what": "Lantern domes lit from inside at night"
+  },
+  {
+   "id": "r1798579847270",
+   "status": "fixed",
+   "v": "0.36.1",
+   "what": "launch ridge and track culled while the camera sat at the sled (wider site cull on Vesper)"
+  },
+  {
+   "id": "r1798579890963",
+   "status": "fixed",
+   "v": "0.36.1",
+   "what": "base pins are tap targets ahead of buildings (Grow Dome)"
+  },
+  {
+   "id": "r1798579955485",
+   "status": "fixed",
+   "v": "0.36.1",
+   "what": "trail bent about the drawn nozzle, not the rocket's centre"
+  },
+  {
+   "id": "r1798579998424",
+   "status": "fixed",
+   "v": "0.36.1",
+   "what": "scenery columns indexed by integer: rocks no longer flicker while the base scrolls"
   }
  ]
 }

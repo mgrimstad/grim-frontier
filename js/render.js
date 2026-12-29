@@ -2638,6 +2638,9 @@ function drawPings(ctx, UT, vessels) {
 // rocket are stretched by the same factor, so dropped stages and fairings line up with the drawing.
 // The stretch fades with distance, so things far from the rocket (smoke near the ground, a stage falling away) sit
 // where they really are.
+const railStretch = (v, UT) => smooth(300, 1400, V.altitude(v, UT));
+// how far behind the centre of mass, in world metres, to lay smoke so it lands on the drawn nozzle while on the rail's pose
+function railBack(v, UT, base) { const f = rocketK(v, true, false) * VIS / T.scale, w = railStretch(v, UT); return base / VIS * f / (1 + (f - 1) * w); }
 function relScreen(active, UT, wx, wy) {
   const a = V.vAbs(active, UT);
   // (off Solace's rail the rocket is drawn moved by the crest's offset: stretch about where it is drawn, or the trail
@@ -2649,8 +2652,10 @@ function relScreen(active, UT, wx, wy) {
   const f = rocketK(active, true, false) * VIS / T.scale, d = Math.hypot(wx - a.x, wy - a.y);
   // monotonic: the stretched offset keeps growing with distance, so a trail never folds back on itself
   // (off the rail the stretch reaches only half a rocket back: it pushed the curving trail out sideways, off the path flown)
-  const lam = (partsHeight(active.parts) || 10) * VIS * (rl ? 0.5 + 2.5 * smooth(300, 1400, V.altitude(active, UT)) : 3), q = d / lam;
-  const fe = 1 + (f - 1) * (q < 1e-6 ? 1 : (1 - Math.exp(-q)) / q);
+  // (off Solace's rail there is no stretch at all until 300 m up, growing to the usual by 1400 m: the smoke is laid where
+  // the drawn nozzle is (railBack), so stretching it as well put the puffs off to one side of the rocket's path)
+  const lam = (partsHeight(active.parts) || 10) * VIS * 3, q = d / lam, w = rl ? railStretch(active, UT) : 1;
+  const fe = 1 + (f - 1) * w * (q < 1e-6 ? 1 : (1 - Math.exp(-q)) / q);
   return [x0 + (x1 - x0) * fe, y0 + (y1 - y0) * fe, f, fe];
 }
 let arkLayer = null;
@@ -2900,7 +2905,7 @@ function updateSmoke(v, UT, dt, sky) {
     // billows out and hangs over the ridge; the trail itself is laid from the nozzle below (see the trail)
     const t = v.mission && v.mission.t0 != null ? UT - v.mission.t0 : 9;
     if (t >= 0 && t < 1.4) {
-      const back = (visCom(v, UT) + bw * 0.6) / VIS, ang = Math.atan2(s.y, s.x) - ra, R0 = Math.hypot(s.x, s.y);
+      const back = railBack(v, UT, visCom(v, UT) + bw * 0.6), ang = Math.atan2(s.y, s.x) - ra, R0 = Math.hypot(s.x, s.y);
       const na = ang + rl.x / b.R, nr = R0 - back + rl.y;
       padAcc += dt * 90 * (1 - t / 1.4);
       while (padAcc >= 1) { padAcc -= 1; const sd = Math.random() < 0.5 ? -1 : 1;
@@ -2937,7 +2942,7 @@ function updateSmoke(v, UT, dt, sky) {
   // the trail behind the climbing rocket starts as soon as it clears the deck
   // laid down by distance travelled, not by time, so it stays one continuous column at any speed or warp
   if ((rl ? rl.lit > 0.05 : v.mode === 'flight' && bottom > 3) && !v.landing && firing) {
-    const back = (visCom(v, UT) + bw * 0.6) / VIS, x = s.x - ux * back, y = s.y - uy * back;
+    const back = rl ? railBack(v, UT, visCom(v, UT) + bw * 0.6) : (visCom(v, UT) + bw * 0.6) / VIS, x = s.x - ux * back, y = s.y - uy * back;
     // on the rail's pose: the nozzle is where the drawn rocket's tail is (moved by the crest's offset and turned by its tilt)
     const a = Math.atan2(y, x) - ra + (rl ? rl.x / b.R : 0), r = Math.hypot(x, y) + (rl ? rl.y : 0);
     const L = trailLast && trailLast.id === v.id ? trailLast : null;

@@ -834,6 +834,12 @@
    "status": "fixed",
    "v": "0.32.3",
    "what": "Icon pins on every district of the base"
+  },
+  {
+   "id": "r1798505277708",
+   "status": "fixed",
+   "v": "0.34.1",
+   "what": "One district per kind on Solace (same kinds merged, one pin with a count), half the city buildings removed, pins spaced further apart"
   }
  ]
 }

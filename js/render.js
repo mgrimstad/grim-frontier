@@ -1,6 +1,6 @@
 // Grim Frontier — canvas rendering: flight view (sky, clouds, smoke), orbit/system map, textured planets,
 // rockets with fairings and plumes, effects, and the base panorama.
-import { SYS, T as rename, BODIES, PARTS, HOME, LAUNCH_SITE, ROCKETS } from './data.js';
+import { SYS, T as rename, BODIES, PARTS, HOME, LAUNCH_SITE, ROCKETS, PLOT_PLAN } from './data.js';
 const VES = SYS === 'vesper';          // (Vesper: the same game on Vesper's worlds, with its own looks: see data.js)
 import * as O from './orbit.js';
 import * as V from './vessel.js';
@@ -3871,15 +3871,27 @@ const CITY_AT = { 1: [-380, 0, 150], 3: [-190, 0, 150], 15: [0, 0, 150], 8: [190
   2: [-320, 1, 130], 4: [-160, 1, 130], 14: [0, 1, 120], 10: [160, 1, 130], 11: [320, 1, 130],
   5: [-380, 2, 110], 6: [-30, 2, 120], 12: [130, 2, 120], 13: [300, 2, 120], 7: [-190, 5, 150] };   // (rows 0 front, 1, 2 back; 5 the summit)
 const hallView = { S: 1, W: 412, gy: 300, H: 600 };
+// One place per kind of building (Mike, 28 Dec 2026: "fewer buildings", same kinds merged): every plot of a kind shares
+// its kind's district, drawn once (as big as its best level) with one pin; tapping it opens the first and the panel
+// switches between them. [u, row, width]
+const CITY_KIND = { hangar: [-385, 0, 150], mine: [-160, 0, 250], complex: [80, 0, 150], fuel: [300, 0, 210],
+  obs: [-330, 1, 130], solar: [-175, 1, 130], track: [55, 1, 230], wind: [290, 1, 140], salvage: [190, 2, 160] };
+const slotKind = (slots, i) => i === 1 ? 'hangar' : i === 2 ? 'obs' : slots[i] && slots[i].b === 'complex' ? 'complex' : i >= 3 ? PLOT_PLAN[i - 3] || 'track' : null;
 function hallLay(slots) {
-  const out = [];
+  const out = [], lead = {};
   slots.forEach((p, i) => {
     if (i === 0) { out[i] = { i, u: CITY.GATE, t: -1, w: 130 }; return; }
-    const a = CITY_AT[i]; if (!a) return;
-    out[i] = { i, u: a[0], t: a[1], w: a[2] };
+    if (i === 7) { const a = CITY_AT[7]; out[i] = { i, u: a[0], t: a[1], w: a[2], g: [7], lead: 7 }; return; }      // (the colony hall on the summit)
+    const kd = slotKind(slots, i), a = CITY_KIND[kd]; if (!a) return;
+    if (lead[kd] == null) lead[kd] = i;
+    const L0 = out[lead[kd]] || { g: [] };
+    out[i] = { i, u: a[0], t: a[1], w: a[2], kind: kd, lead: lead[kd], g: L0.g };
+    if (i === lead[kd]) out[i].g = [i]; else out[i].g.push(i);
   });
   return out;
 }
+// the slots that share slot i's district (just [i] off Solace or when it has its own)
+export function baseGroup(i) { if (!VES) return [i]; const L = hallLay(baseSlots)[i]; return L && L.g ? L.g.slice() : [i]; }
 const hallS = (W, z) => W / (2 * CITY.W + 120) * (z || 1);
 export function hallClamp(s, W) {
   const S = hallView.S, lo = W / 2 + (CITY.U0 - 40) * S, hi = (CITY.U1 + 40) * S - W / 2;
@@ -3946,7 +3958,9 @@ function drawHallBase(ctx, W, H, o) {
   // the city and the great dome: painted into one bitmap, repainted only when something changes
   const S2 = VHALL ? { districts: [], summit: { l: slots[7] ? slots[7].l : 0 }, grow: 0 } : null;
   if (S2) {
-    let lv = 0; slots.forEach((p, i) => { if (p) lv += p.l || 0; const q = L[i]; if (!q || i === 0 || i === 7) return; S2.districts.push({ i, b: p ? p.b : null, l: p ? p.l : 0, u: q.u, w: q.w, t: q.t }); });
+    let lv = 0; slots.forEach((p, i) => { if (p) lv += p.l || 0; const q = L[i]; if (!q || i === 0 || i === 7 || q.lead !== i) return;
+      const ms = q.g.map(j => slots[j]).filter(m => m && m.l > 0), best = ms.reduce((a, m) => m.l > a.l ? m : a, { l: 0 });
+      S2.districts.push({ i, b: ms.length ? best.b : null, l: best.l, n: ms.length, u: q.u, w: q.w, t: q.t }); });
     S2.grow = Math.min(1, lv / 90);
     const m = ctx.getTransform(), k = m.a * S, q = Math.pow(1.12, Math.ceil(Math.log(k) / Math.log(1.12)));
     const key = S2.districts.map(d => d.b + d.l).join(',') + '|' + S2.summit.l + '|' + Math.round(N * 12) + '|' + Math.round(S2.grow * 10);
@@ -3969,50 +3983,55 @@ function drawHallBase(ctx, W, H, o) {
   slots.forEach((p, i) => {
     const q = L[i]; if (!q) return;
     if (i === 15 && !p) return;
+    if (q.lead != null && q.lead !== i) return;          // (a plot sharing its kind's district: the district's first plot speaks for it)
+    const g = q.g || [i], ins = g.includes(sel), built = g.filter(j => slots[j] && slots[j].l > 0), pick = built.length ? built[0] : g[0];
+    if (g.length > 1) p = slots[built.length ? built.reduce((a, j) => slots[j].l > slots[a].l ? j : a, built[0]) : g[0]];
     const ys = q.t < 0 ? 0 : VHALL ? VHALL.groundAt(q.u, q.t) : cityTop(q.t), top = q.t < 0 ? 90 : q.t === 5 ? 140 : 80, bot = q.t < 0 ? 4 : q.t === 5 ? 6 : CITY.TH - 12;
     const x0 = X(q.u - q.w / 2), x1 = X(q.u + q.w / 2), y0 = Y(ys - top), y1 = Y(ys + bot);
-    hits.push({ i, x0, x1, y0, y1, t: q.t });
+    hits.push({ i: pick, g, x0, x1, y0, y1, t: q.t });
     if (x1 < -20 || x0 > W + 20) return;
-    if (sel === i) { ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0, 6); ctx.stroke(); ctx.fillStyle = 'rgba(240,106,44,0.08)'; ctx.fill(); }
-    if (flash && flash.i === i) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { ctx.strokeStyle = `rgba(240,106,44,${1 - f})`; ctx.lineWidth = 2; ctx.strokeRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0); } }
+    if (ins) { ctx.strokeStyle = 'rgba(240,106,44,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0, 6); ctx.stroke(); ctx.fillStyle = 'rgba(240,106,44,0.08)'; ctx.fill(); }
+    if (flash && g.includes(flash.i)) { const f = (performance.now() - flash.t) / 1400; if (f < 1) { ctx.strokeStyle = `rgba(240,106,44,${1 - f})`; ctx.lineWidth = 2; ctx.strokeRect(x0 + 2, y0, x1 - x0 - 4, y1 - y0); } }
     if (showAll && (!p || (p.l <= 0 && i !== 0))) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `200 ${Math.round(14 + 8 * Math.min(1, S))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', (x0 + x1) / 2, Y(ys - 40)); ctx.textBaseline = 'alphabetic'; }
-    const y = o.yields && o.yields[i];
+    const y = o.yields && (g.map(j => o.yields[j]).find(v => v && v.v > 0));
     if (y && y.v > 0) { const ph = ((time + i * 1.37) % 5) / 5;
       if (ph < 0.5) { const e = ph / 0.5; ctx.save(); ctx.font = "500 10px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(${y.c},${0.6 * Math.sin(e * Math.PI)})`; ctx.fillText(`+${y.t}`, (x0 + x1) / 2, y0 - e * 16); ctx.restore(); } }
     // zoomed out, every district wears a small name tag over its roofs, so you can see what is where and tap it
     // (open lots get a faint "+ BUILD" tag); they're placed after the loop so none covers another
-    if (!showAll && sel !== i) tags.push({ i, p, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
-    if (p && (sel === i || showAll)) {
+    if (!showAll && !ins) tags.push({ i, p, n: built.length, x: (x0 + x1) / 2, y: Math.max(30, y0 + Math.min(26, (y1 - y0) * 0.25)), t: q.t });
+    if (p && (ins || showAll)) {
       const lx = (x0 + x1) / 2, ly = y1 + 12;
       ctx.save(); ctx.font = "600 10.5px 'GF Display', sans-serif"; ctx.textAlign = 'center'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
-      const t1 = BASE_NAMES[p.b].toUpperCase(), t2 = p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', tw = Math.max(ctx.measureText(t1).width, 50) + 12;
+      const t1 = BASE_NAMES[p.b].toUpperCase() + (built.length > 1 ? ` ×${built.length}` : ''), t2 = built.length > 1 ? built.map(j => String(slots[j].l).padStart(2, '0')).join(' · ') : p.l > 0 ? `LV ${String(p.l).padStart(2, '0')}` : 'NOT BUILT', tw = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width * 0.8, 50) + 12;
       ctx.fillStyle = 'rgba(12,14,18,0.72)'; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 11, tw, 26, 4); ctx.fill();
-      ctx.fillStyle = sel === i ? '#ece7dc' : 'rgba(236,231,220,0.8)'; ctx.fillText(t1, lx, ly);
-      ctx.fillStyle = sel === i ? '#f06a2c' : 'rgba(236,231,220,0.45)'; ctx.font = "500 9px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(t2, lx, ly + 11);
+      ctx.fillStyle = ins ? '#ece7dc' : 'rgba(236,231,220,0.8)'; ctx.fillText(t1, lx, ly);
+      ctx.fillStyle = ins ? '#f06a2c' : 'rgba(236,231,220,0.45)'; ctx.font = "500 9px 'GF Mono', monospace"; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillText(t2, lx, ly + 11);
       ctx.restore();
     }
   });
   // the pins (Mike's pick, 27 Dec 2026): a small round symbol over each district, so you can tell what is where at a
   // glance and tap it; tapping shows its name and level. Built districts first, front rows first; a pin that would cover
   // another moves up with a short line back. Open lots get a faint "+".
-  { const R = 9.5, placed = [], hitAt = (x, y) => placed.some(r => Math.hypot(r.x - x, r.y - y) < 2 * R + 3);
+  // (28 Dec: a wider berth between pins, and a built district's pin is never dropped: it keeps climbing until clear)
+  { const R = 9.5, placed = [], gapP = 12, hitAt = (x, y) => placed.some(r => Math.hypot(r.x - x, r.y - y) < 2 * R + gapP);
     tags.sort((a, b) => (!!b.p - !!a.p) || (a.t - b.t));
     for (const g of tags) {
       if (g.x < -20 || g.x > W + 20) continue;
       let x = Math.max(R + 3, Math.min(W - R - 3, g.x)), y = g.y + 4, n = 0;
-      while (hitAt(x, y) && n < 4) { y -= 2 * R + 4; n++; }
+      while (hitAt(x, y) && n < (g.p ? 8 : 2)) { y -= 2 * R + 6; n++; }
       if (hitAt(x, y) || (!g.p && n > 0)) continue;
       placed.push({ x, y });
       if (Math.abs(y - g.y - 4) > 2) { ctx.strokeStyle = 'rgba(236,231,220,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y + R); ctx.lineTo(g.x, g.y + 4 + R); ctx.stroke(); }
       basePin(ctx, x, y, R, g.p ? g.p.b : null, g.p ? g.p.l > 0 : false);
+      if (g.n > 1) { ctx.save(); ctx.fillStyle = '#f06a2c'; ctx.beginPath(); ctx.arc(x + R * 0.8, y - R * 0.8, 6, 0, O.TAU); ctx.fill(); ctx.fillStyle = '#0c0e12'; ctx.font = "700 8.5px 'GF Mono', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(g.n), x + R * 0.8, y - R * 0.8 + 0.5); ctx.restore(); }
     }
   }
   hits.sort((a, b) => a.t - b.t);                    // (the lower terraces stand in front)
   // the overview along the top: where everything is, and the stretch you can see
   const rx0 = 16, rx1 = W - 16, ry = 14, rail = [], span = CITY.U1 - CITY.U0;
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(rx0, ry, rx1 - rx0, 1);
-  slots.forEach((p2, i) => { const q = L[i]; if (!q || (i === 15 && !p2)) return; const fx = rx0 + (rx1 - rx0) * (q.u - CITY.U0) / span; rail.push({ i, x: fx });
-    ctx.fillStyle = sel === i ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)'; ctx.fillRect(fx - 1, ry - 2 - (q.t > 0 ? q.t : 0), 2, 5); });
+  slots.forEach((p2, i) => { const q = L[i]; if (!q || (i === 15 && !p2) || (q.lead != null && q.lead !== i)) return; const fx = rx0 + (rx1 - rx0) * (q.u - CITY.U0) / span; rail.push({ i, x: fx });
+    ctx.fillStyle = (q.g || [i]).includes(sel) ? '#f06a2c' : p2 ? 'rgba(236,231,220,0.55)' : 'rgba(236,231,220,0.2)'; ctx.fillRect(fx - 1, ry - 2 - (q.t > 0 ? q.t : 0), 2, 5); });
   const v0 = (scroll - W / 2) / S, v1 = v0 + W / S;
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(rx0 + (rx1 - rx0) * Math.max(0, (v0 - CITY.U0) / span), ry - 5, (rx1 - rx0) * Math.min(1, (v1 - v0) / span), 11);
   return { hits, gy, rail: { y: ry, x0: rx0, x1: rx1, items: rail } };

@@ -291,6 +291,7 @@ function basePanel() {
   const slot = i === 0 ? { b: 'pad', l: S.pad } : i === 1 ? { b: 'hangar', l: S.hangar } : i === 2 ? { b: 'obs', l: S.obs } : i === cxi && St.complexOpen() ? { b: 'complex', l: S.complex.level } : i >= 3 && i < cxi ? S.plots[i - 3] : undefined;
   setPanel(`base|${i}|${slot ? slot.b + slot.l : 'x'}|${i === 2 ? S.survey.runs.length + '.' + Object.keys(S.survey.done).length : ''}|${slot && slot.b === 'salvage' ? S.wrecks.length : ''}|${slot && slot.b === 'complex' ? S.complex.routes.map(r => r.id + (r.t1 ? 1 : 0) + (r.paused ? 1 : 0)).join(',') + St.arkOpen() + S.holdLaunches + S.freighters.map(f => (f.t1 ? 1 : 0) + (f.auto ? 2 : 0) + (f.waiting || '')).join('') : ''}`, p => {
     if (i < 0) return overview(p);
+    groupChips(p, i);
     if (i === 2) return observatory(p);
     if (slot && slot.b === 'complex') return complexCard(p);
     if (!slot) return i < 3 + S.plots.length ? buildMenu(p, i - 3) : overview(p);
@@ -420,6 +421,14 @@ function salvageSites(p) {
       r.querySelector('.progress i').style.width = `${Math.round((1 - Math.max(0, w.scrap) / Math.max(1, w.max)) * 100)}%`;
     }
   });
+}
+// Solace: plots of one kind share a district, so the panel opens with a chip for each of them (28 Dec 2026)
+function groupChips(p, i) {
+  const g = Rn.baseGroup ? Rn.baseGroup(i) : [i]; if (g.length < 2) return;
+  const S = G.S, seg = el('div', 'seg'); seg.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px'; p.appendChild(seg);
+  g.forEach((j, n) => { const sl = S.plots[j - 3], type = St.plotType(j - 3), nm = BUILDINGS[type] ? BUILDINGS[type].name : 'Plot';
+    seg.appendChild(btn(`${nm} ${n + 1}<small>${sl && sl.l > 0 ? 'Lv ' + sl.l : j - 3 < S.plots.length ? 'not built' : 'locked'}</small>`, 'chip' + (j === i ? ' on' : '') + (j - 3 < S.plots.length ? '' : ' ghost'),
+      () => { if (j - 3 >= S.plots.length) return; App.baseSel = j; invalidatePanel(); })); });
 }
 function buildingCard(p, i, slot) {
   const S = G.S, type = slot.b;

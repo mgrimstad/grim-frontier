@@ -329,7 +329,7 @@ function tap(x, y) {
       sfx.click(); UI.buzz(6); return;
     }
     const h = (App.baseHits || []).find(h => x >= h.x0 && x <= h.x1 && (h.y0 == null || (y >= h.y0 && y <= h.y1)));
-    App.baseSel = h && h.i !== App.baseSel ? h.i : -1;
+    App.baseSel = h && !(h.g || [h.i]).includes(App.baseSel) ? h.i : -1;      // (a shared district: tapping it again closes it)
     if (App.baseSel >= 0) App.baseScrollTo = clampScroll(Rn.baseSlotPos(App.baseSel) - App.W / 2);
     sfx.click(); UI.buzz(6); return;
   }

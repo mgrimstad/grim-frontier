@@ -56,12 +56,14 @@ export function scene(c, S, N, t) {
       while (x < l.x1 - 10) {
         const w = Math.min(l.x1 - 2 - x, 16 + H(x * 0.37 + r * 11) * 30); if (w < 10) break;
         const m = x + w / 2; if (taken(m) || (r === 2 && Math.abs(m - HALL_U) < 112)) { x += w + 2; continue; }
+        // (Mike, 28 Dec 2026: fewer buildings, so the districts stand out: half the city's own are left out, the rest lower)
+        if (H(x * 0.71 + r * 9) < 0.5) { x += w + 3; continue; }
         // tall enough to stand above the next row's lot line (so the walls behind stay hidden), plus some of its own
         const tall = H(x * 1.7 + r) > 0.88 - 0.06 * r - 0.42 * downtown(m), gap = r < 2 ? Math.max(0, l.y - groundAt(m, r + 1)) : 0;
         let h = (gap + (12 + H(x * 0.9 + r * 5) * 34) * (0.55 + 0.45 * S.grow) * (1 - 0.45 * bump(m, 40, 110)) + (r === 2 ? 18 : 0)) * (tall ? 1.6 + H(x) * 0.8 + downtown(m) * 1.6 : 1);
         h = Math.min(h, l.y - roof(m)); if (h < 8) { x += w + 2; continue; }
         if (H(x * 2.3 + r * 3) < 0.06 + (1 - S.grow) * 0.45) { if (H(x) > 0.5) broad(c, m, l.y, 18 + H(x) * 10, Math.round(x + r), N); }
-        else bld(c, D, N, x, w, l.y, h, Math.round(x * 3 + r * 101), tall, lit);
+        else bld(c, D, N, x, w, l.y, h * 0.8, Math.round(x * 3 + r * 101), tall, lit);
         x += w + (H(x * 1.3 + r) > 0.85 ? 4 + H(x) * 6 : 1);
       }
     }

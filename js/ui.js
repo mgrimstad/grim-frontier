@@ -853,10 +853,10 @@ function waitCard(v, UT) {
   const tgt = DESTS[m.dest] && DESTS[m.dest].body, here = v.body;
   const planet = tgt && BODIES[tgt] && BODIES[tgt].parent === 'sol' && BODIES[here].parent === 'sol' && (m.step === 'window');
   if (planet) {
-    const aMax = Math.max(BODIES[here].a, BODIES[tgt].a), k = 28 / aMax;
+    const aMax = Math.max(O.orbitFar(here), O.orbitFar(tgt)), k = 28 / aMax;
     g.fillStyle = '#f3e6c8'; g.beginPath(); g.arc(32, 32, 2.6, 0, Math.PI * 2); g.fill();
     for (const [id, col] of [[here, '#9fc7e8'], [tgt, BODIES[tgt].color || '#d9886a']]) {
-      g.strokeStyle = 'rgba(236,231,220,0.16)'; g.lineWidth = 1; g.beginPath(); g.arc(32, 32, BODIES[id].a * k, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(236,231,220,0.16)'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 72; i++) { const th = i / 72 * Math.PI * 2, rr = O.orbitR(id, th) * k; g[i ? 'lineTo' : 'moveTo'](32 - rr * Math.cos(th), 32 - rr * Math.sin(th)); } g.stroke();
       const p = O.bodyRel(id, UT), q = O.bodyRel(id, w.end);
       g.strokeStyle = col; g.globalAlpha = 0.6; g.beginPath(); g.arc(32 - q.x * k, 32 - q.y * k, 3, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
       g.fillStyle = col; g.beginPath(); g.arc(32 - p.x * k, 32 - p.y * k, 2.6, 0, Math.PI * 2); g.fill();
@@ -900,8 +900,8 @@ export function focusBody(id) {
   c.mode = 'map';
   c.focus = { type: 'body', id };
   c.off = { x: 0, y: 0 };
-  const kids = b.children.map(k => BODIES[k].a);
-  const r = id === 'sol' ? BODIES.jovus.a * 1.08 : kids.length ? Math.max(...kids) * 1.25 : b.R * 4;
+  const kids = b.children.map(k => O.orbitFar(k));
+  const r = id === 'sol' ? O.orbitFar('jovus') * 1.08 : kids.length ? Math.max(...kids) * 1.25 : b.R * 4;
   c.zoom = App.H * 0.42 / r;
 }
 

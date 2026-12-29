@@ -1,7 +1,7 @@
 // Grim Frontier — static game data: solar system, parts, buildings, research, missions.
 // Scale is KSP-like (small planets) so orbits take minutes, not hours.
 import { openSystem } from './keys.js';
-export const VERSION = '0.35.1';
+export const VERSION = '0.36.0';
 // which star system this game is: Sol, or Vesper (the same game on Vesper's worlds, after the Ark's crossing). Vesper
 // keeps every rule, number and screen of Sol's and changes names, worlds and looks: see systems.js
 export const SYS = openSystem() === 'vesper' ? 'vesper' : 'sol';
@@ -456,15 +456,16 @@ const RENAME_MAP = RENAME && new Map(RENAME);
 export const T = !RENAME ? (s => s) : (s => typeof s === 'string' && s ? s.replace(RENAME_RX, m => RENAME_MAP.get(m) || m) : s);
 if (SYS === 'vesper') {
   // the worlds: the same sizes, gravity, air and days as the Sol worlds whose parts they play (so every rocket, burn and
-  // transfer works the same), on their own orbits and in their own colours
+  // transfer works the same), on their own orbits and in their own colours. The planets' orbits are eccentric, each
+  // tilted its own way (e, w: see orbit.js keplerRel), so the map reads as a different system from Sol's rings
   const W = {
     sol:     { color: '#f5c88e', desc: 'Vesper, an orange-white star: the Ark crossed 24 hours of dark to reach it.' },
-    terra:   { a: 14.9e9, phase: 0.4, color: '#a7896a', desc: 'Home now. Cold dunes over deep ice, under a thin amber sky. The domes and the landing field.' },
+    terra:   { a: 14.9e9, phase: 0.4, e: 0.07, w: 1.1, color: '#a7896a', desc: 'Home now. Cold dunes over deep ice, under a thin amber sky. The domes and the landing field.' },
     selene:  { a: 13.2e6, phase: 2.6, color: '#7d8a92', desc: "Solace's dark moon, frost in its craters. No air." },
-    ignis:   { a: 5.9e9, phase: 1.3, color: '#3b2a26', desc: 'A molten world close to Vesper: black crust over glowing seams.' },
-    aurelia: { a: 10.4e9, phase: 3.1, color: '#2f6f7a', desc: 'An ocean world under a heavy, wet sky. Nowhere to land: a skyhook fishes its seas.' },
-    rubra:   { a: 22.4e9, phase: 4.6, color: '#c9d7de', desc: 'Frozen white plains and blue ice cliffs. Thin, cold air.' },
-    jovus:   { a: 64.0e9, phase: 5.8, color: '#d8c49a', rings: true, desc: 'A ringed giant in cream and gold. Bring a lot of delta-v.' },
+    ignis:   { a: 5.9e9, phase: 1.3, e: 0.24, w: 2.5, color: '#3b2a26', desc: 'A molten world close to Vesper: black crust over glowing seams.' },
+    aurelia: { a: 10.4e9, phase: 3.1, e: 0.13, w: 4.2, color: '#2f6f7a', desc: 'An ocean world under a heavy, wet sky. Nowhere to land: a skyhook fishes its seas.' },
+    rubra:   { a: 22.4e9, phase: 4.6, e: 0.3, w: 0.2, color: '#c9d7de', desc: 'Frozen white plains and blue ice cliffs. Thin, cold air.' },
+    jovus:   { a: 64.0e9, phase: 5.8, e: 0.17, w: 3.4, color: '#d8c49a', rings: true, desc: 'A ringed giant in cream and gold. Bring a lot of delta-v.' },
   };
   for (const id in W) Object.assign(BODIES[id], W[id], { name: VESPER_NAMES[id] });
   Object.assign(EXO.iridium, { color: '#8b7f9e' }); Object.assign(EXO.biomass, { color: '#9fc4a6' }); Object.assign(EXO.mhyd, { color: '#d9c48e' }); Object.assign(EXO.aerogel, { color: '#7fb7b0' });

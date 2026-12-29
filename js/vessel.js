@@ -3,7 +3,7 @@
 import { BODIES, PARTS, G0, HOME, LAUNCH_SITE, SYS } from './data.js';
 // Solace's launch rail (Vesper): the sled lets go at the crest at RAIL_V (render.js draws it); the engines light there and
 // the rocket leaves with the rail's upward speed, no clamp hold
-const RAIL = SYS === 'vesper', RAIL_UP = 128 * Math.sin(0.44);     // (render.js: RAIL_V 128 m/s at 0.44 rad)
+const RAIL = SYS === 'vesper', RAIL_UP = 200 * Math.sin(0.44);     // (render.js: RAIL_V 128 m/s at 0.44 rad)
 import * as O from './orbit.js';
 
 export const hooks = { toast: () => {}, event: () => {}, sound: () => {}, dockRank: () => 0 };
@@ -806,12 +806,29 @@ const okPe = (sc, tb) => sc && sc.enc && sc.err < Math.max(80e3, wantPe(tb) * 0.
 // next departure window for a Hohmann transfer from Terra to a planet
 export function launchWindow(UT, tb) {
   const A = BODIES[HOME], B = BODIES[tb], mu = BODIES.sol.mu;
-  const tH = Math.PI * Math.sqrt(Math.pow((A.a + B.a) / 2, 3) / mu);
-  const need = O.wrapPi(Math.PI - B.n * tH);
-  const cur = O.wrapPi((B.phase + B.n * UT) - (A.phase + A.n * UT));
   const rate = B.n - A.n, per = Math.abs(TAU / rate);
-  let dt = (need - cur) / rate; dt = ((dt % per) + per) % per;
-  return UT + dt;
+  if (!A.e && !B.e) {
+    const tH = Math.PI * Math.sqrt(Math.pow((A.a + B.a) / 2, 3) / mu);
+    const need = O.wrapPi(Math.PI - B.n * tH);
+    const cur = O.wrapPi((B.phase + B.n * UT) - (A.phase + A.n * UT));
+    let dt = (need - cur) / rate; dt = ((dt % per) + per) % per;
+    return UT + dt;
+  }
+  // eccentric orbits (Vesper): a half-ellipse from where home is to the far side of the Sun, at the target's orbit there;
+  // the window is when the target reaches that point as the transfer does. Found by stepping through a synodic period
+  const miss = t => { const p = O.bodyRel(HOME, t), th = Math.atan2(p.y, p.x), r1 = Math.hypot(p.x, p.y), r2 = O.orbitR(tb, th + Math.PI);
+    const q = O.bodyRel(tb, t + Math.PI * Math.sqrt(Math.pow((r1 + r2) / 2, 3) / mu)); return O.wrapPi(Math.atan2(q.y, q.x) - th - Math.PI); };
+  const n = 720, st = per * 1.25 / n; let t0 = UT, m0 = miss(UT);
+  for (let i = 1; i <= n; i++) { const t1 = UT + i * st, m1 = miss(t1);
+    if (Math.sign(m1) !== Math.sign(m0) && Math.abs(m1 - m0) < 1) { let lo = t0, hi = t1, ml = m0; for (let k = 0; k < 40; k++) { const md = (lo + hi) / 2, mm = miss(md); if (Math.sign(mm) === Math.sign(ml)) { lo = md; ml = mm; } else hi = md; } return (lo + hi) / 2; }
+    t0 = t1; m0 = m1; }
+  return UT + per;
+}
+// the speed past home a transfer to tb needs if it leaves at t (a half-ellipse to the far side, eccentric orbits allowed)
+function transferVinf(tb, t) {
+  const muS = BODIES.sol.mu, p = O.bodyRel(HOME, t), r1 = Math.hypot(p.x, p.y), r2 = O.orbitR(tb, Math.atan2(p.y, p.x) + Math.PI);
+  const vT = Math.sqrt(muS * (2 / r1 - 2 / (r1 + r2))), vA = Math.hypot(p.vx, p.vy);
+  return Math.abs(vT - vA);
 }
 // in a stable orbit around Terra: on to the next part of the profile
 function afterOrbit(v, UT, m, tb, planet) {
@@ -928,7 +945,7 @@ function missionPilot(v, UT) {
           let dv;
           if (planet) {
             const A = BODIES[HOME], B = BODIES[tb], muS = BODIES.sol.mu;
-            const vinf = Math.abs(Math.sqrt(muS / A.a) * (Math.sqrt(2 * B.a / (A.a + B.a)) - 1));
+            const vinf = A.e || B.e ? transferVinf(tb, UT) : Math.abs(Math.sqrt(muS / A.a) * (Math.sqrt(2 * B.a / (A.a + B.a)) - 1));
             dv = Math.sqrt(vinf * vinf + 2 * mu / r0) - Math.sqrt(mu / r0);
             for (let k = 0; k < 120; k++) for (const d of [-40, -15, 0, 15, 40, 80]) cand.push({ t: UT + 60 + 2 * per * k / 120, pro: dv + d, rad: 0 });
           } else {

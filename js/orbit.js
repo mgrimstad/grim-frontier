@@ -24,9 +24,24 @@ for (const id in BODIES) {
 export function bodyRel(id, t) {
   const b = BODIES[id];
   if (!b.parent) return { x: 0, y: 0, vx: 0, vy: 0 };
+  if (b.e) return keplerRel(b, t);
   const ang = b.phase + b.n * t, c = Math.cos(ang), s = Math.sin(ang);
   return { x: b.a * c, y: b.a * s, vx: -b.a * b.n * s, vy: b.a * b.n * c };
 }
+// Vesper's worlds ride eccentric orbits (Mike, 29 Dec 2026: "use different orbits than we have with Sol. Should look like a
+// different solar system"; picked C · Eccentric orbits). e: eccentricity, w: the periapsis direction. The mean anomaly is
+// phase + n t - w, so each world stays near where its old circular orbit had it (within about 2e radians)
+function keplerRel(b, t) {
+  const e = b.e, M = wrapPi(b.phase + b.n * t - b.w);
+  let E = e < 0.8 ? M : Math.PI; for (let i = 0; i < 8; i++) { const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-12) break; }
+  const cE = Math.cos(E), sE = Math.sin(E), q = Math.sqrt(1 - e * e), den = 1 - e * cE;
+  const px = b.a * (cE - e), py = b.a * q * sE, pvx = -b.a * b.n * sE / den, pvy = b.a * b.n * q * cE / den;
+  const cw = Math.cos(b.w), sw = Math.sin(b.w);
+  return { x: px * cw - py * sw, y: px * sw + py * cw, vx: pvx * cw - pvy * sw, vy: pvx * sw + pvy * cw };
+}
+// a body's orbit as a conic: its distance from its parent toward polar angle th, and its farthest
+export const orbitR = (id, th) => { const b = BODIES[id]; return b.e ? b.a * (1 - b.e * b.e) / (1 + b.e * Math.cos(th - b.w)) : b.a; };
+export const orbitFar = id => { const b = BODIES[id]; return b.a * (1 + (b.e || 0)); };
 export function bodyAbs(id, t) {
   let x = 0, y = 0, vx = 0, vy = 0, cur = id;
   while (cur) { const r = bodyRel(cur, t); x += r.x; y += r.y; vx += r.vx; vy += r.vy; cur = BODIES[cur].parent; }

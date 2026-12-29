@@ -481,7 +481,7 @@ function updateCamera(dt) {
   const m = v && v.kind === 'ship' && v.mission, tb = m && DESTS[m.dest] && DESTS[m.dest].body;
   const winWait = !!(m && m.step === 'window' && tb && BODIES[tb] && BODIES[tb].parent === 'sol' && BODIES[v.body].parent === 'sol' && (App.rate || 1) > 40);
   // framed a little high, so the planets sit above the waiting card at the bottom of the view
-  const sysView = () => { c.mode = 'map'; c.focus = { type: 'body', id: 'sol' }; c.zoom = App.H * 0.42 / (Math.max(BODIES[v.body].a, BODIES[tb].a) * 1.25); c.off = { x: 0, y: -App.H * 0.13 / c.zoom }; };
+  const sysView = () => { c.mode = 'map'; c.focus = { type: 'body', id: 'sol' }; c.zoom = App.H * 0.42 / (Math.max(O.orbitFar(v.body), O.orbitFar(tb)) * 1.25); c.off = { x: 0, y: -App.H * 0.13 / c.zoom }; };
   // (it holds for the whole wait, not just while the clock is fast: missions flying in the background slow the clock
   // now and then, and each slowdown flipped the view back to the planet and then out again, over and over; and once
   // you leave it by hand it stays left for that wait)
